@@ -174,6 +174,14 @@ describe("readPrompt", () => {
   it("returns an empty string for an empty prompt with only the meter", () => {
     expect(readPrompt([RULE, "❯ ▁", RULE])).toBe("");
   });
+
+  it("finds the status line above a rule that carries the session name", async () => {
+    const named = `${"─".repeat(30)} 오르카 봇 에이전트 컨트롤러 이식 ─`;
+    const namedIdle = { lines: ["282285 tokens", named, "❯ ", RULE, "  🧠 Fable"] };
+    const namedListening = { lines: ["                listening…", named, "❯ ▁", RULE, "  🧠 Fable"] };
+    const { terminal } = fakeTerminal([namedIdle, namedListening]);
+    expect(await createVoice(terminal, tap).toggle("sia")).toEqual({ recording: true });
+  });
 });
 
 describe("read", () => {

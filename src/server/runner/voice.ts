@@ -35,7 +35,7 @@ export const VOICE_OFF_ERROR = "이 세션은 음성 모드가 꺼져 있어요.
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const RULE = /^─{10,}$/;
+const RULE = /^─{10,}(?: .+ ─+)?$/;
 const PROMPT_MARK = /^❯\s?/;
 const LEVEL_METER = /[▁▂▃▄▅▆▇█]+$/;
 const PLACEHOLDER = /^Try "[^"\n]*"$/;
