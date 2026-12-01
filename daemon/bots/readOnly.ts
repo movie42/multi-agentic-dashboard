@@ -2,8 +2,8 @@
 export const READONLY_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
 /**
- * Tools a bot session is never given: every connector tool that writes outside Agent Control, and
- * pushing or merging. Claude Code deny rules name tools exactly, so each one is listed.
+ * Tools a bot session is never given: every connector tool that writes to Slack, Jira, Confluence,
+ * Notion or Figma. Git and gh stay allowed. Claude Code deny rules name tools exactly, so each one is listed.
  */
 const SLACK = ["slack_send_message", "slack_send_message_draft", "slack_schedule_message", "slack_create_canvas", "slack_update_canvas", "slack_add_reaction"];
 
@@ -72,7 +72,4 @@ export const BOT_DISALLOWED_TOOLS: readonly string[] = [
   ...NOTION.map((tool) => `mcp__claude_ai_Notion__${tool}`),
   ...FIGMA.map((tool) => `mcp__plugin_figma_figma__${tool}`),
   ...FIGMA.map((tool) => `mcp__claude_ai_Figma__${tool}`),
-  "Bash(git push:*)",
-  "Bash(gh pr merge:*)",
-  "Bash(gh pr create:*)",
 ];

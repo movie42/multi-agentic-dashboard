@@ -22,7 +22,8 @@ describe("bot home", () => {
     const role = await botRole(defaultSia(0), home);
     expect(role.indexOf("resident bot")).toBeLessThan(role.indexOf("<SOUL.md>"));
     expect(role).toContain("<MEMORY.md>\n- 금요일 오후엔 배포 안 함\n</MEMORY.md>");
-    expect(role).toContain("no git push");
+    expect(role).not.toMatch(/no git push|no PR merges/);
+    expect(role).toContain("no Slack replies, no Jira transitions or comments, no Notion or Figma edits");
   });
 
   it("tells the bot when it moves into a fresh conversation and that the person still sees one chat", async () => {
