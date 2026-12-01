@@ -5,6 +5,15 @@ export { terminalScreenKey, useTerminalScreen } from "./model/useTerminalScreen"
 export { RunnerTerminal } from "./ui/RunnerTerminal";
 export { TerminalTail } from "./ui/TerminalTail";
 export {
+  askAboutPassage,
+  botAsksQueryOptions,
+  botWorkersQueryOptions,
+  draftAskConclusion,
+  followUpAsk,
+  sendAskConclusion,
+} from "./api/botApi";
+export { botKeys, botsQueryOptions, botThreadQueryOptions, botThreadSearchQueryOptions, botTodayQueryOptions, checkBotNow, fetchBots, saveBot, wakeBot, type BotToday } from "./api/botApi";
+export {
   controlRun,
   draftTemplateFromText,
   editRun,

@@ -14,7 +14,7 @@ import {
   type TodoAgentTurn,
 } from "@/common/todos/agentTurn";
 import type { TodoOp, TodoOpResult } from "@/common/todos/ops";
-import type { TodoBoard } from "@/common/todos/types";
+import type { TodoActor, TodoBoard } from "@/common/todos/types";
 import { resolveClaudeBin } from "@/server/intentDiff/AskRunner";
 import { clip } from "@/server/sessions/transcriptText";
 import type { ScannedSession } from "@/server/sessions/summarize";
@@ -114,7 +114,7 @@ interface TodoAgentDeps {
   listSessions: () => Promise<ScannedSession[]>;
   todos: {
     read: () => Promise<TodoBoard>;
-    apply: (op: TodoOp) => Promise<TodoOpResult>;
+    apply: (op: TodoOp, actor?: TodoActor) => Promise<TodoOpResult>;
   };
   runAgent?: RunTodoAgent;
 }
@@ -338,8 +338,8 @@ export class TodoAgent {
     for (const { op, jiraUrls } of steps.slice(0, MAX_OPS)) {
       const summary = describeAgentOp(await this.deps.todos.read(), op, sessionTitle);
       try {
-        const { createdId } = await this.deps.todos.apply(op);
-        if (jiraUrls && createdId) await this.deps.todos.apply({ type: "card-update", cardId: createdId, jiraUrls });
+        const { createdId } = await this.deps.todos.apply(op, "agent");
+        if (jiraUrls && createdId) await this.deps.todos.apply({ type: "card-update", cardId: createdId, jiraUrls }, "agent");
         changes.push(summary);
       } catch (error) {
         if (!(error instanceof TodoRuleError)) throw error;

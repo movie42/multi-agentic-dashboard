@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { packager } from "@electron/packager";
 
@@ -95,10 +96,11 @@ function signingIdentity() {
 
 const daemonEntry = path.join(root, "daemon", "main.ts");
 if (!existsSync(daemonEntry)) throw new Error(`missing ${daemonEntry}`);
-if (Number(process.versions.node.split(".")[0]) < 24) {
-  throw new Error(`the session runner daemon needs Node 24 or newer to run TypeScript directly; this build ran on ${process.version}`);
-}
-writeFileSync(path.join(stage, "runner.json"), JSON.stringify({ node: process.execPath, daemonEntry }, null, 2));
+// The daemon runs on bun: its terminals use Bun's own pseudo-terminal, which node-pty cannot stand in for there.
+const bunCandidates = [process.env.RUNNER_RUNTIME, path.join(homedir(), ".bun", "bin", "bun"), "/opt/homebrew/bin/bun", "/usr/local/bin/bun"];
+const runtime = bunCandidates.find((file) => file && existsSync(file));
+if (!runtime) throw new Error(`the session runner daemon runs on bun, and no bun was found in ${bunCandidates.filter(Boolean).join(", ")}`);
+writeFileSync(path.join(stage, "runner.json"), JSON.stringify({ runtime, daemonEntry }, null, 2));
 
 const electronVersion = JSON.parse(readFileSync(path.join(root, "node_modules", "electron", "package.json"), "utf8")).version;
 const icon = buildIcon();

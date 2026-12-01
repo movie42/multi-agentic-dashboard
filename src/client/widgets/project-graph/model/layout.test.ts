@@ -40,6 +40,7 @@ const conductor = {
   knownProjects: [],
   worktreeRequest: null,
   projectRequest: null,
+  bot: null,
 };
 
 describe("buildGraph", () => {

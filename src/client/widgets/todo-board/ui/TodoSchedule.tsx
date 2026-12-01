@@ -5,7 +5,7 @@ import { statusOf } from "@/common/todos/board";
 import { addDays, carryOverCards, isCardDone, sprintDays, sprintStart, weekdayOf } from "@/common/todos/sprint";
 import type { TodoBoard, TodoCard } from "@/common/todos/types";
 import { dayLabel, weekdayName } from "../model/due";
-import { CARD_DRAG_TYPE, type StatusTone, statusTone } from "../model/kinds";
+import { CARD_DRAG_TYPE } from "../model/kinds";
 import { barLines, ROW_HEIGHT, TITLE_WIDTH, titleLines } from "../model/lineSize";
 import { LineResizer, useStoredSize } from "./LineResizer";
 import { type DatePatch, type DragMode, dragPatch, dropPatch, earliestWeekOffset, spanIn, type TimelineRow, weekRows } from "../model/timeline";
@@ -68,6 +68,14 @@ function dayOfTarget(event: React.DragEvent<HTMLElement>, days: readonly string[
 function shortTitle(card: TodoCard, key: string | undefined): string {
   if (!key) return card.title;
   return card.title.replace(key, "").replace(/^[\s:·-]+/, "") || card.title;
+}
+
+type StatusTone = "first" | "middle" | "last";
+
+function statusTone(board: TodoBoard, statusId: string): StatusTone {
+  if (board.statuses[0]?.id === statusId) return "first";
+  if (board.statuses.at(-1)?.id === statusId) return "last";
+  return "middle";
 }
 
 /** Fill, text and the deadline cap on the right end, by where the status sits in the workflow. */

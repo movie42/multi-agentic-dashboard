@@ -11,6 +11,7 @@ import {
   suggestDone,
   TodoRuleError,
   updateStatus,
+  NEW_CARD_FIELDS,
 } from "./board";
 import { parseJiraUrl } from "./jira";
 import { todoBoardSchema } from "./schema";
@@ -39,6 +40,7 @@ function card(id: string, statusId: string): TodoCard {
     startDate: null,
     jiraParent: null,
     jiraParentChecked: false,
+    ...NEW_CARD_FIELDS,
     createdAt: 0,
     updatedAt: 0,
   };
@@ -159,11 +161,25 @@ describe("todoBoardSchema", () => {
     };
     const board = todoBoardSchema.parse(legacy);
     expect(board.statuses).toEqual([
-      { id: "a", name: "A", description: "", next: ["b"] },
-      { id: "b", name: "B", description: "", next: ["c", "a"] },
-      { id: "c", name: "C", description: "", next: ["b"] },
+      { id: "a", name: "A", description: "", next: ["b"], color: "gray" },
+      { id: "b", name: "B", description: "", next: ["c", "a"], color: "blue" },
+      { id: "c", name: "C", description: "", next: ["b"], color: "green" },
     ]);
     expect(board.cards[0]).toMatchObject({ agentMovedAt: 9, doneSuggestedAt: null, startDate: null, jiraParent: null, jiraParentChecked: false });
+  });
+
+  it("keeps a saved status colour and only fills a missing one by position", () => {
+    const board = todoBoardSchema.parse({
+      version: 1,
+      statuses: [
+        { id: "a", name: "A", color: "violet" },
+        { id: "b", name: "B" },
+        { id: "c", name: "C", color: "nope" },
+      ],
+      columns: [{ id: "col", name: "all", statusIds: ["a", "b", "c"], hidden: false }],
+      cards: [],
+    });
+    expect(board.statuses.map((status) => status.color)).toEqual(["violet", "blue", "green"]);
   });
 });
 

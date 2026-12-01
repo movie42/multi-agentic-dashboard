@@ -51,6 +51,7 @@ const conductorSession = (worktreeRequest: PendingWorktree | null, projectReques
         knownProjects: [],
         worktreeRequest: worktreeRequest ? { project: null, ...worktreeRequest, reason: "r", prompt: null, requestedAt: 1 } : null,
         projectRequest: projectRequest ? { ...projectRequest, reason: "r", requestedAt: 1 } : null,
+        bot: null,
       },
     },
   });

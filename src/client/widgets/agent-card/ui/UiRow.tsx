@@ -23,9 +23,11 @@ function contextText(context: Record<string, unknown>): string {
 
 interface UiRowProps {
   step: UiStep;
+  /** The card is the latest thing asked of the person and still has no answer. */
+  waiting?: boolean;
 }
 
-export function UiRow({ step }: UiRowProps) {
+export function UiRow({ step, waiting = false }: UiRowProps) {
   const terminalHandle = useContext(UiActionTarget);
   const [result, dispatch, sending] = useActionState(async (previous: SendResult, action: UiAction): Promise<SendResult> => {
     if (previous.kind === "sent" || !terminalHandle) return previous;
@@ -43,15 +45,28 @@ export function UiRow({ step }: UiRowProps) {
     if (locked) return;
     startTransition(() => dispatch(action));
   };
+  const asks = waiting && answered === null && terminalHandle !== null;
   return (
-    <li data-ui-card className="my-1 flex flex-col gap-2.5 rounded-xl px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--hair)]">
-      <p className="flex items-baseline gap-2 font-mono text-[12px] text-muted">
-        <span className="font-semibold text-fg">카드</span>
-        {step.at && <span className="ml-auto text-faint tabular-nums">{formatClock(step.at)}</span>}
+    <li
+      data-ui-card
+      data-waiting-ask={asks ? "" : undefined}
+      className={`flex flex-col gap-2.5 ${asks ? "my-1 scroll-my-24 rounded-[10px] bg-ask/10 p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]" : "py-2"}`}
+    >
+      <p className={`group/label flex items-baseline gap-1.5 text-[12px] ${asks ? "text-ask" : "text-muted"}`}>
+        {asks ? (
+          <>
+            <span aria-hidden className="size-1.5 shrink-0 animate-pulse self-center rounded-full bg-current" />
+            <span className="font-semibold">답을 기다려요</span>
+          </>
+        ) : (
+          <span className="font-semibold">카드</span>
+        )}
+        {step.at && <span className="ml-auto text-faint tabular-nums opacity-0 group-hover/label:opacity-100">{formatClock(step.at)}</span>}
       </p>
       <A2uiView messages={step.messages} onAction={onAction} locked={locked} />
       {answered ? (
-        <p className="rounded-lg bg-tint-2 px-3 py-1.5 text-[12px] leading-relaxed">
+        <p className="text-[13px] leading-relaxed">
+          <span className="mr-1.5 text-done">✓</span>
           <span className="font-semibold">{answered.name}</span>
           {contextText(answered.context) && <span className="text-muted"> · {contextText(answered.context)}</span>}
         </p>

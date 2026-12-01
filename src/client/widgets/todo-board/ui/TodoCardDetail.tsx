@@ -7,12 +7,14 @@ import { columnOfStatus } from "@/common/todos/board";
 import { LINK_LABEL, linkCaption, parseCardLink } from "@/common/todos/links";
 import type { TodoOp } from "@/common/todos/ops";
 import { TODO_TITLE_LIMIT } from "@/common/todos/schema";
-import type { TodoBoard, TodoCard, TodoJiraStatuses } from "@/common/todos/types";
+import { TODO_CARD_KIND_LABEL, TODO_CARD_KINDS, type TodoBoard, type TodoCard, type TodoJiraStatuses } from "@/common/todos/types";
 import { StateBadge } from "@/client/entities/agent";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { type CardContext, pullRequestLabel } from "../model/cardContext";
+import { ASSIGNEE_LABEL } from "../model/kinds";
 import type { RunTodoOp } from "../model/run";
 import type { SessionLookup, TodoSessionView } from "../model/sessions";
+import { CardActivity } from "./CardActivity";
 import { MemoEditor } from "./MemoEditor";
 import { Modal } from "@/client/shared/ui/Modal";
 import { PendingButton } from "@/client/shared/ui/PendingButton";
@@ -243,7 +245,47 @@ export function TodoCardDetail({
             )}
           </span>
         </div>
+        <label className="flex flex-col gap-1">
+          <span className={FIELD_LABEL}>종류</span>
+          <select
+            value={card.kind ?? ""}
+            onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+              const kind = TODO_CARD_KINDS.find((each) => each === event.target.value) ?? null;
+              void update({ kind });
+            }}
+            className={SELECT}
+          >
+            <option value="">정하지 않음</option>
+            {TODO_CARD_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {TODO_CARD_KIND_LABEL[kind]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className={FIELD_LABEL}>담당</span>
+          <select
+            value={card.assignee ?? ""}
+            onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+              const value = event.target.value;
+              void update({ assignee: value === "me" || value === "sia" ? value : null });
+            }}
+            className={SELECT}
+          >
+            <option value="">아무도 없음</option>
+            <option value="me">{ASSIGNEE_LABEL.me}</option>
+            <option value="sia">{ASSIGNEE_LABEL.sia}</option>
+          </select>
+        </label>
       </div>
+
+      {card.nowLine && (
+        <p className="rounded-[10px] bg-tint px-4 py-2.5 text-[13px]">
+          <span className="mr-2 text-[11px] font-semibold text-muted">지금 하는 일</span>
+          {card.nowLine.text}
+        </p>
+      )}
 
       <section className="flex flex-col gap-1.5">
         <span className={FIELD_LABEL}>메모</span>
@@ -412,6 +454,18 @@ export function TodoCardDetail({
             {card.pendingLaunch ? "새 세션을 찾는 중…" : "새 세션"}
           </PendingButton>
         )}
+      </section>
+
+      <section className="flex flex-col gap-1.5">
+        <span className={FIELD_LABEL}>활동 기록</span>
+        <CardActivity
+          activity={card.activity}
+          sessionOf={sessionOf}
+          onJumpToAgent={(agent) => {
+            onClose();
+            onJumpToAgent(agent);
+          }}
+        />
       </section>
 
       <footer className="flex items-center gap-4 border-t border-hair pt-4 text-[13px]">

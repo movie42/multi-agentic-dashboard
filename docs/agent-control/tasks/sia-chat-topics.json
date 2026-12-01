@@ -1,0 +1,317 @@
+{
+  "id": "sia-chat-topics",
+  "title": "시아 채팅에 주제 칩 · 주제별 걸러 보기 · 상단 검색",
+  "type": "기능 개발",
+  "branch": "feat/sia-bot",
+  "links": [],
+  "stages": {
+    "grill": {
+      "status": "done",
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/01",
+          "from": "시아 채팅 주제 표시 · 걸러 보기 요청",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "주제를 무엇으로 매길까요?",
+              "intent": "주제가 잡히지 않는 말이 많으면 칩으로 걸러도 그 일의 말이 빠져서 기능을 믿지 못하게 돼요. 지난 기록에도 바로 쓸 수 있는지와 앞으로의 정확도 사이를 정해요.",
+              "decision": "주제는 화면이 도구 호출의 card_id · session_id, 지휘자 보고의 세션 id, 답에 나온 이슈 키 · 카드 제목으로 추론해요. 시아가 set_topic 도구로 직접 단 주제가 있으면 그 차례는 그것을 먼저 써요. 지난 기록에도 바로 칩이 붙고, 카드 없는 일은 앞으로 시아가 이름을 달아요.",
+              "reason": {
+                "text": "지난 기록에 바로 쓰면서 앞으로는 카드 없는 일에도 이름이 붙게 한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+            },
+            {
+              "id": "Q2",
+              "title": "도구 호출 없이 이어지는 말은 어느 주제로 둘까요?",
+              "intent": "‘문서로 정리해 줄래?’ 같은 짧은 이어 말이 일반으로 빠지면, 주제로 거른 화면에서 대화가 중간에 끊겨 보여요.",
+              "decision": "도구 호출 없이 사람의 말로 시작한 차례는 같은 대화에서 바로 앞 차례의 주제를 이어받아요. 데몬 알림(예약 확인 · 보고)으로 시작한 차례는 이어받지 않아요.",
+              "reason": {
+                "text": "짧은 이어 말이 일반으로 빠져 거른 화면에서 대화가 끊겨 보이지 않게 한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+            },
+            {
+              "id": "Q3",
+              "title": "한 차례가 여러 주제를 건드리면 어떻게 보일까요?",
+              "intent": "예약 확인처럼 한 번에 여러 카드를 갱신하는 차례가 어느 주제에서도 안 보이면, 그 일의 기록이 빠져요.",
+              "decision": "한 차례가 여러 주제를 건드리면 주제마다 칩을 붙이고 어느 주제로 걸러도 보여요. 칩은 세 개까지 보이고 나머지는 ‘+N’으로 줄여요.",
+              "reason": {
+                "text": "여러 카드를 갱신한 차례가 어느 주제에서도 빠지지 않게 한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+            },
+            {
+              "id": "Q4",
+              "title": "주제 칩으로 거를 때 어디까지 거슬러 볼까요?",
+              "intent": "지금 채팅은 지난 세션을 위로 스크롤할 때 하나씩 불러와요. 거를 범위가 불러온 것만이면 아침에 시작한 일이 칩에서 안 보일 수 있어요.",
+              "decision": "주제 칩 목록과 거른 결과는 오늘 대화 전부로 만들어요. 위로 스크롤하면 어제 이전 대화도 지금처럼 하나씩 더 불러와 같이 걸러요.",
+              "reason": {
+                "text": "아침에 시작한 일도 칩에서 빠지지 않게 한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "Phase 5개 모두 끝",
+      "conclusion": [
+        "시아 채팅의 차례마다 주제 칩이 붙고, 채팅 위 주제 칩을 누르면 그 주제의 차례만 남아요. 다시 누르거나 ‘전체’를 누르면 전부 보여요.",
+        "채팅 위 검색 칸이 지난 세션과 지금 세션의 말을 함께 찾고, 결과를 누르면 그 말로 내려가요.",
+        "시아가 직접 주제를 다는 set_topic은 데몬을 다시 켠 뒤부터 쓰여요. 그 전에는 도구 호출 · 보고 · 이슈 키 · 카드 제목으로 추론한 주제만 붙어요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 주제 근거 데이터",
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "채팅 단계의 agent-control 도구 호출에 근거(card_id · session_id · set_topic 제목)를 붙임",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/server/sessions/activitySteps.ts</code> · <code>src/common/sessions/types.ts</code> · <code>src/server/sessions/activitySteps.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "근거는 채팅 화면 파서가 도구 입력에서 읽어요(start_conductor는 답의 'Started conductor <id>'에서 세션 id). 데몬 DB에는 넣지 않아요."
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "시아 도구 set_topic(제목, card_id, session_id)과 규칙 한 줄 — 데몬 재시작 뒤부터 쓰임",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/bots/botHome.ts</code>"
+                ],
+                [
+                  "결정",
+                  "set_topic은 기록만 남기는 도구라 데몬은 제목이 있는지만 봐요. 데몬을 다시 켠 뒤의 대화부터 쓰여요."
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "시아 일꾼 목록 응답에서 카드 id도 읽음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/bots/thread.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bunx vitest run</code> · <code>bunx tsc --noEmit</code>",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 차례별 주제 계산",
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "차례마다 주제를 매기는 순수 함수 — set_topic 우선, 도구 근거 · 보고 세션 · 이슈 키 · 카드 제목, 사람 말 차례는 앞 차례 이어받기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/model/topics.ts</code> · <code>src/client/widgets/bot-page/model/useChatTopics.ts</code> · <code>src/client/widgets/bot-page/model/topics.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "[[R1-Q1]] [[R1-Q2]] [[R1-Q3]]"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bunx vitest run</code>",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 주제 칩과 걸러 보기",
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "채팅이 차례를 거르고 차례 앞에 칩을 그리는 통로(ChatTurnLens)",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/shared/lib/chatTurnLens.ts</code> · <code>src/client/widgets/agent-card/ui/ChatView.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "시아 채팅 위 주제 칩 목록 · 누르면 그 주제만, 다시 누르면 전체 · 거르는 동안 오늘 대화를 모두 불러옴",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/BotPage.tsx</code> · <code>src/client/widgets/bot-page/ui/ThreadLead.tsx</code> · <code>src/client/widgets/bot-page/ui/TopicChips.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "[[R1-Q4]]"
+                ],
+                [
+                  "결정",
+                  "차례 앞 칩은 주제가 앞 차례와 달라질 때만 그려요. set_topic 도구 줄은 차례 이름표일 뿐이라 시아 채팅에서 숨겨요. 막대는 채팅 위에 붙고(--tabs-h), 카드 머리는 그 아래에 붙어요."
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bunx vitest run</code>",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 채팅 위 검색",
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "지난 세션 탭의 검색을 ThreadSearch로 떼어 채팅 위에서도 씀 · 지금 세션도 결과에 넣음 · 누르면 그 말로 내려감",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/ThreadSearch.tsx</code> · <code>src/client/widgets/bot-page/ui/PastSessions.tsx</code> · <code>src/client/widgets/bot-page/ui/BotPage.tsx</code> · <code>src/client/widgets/bot-page/ui/ThreadLead.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "지금 세션의 결과를 누르면 그 말로 스크롤하고 잠깐 표시해요. 지난 대화의 결과는 그 대화까지 불러와 그 말로 내려가요. 검색을 고르면 주제 거르기는 풀어요."
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bunx vitest run</code>",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 검증",
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "섞인 기록 픽스처로 개발 서버에서 칩 거르기 · 상단 검색 확인, 전후 스크린샷",
+              "done": true
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bunx tsc --noEmit</code> · <code>bun run test</code>",
+              "done": true
+            }
+          ]
+        }
+      ]
+    },
+    "done": {
+      "status": "done",
+      "summary": "리뷰 · 재검사 끝, PR 없음",
+      "conclusion": [
+        "리뷰 지적 없이 타입 체크 · 테스트를 다시 통과했어요. PR은 만들지 않았어요.",
+        "시아가 주제를 직접 다는 set_topic은 데몬을 다시 켠 뒤의 대화부터 쓰여요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "title": "서버 · 기획에 요청할 것",
+          "html": "없어요"
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "개인 도구 저장소(Agent Control)라 볼트에 기록하지 않음"
+          }
+        }
+      }
+    }
+  },
+  "intent": [
+    {
+      "text": "시아 채팅 한 줄에 섞인 여러 일 가운데 하나만 골라 그 일의 말만 이어 읽을 수 있게 해요.",
+      "state": "confirmed",
+      "basis": "사람 요청 12/01 — 워크트리 복원 · 스크롤 버그 · U+ 브리핑 · 연결 확인 · Figma가 한 줄에 섞임 · [[R1-Q1]] [[R1-Q4]]"
+    },
+    {
+      "text": "지난 세션 탭에 가지 않고 채팅 위에서 바로 지금 대화까지 찾아요.",
+      "state": "confirmed",
+      "basis": "사람 요청 12/01 — 상단 검색 · [[R1-Q1]] [[R1-Q4]]"
+    }
+  ],
+  "skipped": [
+    {
+      "stage": "tasks",
+      "stop": "계획 승인",
+      "why": "질문 한 라운드를 받은 뒤에는 기본값으로 정해 구현까지 이어 가요(사람이 정한 진행 방식)"
+    }
+  ],
+  "base": "ce1f935",
+  "pruned": "2026-12-01"
+}

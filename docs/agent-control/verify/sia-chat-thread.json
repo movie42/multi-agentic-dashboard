@@ -1,0 +1,134 @@
+{
+  "task": "sia-chat-thread",
+  "date": "2026-12-01",
+  "agent": "claude",
+  "head": "d2f0525",
+  "commands": [
+    {
+      "command": "bunx tsc --noEmit -p .",
+      "exit": 0
+    },
+    {
+      "command": "bunx vitest run src/common/bots daemon/bots daemon/orchestration src/server/bots src/client/widgets/bot-page src/client/widgets/agent-card",
+      "exit": 0
+    }
+  ],
+  "items": [
+    {
+      "id": "P1-1",
+      "verdict": "pass",
+      "evidence": "`src/common/bots/thread.ts`의 `causeOf`(88–94행)가 첫 메시지로 person·check·report·card를 가르고, 넘겨주기 글은 `reasonOf`로 이유(check/context/bot)를 읽습니다. wake일 때는 실려 온 메시지로 판정합니다. 타입 `BotSegment`는 28–38행에 있고, `thread.test.ts`가 통과했습니다."
+    },
+    {
+      "id": "P1-2",
+      "verdict": "pass",
+      "evidence": "`daemon/bots/handoff.ts`의 `recentExchanges`가 받은 말과 마지막 답을 짝지어 `.slice(-count)`로 자르고, `BotWaker.ts`는 `HANDOFF_EXCHANGES = 5`로 이 함수를 부릅니다. 시아의 글이 있으면 `BotWaker.rotate`(85행)가 그 글을 `kind: \"note\"`로 우선 씁니다. `handoff.test.ts`가 통과했습니다."
+    },
+    {
+      "id": "P1-3",
+      "verdict": "pass",
+      "evidence": "`daemon/orchestration/Orchestration.ts`의 `handover`(427–438행)가 links의 from/to와 queues를 새 id로 옮기고, `isFree`(417–421행)는 idle·권한 대기 없음·inflight 없음을 함께 판정합니다. `Orchestration.test.ts` 309–343행이 통과했습니다."
+    },
+    {
+      "id": "P1-V",
+      "verdict": "pass",
+      "evidence": "이 범위를 포함한 `bunx vitest run src/common/bots daemon/bots daemon/orchestration src/server/bots src/client/widgets/bot-page src/client/widgets/agent-card`가 exit 0으로 끝났습니다. 23개 파일, 113개 테스트가 통과했습니다."
+    },
+    {
+      "id": "P2-1",
+      "verdict": "pass",
+      "evidence": "`daemon/bots/BotWaker.ts`의 `rotate`(79–94행)는 `isFree`가 거짓이면 null을 돌려줍니다. 쉬고 있으면 `handoffText`로 새 세션을 띄우고 `handover` 다음에 `close(old.id)`를 부릅니다. `BotWaker.test.ts`의 'moves an idle bot…'과 'leaves a busy bot alone'이 통과했습니다."
+    },
+    {
+      "id": "P2-2",
+      "verdict": "pass",
+      "evidence": "`BotWaker.wake`(67–69행)는 `transcripts.latest(home)` 발췌가 있으면 `handoffText(\"wake\", carry, prompt)`를 첫 메시지로 씁니다. `BotWaker.test.ts`의 'wakes a sleeping bot with the end of its last conversation'이 통과했습니다."
+    },
+    {
+      "id": "P2-3",
+      "verdict": "pass",
+      "evidence": "`daemon/bots/BotChecks.ts`의 `run`(33행)은 먼저 `waker.rotate(bot, \"check\", { prompt })`를 시도하고, null이면 `wake`로 넘어갑니다. `BotChecks.test.ts`의 두 테스트가 통과했고, `conductorServer.test.ts` 139행이 지금 확인 경로를 검사합니다."
+    },
+    {
+      "id": "P2-4",
+      "verdict": "pass",
+      "evidence": "`BotWaker.turnEnded`(102–113행)는 `requestRotation` 요청이나 `contextPercent >= CONTEXT_LIMIT_PERCENT`(60)일 때 `ROTATE_DELAY_MS`(5초) 타이머를 걸고, 타이머 시점에 `rotate`가 다시 `isFree`를 확인합니다. `daemon/server.ts` 335행이 Stop마다 `waker.turnEnded(id)`를 부릅니다. 다만 코드는 '초과'가 아니라 60% '이상'으로 비교합니다."
+    },
+    {
+      "id": "P2-V",
+      "verdict": "unknown",
+      "evidence": "제가 실행한 vitest 범위에서는 `daemon/bots`와 `daemon/orchestration`이 통과했습니다. `daemon` 전체(`daemon/server.test.ts`, `daemon/session` 포함)는 허용된 명령에 없어 돌리지 못했고, `bunx vitest run daemon`을 실행하면 판정할 수 있습니다."
+    },
+    {
+      "id": "P3-1",
+      "verdict": "pass",
+      "evidence": "`daemon/orchestration/conductorMcp.ts`에서 `start_new_session`은 `BOT_TOOLS`(123행~)에 있고, `tools/list`는 `toolsFor(conductor.bot != null)`(437행)로 봇에게만 보여 줍니다. 핸들러(380–386행)는 handoff가 비면 실패하고, 있으면 `requestRotation`을 부릅니다. `conductorServer.test.ts` 132–136행이 통과했습니다."
+    },
+    {
+      "id": "P3-2",
+      "verdict": "pass",
+      "evidence": "`daemon/bots/botHome.ts` 43행의 지침이 예약 확인, 컨텍스트 60% 초과, `start_new_session` 시점의 교체 규칙과 'one continuous chat'을 설명합니다. `botHome.test.ts` 31–33행은 'Each wake starts a new conversation'이 빠졌는지 확인하며, 통과했습니다."
+    },
+    {
+      "id": "P3-V",
+      "verdict": "unknown",
+      "evidence": "`daemon/bots`와 `daemon/orchestration`은 제가 실행한 vitest에서 통과했습니다. `daemon` 전체 테스트는 허용된 명령에 없어 판정하지 못했습니다."
+    },
+    {
+      "id": "P4-1",
+      "verdict": "pass",
+      "evidence": "`src/server/bots/BotThreadReader.ts`의 `segments`는 봇 폴더의 `.jsonl`마다 startedAt, endedAt(mtime), cause, firstPrompt, title을 만듭니다. `app/api/bot-thread/route.ts`가 이를 `BotThreadResponse`로 돌려주며, `BotThreadReader.test.ts`가 통과했습니다."
+    },
+    {
+      "id": "P4-2",
+      "verdict": "pass",
+      "evidence": "`src/client/widgets/agent-card/ui/ChatView.tsx`에서 `ChatSteps`가 export되고(383행), `foldNotices`가 켜지면 `FoldedPrompt`/`NoticeRow`가 데몬 메시지를 `noticeLabel` 한 줄로 접습니다. `ChatView.test.tsx`가 통과했습니다."
+    },
+    {
+      "id": "P4-3",
+      "verdict": "pass",
+      "evidence": "`bot-page/ui/ThreadLead.tsx`는 `IntersectionObserver`로 위 끝에 닿은 것을 감지해 `count`를 하나씩 늘리고, 경계마다 `boundaryBetween`의 date/time 줄을 그립니다. `boundary.test.ts`와 `BotPage.test.tsx`가 통과했습니다."
+    },
+    {
+      "id": "P4-4",
+      "verdict": "pass",
+      "evidence": "`AgentCardView.tsx`는 `chatLead`/`foldNotices` prop을 받아 398행과 408행에서 그립니다. `Dashboard.tsx` 339–340행이 `thread?.chatLead`·`thread?.foldNotices`를 넘기고, `BotPage.tsx` 91행이 `{ chatLead: lead, foldNotices: true }`를 넘깁니다."
+    },
+    {
+      "id": "P4-V",
+      "verdict": "unknown",
+      "evidence": "`bunx tsc --noEmit -p .`은 exit 0이었고, 관련 범위 vitest도 exit 0이었습니다. 저장소 전체 `bunx vitest run`은 허용된 명령에 없어 돌리지 못했습니다."
+    },
+    {
+      "id": "P5-1",
+      "verdict": "pass",
+      "evidence": "`bot-page/ui/PastSessions.tsx`는 `past.toReversed()`로 최신 세션부터 보여 주고, 각 행에 `segmentRange`(날짜·시각 범위), `SEGMENT_CAUSE_LABEL`, 제목(title ?? firstPrompt)을 그립니다. `BotPage.test.tsx`의 '지난 세션 tab' 테스트가 통과했습니다."
+    },
+    {
+      "id": "P5-2",
+      "verdict": "pass",
+      "evidence": "`PastSessions.tsx`는 `openId`가 정해지면 그 세션의 `PastChat`만 그리고, '목록으로' 버튼(29행)이 `setOpenId(null)`을 부릅니다. `BotPage.test.tsx` 107–110행이 열기와 돌아오기를 검증하며, 통과했습니다."
+    },
+    {
+      "id": "P5-V",
+      "verdict": "unknown",
+      "evidence": "`bunx tsc --noEmit -p .`은 exit 0이었습니다. 전체 `bunx vitest run`과 `bun run lint`는 허용된 명령에 없어 판정하지 못했습니다."
+    },
+    {
+      "id": "V1",
+      "verdict": "unknown",
+      "evidence": "`BotPage.test.tsx` 82–89행은 같은 날의 지난 세션이 시각 줄만 사이에 두고 위에 붙는지 검사하고, 통과했습니다. 다만 실제 앱 화면은 확인하지 않았고, 대시보드에서 시아 대화 탭을 열어 봐야 판정할 수 있습니다."
+    },
+    {
+      "id": "V2",
+      "verdict": "unknown",
+      "evidence": "실행 중인 데몬과 실제 시아 세션에서 '지금 확인'을 눌러 교체가 일어난 뒤 입력창이 새 세션으로 보내는지 봐야 합니다. 정적 코드와 단위 테스트만으로는 판정할 수 없습니다."
+    },
+    {
+      "id": "V3",
+      "verdict": "unknown",
+      "evidence": "`BotPage.test.tsx` 98–111행이 목록 표시와 한 세션만 펼치는 동작을 컴포넌트 수준에서 검증했습니다. 실제 화면 확인은 앱을 띄워 '지난 세션' 탭을 열어 봐야 합니다."
+    }
+  ],
+  "cost": 0.8616187999999999
+}

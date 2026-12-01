@@ -15,7 +15,8 @@ beforeAll(async () => {
   route = await import("../app/api/todos/route");
 });
 
-const post = (body: unknown) => route.POST(new Request("http://127.0.0.1/api/todos", { method: "POST", body: JSON.stringify(body) }));
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  route.POST(new Request("http://127.0.0.1/api/todos", { method: "POST", body: JSON.stringify(body), headers }));
 
 describe("/api/todos", () => {
   it("round-trips a card through GET and POST into TODO_FILE", async () => {
@@ -31,5 +32,19 @@ describe("/api/todos", () => {
   it("answers 400 for an unknown op and 409 for a refused rule", async () => {
     expect((await post({ type: "nope" })).status).toBe(400);
     expect((await post({ type: "status-delete", statusId: "st-done" })).status).toBe(409);
+  });
+
+  it("writes activity as the actor a daemon names in the header, and as me otherwise", async () => {
+    const created = (await (await post({ type: "card-create", title: "기록" })).json()) as TodoResponse;
+    const cardId = created.ok ? created.createdId! : "";
+    await post({ type: "card-activity", cardId, text: "일꾼이 한 차례를 끝냄" }, { "x-todo-actor": "system" });
+    await post({ type: "card-activity", cardId, text: "버그로 분류" }, { "x-todo-actor": "sia" });
+    const forged = (await (await post({ type: "card-activity", cardId, text: "손으로 적음" }, { "x-todo-actor": "root" })).json()) as TodoResponse;
+    const card = forged.ok ? forged.board.cards.find((each) => each.id === cardId) : undefined;
+    expect(card?.activity.map((line) => [line.actor, line.text])).toEqual([
+      ["system", "일꾼이 한 차례를 끝냄"],
+      ["sia", "버그로 분류"],
+      ["user", "손으로 적음"],
+    ]);
   });
 });

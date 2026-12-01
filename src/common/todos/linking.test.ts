@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultBoard, moveCard, restoreCard } from "./board";
+import { defaultBoard, moveCard, restoreCard, NEW_CARD_FIELDS } from "./board";
 import { applyTodoOp } from "./ops";
 import { ARCHIVE_AFTER_MS, archiveDue, linkSessions, linkWorktrees, type LinkableSession, type LinkableWorktree } from "./linking";
 import type { TodoBoard, TodoCard } from "./types";
@@ -29,6 +29,7 @@ function card(overrides: Partial<TodoCard>): TodoCard {
     startDate: null,
     jiraParent: null,
     jiraParentChecked: false,
+    ...NEW_CARD_FIELDS,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,

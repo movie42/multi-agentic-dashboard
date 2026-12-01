@@ -1,0 +1,164 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { handoffText } from "@/common/bots/thread";
+import type { ActivityStep } from "@/common/sessions/types";
+import { ChatTurnLens } from "@/client/shared/lib/chatTurnLens";
+import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
+import { ChatSteps } from "./ChatView";
+
+const prompt = (id: string, text: string): ActivityStep => ({ kind: "prompt", id, at: null, text });
+const tool = (id: string, name: string, summary: string, status: "ok" | "running" | "error" = "ok"): ActivityStep => ({
+  kind: "tool",
+  id,
+  at: null,
+  name,
+  summary,
+  detail: `${name} detail`,
+  document: null,
+  result: `${name} result`,
+  status,
+});
+
+describe("ChatSteps", () => {
+  it("draws what the person typed as a bubble", () => {
+    render(<ChatSteps steps={[prompt("p", "안녕")]} working={false} />);
+    expect(screen.getByText("안녕")).toBeTruthy();
+  });
+
+  it("folds a daemon message into one line naming what it was, with the full text inside", () => {
+    const check = "[Agent Control] Time for your hourly check (x).\n\nWhat to read…";
+    render(<ChatSteps steps={[prompt("c", check)]} working={false} />);
+    expect(screen.getByText("예약 확인")).toBeTruthy();
+    expect(screen.getByText(/What to read…/).closest("details")).toBeTruthy();
+  });
+
+  it("shows the person's message a wake carried as their bubble, under a folded handoff line", () => {
+    const text = handoffText("wake", { kind: "excerpt", text: "- 사람: 옛날" }, "회의 뭐였지?");
+    render(<ChatSteps steps={[prompt("h", text)]} working={false} />);
+    expect(screen.getByText("앞 대화 이어받음")).toBeTruthy();
+    expect(screen.getByText("회의 뭐였지?").tagName).toBe("P");
+  });
+
+  it("folds daemon messages in every chat, not only the bot's", () => {
+    render(<ChatSteps steps={[prompt("c", "[Agent Control] 무엇인가 다른 알림")]} working={false} />);
+    expect(screen.getByText("알림")).toBeTruthy();
+    expect(screen.getByText("[Agent Control] 무엇인가 다른 알림").closest("details")?.open).toBe(false);
+  });
+
+  it("folds back-to-back tool calls into one line naming how many ran, each tool's count and the latest call", async () => {
+    render(<ChatSteps steps={[tool("t1", "Read", "seen.json"), tool("t2", "Bash", "ls"), tool("t3", "Read", "a.ts")]} working={false} />);
+    const line = screen.getByText("도구 3번 실행").closest("summary")!;
+    expect(line.textContent).toContain("Read ×2 · Bash");
+    expect(line.textContent).toContain("a.ts");
+    const group = line.closest("details")!;
+    expect(group.open).toBe(false);
+    await userEvent.click(line);
+    expect(group.open).toBe(true);
+    expect(within(group).getByText("ls")).toBeTruthy();
+  });
+
+  it("shows a lone tool call as its own line with the tool and what it ran on, not folded under a count", () => {
+    render(<ChatSteps steps={[tool("t1", "Bash", "ls")]} working={false} />);
+    expect(screen.queryByText(/도구 \d+번 실행/)).toBeNull();
+    const line = screen.getByText("ls").closest("summary")!;
+    expect(within(line).getByText("Bash")).toBeTruthy();
+  });
+
+  it("says how many failed and what ran last on the folded line", () => {
+    render(<ChatSteps steps={[tool("t1", "Read", "a.ts", "error"), tool("t2", "Bash", "bun test", "running")]} working />);
+    const line = screen.getByText("도구 2번 실행").closest("summary")!;
+    expect(within(line).getByText("실패 1")).toBeTruthy();
+    expect(line.textContent).toContain("bun test");
+  });
+
+  it("folds a worker's report into one line naming its worktree, how it ended and its first line", () => {
+    const report = "[Agent Control] 세션 abc (/repo/wt)이 할 일을 마치고 보고했어요.\n\n환불 버튼 테스트 3개 추가하고 통과\n\n자세한 내용…";
+    render(<ChatSteps steps={[prompt("r", report)]} working={false} />);
+    const line = document.querySelector("[data-chat-steps] > li > details > summary")?.textContent ?? "";
+    expect(line).toContain("wt");
+    expect(line).toContain("끝냄");
+    expect(line).toContain("환불 버튼 테스트 3개 추가하고 통과");
+  });
+
+  it("shows what Claude thought in the open, labelled as a thought", () => {
+    render(<ChatSteps steps={[{ kind: "thinking", id: "k", at: null, text: "I need to remember the cat's name" }]} working={false} />);
+    const thought = screen.getByText("I need to remember the cat's name");
+    expect(thought.closest("details")).toBeNull();
+    expect(within(thought.closest("li")!).getByText("생각")).toBeTruthy();
+  });
+
+  it("fades a turn nobody typed, such as a scheduled check, and keeps the person's turns as they are", () => {
+    const steps: ActivityStep[] = [
+      prompt("c", "[Agent Control] Time for your hourly check (x)."),
+      { kind: "text", id: "c-answer", at: null, text: "정리했어요" },
+      prompt("p", "고마워"),
+      { kind: "text", id: "p-answer", at: null, text: "천만에요" },
+    ];
+    render(<ChatSteps steps={steps} working={false} />);
+    expect(screen.getByText("정리했어요").closest("[data-quiet]")).not.toBeNull();
+    expect(screen.getByText("천만에요").closest("[data-quiet]")).toBeNull();
+    expect(screen.getByText("고마워").closest("[data-quiet]")).toBeNull();
+  });
+
+  it("groups each worker's reports into one line at its latest report, with the bot's turns after them inside", () => {
+    const report = (id: string, worker: string, body: string) => prompt(id, `[Agent Control] 세션 ${worker} (/repo/${worker}-tree)이 할 일을 마치고 보고했어요.\n\n${body}`);
+    const answer = (id: string, text: string): ActivityStep => ({ kind: "text", id, at: null, text });
+    const steps: ActivityStep[] = [
+      report("r1", "wa", "첫 보고"),
+      answer("t1", "A 카드 고침"),
+      report("r2", "wb", "B 보고"),
+      answer("t2", "B 카드 고침"),
+      report("r3", "wa", "둘째 보고"),
+      { kind: "question", id: "q1", at: null, status: "running", questions: [{ question: "배포할까요?", header: "", options: [{ label: "네", description: "" }], multiSelect: false }], answers: null },
+      answer("t3", "A 끝"),
+    ];
+    render(
+      <ChatWorkerLabel.Provider value={(sessionId) => (sessionId === "wa" ? "환불 버튼" : null)}>
+        <ChatSteps steps={steps} working={false} />
+      </ChatWorkerLabel.Provider>,
+    );
+    const lines = [...document.querySelectorAll("[data-chat-steps] > li > details > summary")].map((summary) => summary.textContent ?? "");
+    expect(lines).toEqual([expect.stringContaining("wb-tree"), expect.stringContaining("환불 버튼")]);
+    expect(lines[0]).toContain("끝냄");
+    expect(lines[0]).toContain("B 보고");
+    expect(lines[1]).toContain("둘째 보고");
+    expect(lines[1]).toContain("보고 2");
+    expect(screen.getByText("A 카드 고침").closest("details")?.open).toBe(false);
+    expect(screen.getByText("배포할까요?").closest("details")).toBeNull();
+  });
+
+  it("marks only the card still waiting for the person, not the answered one or one they typed past", () => {
+    const card = (id: string, answered: boolean): ActivityStep => ({
+      kind: "ui",
+      id,
+      at: null,
+      surfaceId: id,
+      status: "ok",
+      action: answered ? { surfaceId: id, name: "choose", context: {} } : null,
+      messages: [
+        { version: "1.0", createSurface: { surfaceId: id, catalogId: "https://agent-control.local/a2ui/catalog/v1" } },
+        { version: "1.0", updateComponents: { surfaceId: id, components: [{ id: "root", component: "Text", text: `카드 ${id}` }] } },
+      ],
+    });
+    const { container } = render(
+      <ChatSteps steps={[card("old", false), prompt("p", "그냥 진행해"), card("done", true), card("live", false)]} working={false} terminalHandle="term-1" />,
+    );
+    const waiting = [...container.querySelectorAll("[data-waiting-ask]")];
+    expect(waiting).toHaveLength(1);
+    expect(within(waiting[0] as HTMLElement).getByText("카드 live")).toBeTruthy();
+  });
+
+  it("keeps only the rows a screen's lens keeps, and draws what it puts before a turn", () => {
+    const steps = [prompt("p1", "쿠폰"), { kind: "text" as const, id: "a1", at: null, text: "쿠폰 답" }, prompt("p2", "스크롤"), { kind: "text" as const, id: "a2", at: null, text: "스크롤 답" }];
+    render(
+      <ChatTurnLens.Provider value={() => ({ keep: new Set(["p2", "a2"]), heads: new Map([["p2", <span key="chip">스크롤 칩</span>]]) })}>
+        <ChatSteps steps={steps} working={false} />
+      </ChatTurnLens.Provider>,
+    );
+    expect(screen.queryByText("쿠폰 답")).toBeNull();
+    expect(screen.getByText("스크롤 답")).toBeTruthy();
+    expect(screen.getByText("스크롤 칩")).toBeTruthy();
+  });
+});
+

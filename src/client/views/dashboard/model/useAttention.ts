@@ -14,7 +14,8 @@ const ARRIVAL_LABEL: Partial<Record<AgentState, string>> = {
 };
 
 function notify(agent: AgentCard, label: string, onOpen: (agent: AgentCard) => void) {
-  const title = `${label} · ${agent.repo}`;
+  // sia runs outside every project, so her notification carries her name where a session shows its project.
+  const title = `${label} · ${agent.orchestration?.conductor?.bot ?? agent.repo}`;
   const body = (parseMessage(agent.lastMessage)?.lead ?? agent.prompt ?? "").slice(0, 180);
   // The desktop app routes through the main process: a renderer-side window.focus() cannot raise
   // a hidden or minimized window, so the click would land on a board nobody can see.

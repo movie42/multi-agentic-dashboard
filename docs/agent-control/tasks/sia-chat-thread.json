@@ -1,0 +1,1381 @@
+{
+  "id": "sia-chat-thread",
+  "title": "시아 대화를 한 채팅방으로 잇고, 세션은 뒤에서 자동으로 나누기",
+  "type": "기능 개발",
+  "branch": "feat/sia-bot",
+  "links": [],
+  "stages": {
+    "grill": {
+      "blocks": [
+        {
+          "type": "text",
+          "title": "지금 동작",
+          "html": "시아 세션이 살아 있으면 사람의 말 · 예약 확인 · 지휘자 보고가 전부 그 한 세션으로 들어가요(<code>daemon/bots/BotWaker.ts:35-39</code>). 세션이 끝난 경우에만 새 대화로 깨어나고, 저절로 닫는 코드는 없어요. 그래서 컨텍스트가 계속 쌓이고, 시아 지침의 ‘Each wake starts a new conversation’(<code>daemon/bots/botHome.ts:44</code>)과도 실제가 달라요.<br><br>채팅 화면은 Claude 대화 기록 파일 하나(세션 하나)만 읽어요(<code>app/api/chat/route.ts</code> → <code>TranscriptTailReader</code>). 세션이 바뀌면 이전 대화는 화면에서 사라져요."
+        },
+        {
+          "type": "table",
+          "title": "세션을 나누는 시점 — 후보 비교",
+          "sub": "[[R1-Q1]]에서 고르는 표예요",
+          "columns": [
+            "후보",
+            "언제 나뉘나",
+            "장점",
+            "단점"
+          ],
+          "rows": [
+            [
+              "A. 예약 확인 때 + 시아 스스로 요청",
+              "평일 8–17시 매 정시 확인 때 시아가 쉬고 있으면 새 세션으로 확인을 시작해요. 시아가 한 주제를 끝냈다고 판단하면 도구로 교체를 요청해요",
+              "확인마다 Slack · Jira를 읽느라 쌓이는 큰 결과가 다음 확인으로 넘어가지 않아요. 시각이 정해져 있어 예측하기 쉬워요",
+              "근무 시간에는 한 시간마다 나뉘어서, 10시에 하던 이야기를 11시 넘어 이어 가면 시아는 넘겨주기 글로만 기억해요. 주말 · 저녁에 대화만 길게 하면 나뉘지 않아요"
+            ],
+            [
+              "B. A + 컨텍스트 크기 안전망",
+              "A에 더해, 대화가 일정 크기(예: 기록 파일 300KB)를 넘으면 시아가 다음에 쉴 때 나눠요",
+              "A의 장점에 더해 확인이 없는 주말 · 저녁의 긴 대화도 막아요",
+              "기준 크기는 어림값이라 처음에는 조정이 필요해요"
+            ],
+            [
+              "C. 몇 시간 쉬면 교체",
+              "시아가 정한 시간(예: 3시간) 동안 아무 일도 안 하면 다음 말이 올 때 새 세션으로 받아요",
+              "대화 흐름이 가장 덜 끊겨요",
+              "매시 확인이 쉼을 깨서 근무 시간에는 거의 나뉘지 않아요. 확인 결과가 그대로 쌓여요"
+            ],
+            [
+              "D. 컨텍스트 크기만",
+              "대화가 일정 크기를 넘으면 다음 쉴 때 나눠요",
+              "필요할 때만 나뉘어요",
+              "언제 나뉠지 사람이 예측하기 어렵고, 확인 결과처럼 쓸모없는 내용도 크기가 찰 때까지 남아요"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "style": "bridge",
+          "html": "나누는 방법은 질문하지 않고 정했어요: 데몬이 쉬는 시아를 끝내고 같은 봇 폴더에서 새 Claude를 열어요. 시아가 연 지휘자들의 보고 선과 범위는 새 세션으로 옮겨서, 교체 중에 온 보고도 새 시아가 받아요. 새로 열 때마다 시스템 문구에 그 시점의 MEMORY.md가 다시 들어가요."
+        },
+        {
+          "type": "table",
+          "title": "보고를 묶는 자리 — 후보 비교",
+          "sub": "[[R2-Q4]]에서 고르는 표예요. 지금은 보고가 올 때마다 사람 말풍선처럼 긴 글로 끼어들어요.",
+          "columns": [
+            "후보",
+            "보이는 모습",
+            "장점",
+            "단점"
+          ],
+          "rows": [
+            [
+              "A. 일마다 한 줄, 가장 최근 보고 자리로",
+              "같은 일의 새 보고가 오면 그 일의 한 줄이 채팅 맨 아래로 내려오고, 앞선 보고들은 그 한 줄 안에 접혀요",
+              "새 소식이 늘 맨 아래에 있어 놓치지 않아요. 일 하나에 한 줄이라 여럿을 맡겨도 뒤섞이지 않아요",
+              "같은 일의 앞선 보고가 원래 시각 자리에서 사라져요(펼치면 보여요)"
+            ],
+            [
+              "B. 맡긴 자리 아래에 모음",
+              "시아가 지휘자를 연 자리(start_conductor) 아래에 그 일의 보고가 모두 붙어요",
+              "무엇을 맡겼고 어떻게 됐는지가 한 자리에 모여요",
+              "새 보고가 위쪽 옛 자리에 붙어서, 맨 아래만 보는 사람은 놓쳐요"
+            ],
+            [
+              "C. 보고 자리마다 한 줄로 접기만",
+              "보고가 온 자리마다 ‘A 작업: …’ 한 줄로 접혀요",
+              "시간 순서가 그대로 남아요",
+              "여럿을 맡기면 한 줄씩이라도 서로 섞여서 줄어들 뿐 뒤섞임은 그대로예요"
+            ]
+          ]
+        }
+      ],
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/01",
+          "from": "사용자 요청 12/01 — 시아 대화를 하나로 잇고 세션은 자동으로 나누기",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "시아의 세션을 언제 새로 나눌까요?",
+              "intent": "너무 자주 나누면 사람이 하던 이야기를 시아가 잊고, 너무 드물게 나누면 지금처럼 컨텍스트가 쌓여요. 어느 쪽을 더 막을지가 교체 시점을 정해요.",
+              "decision": "시아의 세션은 세 때에 새로 나눠요. 예약 확인 시각(‘지금 확인’ 포함)에 시아가 쉬고 있으면 새 세션으로 확인을 시작하고, 시아가 한 주제를 끝냈다고 판단해 start_new_session 도구를 부르면 그 차례가 끝난 뒤 나누고, 컨텍스트가 60%를 넘은 채 차례를 끝내면 그때도 나눠요. 일하는 중이거나 권한을 기다리는 중에는 나누지 않고 다음 기회로 미뤄요.",
+              "reason": {
+                "text": "정해진 시각 교체로 확인 결과가 쌓이지 않게 하고, 확인이 없는 저녁 · 주말의 긴 대화는 크기 안전망으로 막는다(추천안을 그대로 고름).",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P2-2]] [[P2-3]] [[P2-4]] [[P3-1]]"
+            },
+            {
+              "id": "Q2",
+              "title": "새 세션은 직전 세션에서 무엇을 이어받을까요?",
+              "intent": "사람은 한 채팅방으로 보기 때문에 ‘아까 그거’라고 말을 이어 가요. 새 시아가 직전 대화를 얼마나 아느냐가 그 말을 알아듣는지를 정해요.",
+              "decision": "새 세션은 시스템 문구에 그 시점의 MEMORY.md를 받고, 첫 메시지로 넘겨주기 글을 받아요. 데몬이 직전 대화 기록에서 최근 5차례의 ‘받은 말 → 시아 답’을 잘라 붙이고, 시아가 start_new_session으로 직접 교체를 요청했을 때는 그 요청에 쓴 넘겨주기 글을 대신 넣어요. 시아가 쉬다가 깨어날 때도 마지막 대화에서 같은 발췌를 붙여요.",
+              "reason": {
+                "text": "교체가 늦어지지 않으면서, 시아가 정리할 기회가 있을 때는 시아의 글을 쓴다(추천안을 그대로 고름).",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P1-2]] [[P2-2]]"
+            },
+            {
+              "id": "Q3",
+              "title": "채팅방 안에서 세션이 바뀐 곳은 어떻게 보일까요?",
+              "intent": "경계를 완전히 숨기면 시아가 앞 이야기를 잊었을 때 사람이 이유를 모르고, 크게 보이면 ‘닫혔다’로 읽혀요. 그 사이 어디에 둘지 정해야 해요.",
+              "decision": "이어진 채팅방에서 날짜가 바뀌는 자리에는 카카오톡처럼 가운데 날짜 줄(‘12월 1일 화요일’)을 넣고, 같은 날 안의 세션 경계에는 옅은 시각 줄(‘오후 2:00’)만 넣어요. 닫힘이나 새 대화라는 말은 쓰지 않아요. 데몬이 시아에게 보낸 메시지(예약 확인, 넘겨주기, 보고)는 시아 채팅방에서 사람 말풍선이 아니라 한 줄 알림으로 접어 보여요.",
+              "reason": {
+                "text": "닫힘으로 읽히지 않게 하면서, 지난 세션 모아보기에서 그 시각으로 구간을 찾을 수 있게 한다(추천안을 그대로 고름).",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P4-1]] [[P4-3]]"
+            },
+            {
+              "id": "Q4",
+              "title": "‘지난 세션 모아보기’는 어디에 두고, 고르면 무엇을 보여 줄까요?",
+              "intent": "채팅방은 길어질수록 스크롤로 특정 날을 찾기 어려워요. 모아보기가 어디서 열리고 고른 뒤 어디로 가는지가 찾는 수고를 정해요.",
+              "decision": "시아 화면의 탭을 ‘대화 · 지난 세션 · 설정’으로 늘려요. 지난 세션 탭은 최근 것부터 날짜 · 시각 범위, 시작 이유(사람 · 예약 확인 · 보고 · 정리 등), Claude가 붙인 제목이나 첫 메시지를 한 줄씩 보여 주고, 고르면 그 탭 안에서 그 세션만 펼쳐 보여요. ‘목록으로’로 돌아와요.",
+              "reason": {
+                "text": "긴 채팅방을 그 자리까지 불러올 필요 없이 한 번에 돌아올 수 있다(추천안을 그대로 고름).",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P5-1]] [[P5-2]]"
+            }
+          ]
+        },
+        {
+          "id": "R2",
+          "askedAt": "12/01",
+          "from": "사용자 요청 12/01 — 범위 추가: 꼬리질문, 보고 묶기",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "꼬리질문은 어디까지 읽을 수 있게 할까요?",
+              "intent": "시아 채팅에는 Slack · Jira 요약이 많아서 ‘이 글 원문이 뭐였지?’ 같은 질문이 자주 나올 거예요. 꼬리질문이 무엇을 읽을 수 있느냐가 그런 질문에 답하느냐를 정해요.",
+              "decision": "꼬리질문은 파일 읽기 · 찾기(Read · Grep · Glob)와 웹 읽기(WebFetch · WebSearch)만 써요. 연결된 서비스(MCP)는 모두 끄고 시작해요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: 파일 읽기 · 찾기에 웹 읽기(WebFetch · WebSearch)까지만 여는 것을 추천해요. 쓰는 도구가 섞일 걱정이 없고, 링크가 있는 공개 페이지는 열어 볼 수 있어요. Slack · Jira 원문이 필요하면 ‘본 대화로 보내기’로 시아에게 넘겨요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P6-1]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q2",
+              "title": "‘본 대화로 보내기’는 무엇을 보낼까요?",
+              "intent": "보낸 글은 시아가 그대로 믿고 움직여요. 사람이 보내기 전에 내용을 보고 고칠 수 있느냐가 시아에게 엉뚱한 결론이 넘어가는 것을 막아요.",
+              "decision": "‘본 대화로 보내기’는 변경 화면과 같은 흐름이에요: 결론 초안을 받아 사람이 고친 뒤 보내고, 보낸 글에는 고른 대목과 질문이 함께 붙어요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: 변경 화면과 같은 흐름을 추천해요. 결론 초안을 받아 고친 뒤 보내고, 보낸 글에는 고른 대목과 질문이 함께 붙어요. 같은 일은 앱 안에서 한 가지 방식으로 하게 돼요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P6-4]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q3",
+              "title": "꼬리질문은 어느 화면에서 쓸 수 있게 할까요?",
+              "intent": "지난 세션 탭에서 옛 대화를 읽다가 묻고 싶을 때도 있어요. 어디서 열리느냐가 그 경우를 받는지를 정해요.",
+              "decision": "꼬리질문은 대화 탭과 지난 세션 탭 모두에서 쓰고, 스레드는 말풍선에 붙어서 두 곳에 똑같이 보여요. 드래그가 말풍선 두 개에 걸치면 시작한 말풍선에 붙어요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: 대화 탭과 지난 세션 탭 모두에서 쓰고, 같은 말풍선의 스레드는 두 곳에 똑같이 보이게 하는 것을 추천해요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P6-2]] [[P6-3]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q4",
+              "title": "묶은 보고 한 줄은 채팅의 어디에 둘까요?",
+              "intent": "맡긴 자리에 모으면 일의 앞뒤가 한눈에 보이지만 새 보고를 놓치기 쉽고, 맨 아래로 내리면 놓치지 않지만 맡긴 자리와 떨어져요. 무엇을 지킬지 정해야 묶음 자리가 정해져요.",
+              "decision": "묶은 보고는 일마다 한 줄이고, 같은 일의 새 보고가 오면 그 한 줄이 가장 최근 보고 자리로 내려와요. 앞선 보고는 그 안에 접혀요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: A를 추천해요. 새 소식이 늘 맨 아래에 있고, 일 하나가 한 줄만 차지해서 여럿을 맡겨도 뒤섞이지 않아요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P7-2]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q5",
+              "title": "보고를 받고 시아가 한 일도 묶음 안에 넣을까요?",
+              "intent": "보고가 오면 시아가 한 차례 돌아서 카드를 고치고 한두 줄 답을 써요. 그 차례가 본 대화에 그대로 남으면 보고를 접어도 채팅은 여전히 뒤섞여요.",
+              "decision": "보고에 이어진 시아의 차례는 통째로 묶음 안에 넣고, 그 차례에서 사람에게 묻는 것(질문 카드 · 권한 대기)만 본 대화에 남겨요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: 보고에 이어진 시아의 차례는 통째로 묶음 안에 넣고, 시아가 그 차례 안에서 사람에게 묻거나 정할 것을 남겼을 때(질문 카드, 권한 대기)만 본 대화에 그대로 두는 것을 추천해요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P7-2]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q6",
+              "title": "묶은 보고 한 줄에는 무엇을 적을까요?",
+              "intent": "한 줄만 보고 펼칠지 말지 정하게 되니, 그 한 줄이 무슨 일이고 지금 어떤 상태인지를 말해야 해요.",
+              "decision": "묶은 보고 한 줄에는 카드 제목(없으면 워크트리 이름), 보고 종류, 보고 첫 줄, 보고 개수를 적어요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: 카드 제목(없으면 워크트리 이름) + 보고 종류 + 보고 첫 줄 앞부분을 추천해요. 시아에게 의존하지 않아 늘 채워지고, 보고 개수도 함께 적어요(예: ‘환불 버튼 · 끝냄 · 테스트 3개 추가하고 통과 · 보고 2’).",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P7-1]] [[P7-2]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q7",
+              "title": "지난 대화를 키워드로 찾는 칸을 ‘지난 세션’ 탭에 둘까요?",
+              "intent": "기록이 일주일만 지나도 목록을 넘기며 찾기 어려워져요. 검색 결과를 무엇 단위로 보여 주고 누르면 어디로 가는지가 찾는 수고를 정해요.",
+              "decision": "지난 세션 탭 위에 검색 칸을 두고, 결과는 말 단위(날짜 · 누가 · 찾은 말 앞뒤)로 보여 줘요. 누르면 그 세션을 펼치고 그 말로 내려가 표시해요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: 지난 세션 탭 위에 검색 칸을 두고, 결과는 말풍선 단위(날짜 · 누가 · 찾은 말 앞뒤 문장)로 보여 주는 것을 추천해요. 누르면 그 세션을 펼치고 그 말풍선으로 내려가서 표시해요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P8-6]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            },
+            {
+              "id": "Q8",
+              "title": "데몬을 bun으로 돌린 뒤 데몬 테스트는 어떻게 돌릴까요?",
+              "intent": "테스트가 실제로 도는 런타임과 데몬이 도는 런타임이 다르면, 테스트는 통과하는데 데몬은 죽는 일이 생겨요(이번에 Node로 실행할 때 한 번 겪었어요). 무엇을 어디서 돌리느냐가 그 틈을 얼마나 막는지를 정해요.",
+              "decision": "로직 테스트는 vitest로 돌리고, bun 전용인 터미널 · DB 어댑터는 경계에 가짜를 끼워 vitest에서 시험하면서 같은 DB 테스트를 bun test로도 돌려 확인해요.",
+              "reason": {
+                "text": "추천안을 그대로 골랐어요(12/01 앱 문서 패널). 지키려던 것: A를 추천해요. 로직 테스트는 지금처럼 vitest 하나로 돌리고, bun 전용인 터미널 어댑터와 DB 어댑터만 작은 bun test 파일로 실제 bun 위에서 확인해요. bun test test 명령에 붙여서 한 번에 돌게 해요. 대부분의 테스트를 옮기지 않아도 되고, bun에서만 생기는 문제도 어댑터 자리에서 잡혀요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P9-5]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "recommended": "a"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "모든 Phase 끝",
+      "conclusion": [
+        "데몬이 쉬는 시아를 새 Claude로 바꾸고, 지휘자들의 보고 선 · 범위 · 대기 메시지를 새 세션으로 옮겨요([[P2]]).",
+        "교체는 예약 확인 때, 시아의 요청 뒤, 컨텍스트 60% 초과 뒤에 일어나고, 새 세션은 넘겨주기 글로 시작해요([[P2]] [[P3]]).",
+        "앱 서버는 시아 폴더의 대화 기록 파일들을 세션 목록으로 읽어서, 시아 채팅방이 지난 세션을 위로 이어 붙여 보여 줘요([[P1]] [[P4]]).",
+        "지난 세션 탭에서 세션 하나를 골라 그것만 펼쳐 봐요([[P5]]).",
+        "구현 끝: 데몬이 쉬는 시아를 예약 확인 · 시아의 요청 · 컨텍스트 60% 초과 때 새 세션으로 바꾸고, 시아 화면은 지난 세션을 위로 이어 붙이며 지난 세션 탭에서 하나씩 펼쳐 봐요. 데몬을 다시 켜야 반영돼요.",
+        "범위 추가(12/01): 현재 범위 다음에 꼬리질문(Phase 6), 그다음 보고 묶기(Phase 7)를 해요. 두 Phase는 [[R2]] 답을 받은 뒤 시작해요.",
+        "Phase 8 끝: 데몬이 시아의 세션 목록과 말을 bots.db에 담고 한국어 검색이 돼요. 시아 화면을 열 때와 시아가 한 차례를 끝낼 때마다 옮겨 담아요. 검색 칸은 [[R2-Q7]] 답을 기다려요.",
+        "런타임(12/01 사람 결정): 데몬을 Node에서 bun으로 바꾸는 것을 남은 일 중 가장 먼저 해요([[P9]]). DB는 데몬 안의 bun:sqlite로 바꾸고, Electron 안의 Next 서버는 Node 그대로 두고 데몬 API로 읽어요.",
+        "Phase 9 끝: 데몬은 bun으로 돌고, 터미널은 bun 자체 PTY, DB는 bun:sqlite예요. node-pty는 뺐어요. 검증용 bun 데몬에서 터미널 출력 · 입력 · 크기 조절 · 종료를 확인했고, 실제 앱(bun run desktop) 확인은 실제 데몬을 다시 켜야 해서 사람 확인을 기다려요.",
+        "채팅 UI 개편(12/01 사람 결정): bun 전환 · DB 다음, 꼬리질문 · 보고 묶기 전에 ChatView를 문서형으로 바꿔요([[P10]]). 이미 만든 이어보기 화면도 새 모양에 맞춰요.",
+        "Phase 10 끝: 채팅이 문서형이 됐어요. 답은 바탕 위 글, 사람 말만 말풍선, 도구 · 알림 · 보고는 ‘›’ 한 줄로 접히고, 회색 박스 · 테두리 · 세로선은 없어요. 라이트 · 다크 전후 스크린샷은 [[P10-1]] · [[P10-6]]에 있어요.",
+        "Phase 6 · 7 끝: 시아 채팅방에서 드래그해 물어보는 꼬리질문과, 일꾼 보고를 일마다 한 줄로 묶는 보고 묶기가 동작해요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 공용 규칙과 데몬 바탕",
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "세션 목록 타입과 시작 이유 판정 — 첫 메시지로 사람 · 예약 확인 · 보고 · 카드 승인 · 넘겨주기(이유별)를 가름",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/bots/thread.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/common/bots/thread.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "넘겨주기 글 — 대화 기록에서 최근 5차례 ‘받은 말 → 답’을 잘라 붙이고, 시아의 글이 있으면 그것을 씀",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/handoff.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/handoff.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "Orchestration.handover — 옛 세션에 걸린 선 · 대기 메시지를 새 세션으로 옮기고, isFree로 쉬는지 판정",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/Orchestration.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/orchestration/Orchestration.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bunx vitest run src/common/bots daemon/bots daemon/orchestration</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 시아 세션 교체",
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "BotWaker.rotate — 쉬는 시아를 넘겨주기 글과 함께 새 세션으로 바꾸고 옛 세션을 닫음. 바쁘면 바꾸지 않음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotWaker.ts</code> · <code>daemon/bots/transcripts.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotWaker.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "교체 직전에 다시 쉬는지 확인하고, 그 사이 사람이 말을 걸었으면 바꾸지 않아요. 옛 세션의 범위(나중에 더한 워크트리 포함)를 새 세션이 그대로 받아요."
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "쉬다 깨어날 때도 마지막 대화 발췌를 첫 메시지에 붙임",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotWaker.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotWaker.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "예약 확인 · 지금 확인이 쉬는 시아를 새 세션으로 시작",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotChecks.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotChecks.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "예전에는 ‘지금 확인’이 쉬는 시아의 열린 세션으로 들어갔어요. 이제 쉬고 있으면 새 세션에서 시작해서, 이를 고정하던 서버 테스트를 새 동작으로 바꿨어요."
+                ]
+              ]
+            },
+            {
+              "id": "P2-4",
+              "title": "차례가 끝난 뒤 교체 — 시아의 요청이나 컨텍스트 60% 초과가 있으면 Stop 5초 뒤 여전히 쉬고 있을 때 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotWaker.ts</code> · <code>daemon/server.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotWaker.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "컨텍스트 크기는 기록 파일 크기 대신 Claude Code 상태줄이 알려 주는 컨텍스트 %로 재고, 60%에서 나눠요."
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bunx vitest run daemon</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 시아가 쓰는 도구와 지침",
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "start_new_session 도구 — 시아에게만 보이고, 넘겨주기 글을 받아 차례 뒤 교체를 예약",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/orchestration/conductorServer.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "시아 지침의 ‘Each wake starts a new conversation’을 실제 교체 규칙으로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/botHome.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/botHome.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bunx vitest run daemon</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 이어진 채팅방",
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "앱 서버의 세션 목록 — 시아 폴더의 대화 기록 파일마다 시작 · 끝 시각, 시작 이유, 첫 메시지, 제목",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotThreads.ts</code> · <code>daemon/bots/threadLines.ts</code> · <code>daemon/server.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotThreads.test.ts</code> · <code>daemon/bots/threadLines.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "채팅 행 그리기를 ChatSteps로 꺼내고, 데몬 메시지를 한 줄 알림으로 접는 옵션",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code> · <code>src/client/widgets/agent-card/index.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "daemon 메시지 접기는 시아 채팅방에서만 켜요. 다른 세션 채팅은 그대로예요. 넘겨주기에 사람이 쓴 말이 들어 있으면 접힌 한 줄 아래에 그 말을 사람 말풍선으로 보여 줘요."
+                ]
+              ]
+            },
+            {
+              "id": "P4-3",
+              "title": "지난 세션을 위로 이어 붙이는 ThreadLead — 위에 닿으면 하나씩 더 불러오고, 날짜 줄 · 시각 줄",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/ThreadLead.tsx</code> · <code>src/client/widgets/bot-page/model/boundary.ts</code> · <code>src/client/widgets/bot-page/api/threadQueries.ts</code> · <code>src/client/widgets/bot-page/index.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/bot-page/model/boundary.test.ts</code> · <code>src/client/widgets/bot-page/ui/BotPage.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "같은 층의 위젯끼리는 import할 수 없어서, 지난 대화의 행 그리기는 Dashboard가 ChatSteps로 그려 BotPage에 넘겨요(renderSession과 같은 방식)."
+                ]
+              ]
+            },
+            {
+              "id": "P4-4",
+              "title": "시아 카드 안 채팅 위에 ThreadLead를 끼움 — AgentCardView에 chatLead · foldNotices",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/AgentCardView.tsx</code> · <code>src/client/views/dashboard/ui/Dashboard.tsx</code> · <code>src/client/widgets/bot-page/ui/BotPage.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "시아가 쉬고 있을 때 보이던 ‘지금 쉬고 있어요. 말을 걸면 새 대화로 깨어나요.’ 문구를 지웠어요. 채팅방 아래 입력창만 남아요."
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bunx vitest run</code> · <code>bunx tsc --noEmit</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 지난 세션 탭",
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "‘지난 세션’ 탭 — 최근 것부터 날짜 · 시각 범위 · 시작 이유 · 제목",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/PastSessions.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/bot-page/ui/BotPage.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "고르면 그 세션만 펼치고 ‘목록으로’ 돌아옴",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/PastSessions.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/bot-page/ui/BotPage.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bunx vitest run</code> · <code>bunx tsc --noEmit</code> · <code>bun run lint</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P9",
+          "title": "Phase 9 · 데몬 런타임을 bun으로 (남은 일 중 가장 먼저)",
+          "items": [
+            {
+              "id": "P9-1",
+              "title": "bun 터미널 어댑터 — SessionRegistry의 PtyProcess를 Bun.spawn의 terminal로 구현(출력 · 입력 · 크기 조절 · 종료 · 종료 코드)",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/session/bunPty.ts</code>"
+                ],
+                [
+                  "결정",
+                  "bun 1.3.14에서 직접 확인: write · resize(24×80 → 40×120) · 종료 코드(exit 3 → 3) · kill(SIGTERM → 143)이 모두 돼요. 출력은 바이트로 오므로 한글이 조각나지 않게 이어 붙여 풀어요."
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/session/bunPty.test.ts</code> (가짜 bun으로 vitest)"
+                ],
+                [
+                  "결정",
+                  "bun 타입 패키지(@types/bun)는 넣지 않았어요. 넣으면 앱 전체의 fetch 타입이 바뀌어 다른 파일에서 타입 오류가 나서, 쓰는 bun API만 작은 인터페이스로 적고 실행 중인 Bun에서 꺼내 써요."
+                ],
+                [
+                  "결정",
+                  "세션을 닫을 때는 node-pty처럼 SIGHUP을 보내요. 대화형 zsh는 SIGTERM을 무시해요."
+                ]
+              ]
+            },
+            {
+              "id": "P9-2",
+              "title": "daemon/main.ts의 node-pty를 bun 터미널로 바꿈 — 세션과 받아쓰기 둘 다",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/main.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-3",
+              "title": "데몬을 띄우는 세 곳을 bun으로 — package.json daemon 스크립트, 앱 서버의 spawnDaemon(재시작 버튼 · 자동 실행), 데스크톱 빌드의 runner.json",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>package.json</code> · <code>src/server/runner/spawnDaemon.ts</code> · <code>scripts/build-desktop.mjs</code> · <code>desktop/main.mjs</code>"
+                ],
+                [
+                  "결정",
+                  "spawnDaemon이 Node 전용 옵션(--disable-warning)을 넘기고 있어서 bun에 맞게 바꿔요. Electron 안의 Next 서버는 Node 그대로예요."
+                ],
+                [
+                  "테스트",
+                  "<code>src/server/runner/spawnDaemon.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "runner.json의 키와 환경 변수 이름을 node에서 runtime으로 바꿨어요(RUNNER_NODE → RUNNER_RUNTIME). 데스크톱 빌드는 bun을 못 찾으면 멈춰요."
+                ]
+              ]
+            },
+            {
+              "id": "P9-4",
+              "title": "node-pty 의존성 정리 — package.json의 의존성 · trustedDependencies · postinstall chmod",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>package.json</code> · <code>bun.lock</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-5",
+              "title": "데몬 테스트 실행 방식",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "[[R2-Q8]] 추천안(A): 터미널은 SessionRegistry의 가짜 PTY, DB는 같은 코드가 Node에선 node:sqlite로 열리는 경계로 vitest에서 시험해요. DB 테스트는 bun test로도 돌려 bun:sqlite 쪽을 확인했어요."
+                ]
+              ]
+            },
+            {
+              "id": "P9-V",
+              "title": "검증: 검증용 bun 데몬(3298)에서 Claude 세션 터미널의 출력 · 입력 · 크기 조절 확인 → 그다음 <code>bun run desktop</code>으로 실제 앱 확인(실제 데몬을 다시 켜서 돌고 있는 세션이 끊기므로 사람 확인 뒤)",
+              "done": false
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P8",
+          "title": "Phase 8 · 시아 데이터 로컬 DB — bun:sqlite, 데몬만 읽고 씀 (Phase 9 다음)",
+          "items": [
+            {
+              "id": "P8-1",
+              "title": "DB 열기와 스키마 — 데몬이 bun:sqlite로 열고 WAL, 버전별 마이그레이션. 세션 · 메시지 · 검색 색인(trigram) 테이블",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotDb.ts</code> · <code>daemon/main.ts</code> · <code>package.json</code> · <code>src/common/bots/thread.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotDb.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "12/01 사람 결정: DB 읽기 · 쓰기는 데몬(system Node v24) 한 곳에서만 해요. 대시보드는 다른 봇 데이터처럼 데몬 API로 읽어요. 처음에 앱 서버에 두었던 DB 코드는 지웠어요."
+                ],
+                [
+                  "결정",
+                  "DB 파일은 데이터 폴더의 <code>bots.db</code>(<code>RUNNER_BOTS_DB</code>로 바꿀 수 있음)이고, 처음 쓸 때 열어요. node:sqlite 타입 때문에 개발용 타입 패키지 @types/node를 ^20에서 ^24로 올렸어요."
+                ],
+                [
+                  "결정",
+                  "데몬은 bun 위에서 bun:sqlite로 열고, vitest(Node)에서는 같은 코드가 node:sqlite로 열어요. 두 드라이버가 여기서 쓰는 호출의 모양이 같아서 가능해요. 같은 DB 테스트를 bun test로도 돌려 bun:sqlite 쪽 16개 통과를 확인했어요."
+                ]
+              ]
+            },
+            {
+              "id": "P8-2",
+              "title": "원문 옮겨 담기 — 데몬이 시아 폴더의 Claude 원문을 읽은 곳부터 이어 읽어 세션(순서 · 날짜 · 첫 메시지 · 넘겨주기 글)과 말풍선(사람 말 · 시아 답 · 데몬 알림)을 담음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotThreads.ts</code> · <code>daemon/bots/threadLines.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotThreads.test.ts</code> · <code>daemon/bots/threadLines.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "데몬은 앱 서버의 원문 파서를 불러올 수 없어서 따로 읽어요. 말풍선 id(<code>줄id:prompt</code>, <code>줄id:블록 순번</code>)는 화면과 같아야 해서, 두 파서의 id를 맞대는 테스트를 뒀어요."
+                ],
+                [
+                  "결정",
+                  "넘겨주기 글은 메시지가 아니라 세션의 handoff 칸에 두고, 그 안에 실린 사람 말만 메시지로 담아요. 데몬 알림은 담되 검색에는 안 나와요."
+                ]
+              ]
+            },
+            {
+              "id": "P8-3",
+              "title": "세션 목록을 데몬 API에서 읽음 — <code>GET /bots/:id/thread</code>가 옮겨 담은 뒤 DB를 읽고, 화면은 이 API로 목록을 받음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/server.ts</code> · <code>src/client/entities/runner/api/botApi.ts</code> · <code>src/client/widgets/bot-page/api/threadQueries.ts</code> · <code>src/client/entities/runner/index.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/orchestration/conductorServer.test.ts</code> · <code>src/common/bots/thread.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P8-4",
+              "title": "시아가 한 차례를 끝내면 데몬이 바로 옮겨 담음 — 화면을 안 열어도 원문이 지워지기 전에 담김",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotWaker.ts</code> · <code>daemon/server.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotWaker.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P8-5",
+              "title": "검색 — 세 글자 이상은 trigram 색인, 두 글자 이하는 글자 그대로 찾기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotDb.ts</code> · <code>daemon/bots/BotThreads.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotDb.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "FTS5의 기본 자르기(띄어쓰기 단위)는 ‘보리’로 ‘보리예요’를 못 찾아서 trigram으로 해요. bun:sqlite(SQLite 3.54)에서도 같은 검색이 되는 것을 확인했어요."
+                ]
+              ]
+            },
+            {
+              "id": "P8-6",
+              "title": "지난 세션 탭 검색 칸",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/server.ts</code> · <code>src/client/entities/runner/api/botApi.ts</code> · <code>src/client/widgets/bot-page/ui/PastSessions.tsx</code> · <code>src/client/widgets/bot-page/ui/ThreadLead.tsx</code> · <code>src/common/bots/thread.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/orchestration/conductorServer.test.ts</code> · <code>src/client/widgets/bot-page/ui/BotPage.test.tsx</code> · <code>src/common/bots/thread.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "[[R2-Q7]] 추천안: 검색 칸은 지난 세션 탭 위, 결과는 말 단위, 누르면 그 세션을 펼치고 그 말로 내려가 밑줄로 표시해요."
+                ]
+              ]
+            },
+            {
+              "id": "P8-V",
+              "title": "검증: <code>bunx vitest run</code> · <code>bunx tsc --noEmit</code> · <code>bun run build</code>(번들이 node:sqlite를 받는지) 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P10",
+          "title": "Phase 10 · 채팅 UI 문서형 개편 (Phase 8 · 9 다음, 꼬리질문 · 보고 묶기 전)",
+          "items": [
+            {
+              "id": "P10-1",
+              "title": "개편 전 스크린샷 — 라이트 · 다크, 시아 화면과 세션 카드",
+              "done": true
+            },
+            {
+              "id": "P10-2",
+              "title": "도구 실행을 ‘› 도구 N번 실행’ 한 줄로 접고, 펼친 내용은 박스 없이 들여쓰기 · 옅은 글자로",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "도구 한 번짜리도 같은 한 줄(‘› 도구 1번 실행’)로 접어요. 접힌 줄에는 실패 개수와 지금 실행 중인 도구만 덧붙여요. 상태는 점 대신 글자색(실패 빨강 · 실행 중 파랑)으로 보여요."
+                ]
+              ]
+            },
+            {
+              "id": "P10-3",
+              "title": "질문 · 계획 · 출력 · 생각 · 데몬 알림(보고)을 박스 · 세로선 없이 — 알림은 한 줄 요약 + 펼치기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code> · <code>src/client/widgets/agent-card/ui/UiRow.tsx</code> · <code>src/client/widgets/agent-card/ui/MessageView.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "데몬 알림 접기는 이제 시아 화면만이 아니라 모든 채팅에 적용해요(‘컴포넌트를 둘로 가르지 말 것’). 보고는 ‘› 보고 · 첫 줄’로 보여요. 질문 · 계획 · 카드는 박스 대신 위에 작은 옅은 이름 줄을 둬요."
+                ]
+              ]
+            },
+            {
+              "id": "P10-4",
+              "title": "표 · 목록 · 코드 블록을 바탕 위에서 읽기 좋게 — 코드 블록만 아주 옅은 바탕",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>app/globals.css</code> · <code>src/client/widgets/agent-card/ui/ChatView.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "공용 .md 규칙은 그대로 두고, 채팅 행(<code>data-chat-steps</code>) 안에서만 코드 블록 · 인라인 코드 바탕을 가장 옅은 토큰(--tint)으로 덮어써요."
+                ]
+              ]
+            },
+            {
+              "id": "P10-5",
+              "title": "이어보기 화면(경계 줄 · 접힌 알림)을 새 모양에 맞춤",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/ThreadLead.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "날짜 줄의 양옆 가는 선을 지우고 가운데 옅은 굵은 글자만 남겼어요."
+                ]
+              ]
+            },
+            {
+              "id": "P10-6",
+              "title": "개편 후 스크린샷 — 라이트 · 다크, 시아 화면과 세션 카드",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "카드 하나를 크게 보는 page 레이아웃(시아 화면 · 세션 하나 화면)은 카드 바탕을 페이지 바탕으로 바꿨어요. 여러 카드가 놓이는 격자의 회색 카드는 서로 구분해야 해서 그대로예요(<code>AgentCardView.tsx</code> SURFACE)."
+                ]
+              ]
+            },
+            {
+              "id": "P10-7",
+              "title": "시아 채팅방의 카드 머리를 상태 · 채팅/터미널 전환만 남긴 한 줄로 — 세션 제목 · 정리 · 할일에 붙이기 · 이전 대화 탭을 뺌",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/AgentCardView.tsx</code> · <code>src/client/widgets/bot-page/ui/BotPage.tsx</code> · <code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "머리는 원래 카드 맨 위에 붙어 스크롤하면 위에 고정돼요. 스크린샷이 페이지 전체를 이어 찍는 방식이라 가운데에 끼어 보였고, 세션마다 바뀌는 Claude 제목이 세션이 바뀐 티를 냈어요."
+                ]
+              ]
+            },
+            {
+              "id": "P10-8",
+              "title": "생각 줄을 ‘› 생각’으로 접어 두고 펼칠 때만 보이게",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P10-9",
+              "title": "같은 분 안에 끝난 세션은 시작 시각 하나만",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/model/boundary.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/bot-page/model/boundary.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P10-10",
+              "title": "사람이 쓰지 않은 차례(예약 확인 · 넘겨주기)는 접힌 한 줄을 유지한 채 차례 전체를 옅게",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code> · <code>app/globals.css</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P10-V",
+              "title": "검증: <code>bunx vitest run</code> · <code>bunx tsc --noEmit</code> · <code>bun run lint</code> 통과, 새 hex 없음",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P6",
+          "title": "Phase 6 · 꼬리질문",
+          "items": [
+            {
+              "id": "P6-1",
+              "title": "꼬리질문 저장과 실행 — 고른 대목과 앞뒤 몇 줄을 넘겨 claude -p로 묻고, 이어 묻기는 --resume. 시아 본 세션과 분리",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotAsks.ts</code> · <code>daemon/bots/askRun.ts</code> · <code>daemon/bots/BotDb.ts</code> · <code>daemon/server.ts</code> · <code>daemon/main.ts</code> · <code>src/common/bots/ask.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotAsks.test.ts</code> · <code>daemon/bots/askRun.test.ts</code> · <code>daemon/orchestration/conductorServer.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "꼬리질문은 데몬이 claude -p로 한 번씩 돌리고(시아 폴더에서, 읽기 · 찾기 · 웹 읽기 도구만, MCP 없음), 이어 묻기는 --resume로 같은 세션을 이어요. 스레드 · 질문 차례는 bots.db에 담아요."
+                ]
+              ]
+            },
+            {
+              "id": "P6-2",
+              "title": "드래그하면 ‘물어보기’ — 시아 채팅방에서 고른 글 위에 버튼, 말풍선에 붙는 자리 기록",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/AskLayer.tsx</code> · <code>src/client/shared/lib/chatStepAddon.ts</code> · <code>src/client/widgets/agent-card/ui/ChatView.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/bot-page/ui/AskLayer.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "말풍선 아래 내용을 끼우는 통로(ChatStepAddon)를 공용 층에 두고 시아 화면만 채워요. 다른 채팅은 비워 둬서 달라지지 않아요."
+                ]
+              ]
+            },
+            {
+              "id": "P6-3",
+              "title": "말풍선 아래 접히는 스레드 — 질문 · 답 · 이어 묻기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/AskLayer.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/bot-page/ui/AskLayer.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-4",
+              "title": "본 대화로 보내기 — 스레드 결론을 시아 본 세션에 메시지로",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/BotAsks.ts</code> · <code>src/client/widgets/bot-page/ui/AskLayer.tsx</code> · <code>src/client/entities/runner/api/botApi.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/BotAsks.test.ts</code> · <code>src/client/widgets/bot-page/ui/AskLayer.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "보낸 결론은 사람의 말로 시아 세션에 들어가요(‘꼬리질문에서 정리한 내용을 보내요’ + 고른 대목 · 질문 · 결론)."
+                ]
+              ]
+            },
+            {
+              "id": "P6-V",
+              "title": "검증: <code>bunx vitest run</code> · <code>bunx tsc --noEmit</code> 통과, 검증용 화면에서 드래그 → 물어보기 → 이어 묻기 → 본 대화로 보내기",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 Claude Code 버전은 --output-format json에 메시지 목록을 내서, 그 안의 result 항목을 읽게 고쳤어요(검증 중 발견)."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · 보고 묶기",
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "보고 알아보기 — [Agent Control] 보고에서 세션 id를 읽고, 그 세션의 일 이름(카드 제목, 워크트리)을 찾음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/bots/thread.ts</code> · <code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/bots/dispatch.ts</code> · <code>daemon/bots/BotDb.ts</code> · <code>daemon/server.ts</code> · <code>src/client/shared/lib/chatWorkerLabel.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/common/bots/thread.test.ts</code> · <code>daemon/orchestration/conductorServer.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "시아가 지휘자를 열 때마다 데몬이 bots.db에 ‘누구에게 무슨 일을 맡겼는지’(세션 · 카드 제목 · 워크트리 · 첫 요청)를 남기고, 화면은 그 이름으로 보고 줄을 불러요."
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "title": "일마다 한 줄로 묶기와 펼치기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code> · <code>src/client/widgets/bot-page/ui/BotPage.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "묶기는 ChatView 하나에서 해서 지휘자의 채팅도 같은 모양이에요. 이름을 아는 화면(시아)만 카드 제목을, 나머지는 워크트리 이름을 써요."
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: <code>bunx vitest run</code> 통과, 검증용 화면에서 지휘자 둘에게 맡긴 보고가 일마다 한 줄로 보임",
+              "done": true
+            }
+          ]
+        }
+      ]
+    },
+    "verify": {
+      "status": "done",
+      "summary": "V1–V6 끝",
+      "conclusion": [
+        "세션이 바뀐 뒤에도 시아 채팅방은 이전 세션을 위로 이어 보여 주고, 경계에는 시각 줄만 있어요([[V1]]).",
+        "교체된 새 시아가 앞 대화의 내용을 이어받아 답했어요([[V2]]).",
+        "지난 세션 탭에서 세션 하나를 골라 그것만 볼 수 있어요([[V3]]).",
+        "새 문맥 검증은 실패 0 · 통과 16이고, 확인 못 한 7건은 전체 테스트 · 린트 · 화면 확인이라 직접 돌린 결과(테스트 1217개 통과, 린트 오류 0, 스크린샷)로 채웠어요.",
+        "꼬리질문은 실제 claude -p로, 보고 묶기는 보고가 든 대화 기록으로 확인했어요([[V4]] [[V5]] [[V6]])."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "title": "화면 밖 상태 확인",
+          "items": [
+            {
+              "id": "V1",
+              "title": "시아 화면 대화 탭에서 지난 세션이 위로 이어 보이고, 경계에 날짜 줄이나 시각 줄만 있음",
+              "done": true
+            },
+            {
+              "id": "V2",
+              "title": "‘지금 확인’으로 세션이 바뀐 뒤에도 채팅방이 이어지고, 입력창이 새 시아에게 보냄",
+              "done": true
+            },
+            {
+              "id": "V3",
+              "title": "지난 세션 탭에 목록이 뜨고, 하나를 고르면 그 세션만 펼쳐짐",
+              "done": true
+            },
+            {
+              "id": "V4",
+              "title": "시아 채팅방에서 글을 드래그해 물어보면 답이 그 말풍선 아래 스레드로 붙고, 시아 본 대화에는 아무것도 안 들어감",
+              "done": true
+            },
+            {
+              "id": "V5",
+              "title": "스레드의 ‘본 대화로 보내기’로 결론이 시아 본 세션에 메시지로 들어감",
+              "done": true
+            },
+            {
+              "id": "V6",
+              "title": "지휘자 둘에게 동시에 맡긴 보고가 일마다 한 줄로 묶여 보이고, 누르면 펼쳐짐",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "title": "버그",
+          "items": []
+        }
+      ]
+    },
+    "done": {
+      "status": "done",
+      "summary": "리뷰 · 재검사 끝, PR 없음",
+      "conclusion": [
+        "코드 리뷰에서 이번 작업이 만든 문제 3건(꼬리질문 기록 섞임, 동시 깨우기 경쟁, 스키마 변경 되돌리기)을 고쳤어요([[D3]]).",
+        "원래 있던 sia-bot 코드의 지적 5건은 남겨 두었어요([[D3]]).",
+        "커밋 · push를 하지 말라고 해서 PR은 만들지 않았어요([[D5]]).",
+        "실제 데몬은 아직 Node로 돌고 있어서, 데몬을 bun으로 다시 켜고 앱을 다시 설치해야 반영돼요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "① 꼬리질문 세션 기록이 시아 폴더에 섞여 대화 목록 · 검색 · 넘겨주기에 끼던 문제 → 꼬리질문은 시아 폴더 아래 <code>asks</code> 폴더에서 돌려요. ② 잠든 시아를 동시에 두 번 깨우면 세션이 둘 생기던 경쟁 → 띄우기 직전에 다시 확인해요. ③ DB 스키마 변경이 실패하면 되돌리지 않던 문제 → 되돌리고 닫아요."
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "title": "서버 · 기획에 요청할 것",
+          "html": "없어요"
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "vault": "2026-12-01 · 업무일지, Agent Control 대시보드"
+        }
+      }
+    }
+  },
+  "base": "d2f0525",
+  "intent": [
+    {
+      "text": "사람에게 시아와의 대화는 처음부터 지금까지 이어지는 채팅방 하나예요. 위로 스크롤하면 이전 세션 내용까지 끊김 없이 보여야 해요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01"
+    },
+    {
+      "text": "세션을 닫고 새로 여는 일은 데몬과 시아가 알아서 해요. 사람이 /clear나 세션 닫기를 할 일이 없고, 입력창은 언제나 그냥 ‘시아’에게 말하는 곳이에요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01"
+    },
+    {
+      "text": "세션을 나누는 이유는 시아의 컨텍스트가 계속 쌓여 느려지고 흐려지는 것을 막는 것이에요. 기억해야 할 것은 MEMORY.md와 넘겨주기 글로 이어져야 해요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01 — ‘컨텍스트가 계속 쌓이고, 사람이 직접 /clear 해야 하는 상황’ · [[R1-Q1]] · [[R1-Q2]]"
+    },
+    {
+      "text": "지난 세션은 따로 모아 볼 수 있어야 해요: 날짜와 첫 메시지나 요약으로 고르고, 고르면 그 구간을 봐요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01"
+    },
+    {
+      "text": "시아 채팅방의 한 대목을 드래그해 바로 물어볼 수 있어야 해요. 답은 그 말풍선에 달린 작은 스레드로 보이고, 시아 본 대화의 컨텍스트에는 들어가지 않아요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01 추가 1"
+    },
+    {
+      "text": "꼬리질문은 읽고 찾기만 해요. 실제 일을 하면 시아가 모르는 일이 생기기 때문이에요. 결론이 쓸모 있으면 본 대화로 보내서 시아가 알게 해요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01 추가 1"
+    },
+    {
+      "text": "여러 일꾼에게 동시에 맡겨도 보고가 본 대화에 뒤섞이지 않아야 해요. 본 대화에는 일마다 한 줄만 보이고, 누르면 펼쳐져요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01 추가 2"
+    },
+    {
+      "text": "시아와의 기록은 프로젝트를 가리지 않고 계속 쌓이니, 시아 데이터는 로컬 DB(SQLite)에 담아 오래 두고 찾을 수 있어야 해요.",
+      "state": "confirmed",
+      "basis": "사용자 결정 12/01 — 저장 방식"
+    },
+    {
+      "text": "데몬은 bun으로 돌아요. 시아 데이터 DB는 데몬 안의 bun:sqlite로 다루고, Electron 안의 Next 서버는 Node 그대로 두고 데몬 API로 읽어요.",
+      "state": "confirmed",
+      "basis": "사용자 결정 12/01 — 런타임 전환 (node:sqlite 확정을 대체)",
+      "was": [
+        "시아 데이터는 node:sqlite로 데몬이 다뤄요."
+      ]
+    },
+    {
+      "text": "채팅은 문서처럼 읽혀야 해요. 회색 박스 · 테두리 박스 · 세로선으로 칸칸이 나누지 않고, 답은 바탕 위 글로 흐르고 사람 말만 말풍선이에요. 구분은 간격 · 굵기 · 옅은 글자색으로 해요.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/01 — ‘회색 바탕에 경계가 나눠지는 게 너무 별로’"
+    }
+  ],
+  "skipped": [
+    {
+      "stage": "tasks",
+      "stop": "계획 승인",
+      "why": "사용자가 답한 뒤 계획 → 구현 → 검증까지 이어서 진행하라고 함 (12/01)"
+    },
+    {
+      "stage": "grill",
+      "stop": "R2 답",
+      "why": "사람이 R2에 답하지 않고 ‘순서대로 이어서 진행’하라고 함 (12/01) — 추천안으로 진행하고 by: inferred로 남김 — 12/01 사람이 앱에서 R2에 모두 추천안으로 답해 결정이 확정됐어요"
+    }
+  ],
+  "pruned": "2026-12-01",
+  "pulledAt": 1796094398674,
+  "followUps": [
+    {
+      "date": "2026-12-01",
+      "text": "시아 대화 탭 카드 아래쪽을 창 바닥에 고정: 시아 페이지 main의 pb-36을 카드가 있을 때 0으로, 카드가 남은 높이를 채우고 입력줄은 mt-auto. e2e 회귀 테스트·시아 픽스처 추가",
+      "files": [
+        "src/client/views/dashboard/ui/Dashboard.tsx",
+        "src/client/widgets/bot-page/ui/AskLayer.tsx",
+        "src/client/widgets/agent-card/ui/AgentCardView.tsx"
+      ],
+      "sha": "730a1a9"
+    },
+    {
+      "date": "2026-12-01",
+      "text": "P10-2 · P10-8의 ‘›’ 접기를 되돌림: 생각은 이름표와 함께 본문 그대로, 도구 한 번은 상태 점·이름·대상 한 줄, 여러 번은 ‘도구 N번 실행 · 이름별 개수 · 마지막 호출’ 줄로(d2f0525 방식). 박스·세로선 없는 펼친 내용은 유지",
+      "files": [
+        "src/client/widgets/agent-card/ui/ChatView.tsx"
+      ],
+      "sha": "0589948"
+    },
+    {
+      "date": "2026-12-01",
+      "text": "답을 기다리는 A2UI 카드(사람의 마지막 말 뒤, 답 없음)와 AskUserQuestion · 허락 요청에 --st-ask 테두리 · bg-ask/10 · ‘답을 기다려요’ 이름표, 입력창 위 ‘답을 기다리는 질문이 있어요 ↑’ 알림(누르면 그 질문으로). 답한 카드는 그대로",
+      "files": [
+        "src/client/widgets/agent-card/ui/UiRow.tsx",
+        "src/client/widgets/agent-card/ui/AskWaitingNotice.tsx",
+        "src/client/features/answer-permission/ui/PermissionPrompt.tsx"
+      ],
+      "sha": "a933c64"
+    },
+    {
+      "date": "2026-12-01",
+      "text": "꼬리질문 발견성: 답 위에 마우스를 올리면 '이 답 물어보기'(답 전체를 인용), 드래그 버튼은 '이 대목 물어보기'로 14px · 바깥 링, 스레드 줄은 bg-prompt 칩 ‘꼬리질문 N’과 질문을 진한 글자로. ChatView 말 줄에 data-step-kind 추가",
+      "files": [
+        "src/client/widgets/bot-page/ui/AskLayer.tsx",
+        "src/client/widgets/agent-card/ui/ChatView.tsx"
+      ],
+      "sha": "e6bdd48"
+    },
+    {
+      "date": "2026-12-01",
+      "text": "채팅 자동 스크롤: 채팅을 실제로 스크롤하는 칸(가장 가까운 스크롤 조상 또는 창)의 끝 거리로 맨 아래를 판단, 맨 아래일 때만 따라가고 위에서는 '새 메시지 ↓'(누르면 끝으로), 사람이 보낸 말은 끝으로. 세션 창 · 캔버스 패널에서 늘 끌려가던 원인(창 스크롤만 보던 판단) 제거",
+      "files": [
+        "src/client/widgets/agent-card/ui/ChatView.tsx",
+        "src/client/widgets/agent-card/ui/AgentCardView.tsx"
+      ],
+      "sha": "38177ec"
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Fragment, useContext } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AgentCard } from "@/common/board/types";
+import type { BotSegment, ThreadSearchHit } from "@/common/bots/thread";
+import { defaultSia } from "@/common/bots/types";
+import type { ActivityStep } from "@/common/sessions/types";
+import { botKeys } from "@/client/entities/runner";
+import { todoKeys } from "@/client/entities/todo";
+import { ChatTurnLens } from "@/client/shared/lib/chatTurnLens";
+import { agentCard } from "../../../../../test/fixtures";
+import { threadKeys } from "../api/threadQueries";
+import { BotPage } from "./BotPage";
+
+const at = (hour: number) => new Date(2026, 11, 1, hour).getTime();
+const segment = (id: string, hour: number, extra: Partial<BotSegment> = {}): BotSegment => ({
+  id,
+  startedAt: at(hour),
+  endedAt: at(hour) + 10 * 60_000,
+  cause: "person",
+  firstPrompt: `${id} 첫 말`,
+  title: null,
+  ...extra,
+});
+const said = (id: string, text: string): ActivityStep[] => [
+  { kind: "prompt", id: `${id}-p`, at: null, text },
+  { kind: "text", id: `${id}-a`, at: null, text: `${text}에 대한 답` },
+];
+
+function liveSia(conversationId: string): AgentCard {
+  const card = agentCard({ id: "sia-session" });
+  return { ...card, session: { id: conversationId, title: null, titleSource: "none", bookmark: null } };
+}
+
+/** Draws rows the way the real chat applies a screen's lens: only kept rows, with what goes before a turn. */
+function LensSteps({ steps }: { steps: ActivityStep[] }) {
+  const lens = useContext(ChatTurnLens);
+  const view = lens ? lens(steps) : null;
+  const keep = view?.keep ?? null;
+  return (
+    <ul>
+      {steps
+        .filter((step) => !keep || keep.has(step.id))
+        .map((step) => (
+          <Fragment key={step.id}>
+            {view?.heads.get(step.id)}
+            <li>{"text" in step ? step.text : step.kind}</li>
+          </Fragment>
+        ))}
+    </ul>
+  );
+}
+
+const CARDS = [
+  { id: "c-vip", title: "U+ VIP 쿠폰 문서", jira: [{ key: "COMP-671", url: "" }], sessionIds: [] },
+  { id: "c-scroll", title: "채팅 스크롤 버그", jira: [{ key: "AC-9", url: "" }], sessionIds: [] },
+];
+
+function renderPage(session: AgentCard | null, segments: BotSegment[] = [], chats: Record<string, ActivityStep[]> = {}, searches: Record<string, ThreadSearchHit[]> = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  client.setQueryData(botKeys.all, [defaultSia(1)]);
+  client.setQueryData(botKeys.thread("sia"), segments);
+  client.setQueryData(todoKeys.board(), { cards: CARDS });
+  Object.entries(chats).forEach(([id, steps]) => client.setQueryData(threadKeys.past(id), steps));
+  Object.entries(searches).forEach(([query, hits]) => client.setQueryData(botKeys.search("sia", query), hits));
+  return render(
+    <QueryClientProvider client={client}>
+      <BotPage
+        session={session}
+        worktrees={[]}
+        now={at(18)}
+        renderSteps={(steps) => <LensSteps steps={steps} />}
+        renderSession={(agent, thread) => (
+          <div>
+            {thread.chatLead}
+            <p>{`chat of ${agent.id}`}</p>
+          </div>
+        )}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => localStorage.clear());
+
+describe("BotPage", () => {
+  it("shows sia's own chat on the 대화 tab and her settings only on the 설정 tab", async () => {
+    renderPage(liveSia("now"));
+    expect(screen.getByRole("heading", { name: "sia" })).toBeTruthy();
+    expect(screen.getByText("chat of sia-session")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("tab", { name: "설정" }));
+    expect(screen.queryByText("chat of sia-session")).toBeNull();
+    expect(screen.getByRole("button", { name: "저장" })).toBeTruthy();
+  });
+
+  it("offers a box to wake her while she is asleep", () => {
+    renderPage(null);
+    expect(screen.getByRole("textbox", { name: "sia에게 말 걸기" })).toBeTruthy();
+  });
+
+  it("puts the conversation before the live one above it, with only a time line between them on the same day", () => {
+    renderPage(liveSia("now"), [segment("old", 9), segment("before", 10), segment("now", 14)], { before: said("before", "아까 그거") });
+    expect(screen.getByText("아까 그거")).toBeTruthy();
+    expect(screen.getByText("오전 10:00")).toBeTruthy();
+    expect(screen.getByText("오후 2:00")).toBeTruthy();
+    expect(screen.queryByText("12월 1일 화요일")).toBeNull();
+    expect(screen.queryByText(/닫혔|새 대화/)).toBeNull();
+  });
+
+  it("keeps the whole thread above the wake box while she is asleep, opening with the day it started", () => {
+    renderPage(null, [segment("last", 10)], { last: said("last", "마지막 이야기") });
+    expect(screen.getByText("마지막 이야기")).toBeTruthy();
+    expect(screen.getByText("12월 1일 화요일")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "sia에게 말 걸기" })).toBeTruthy();
+  });
+
+  it("lists past conversations newest first on the 지난 세션 tab and opens one alone", async () => {
+    renderPage(liveSia("now"), [segment("old", 9, { title: "PR 정리" }), segment("check", 11, { cause: "check", firstPrompt: null }), segment("now", 14)], {
+      old: said("old", "PR 세 건 봐 줘"),
+    });
+    await userEvent.click(screen.getByRole("tab", { name: "지난 세션" }));
+    const rows = screen.getAllByRole("button", { name: /오전/ });
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("예약 확인"), expect.stringContaining("PR 정리")]);
+    expect(screen.queryByText("now 첫 말")).toBeNull();
+
+    await userEvent.click(rows[1]!);
+    expect(screen.getByText("PR 세 건 봐 줘")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "목록으로" }));
+    expect(within(screen.getByRole("list", { name: "지난 세션" })).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("finds a past message by keyword on the 지난 세션 tab and opens its conversation there", async () => {
+    const hits: ThreadSearchHit[] = [{ messageId: "old-p", segmentId: "old", at: at(9), role: "person", snippet: "PR 세 건 봐 줘" }];
+    renderPage(liveSia("now"), [segment("old", 9, { title: "PR 정리" }), segment("now", 14)], { old: said("old", "PR 세 건 봐 줘") }, { PR: hits });
+    await userEvent.click(screen.getByRole("tab", { name: "지난 세션" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "지난 대화 찾기" }), "PR");
+    const result = screen.getByRole("button", { name: /PR 세 건 봐 줘/ });
+    expect(result.textContent).toContain("사람");
+    await userEvent.click(result);
+    expect(screen.getByRole("button", { name: "목록으로" })).toBeTruthy();
+    expect(screen.getByText("PR 세 건 봐 줘에 대한 답")).toBeTruthy();
+  });
+
+  it("lists today's topics above the chat and keeps only the picked topic's turns until it is let go", async () => {
+    const mixed: ActivityStep[] = [...said("vip", "COMP-671 어떻게 됐어?"), ...said("scroll", "AC-9 스크롤 버그 봐 줘"), ...said("vip2", "COMP-671 문서 링크도")];
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: mixed });
+    const bar = screen.getByRole("group", { name: "주제" });
+    const vip = within(bar).getByRole("button", { name: /U\+ VIP 쿠폰 문서/ });
+    expect(vip.textContent).toContain("2");
+    await userEvent.click(vip);
+    expect(screen.getByText("COMP-671 문서 링크도에 대한 답")).toBeTruthy();
+    expect(screen.queryByText("AC-9 스크롤 버그 봐 줘에 대한 답")).toBeNull();
+    await userEvent.click(within(bar).getByRole("button", { name: "전체" }));
+    expect(screen.getByText("AC-9 스크롤 버그 봐 줘에 대한 답")).toBeTruthy();
+  });
+
+  it("marks where the topic changes with chips at the start of a turn", () => {
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: [...said("vip", "COMP-671 봐 줘"), ...said("scroll", "AC-9 봐 줘")] });
+    const chips = [...document.querySelectorAll("[data-turn-topics]")].map((row) => row.textContent);
+    expect(chips).toEqual(["U+ VIP 쿠폰 문서", "채팅 스크롤 버그"]);
+  });
+
+  it("searches the whole chat from above it and brings an older conversation's message in", async () => {
+    const hits: ThreadSearchHit[] = [{ messageId: "old-p", segmentId: "old", at: at(9), role: "person", snippet: "PR 세 건 봐 줘" }];
+    renderPage(liveSia("now"), [segment("old", 9), segment("before", 10), segment("now", 14)], { old: said("old", "PR 세 건 봐 줘"), before: said("before", "아까 그거") }, { PR: hits });
+    expect(screen.queryByText("PR 세 건 봐 줘에 대한 답")).toBeNull();
+    await userEvent.type(screen.getByRole("searchbox", { name: "대화 찾기" }), "PR");
+    await userEvent.click(screen.getByRole("button", { name: /PR 세 건 봐 줘/ }));
+    expect(screen.getByText("PR 세 건 봐 줘에 대한 답")).toBeTruthy();
+    expect(screen.getByText("chat of sia-session")).toBeTruthy();
+  });
+
+  it("names a turn after the topic sia set and keeps that labelling call out of the chat", () => {
+    const labelled: ActivityStep[] = [
+      { kind: "prompt", id: "m-p", at: null, text: "기록 옮겨 줘" },
+      { kind: "tool", id: "m-t", at: null, name: "mcp__agent-control__set_topic", summary: null, detail: null, document: null, result: null, status: "ok", refs: { cardIds: [], sessionIds: [], topic: "새 컴퓨터로 기록 옮기기" } },
+      { kind: "text", id: "m-a", at: null, text: "옮겼어요" },
+    ];
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: labelled });
+    expect(within(screen.getByRole("group", { name: "주제" })).getByRole("button", { name: /새 컴퓨터로 기록 옮기기/ })).toBeTruthy();
+    expect(screen.getByText("옮겼어요")).toBeTruthy();
+    expect(screen.queryByText("tool")).toBeNull();
+  });
+});
+

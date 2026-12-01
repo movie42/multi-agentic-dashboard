@@ -1,3 +1,12 @@
+import { mkdtempSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { BotDb } from "../bots/BotDb.ts";
+import { BotStore } from "../bots/BotStore.ts";
+import { BotThreads } from "../bots/BotThreads.ts";
+import type { AskRun } from "../bots/BotAsks.ts";
+import { projectDirOf } from "../bots/transcripts.ts";
+import { FakeTodos } from "../bots/fakeTodos.ts";
 import { TemplateRuns } from "../templates/TemplateRuns.ts";
 import { TemplateStore } from "../templates/TemplateStore.ts";
 import { tmpdir } from "node:os";
@@ -12,16 +21,24 @@ let PORT = 39_930;
 let current: RunnerServer | null = null;
 const folder = tmpdir();
 
-function setup() {
+const botsRoot = mkdtempSync(`${tmpdir()}/agent-control-test-bots-`);
+
+function setup(todos?: FakeTodos, threadsFor?: (botsFolder: string) => BotThreads, askRun?: AskRun) {
   PORT += 1;
+  const botsFolder = `${botsRoot}/${PORT}`;
   const base = `http://127.0.0.1:${PORT}`;
   const pty: PtyProcess = { onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} };
-  const commands: Array<{ args: string[] }> = [];
+  const commands: Array<{ args: string[]; extraRole?: string; disallowedTools?: string[]; prompt?: string }> = [];
   let next = 0;
   const registry = new SessionRegistry({
     spawn: () => pty,
     commandFor: (request) => {
-      commands.push({ args: request.conductor ? ["conductor"] : [] });
+      commands.push({
+        args: request.conductor ? ["conductor"] : [],
+        ...(request.extraRole ? { extraRole: request.extraRole } : {}),
+        ...(request.disallowedTools ? { disallowedTools: request.disallowedTools } : {}),
+        ...(request.prompt ? { prompt: request.prompt } : {}),
+      });
       return { file: "claude", args: [] };
     },
     env: {},
@@ -29,7 +46,7 @@ function setup() {
   });
   const sent: Array<{ id: string; text: string }> = [];
   const orchestration = new Orchestration({ get: (id) => registry.get(id), send: (id, text) => sent.push({ id, text }), onChange: () => {} });
-  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor" });
+  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder, ...(todos ? { todos } : {}), ...(threadsFor ? { threads: threadsFor(botsFolder) } : {}), ...(askRun ? { askRun } : {}) });
   current = runner;
   const post = async (path: string, body: unknown) =>
     fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -40,7 +57,7 @@ function setup() {
     return { isError: body.result?.isError === true, text: String(body.result?.content?.[0]?.text ?? "") };
   };
   const sessions = async (): Promise<RunnerSession[]> => (await (await fetch(`${base}/sessions`)).json()).sessions;
-  return { runner, registry, orchestration, sent, commands, post, call, sessions };
+  return { runner, registry, orchestration, sent, commands, post, call, sessions, botsFolder };
 }
 
 async function listen(runner: RunnerServer): Promise<void> {
@@ -56,6 +73,209 @@ afterEach(async () => {
 const until = async (check: () => boolean) => {
   for (let attempt = 0; attempt < 50 && !check(); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
 };
+
+describe("bots over the runner server", () => {
+  it("wakes 시아 in her own folder with her rules and files, then sends later words to the same session", async () => {
+    const { runner, commands, post, sent, registry } = setup();
+    await listen(runner);
+    const woke = await (await post("/bots/sia/wake", { prompt: "오늘 뭐 있어?", projects: [folder], knownProjects: [folder] })).json();
+    expect(woke.session.cwd).toBe(`${botsRoot}/${PORT}/sia`);
+    expect(woke.session.orchestration.conductor).toMatchObject({ bot: "sia", scope: { kind: "app", projects: [folder] } });
+    expect(commands[0]?.extraRole).toContain("결론과 근거를 먼저");
+    expect(commands[0]?.extraRole).toContain("<MEMORY.md>");
+
+    registry.signal(woke.session.id, { event: "Stop" });
+    const again = await (await post("/bots/sia/wake", { prompt: "그럼 그거 먼저" })).json();
+    expect(again.session.id).toBe(woke.session.id);
+    expect(commands).toHaveLength(1);
+    await until(() => sent.length > 0);
+    expect(sent.at(-1)).toMatchObject({ id: woke.session.id, text: "그럼 그거 먼저" });
+  });
+
+  it("shows the card tools to a bot only, opens conductors instead of workers, and holds the limit", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "환불 버그" }, "user");
+    const { runner, post, call, sessions } = setup(todos);
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
+    const toolsOf = async (id: string) =>
+      (await (await post(`/mcp/${id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json()).result.tools.map((tool: { name: string }) => tool.name);
+    expect(await toolsOf(sia)).toEqual(expect.arrayContaining(["list_cards", "classify_card", "propose_card", "close_session", "start_conductor"]));
+    expect(await toolsOf(sia)).not.toContain("start_session");
+    expect(await toolsOf(person)).not.toContain("list_cards");
+    expect((await call(person, "list_cards", {})).isError).toBe(true);
+    expect((await call(sia, "start_session", { cwd: folder, prompt: "바로 일꾼" })).isError).toBe(true);
+
+    const started = await call(sia, "start_conductor", { cwd: folder, prompt: "재현 테스트부터", card_id: "card-1" });
+    expect(started.text).toContain("Attached to card card-1.");
+    const conductorId = todos.board.cards[0]?.sessionIds[0] ?? "";
+    const conductor = (await sessions()).find((session) => session.id === conductorId);
+    expect(conductor?.orchestration?.conductor).toMatchObject({ bot: null, cardId: "card-1", scope: { kind: "worktree", root: folder, paths: [folder] } });
+    expect(conductor?.orchestration?.parentId).toBe(sia);
+    expect(todos.board.cards[0]?.activity.at(-1)).toMatchObject({ actor: "sia", text: "세션 붙임" });
+
+    const worker = await call(conductorId, "start_session", { cwd: folder, prompt: "테스트 작성" });
+    expect(worker.text).toContain("Attached to card card-1.");
+    expect(todos.board.cards[0]?.sessionIds).toHaveLength(2);
+
+    await call(sia, "start_conductor", { cwd: folder, prompt: "둘" });
+    await call(sia, "start_conductor", { cwd: folder, prompt: "셋" });
+    const fourth = await call(sia, "start_conductor", { cwd: folder, prompt: "넷" });
+    expect(fourth.isError).toBe(true);
+    expect(fourth.text).toContain("limit 3");
+    expect((await call(sia, "close_session", { session_id: conductorId })).text).toContain("Closed");
+    expect((await call(sia, "start_conductor", { cwd: folder, prompt: "넷" })).isError).toBe(false);
+  });
+
+  it("lets a bot name the topic of its turn, and only a bot", async () => {
+    const { runner, post, call } = setup(new FakeTodos());
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
+    const named = await call(sia, "set_topic", { title: "새 컴퓨터로 기록 옮기기" });
+    expect(named.isError).toBe(false);
+    expect((await call(sia, "set_topic", { title: "  " })).isError).toBe(true);
+    expect((await call(person, "set_topic", { title: "주제" })).isError).toBe(true);
+  });
+
+  it("shows 시아's conversations from the database it fills from her transcripts", async () => {
+    const projectsDir = await mkdtemp(path.join(tmpdir(), "thread-api-"));
+    const { runner, botsFolder } = setup(undefined, (folder) => new BotThreads({ openDb: () => BotDb.open(path.join(projectsDir, "bots.db")), botsFolder: folder, projectsDir }));
+    await listen(runner);
+    const dir = projectDirOf(`${botsFolder}/sia`, projectsDir);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "c1.jsonl"), `${JSON.stringify({ type: "user", uuid: "u1", timestamp: "2026-12-01T05:00:00Z", message: { role: "user", content: "보리 기억해 줘" } })}\n`);
+    const base = `http://127.0.0.1:${PORT}`;
+    const thread = await (await fetch(`${base}/bots/sia/thread`)).json();
+    expect(thread).toMatchObject({ ok: true, segments: [{ id: "c1", cause: "person", firstPrompt: "보리 기억해 줘" }] });
+    expect((await fetch(`${base}/bots/nobody/thread`)).status).toBe(404);
+    const found = await (await fetch(`${base}/bots/sia/thread/search?q=${encodeURIComponent("보리")}`)).json();
+    expect(found).toMatchObject({ ok: true, hits: [{ messageId: "u1:prompt", segmentId: "c1", role: "person" }] });
+    expect(await (await fetch(`${base}/bots/sia/thread/search?q=`)).json()).toEqual({ ok: true, hits: [] });
+    await rm(projectsDir, { recursive: true, force: true });
+  });
+
+  it("answers a side question about a passage of 시아's chat and sends its conclusion into her conversation", async () => {
+    const projectsDir = await mkdtemp(path.join(tmpdir(), "asks-api-"));
+    const answers = ["결제일부터 세요.", "부분 환불 7일은 결제일부터예요."];
+    const askedIn: string[] = [];
+    const askRun: AskRun = async (_args, cwd) => {
+      askedIn.push(cwd);
+      return { ok: true, text: answers.shift() ?? "" };
+    };
+    const { runner, botsFolder, commands } = setup(undefined, (folder) => new BotThreads({ openDb: () => BotDb.open(path.join(projectsDir, "bots.db")), botsFolder: folder, projectsDir }), askRun);
+    await listen(runner);
+    const dir = projectDirOf(`${botsFolder}/sia`, projectsDir);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "c1.jsonl"), `${JSON.stringify({ type: "user", uuid: "u1", timestamp: "2026-12-01T05:00:00Z", message: { role: "user", content: "부분 환불은 7일 안에만 돼요" } })}\n`);
+    const base = `http://127.0.0.1:${PORT}`;
+    const send = (route: string, body: unknown) => fetch(`${base}${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+    const created = await (await send("/bots/sia/asks", { segmentId: "c1", messageId: "u1:prompt", quote: "7일 안에만", question: "언제부터?" })).json();
+    expect(created).toMatchObject({ ok: true, thread: { messageId: "u1:prompt", quote: "7일 안에만" } });
+    const askId: string = created.thread.id;
+    const answered = async () => (await (await fetch(`${base}/bots/sia/asks`)).json()).threads?.[0]?.turns?.[0]?.answer;
+    for (let attempt = 0; attempt < 50 && (await answered()) !== "결제일부터 세요."; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(await answered()).toBe("결제일부터 세요.");
+    const drafted = await (await send(`/bots/sia/asks/${askId}/draft`, {})).json();
+    expect(drafted.thread.conclusion).toBe("부분 환불 7일은 결제일부터예요.");
+    expect(askedIn.every((cwd) => cwd === path.join(botsFolder, "sia", "asks"))).toBe(true);
+    const sent = await (await send(`/bots/sia/asks/${askId}/send`, { text: "7일은 결제일부터." })).json();
+    expect(sent.thread.sentAt).toEqual(expect.any(Number));
+    expect(commands.at(-1)?.prompt).toContain("결론: 7일은 결제일부터.");
+    expect((await send("/bots/sia/asks", { segmentId: "c1", messageId: "u1:prompt", quote: "", question: "" })).status).toBe(400);
+    expect((await send("/bots/sia/asks/nope/turns", { question: "?" })).status).toBe(400);
+    await rm(projectsDir, { recursive: true, force: true });
+  });
+
+  it("remembers which work 시아 handed to which conductor, named after its card", async () => {
+    const projectsDir = await mkdtemp(path.join(tmpdir(), "workers-api-"));
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "환불 버튼", worktreePath: folder }, "user");
+    const { runner, post, call } = setup(todos, (botsFolder) => new BotThreads({ openDb: () => BotDb.open(path.join(projectsDir, "bots.db")), botsFolder, projectsDir }));
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    await call(sia, "start_conductor", { cwd: folder, prompt: "테스트부터", card_id: "card-1" });
+    await call(sia, "start_conductor", { cwd: folder, prompt: "조사만" });
+    const workers = await (await fetch(`http://127.0.0.1:${PORT}/bots/sia/workers`)).json();
+    expect(workers.ok).toBe(true);
+    expect(workers.workers.map((worker: { label: string; cardId: string | null; prompt: string }) => [worker.label, worker.cardId, worker.prompt])).toEqual([
+      ["환불 버튼", "card-1", "테스트부터"],
+      [path.basename(folder), null, "조사만"],
+    ]);
+    await rm(projectsDir, { recursive: true, force: true });
+  });
+
+  it("lets only 시아 ask to continue in a fresh conversation after her turn", async () => {
+    const { runner, post, call } = setup();
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
+    const toolsOf = async (id: string) =>
+      (await (await post(`/mcp/${id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json()).result.tools.map((tool: { name: string }) => tool.name);
+    expect(await toolsOf(sia)).toContain("start_new_session");
+    expect(await toolsOf(person)).not.toContain("start_new_session");
+    expect((await call(person, "start_new_session", { handoff: "x" })).isError).toBe(true);
+    expect((await call(sia, "start_new_session", {})).isError).toBe(true);
+    expect((await call(sia, "start_new_session", { handoff: "PR 정리 끝, 리뷰 답은 내일" })).text).toContain("after this turn");
+  });
+
+  it("saves 시아's digest for the day and starts a check-now request in a fresh conversation while she is idle", async () => {
+    const { runner, post, call, commands, registry } = setup();
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    expect((await call(sia, "save_briefing", { kind: "digest", project: "/p/shop", markdown: "- [결제 정책 공지](https://x.slack.com/archives/C/p1)" })).text).toBe("Added to today's digest.");
+    const base = `http://127.0.0.1:${PORT}`;
+    const day = await (await fetch(`${base}/bots/sia/briefings/today`)).json();
+    expect(day.day.digests).toEqual([expect.objectContaining({ project: "/p/shop", markdown: "- [결제 정책 공지](https://x.slack.com/archives/C/p1)" })]);
+    registry.signal(sia, { event: "Stop" });
+    expect((await post("/bots/sia/check", {})).status).toBe(200);
+    expect(commands.at(-1)?.prompt).toContain("(reason: check)");
+    expect(commands.at(-1)?.prompt).toContain("Time for your hourly check");
+    expect(registry.get(sia)).toBeNull();
+  });
+
+  it("starts an approved card by its kind: a conductor under sia whose workers only read, or the flow template", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "결제 로그 조사", worktreePath: folder }, "user");
+    await todos.apply({ type: "card-update", cardId: "card-1", kind: "research" }, "user");
+    await todos.apply({ type: "card-create", title: "환불 버튼", worktreePath: folder }, "user");
+    await todos.apply({ type: "card-update", cardId: "card-2", kind: "implement" }, "user");
+    await todos.apply({ type: "card-create", title: "종류 없음", worktreePath: folder }, "user");
+    const { runner, post, call, commands, sessions } = setup(todos);
+    await listen(runner);
+
+    const research = await post("/bots/sia/dispatch", { cardId: "card-1" });
+    expect(research.status).toBe(200);
+    const card = todos.board.cards.find((each) => each.id === "card-1");
+    expect(card).toMatchObject({ assignee: "sia" });
+    expect(card?.sessionIds).toHaveLength(1);
+    const listed = await sessions();
+    const sia = listed.find((session) => session.orchestration?.conductor?.bot === "sia");
+    const conductor = listed.find((session) => session.id === card?.sessionIds[0]);
+    expect(conductor?.orchestration?.parentId).toBe(sia?.id);
+    expect(conductor?.orchestration?.conductor).toMatchObject({ cardId: "card-1", workersReadOnly: true, scope: { kind: "worktree", root: folder } });
+    expect(commands.find((command) => command.prompt?.includes("결제 로그 조사"))?.args).toEqual(["conductor"]);
+    await call(conductor?.id ?? "", "start_session", { cwd: folder, prompt: "로그 읽기" });
+    expect(commands.at(-1)?.disallowedTools).toEqual(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+
+    expect((await post("/bots/sia/dispatch", { cardId: "card-2" })).status).toBe(200);
+    const implement = todos.board.cards.find((each) => each.id === "card-2");
+    expect(implement?.sessionIds).toHaveLength(1);
+    expect(implement?.activity.some((line) => line.text.includes("flow 흐름"))).toBe(true);
+
+    const refused = await post("/bots/sia/dispatch", { cardId: "card-3" });
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toBe("카드의 종류를 먼저 정해 주세요");
+  });
+
+  it("refuses a bot it does not know", async () => {
+    const { runner, post } = setup();
+    await listen(runner);
+    expect((await post("/bots/nobody/wake", {})).status).toBe(404);
+  });
+});
 
 describe("conductor over the runner server", () => {
   it("launches a conductor, opens a worker without permission prompts through MCP, and routes its reports back", async () => {

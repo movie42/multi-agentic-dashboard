@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentCard, BoardSnapshot, WorktreeSummary } from "@/common/board/types";
-import { defaultBoard } from "@/common/todos/board";
+import { defaultBoard, NEW_CARD_FIELDS } from "@/common/todos/board";
 import type { TodoBoard } from "@/common/todos/types";
 import type { ScannedSession } from "@/server/sessions/summarize";
 import { TodoLinker } from "./TodoLinker";
@@ -35,7 +35,7 @@ describe("TodoLinker", () => {
         {
           id: "c1", title: "로그인", memo: "", statusId: "st-todo", jira: [{ key: "AB-7", url: "u" }], links: [], sessionIds: [],
           ignoredSessionIds: [], repo: null, worktreePath: null, hidden: false, agentMovedAt: null, doneSuggestedAt: null,
-          pendingLaunch: null, doneAt: null, archivedAt: null, origin: "jira", dueDate: null, startDate: null, jiraParent: null, jiraParentChecked: false, createdAt: 0, updatedAt: 0,
+          pendingLaunch: null, doneAt: null, archivedAt: null, origin: "jira", dueDate: null, startDate: null, jiraParent: null, jiraParentChecked: false, ...NEW_CARD_FIELDS, createdAt: 0, updatedAt: 0,
         },
       ],
     });

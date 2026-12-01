@@ -2,11 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AgentCard, BoardSnapshot } from "@/common/board/types";
-import { StateBadge } from "@/client/entities/agent";
+import { AttentionCounts, AttentionDot, StateBadge, type AttentionTally } from "@/client/entities/agent";
 import { requestCommandManage, requestCommandRun, useAllProjectCommands } from "@/client/entities/project-commands";
 import { openAncestors } from "@/client/shared/lib/openAncestors";
+import { closePalette, openPalette, usePaletteOpen } from "../model/paletteStore";
+
+/** A screen of the app the quick menu moves to, with the sessions it counts. */
+export interface PalettePage {
+  key: string;
+  label: string;
+  /** A short highlighted note after the name, such as how many projects are in focus. */
+  note?: string;
+  active: boolean;
+  counts: AttentionTally;
+  run: () => void;
+  /** Opens the screen alone in its own window; only some screens can. */
+  openWindow?: () => void;
+}
 
 type PaletteItem =
+  | { kind: "page"; key: string; label: string; hint: string; page: PalettePage; run: () => void }
   | { kind: "nav"; key: string; label: string; hint: string; run: () => void }
   | { kind: "project"; key: string; label: string; hint: string; run: () => void }
   | { kind: "worktree"; key: string; label: string; hint: string; run: () => void }
@@ -14,6 +29,7 @@ type PaletteItem =
   | { kind: "agent"; key: string; label: string; hint: string; agent: AgentCard; run: () => void };
 
 const KIND_LABEL: Record<PaletteItem["kind"], string> = {
+  page: "화면",
   nav: "이동",
   project: "프로젝트",
   worktree: "worktree",
@@ -25,9 +41,10 @@ const MAX_ITEMS = 40;
 
 interface CommandPaletteProps {
   board: BoardSnapshot;
+  /** The screens listed first: 전체, 지난 세션, 할일, sia, 변경. */
+  pages: PalettePage[];
   onSelectRepo: (repo: string | null) => void;
   onSelectWorktree: (repo: string, worktreeId: string) => void;
-  onOpenSessions: () => void;
 }
 
 function focusCard(agentId: string, attempts = 20) {
@@ -48,12 +65,8 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-export function CommandPalette({ board, onSelectRepo, onSelectWorktree, onOpenSessions }: CommandPaletteProps) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const commandsByProject = useAllProjectCommands();
+export function CommandPalette(props: CommandPaletteProps) {
+  const open = usePaletteOpen();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -61,24 +74,35 @@ export function CommandPalette({ board, onSelectRepo, onSelectWorktree, onOpenSe
       const slash = event.code === "Slash" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTyping(event.target);
       if (!commandK && !slash) return;
       event.preventDefault();
-      setQuery("");
-      setCursor(0);
-      setOpen(true);
+      openPalette();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  return open ? <PaletteDialog {...props} /> : null;
+}
+
+/** The open palette; it mounts fresh on every open, so the search starts empty. */
+function PaletteDialog({ board, pages, onSelectRepo, onSelectWorktree }: CommandPaletteProps) {
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commandsByProject = useAllProjectCommands();
+
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    inputRef.current?.focus();
+  }, []);
 
-  if (!open) return null;
-
-  const close = () => setOpen(false);
+  const close = closePalette;
+  const searching = query.trim().length > 0;
   const items: PaletteItem[] = [
-    { kind: "nav", key: "nav:all", label: "전체", hint: "모든 프로젝트", run: () => onSelectRepo(null) },
-    { kind: "nav", key: "nav:sessions", label: "지난 세션", hint: "닫은 Claude 세션 찾기", run: onOpenSessions },
+    ...pages.map((page) => ({ kind: "page" as const, key: `page:${page.key}`, label: page.label, hint: page.active ? "지금 보는 화면" : "", page, run: page.run })),
+    ...(searching
+      ? pages.flatMap((page) =>
+          page.openWindow ? [{ kind: "nav" as const, key: `window:${page.key}`, label: `${page.label} 새 창에서 열기`, hint: `${page.label}만 보이는 창으로 따로 띄워요`, run: page.openWindow }] : [],
+        )
+      : []),
     ...board.agents.map((agent) => ({
       kind: "agent" as const,
       key: `agent:${agent.id}`,
@@ -166,7 +190,7 @@ export function CommandPalette({ board, onSelectRepo, onSelectWorktree, onOpenSe
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-fg/20 px-4 pt-[12vh]" onMouseDown={close}>
       <div
         role="dialog"
-        aria-label="검색"
+        aria-label="퀵메뉴"
         className="flex max-h-[70vh] w-full max-w-2xl flex-col overflow-hidden rounded-[14px] bg-bg shadow-[0_24px_64px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]"
         onMouseDown={(event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation()}
       >
@@ -196,10 +220,22 @@ export function CommandPalette({ board, onSelectRepo, onSelectWorktree, onOpenSe
                 ) : (
                   <span className="w-16 shrink-0 text-[11px] font-semibold text-muted">{KIND_LABEL[item.kind]}</span>
                 )}
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-[14px] font-semibold">{item.label}</span>
-                  <span className="truncate text-[12px] text-muted">{item.hint}</span>
-                </span>
+                {item.kind === "page" ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <AttentionDot counts={item.page.counts} />
+                    <span className="truncate text-[14px] font-semibold">{item.label}</span>
+                    {item.page.note && <span className="text-[12px] font-semibold text-focus">{item.page.note}</span>}
+                    {item.hint && <span className="text-[12px] text-muted">{item.hint}</span>}
+                    <span className="ml-auto">
+                      <AttentionCounts counts={item.page.counts} />
+                    </span>
+                  </span>
+                ) : (
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-[14px] font-semibold">{item.label}</span>
+                    <span className="truncate text-[12px] text-muted">{item.hint}</span>
+                  </span>
+                )}
               </button>
             </li>
           ))}

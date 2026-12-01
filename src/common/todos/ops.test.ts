@@ -31,12 +31,20 @@ describe("todoOpSchema", () => {
     [{ type: "cards-carry-over", cardIds: ["a"] }, true],
     [{ type: "settings-update", weekStartsOn: 3 }, true],
     [{ type: "settings-update", weekStartsOn: 7 }, false],
+    [{ type: "status-update", statusId: "s", color: "teal" }, true],
+    [{ type: "status-update", statusId: "s", color: "pink" }, false],
   ])("%j → %s", (value, ok) => {
     expect(todoOpSchema.safeParse(value).success).toBe(ok);
   });
 });
 
 describe("applyTodoOp", () => {
+  it("recolours a status and gives a new status blue", () => {
+    const board = run(defaultBoard(), { type: "status-update", statusId: "st-todo", color: "yellow" }, { type: "status-create", name: "막힘" });
+    expect(board.statuses.find((status) => status.id === "st-todo")?.color).toBe("yellow");
+    expect(board.statuses.find((status) => status.id === "id-1")?.color).toBe("blue");
+  });
+
   it("creates a card on the first status and returns its id", () => {
     const result = applyTodoOp(defaultBoard(), { type: "card-create", title: " 로그인 " }, { now: 1, newId: () => "c1" });
     expect(result.createdId).toBe("c1");
@@ -124,5 +132,33 @@ describe("applyTodoOp", () => {
     ];
     const board = ops.reduce((acc, op) => applyTodoOp(acc, op, { now, newId: () => `id-${++n}` }).board, defaultBoard());
     expect(board.cards[0]).toMatchObject({ startDate: "2026-11-25", dueDate: "2026-11-27" });
+  });
+});
+
+describe("card-propose", () => {
+  it("creates the inbox right after the first status and column, once", () => {
+    const board = run(
+      defaultBoard(),
+      { type: "card-propose", title: "a", reason: "Slack 글", url: "https://x.slack.com/archives/C/p1" },
+      { type: "card-propose", title: "b", reason: "Notion 글", url: "https://www.notion.so/page-1" },
+    );
+    expect(board.statuses.map((status) => status.id)).toEqual(["st-todo", "st-inbox", "st-progress", "st-review", "st-done"]);
+    expect(board.columns[1]?.statusIds).toEqual(["st-inbox"]);
+    expect(board.cards.map((card) => [card.statusId, card.origin])).toEqual([
+      ["st-inbox", "slack"],
+      ["st-inbox", "notion"],
+    ]);
+  });
+});
+
+describe("noteStatusChanges", () => {
+  it("writes a line when a card's issue changed status, and only remembers a first sighting", async () => {
+    const { noteStatusChanges } = await import("./jiraImport");
+    const board = run(defaultBoard(), { type: "card-create", title: "a" }, { type: "card-update", cardId: "id-1", jiraUrls: ["https://x.atlassian.net/browse/AB-1"] });
+    const first = noteStatusChanges(board, [{ key: "AB-1", status: "진행 중" }], 5);
+    expect(first.cards[0]?.activity).toEqual([]);
+    const second = noteStatusChanges(first, [{ key: "AB-1", status: "In Review" }], 6);
+    expect(second.cards[0]?.activity).toEqual([{ at: 6, actor: "system", text: "AB-1 Jira 상태가 In Review로 바뀜", sessionId: null, url: "https://x.atlassian.net/browse/AB-1" }]);
+    expect(second.sync.jiraStatusSeen).toEqual({ "AB-1": "In Review" });
   });
 });

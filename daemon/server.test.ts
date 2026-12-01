@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { BotStore } from "./bots/BotStore.ts";
 import { TemplateRuns } from "./templates/TemplateRuns.ts";
 import { TemplateStore } from "./templates/TemplateStore.ts";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,8 +12,11 @@ import { Dictation } from "./session/Dictation.ts";
 let PORT = 39_870;
 let BASE = "";
 
+const botsRoot = mkdtempSync(`${tmpdir()}/agent-control-test-bots-`);
+
 function setup() {
   PORT += 1;
+  const botsFolder = `${botsRoot}/${PORT}`;
   BASE = `http://127.0.0.1:${PORT}`;
   const written: string[] = [];
   let emit: (data: string) => void = () => {};
@@ -33,7 +39,7 @@ function setup() {
   });
   registry.launch({ cwd: "/repo" });
   const orchestration = new Orchestration({ get: (id) => registry.get(id), send: () => {}, onChange: () => {} });
-  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor" });
+  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder });
   return { runner, registry, written, emit: (data: string) => emit(data) };
 }
 

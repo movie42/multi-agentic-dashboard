@@ -26,7 +26,15 @@
                 "text": "읽거나 입력하던 화면이 갑자기 바뀌지 않게 한다 (추천안을 그대로 고름).",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획에서 세션 탭 Phase로 옮길 예정"
+              "appliedTo": "03 구현 계획에서 세션 탭 Phase로 옮길 예정",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q2",
@@ -37,7 +45,15 @@
                 "by": "user"
               },
               "decision": "정하지 않음 — 메모에 새 요구 세 가지(채팅 안 권한 승인, 터미널과 전환, 셸 터미널 추가)가 있어서 [[R2-Q1]] · [[R2-Q2]] · [[R2-Q3]]으로 다시 물어요. 메모의 history는 따로 버튼으로 연다는 것만 정해졌어요. history는 도구 진행 기록이 아니라 예전 카드의 '이전 대화 보기' 목록이에요.",
-              "appliedTo": "[[R2-Q1]] [[R2-Q2]] [[R2-Q3]]"
+              "appliedTo": "[[R2-Q1]] [[R2-Q2]] [[R2-Q3]]",
+              "answer": {
+                "choice": "unsure",
+                "why": "",
+                "note": "UI 모드일때는 이전처럼 UI로 승인 UI로 표현해줘 왜 그게 안되는건가? \n터미널로 전환도 가능해야해 그런데 내 생각에 터미널이 백그라운드에 계속 켜져있는것같은데 그게 아니라 전환이 되어야해.\n참고로 터미널도 실행할수 있게 터미널도 넣어줘 \n그리고 history는 따로 버튼이 있으면 좋겠어",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q3",
@@ -48,7 +64,15 @@
                 "text": "사용자가 추천안 대신 '전부 보이고 줄마다 펼침'을 골랐다. 이유는 적지 않았다.",
                 "by": "inferred"
               },
-              "appliedTo": "03 구현 계획의 채팅 Phase로 옮길 예정"
+              "appliedTo": "03 구현 계획의 채팅 Phase로 옮길 예정",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q4",
@@ -59,7 +83,15 @@
                 "text": "“UI로 고를수 있게 해줘 연결된 AI가 뭔지 보고 판단도 할수 있어야해”",
                 "by": "user"
               },
-              "appliedTo": "03 구현 계획의 채팅 입력창 Phase로 옮길 예정"
+              "appliedTo": "03 구현 계획의 채팅 입력창 Phase로 옮길 예정",
+              "answer": {
+                "choice": "a",
+                "why": "UI로 고를수 있게 해줘 연결된 AI가 뭔지 보고 판단도 할수 있어야해",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q5",
@@ -70,7 +102,15 @@
                 "text": "전역 설정을 바꾸지 않는다 (추천안을 그대로 고름).",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획의 사용량 Phase로 옮길 예정 (데몬 변경은 orca-removal 이후)"
+              "appliedTo": "03 구현 계획의 사용량 Phase로 옮길 예정 (데몬 변경은 orca-removal 이후)",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q6",
@@ -81,7 +121,15 @@
                 "text": "요청 한도를 나눠 쓰는 API를 부르지 않는다. “orca처럼 실행중일때 몇분마다 한번씩 갱신되는게 api호출방식이 아닌것같은데”",
                 "by": "user"
               },
-              "appliedTo": "[[P2-1]] [[P2-1b]] [[P5-1]]"
+              "appliedTo": "[[P2-1]] [[P2-1b]] [[P5-1]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "orca처럼 실행중일때 몇분마다 한번씩 갱신되는게 api호출방식이 아닌것같은데",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             }
           ]
         },
@@ -99,7 +147,15 @@
                 "text": "요청 내용을 화면 글자에서 추측하지 않고 Claude Code가 준 그대로 받는다 (추천안을 그대로 고름).",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획의 권한 승인 Phase로 옮길 예정"
+              "appliedTo": "03 구현 계획의 권한 승인 Phase로 옮길 예정",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q2",
@@ -110,7 +166,15 @@
                 "text": "보던 화면이 저절로 바뀌지 않게 한다 (추천안을 그대로 고름). “터미널로 전환도 가능해야해 … history는 따로 버튼이 있으면 좋겠어”",
                 "by": "user"
               },
-              "appliedTo": "[[R1-Q2]] · 03 구현 계획의 카드 화면 Phase로 옮길 예정"
+              "appliedTo": "[[R1-Q2]] · 03 구현 계획의 카드 화면 Phase로 옮길 예정",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q3",
@@ -121,7 +185,15 @@
                 "text": "지금 셸도 세션 하나로 다뤄지고 있어서 탭에 그대로 올린다 (추천안을 그대로 고름).",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획의 세션 탭 Phase로 옮길 예정"
+              "appliedTo": "03 구현 계획의 세션 탭 Phase로 옮길 예정",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             }
           ]
         }
@@ -607,5 +679,6 @@
       "why": "사용자가 2026-11-19 채팅에서 '구현 안 된 것도 검증 안 된 것도 없다, 전부 체크하고 완료 처리'라고 지시했어요."
     }
   ],
-  "pruned": "2026-11-19"
+  "pruned": "2026-11-19",
+  "pulledAt": 1794571576540
 }

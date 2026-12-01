@@ -1,4 +1,7 @@
+import { NEW_CARD_FIELDS } from "./board";
 import { mentionsKey } from "./linking";
+import { withActivity } from "./ops";
+import { withRo } from "./particle";
 import type { TodoBoard, TodoCard, TodoJiraParent } from "./types";
 
 export interface ImportedIssue {
@@ -63,6 +66,7 @@ export function mergeIssues(
       startDate: null,
       jiraParent: null,
       jiraParentChecked: false,
+      ...NEW_CARD_FIELDS,
       createdAt: now,
       updatedAt: now,
     }));
@@ -87,4 +91,23 @@ export function applyJiraParents(board: TodoBoard, found: ReadonlyMap<string, To
     return { ...card, jiraParent: found.get(card.id) ?? null, jiraParentChecked: true, updatedAt: now };
   });
   return { board: { ...board, cards } };
+}
+
+/**
+ * Writes "Jira 상태가 … 바뀜" on the cards holding an issue whose status changed since the last check,
+ * and remembers every status seen now. The first sighting of an issue only records it.
+ */
+export function noteStatusChanges(board: TodoBoard, issues: readonly { key: string; status: string | null }[], now: number): TodoBoard {
+  const seen = board.sync.jiraStatusSeen;
+  const changed = new Map(issues.flatMap((issue) => (issue.status && seen[issue.key] && seen[issue.key] !== issue.status ? [[issue.key, issue.status] as const] : [])));
+  const cards = board.cards.map((card) => {
+    if (card.archivedAt !== null) return card;
+    const lines = card.jira.flatMap((jira) => {
+      const status = changed.get(jira.key);
+      return status ? [{ at: now, actor: "system" as const, text: `${jira.key} Jira 상태가 ${withRo(status)} 바뀜`, sessionId: null, url: jira.url }] : [];
+    });
+    return withActivity(card, lines);
+  });
+  const statuses = Object.fromEntries(issues.flatMap((issue) => (issue.status ? [[issue.key, issue.status]] : [])));
+  return { ...board, cards, sync: { ...board.sync, jiraStatusSeen: { ...seen, ...statuses } } };
 }

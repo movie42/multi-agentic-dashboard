@@ -3,7 +3,7 @@ import { z } from "zod";
 import { parseActionText } from "@/common/a2ui/actionText";
 import { surfaceIdOf, validateUiMessages } from "@/common/a2ui/messages";
 import { ASK_USER_QUESTION, questionsOf } from "@/common/runner/questions";
-import type { ActivityStep, ToolDocument } from "@/common/sessions/types";
+import type { ActivityStep, ToolDocument, ToolRefs } from "@/common/sessions/types";
 import { parseJson } from "@/server/shared/fallback";
 import { isNarration, unwrapPasted } from "./transcriptText";
 
@@ -82,6 +82,16 @@ function documentOf(name: string, input: Record<string, unknown> | undefined, fi
 
 const EXIT_PLAN_MODE = "ExitPlanMode";
 const RENDER_UI = "mcp__agent-control__render_ui";
+const AGENT_CONTROL_TOOL = "mcp__agent-control__";
+const STARTED_SESSION = /^Started (?:conductor|worker) (\S+)/;
+
+/** The card, session and topic an Agent Control tool call names; null for any other tool. */
+function refsOf(name: string, input: Record<string, unknown> | undefined): ToolRefs | null {
+  if (!name.startsWith(AGENT_CONTROL_TOOL)) return null;
+  const card = stringField(input, "card_id");
+  const session = stringField(input, "session_id");
+  return { cardIds: card ? [card] : [], sessionIds: session ? [session] : [], topic: name.endsWith("__set_topic") ? stringField(input, "title") : null };
+}
 
 type PendingStep = Extract<ActivityStep, { kind: "tool" | "question" | "plan" | "ui" }>;
 
@@ -396,6 +406,8 @@ function parseSteps(lines: string[], options: StepOptions): ActivityStep[] {
             result: null,
             status: "running",
           };
+          const refs = options.richTools ? refsOf(block.name, block.input) : null;
+          if (refs) step.refs = refs;
           tools.set(block.id, step);
           steps.push(step);
         }
@@ -409,6 +421,8 @@ function parseSteps(lines: string[], options: StepOptions): ActivityStep[] {
           if (tool.kind === "tool" && options.resultChars > 0) {
             tool.result = clip(resultText(block.content).replace(ANSI, ""), options.resultChars) || null;
           }
+          const started = tool.kind === "tool" && tool.refs ? STARTED_SESSION.exec(resultText(block.content).trim())?.[1] : undefined;
+          if (started && tool.kind === "tool" && tool.refs) tool.refs.sessionIds = [...tool.refs.sessionIds, started];
           if (tool.kind === "question") tool.answers = answersOf(line.toolUseResult);
           if (tool.kind === "plan" && block.is_error) tool.feedback = clip(resultText(block.content), options.textChars) || null;
         }

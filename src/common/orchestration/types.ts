@@ -63,6 +63,12 @@ export interface Conductor {
   knownProjects: string[];
   worktreeRequest: WorktreeRequest | null;
   projectRequest: ProjectRequest | null;
+  /** The bot this conductor is, such as sia; null for one a person opened. */
+  bot: string | null;
+  /** The to-do card a bot opened this conductor for; every worker it opens is attached to that card. */
+  cardId?: string;
+  /** Set when the card's assignment only reads: workers it opens may not edit files. */
+  workersReadOnly?: boolean;
 }
 
 /** What the daemon adds to each runner session about orchestration. */
@@ -77,6 +83,11 @@ export interface SessionOrchestration {
 export interface ConductorLaunch {
   scope: ConductorScope;
   knownProjects: string[];
+  /** Set by the daemon when it wakes a bot; the dashboard never sends it. */
+  bot?: string;
+  /** Set by the daemon when a bot opens a conductor for a card. */
+  cardId?: string;
+  workersReadOnly?: boolean;
 }
 
 export const APP_CONDUCTOR_FOLDER = "conductor";

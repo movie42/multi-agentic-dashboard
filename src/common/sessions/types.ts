@@ -64,6 +64,8 @@ export type ActivityStep =
       /** What the call printed, cut short; null until it returns, when it printed nothing, or outside the chat. */
       result: string | null;
       status: ToolStatus;
+      /** For an Agent Control tool in the chat: the cards and sessions it points at, and the topic a bot set. */
+      refs?: ToolRefs;
     }
   /** An AskUserQuestion call with the answers the user picked, null until they answer. */
   | { kind: "question"; id: string; at: number | null; questions: RunnerQuestion[]; answers: Record<string, string> | null; status: ToolStatus }
@@ -71,6 +73,14 @@ export type ActivityStep =
   | { kind: "plan"; id: string; at: number | null; plan: string; status: ToolStatus; feedback: string | null }
   /** A render_ui call: the A2UI surface the agent drew, and what the person did with it, null until they act. */
   | { kind: "ui"; id: string; at: number | null; surfaceId: string; messages: A2uiMessage[]; status: ToolStatus; action: UiAction | null };
+
+/** The work an Agent Control tool call names, which lets a bot's chat tell its turns apart by topic. */
+export interface ToolRefs {
+  cardIds: string[];
+  sessionIds: string[];
+  /** The title the bot gave its turn with set_topic. */
+  topic: string | null;
+}
 
 export interface ToolDocument {
   path: string;

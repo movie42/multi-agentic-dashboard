@@ -97,7 +97,7 @@ describe("TodoJiraImporter", () => {
   });
 
   it("auto import waits for the interval", async () => {
-    const store = memoryStore({ ...defaultBoard(), sync: { jiraImportedAt: 100 } });
+    const store = memoryStore({ ...defaultBoard(), sync: { ...defaultBoard().sync, jiraImportedAt: 100 } });
     const searchAssigned = vi.fn(async () => ISSUES);
     const importer = new TodoJiraImporter(store, { searchAssigned, siteUrl: async () => "https://x" }, () => {}, () => 200);
     await importer.runIfDue();

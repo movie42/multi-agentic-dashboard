@@ -111,7 +111,11 @@ interface PermissionPromptProps {
 export function PermissionPrompt({ terminalHandle, permission, sessionId = null }: PermissionPromptProps) {
   const questions = questionsOf(permission);
   return (
-    <div data-permission-prompt className="flex flex-col gap-2.5 rounded-[10px] bg-bg p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]">
+    <div data-permission-prompt className="flex scroll-my-24 flex-col gap-2.5 rounded-[10px] bg-ask/10 p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]">
+      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ask">
+        <span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
+        {questions.length > 0 ? "답을 기다리는 질문" : "허락을 기다리는 요청"}
+      </p>
       {questions.length > 0 ? (
         <QuestionPrompt terminalHandle={terminalHandle} permission={permission} questions={questions} sessionId={sessionId} />
       ) : (

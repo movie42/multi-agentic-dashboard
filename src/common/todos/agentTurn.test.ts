@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeAgentOp, prepareAgentSteps, type AgentSessionFact } from "./agentTurn";
-import { defaultBoard } from "./board";
+import { defaultBoard, NEW_CARD_FIELDS } from "./board";
 import type { TodoBoard } from "./types";
 
 const S1 = "0b8c1a7e-1234-4abc-8def-0123456789ab";
@@ -52,6 +52,7 @@ function boardWithCard(): TodoBoard {
         startDate: null,
         jiraParent: null,
         jiraParentChecked: false,
+        ...NEW_CARD_FIELDS,
         createdAt: 0,
         updatedAt: 0,
       },

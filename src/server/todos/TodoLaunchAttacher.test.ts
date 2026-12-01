@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentState, BoardSnapshot, WorktreeSummary } from "@/common/board/types";
-import { defaultBoard } from "@/common/todos/board";
+import { defaultBoard, NEW_CARD_FIELDS } from "@/common/todos/board";
 import type { TodoBoard, TodoCard } from "@/common/todos/types";
 import type { PullRequestInfo } from "@/common/workflow/types";
 import { agentCard } from "../../../test/fixtures";
@@ -32,6 +32,7 @@ function card(overrides: Partial<TodoCard>): TodoCard {
     startDate: null,
     jiraParent: null,
     jiraParentChecked: false,
+    ...NEW_CARD_FIELDS,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,

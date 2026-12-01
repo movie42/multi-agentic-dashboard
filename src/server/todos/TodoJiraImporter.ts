@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { applyJiraParents, cardsAwaitingParent, jiraImportDue, mergeIssues } from "@/common/todos/jiraImport";
+import { applyJiraParents, cardsAwaitingParent, jiraImportDue, mergeIssues, noteStatusChanges } from "@/common/todos/jiraImport";
 import type { TodoJiraParent } from "@/common/todos/types";
 import type { AssignedIssue, JiraParent } from "@/server/workflow/JiraInfo";
 import type { ReportFn } from "@/server/shared/ports";
@@ -62,13 +62,14 @@ export class TodoJiraImporter {
   private async importOnce(): Promise<JiraImportResult> {
     const [issues, site] = await Promise.all([this.jira.searchAssigned(), this.jira.siteUrl()]);
     if (!site) throw new Error("acli에서 지라 사이트를 읽지 못했어요. 터미널에서 acli jira auth status를 확인해 주세요");
-    const { added } = await this.store.transact((board) =>
-      mergeIssues(
+    const { added } = await this.store.transact((board) => {
+      const merged = mergeIssues(
         board,
         issues.map((issue) => ({ key: issue.key, summary: issue.summary, url: `${site}/browse/${issue.key}` })),
         { now: this.now(), newId: this.newId },
-      ),
-    );
+      );
+      return { ...merged, board: noteStatusChanges(merged.board, issues, this.now()) };
+    });
     this.startReadingParents();
     return { added, total: issues.length };
   }

@@ -3,7 +3,6 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import pty from "node-pty";
 import { APP_CONDUCTOR_FOLDER } from "../src/common/orchestration/types.ts";
 import { RUNNER_PORT, RUNNER_USAGE_FILE, type RunnerSession, type RunnerUsage } from "../src/common/runner/types.ts";
 import { DEFAULT_ALLOWED_ORIGINS } from "./guard.ts";
@@ -14,10 +13,20 @@ import { createRunnerServer, pasteOf } from "./server.ts";
 import { runsOf } from "../src/common/templates/types.ts";
 import { RUNS_FILE, TemplateRuns } from "./templates/TemplateRuns.ts";
 import { TEMPLATES_FILE, TemplateStore } from "./templates/TemplateStore.ts";
+import { BOT_HOME_FOLDER, BOTS_FILE, type BotDefinition } from "../src/common/bots/types.ts";
+import { BotDb } from "./bots/BotDb.ts";
+import { BotStore } from "./bots/BotStore.ts";
+import { BotThreads } from "./bots/BotThreads.ts";
+import { claudeAskRun } from "./bots/askRun.ts";
+import { botHomeOf, botRole } from "./bots/botHome.ts";
+import { APP_ORIGINS, TodoClient } from "./bots/todoClient.ts";
+import { BOT_DISALLOWED_TOOLS } from "./bots/readOnly.ts";
+import { BotScheduler } from "./bots/Schedule.ts";
 import { commandFor } from "./session/command.ts";
 import { Dictation } from "./session/Dictation.ts";
 import { SessionRegistry } from "./session/SessionRegistry.ts";
 import { parseSavedSessions, restoreRequestsOf, savedSessionsOf, SESSIONS_FILE } from "./session/restore.ts";
+import { bunPtySpawner } from "./session/bunPty.ts";
 import { readShellEnv } from "./session/shellEnv.ts";
 
 const port = Number(process.env.RUNNER_PORT ?? RUNNER_PORT);
@@ -42,6 +51,9 @@ const sessionsFile = process.env.RUNNER_SESSIONS_FILE ?? path.join(dataDir, SESS
 const orchestrationFile = process.env.RUNNER_ORCHESTRATION_FILE ?? path.join(dataDir, ORCHESTRATION_FILE);
 const runsFile = process.env.RUNNER_RUNS_FILE ?? path.join(dataDir, RUNS_FILE);
 const templatesFile = process.env.RUNNER_TEMPLATES_FILE ?? path.join(dataDir, TEMPLATES_FILE);
+const botsFile = process.env.RUNNER_BOTS_FILE ?? path.join(dataDir, BOTS_FILE);
+const botsFolder = path.join(dataDir, BOT_HOME_FOLDER);
+const botsDbFile = process.env.RUNNER_BOTS_DB ?? path.join(dataDir, "bots.db");
 const SUBMIT_DELAY_MS = 300;
 const CHECK_TIMEOUT_MS = 120_000;
 
@@ -120,8 +132,10 @@ const zshIntegration = await writeZshIntegration(zshIntegrationDir).then(
   },
 );
 
+const spawnPty = bunPtySpawner();
+
 const registry = new SessionRegistry({
-  spawn: (file, args, options) => pty.spawn(file, args, { name: "xterm-256color", ...options }),
+  spawn: spawnPty,
   commandFor: (request) => commandFor(request, { claude: command, shell, baseUrl, statusLine, attachmentDirs, zshIntegration }),
   env: sessionEnv(),
   onChange: () => relay.onChange(),
@@ -164,11 +178,24 @@ const runs = new TemplateRuns({
 });
 runs.load(runsOf(await readSaved(runsFile, "runs")));
 const templates = new TemplateStore({ file: templatesFile, write: writeAtomic });
+const bots = new BotStore({ file: botsFile, write: writeAtomic });
+
+async function roleOf(bot: BotDefinition): Promise<[string, string] | null> {
+  try {
+    return [bot.id, await botRole(bot, botHomeOf(botsFolder, bot.id))];
+  } catch (error) {
+    console.error("[bots] could not read the bot folder", bot.id, error);
+    return null;
+  }
+}
+
+// A bot resumed after a restart needs its rules and files again; Claude Code does not keep an appended prompt.
+const botRoles: ReadonlyMap<string, string> = new Map((await Promise.all((await bots.list()).map(roleOf))).filter((entry) => entry !== null));
 
 const dictationDir = path.join(dataDir, "dictation");
 mkdir(dictationDir, { recursive: true }).catch((error: unknown) => console.warn("[daemon] dictation folder", error));
 const dictation = new Dictation({
-  spawn: (file, args, options) => pty.spawn(file, args, { name: "xterm-256color", ...options }),
+  spawn: spawnPty,
   claude: command,
   cwd: dictationDir,
   env: sessionEnv(),
@@ -189,8 +216,15 @@ const runner = createRunnerServer({
   port,
   allowedOrigins,
   appConductorFolder: path.join(dataDir, APP_CONDUCTOR_FOLDER),
+  bots,
+  botsFolder,
+  nextCheck: (botId) => scheduler.nextOf(botId),
+  threads: new BotThreads({ openDb: () => BotDb.open(botsDbFile), botsFolder }),
+  askRun: claudeAskRun(command, sessionEnv()),
+  todos: new TodoClient({ origins: process.env.AGENT_CONTROL_APP_ORIGINS?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
 });
+const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot, kind) => void (await runner.checks.run(bot, kind)) });
 const lifecycle = { restored: false };
 
 function persist(sessions: RunnerSession[]): void {
@@ -208,6 +242,7 @@ relay.onChange = () => {
     runs.prune(liveIds);
   }
   runner.broadcast({ type: "sessions", sessions: orchestration.decorate(sessions), runs: runs.list() });
+  void runner.dispatcher?.follow(runs.list()).catch((error: unknown) => console.warn("[bots] following template runs failed", error));
   persist(sessions);
 };
 
@@ -223,6 +258,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   if (saved.length === 0) {
     lifecycle.restored = true;
     relay.onChange();
+    void scheduler.tick();
     return;
   }
   savers.stopped = true;
@@ -233,7 +269,12 @@ runner.server.listen(port, "127.0.0.1", () => {
       ...request,
       launch: {
         ...request.launch,
-        ...(conductor ? { conductor: { scope: conductor.scope, knownProjects: conductor.knownProjects } } : {}),
+        ...(conductor
+          ? {
+              conductor: { scope: conductor.scope, knownProjects: conductor.knownProjects, ...(conductor.bot ? { bot: conductor.bot } : {}) },
+              ...(conductor.bot && botRoles.has(conductor.bot) ? { extraRole: botRoles.get(conductor.bot), disallowedTools: [...BOT_DISALLOWED_TOOLS] } : {}),
+            }
+          : {}),
         ...(id ? runs.launchOptionsOf(id) : {}),
       },
     };
@@ -242,6 +283,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   savers.stopped = false;
   lifecycle.restored = true;
   relay.onChange();
+  void scheduler.tick();
   console.log(`[runner] restored ${restored.length}/${saved.length} sessions from ${sessionsFile}`);
 });
 

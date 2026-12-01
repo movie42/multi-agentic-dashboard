@@ -320,3 +320,32 @@ describe("what the terminal prints besides answers and tool calls", () => {
     expect(chat).toHaveLength(4);
   });
 });
+
+describe("chatItemsOf agent-control refs", () => {
+  const use = (id: string, name: string, input: Record<string, unknown>) =>
+    JSON.stringify({ type: "assistant", uuid: `a-${id}`, message: { content: [{ type: "tool_use", id, name: `mcp__agent-control__${name}`, input }] } });
+  const result = (id: string, text: string) => JSON.stringify({ type: "user", uuid: `u-${id}`, message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } });
+
+  it("names the card and session a bot tool call points at", () => {
+    const chat = chatItemsOf([use("t1", "add_card_note", { card_id: "card-1", text: "메모" }), use("t2", "send_to_session", { session_id: "s-1", text: "계속" })]);
+    expect(chat).toMatchObject([
+      { kind: "tool", refs: { cardIds: ["card-1"], sessionIds: [], topic: null } },
+      { kind: "tool", refs: { cardIds: [], sessionIds: ["s-1"], topic: null } },
+    ]);
+  });
+
+  it("reads the session a conductor was started in from the tool's answer", () => {
+    const chat = chatItemsOf([use("t1", "start_conductor", { cwd: "/wt", prompt: "긴 요청", card_id: "card-2" }), result("t1", "Started conductor abc-123 in /wt. It opens its own workers.")]);
+    expect(chat[0]).toMatchObject({ refs: { cardIds: ["card-2"], sessionIds: ["abc-123"] } });
+  });
+
+  it("keeps the topic the bot set for its turn", () => {
+    const chat = chatItemsOf([use("t1", "set_topic", { title: "새 컴퓨터로 기록 옮기기" })]);
+    expect(chat[0]).toMatchObject({ refs: { cardIds: [], sessionIds: [], topic: "새 컴퓨터로 기록 옮기기" } });
+  });
+
+  it("leaves other tools without refs", () => {
+    const chat = chatItemsOf([JSON.stringify({ type: "assistant", uuid: "a", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/a.ts" } }] } })]);
+    expect(chat[0]).not.toHaveProperty("refs");
+  });
+});

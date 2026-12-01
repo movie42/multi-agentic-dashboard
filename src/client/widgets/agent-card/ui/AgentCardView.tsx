@@ -13,6 +13,8 @@ import { TurnList } from "./ConversationHistory";
 import { ChatView, type ChatLayout } from "./ChatView";
 import { MessageView } from "./MessageView";
 import { SubagentRuns } from "./SubagentRuns";
+import { AskWaitingNotice } from "./AskWaitingNotice";
+import { NewMessagesButton } from "./NewMessagesButton";
 import { PermissionPrompt } from "@/client/features/answer-permission";
 import { TerminalMenuControls } from "@/client/features/answer-terminal-menu";
 import { OrchestrationPanel } from "@/client/features/conduct-sessions";
@@ -42,16 +44,27 @@ export type CardSurface = "card" | "flush";
 const SURFACE = {
   card: { box: "rounded-[10px] bg-tint p-5", bar: "-mx-5 bg-tint px-5" },
   flush: { box: "flex-1 bg-bg px-4", bar: "-mx-4 bg-bg px-4" },
+  /** A session opened alone on a page reads as a document on the page itself, with no grey card under it. */
+  page: { box: "bg-bg", bar: "bg-bg" },
 } as const;
 
 /**
- * A flush card fills its host panel, so the terminal takes exactly the height left under the header;
- * a guessed height overflows the panel and lets it scroll the first lines under the sticky header.
+ * On a page the terminal takes exactly the height left under the header: a flush card fills its host
+ * panel, and a card on the page is sized to the window below the sticky strip and tabs. A guessed height
+ * overflows, so the page scrolls as well as the terminal and the first lines slide under the sticky header.
  */
 function terminalBoxClass(chatLayout: ChatLayout, surface: CardSurface): string {
   if (chatLayout === "box") return "h-[420px]";
   if (surface === "flush") return "relative mb-4 min-h-[420px] flex-1";
-  return "h-[calc(100dvh-var(--strip-h,0px)-var(--tabs-h,0px)-8rem)] min-h-[420px] pb-4";
+  return "relative mb-4 min-h-0 flex-1";
+}
+
+function articleClass(chatLayout: ChatLayout, surface: CardSurface, view: CardView): string {
+  if (chatLayout !== "page") return "scroll-mt-6";
+  if (surface === "card" && view === "terminal") {
+    return "h-[calc(100dvh-var(--strip-h,0px)-var(--tabs-h,0px))] min-h-[520px] scroll-mt-[calc(var(--strip-h,0px)+var(--tabs-h,0px))] pt-3 pb-0";
+  }
+  return "flex-1 scroll-mt-[calc(var(--strip-h,0px)+var(--tabs-h,0px)+1rem)] pt-3 pb-0";
 }
 
 const TITLE_TEXT = "text-[16px] leading-snug font-bold tracking-[-0.01em]";
@@ -161,6 +174,13 @@ interface AgentCardViewProps {
   surface?: CardSurface;
   onRest: (kind: RestKind | null) => void;
   onAction: (action: ActionRequest) => Promise<void>;
+  /** Shown right above the chat, inside the card: a bot's earlier conversations, so its chat reads as one thread. */
+  chatLead?: React.ReactNode;
+  /**
+   * Only the state and the chat / terminal switch in the header. A bot's chat reads as one thread across its
+   * conversations, so the title and actions of the conversation it is on now stay out of it.
+   */
+  minimalHeader?: boolean;
 }
 
 export function AgentCardView({
@@ -173,6 +193,8 @@ export function AgentCardView({
   surface = "card",
   onRest,
   onAction,
+  chatLead = null,
+  minimalHeader = false,
 }: AgentCardViewProps) {
   const terminalHandle = agent.terminalHandle;
   const cardRef = useRef<HTMLElement>(null);
@@ -181,7 +203,10 @@ export function AgentCardView({
   const [picked, setPicked] = useCardView(agent.id);
   const requestedView: CardView = terminalRequest > 0 || isShell ? "terminal" : "chat";
   const view: CardView = isShell ? "terminal" : picked && picked.request === terminalRequest ? picked.view : requestedView;
-  const pick = (next: CardView) => setPicked({ view: next, request: terminalRequest });
+  const pick = (next: CardView) => {
+    setPicked({ view: next, request: terminalRequest });
+    if (next === "terminal" && chatLayout === "page") requestAnimationFrame(() => cardRef.current?.scrollIntoView({ block: "start" }));
+  };
   useEffect(() => {
     if (terminalRequest > 0) cardRef.current?.scrollIntoView({ block: "nearest" });
   }, [terminalRequest]);
@@ -200,12 +225,34 @@ export function AgentCardView({
   const pullRequests = collectPullRequests(agent, worktreePr);
   const files = agent.artifacts.filter((artifact) => artifact.kind !== "pr");
   const showWorktree = agent.worktreeName !== agent.branch;
-  const look = SURFACE[surface];
+  const look = SURFACE[chatLayout === "page" && surface === "card" ? "page" : surface];
   const hasComposer = Boolean(terminalHandle) && !isShell;
   const fallbackTitle = agent.prompt?.replace(/\s+/g, " ").slice(0, 80) ?? (agent.agentType === "shell" ? "터미널" : "제목 없음");
   const bookmark = agent.session
     ? bookmarkTarget(agent.session.id, agent.session.title ?? fallbackTitle, agent.worktreePath, agent.session.bookmark)
     : null;
+
+  const viewTabs = isShell ? null : (
+            <div role="tablist" aria-label="카드 화면" className="ml-auto flex rounded-full bg-tint-2 p-0.5">
+              {VIEW_TABS.filter((tab) => (tab.key !== "history" || agent.session) && !(minimalHeader && tab.key === "history")).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  data-card-view={tab.key}
+                  data-continue={tab.key === "terminal" ? "" : undefined}
+                  aria-selected={view === tab.key}
+                  disabled={tab.key === "terminal" && !terminalHandle}
+                  onClick={() => pick(tab.key)}
+                  className={`rounded-full px-3 py-1 leading-none font-semibold disabled:opacity-40 ${
+                    view === tab.key ? "bg-bg text-fg shadow-[0_0_0_1px_var(--hair)]" : "text-muted hover:text-fg"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+  );
 
   const filesFooter =
     files.length > 0 ? (
@@ -232,9 +279,7 @@ export function AgentCardView({
       data-card
       data-card-id={agent.id}
       tabIndex={0}
-      className={`flex flex-col gap-4 ${look.box} outline-none focus-visible:shadow-[0_0_0_2px_var(--fg)] ${
-        chatLayout === "page" ? "scroll-mt-[calc(var(--strip-h,0px)+var(--tabs-h,0px)+1rem)] pt-3 pb-0" : "scroll-mt-6"
-      }`}
+      className={`flex flex-col gap-4 ${look.box} outline-none focus-visible:shadow-[0_0_0_2px_var(--fg)] ${articleClass(chatLayout, surface, view)}`}
     >
       <header
         className={`flex flex-col gap-2 ${
@@ -243,6 +288,17 @@ export function AgentCardView({
             : ""
         }`}
       >
+        {minimalHeader ? (
+          <div className="flex items-center gap-2.5">
+            <StateBadge agent={agent} />
+            <span className="text-[12px] text-muted">
+              {formatElapsed(agent.stateSince, now)}
+              {agent.state === "working" ? " 경과" : " 전"}
+            </span>
+            <div className="ml-auto">{viewTabs}</div>
+          </div>
+        ) : (
+          <>
         <div className="flex items-center gap-2.5">
           <StateBadge agent={agent} />
           {agent.session ? (
@@ -340,28 +396,10 @@ export function AgentCardView({
             )}
             {agent.toolName && agent.state === "working" ? ` · ${agent.toolName}` : ""}
           </span>
-          {!isShell && (
-            <div role="tablist" aria-label="카드 화면" className="ml-auto flex rounded-full bg-tint-2 p-0.5">
-              {VIEW_TABS.filter((tab) => tab.key !== "history" || agent.session).map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  data-card-view={tab.key}
-                  data-continue={tab.key === "terminal" ? "" : undefined}
-                  aria-selected={view === tab.key}
-                  disabled={tab.key === "terminal" && !terminalHandle}
-                  onClick={() => pick(tab.key)}
-                  className={`rounded-full px-3 py-1 leading-none font-semibold disabled:opacity-40 ${
-                    view === tab.key ? "bg-bg text-fg shadow-[0_0_0_1px_var(--hair)]" : "text-muted hover:text-fg"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          )}
+          {viewTabs}
         </div>
+          </>
+        )}
       </header>
 
       <SubagentRuns runs={agent.subagents} />
@@ -389,6 +427,7 @@ export function AgentCardView({
         </div>
       )}
 
+      {view === "chat" && chatLead}
       {view === "chat" &&
         (agent.session ? (
           <ChatView
@@ -415,7 +454,7 @@ export function AgentCardView({
 
       {view === "terminal" && terminalHandle && (
         <div className={terminalBoxClass(chatLayout, surface)}>
-          <div className={surface === "flush" && chatLayout === "page" ? "absolute inset-0" : "h-full"}>
+          <div className={chatLayout === "page" ? "absolute inset-0" : "h-full"}>
             <RunnerTerminal
               key={terminalHandle}
               sessionId={terminalHandle}
@@ -446,7 +485,7 @@ export function AgentCardView({
       {agent.orchestration && terminalHandle && <OrchestrationPanel agentId={agent.id} terminalHandle={terminalHandle} orchestration={agent.orchestration} />}
 
       {agent.permission && terminalHandle && (
-        <div data-jump-focus>
+        <div data-jump-focus data-waiting-ask>
           <PermissionPrompt
             key={agent.permission.id}
             terminalHandle={terminalHandle}
@@ -461,9 +500,15 @@ export function AgentCardView({
       {terminalHandle && !isShell && view !== "terminal" && (
         <div
           className={`flex flex-col gap-1.5 ${
-            chatLayout === "page" ? `sticky bottom-0 z-10 pt-3 pb-4 shadow-[0_-12px_16px_-12px_var(--hair)] ${look.bar}` : ""
+            chatLayout === "page" ? `sticky bottom-0 z-10 mt-auto pt-3 pb-4 shadow-[0_-12px_16px_-12px_var(--hair)] ${look.bar}` : ""
           }`}
         >
+          {view === "chat" && <NewMessagesButton sessionId={agent.session?.id ?? null} />}
+          <AskWaitingNotice
+            sessionId={agent.session?.id ?? null}
+            asking={agent.permission ? (agent.permission.toolName === ASK_USER_QUESTION ? "question" : "tool") : null}
+            onJump={() => [...(cardRef.current?.querySelectorAll("[data-waiting-ask]") ?? [])].at(-1)?.scrollIntoView({ block: "center", behavior: "smooth" })}
+          />
           <QuickReply
             terminalHandle={terminalHandle}
             working={agent.state === "working"}

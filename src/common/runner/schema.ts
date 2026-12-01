@@ -15,6 +15,7 @@ const orchestrationSchema = z.object({
         .nullable(),
       knownProjects: z.array(z.string()).catch([]),
       projectRequest: z.object({ id: z.string(), path: z.string(), reason: z.string(), requestedAt: z.number() }).nullable().catch(null),
+      bot: z.string().nullable().catch(null).default(null),
     })
     .nullable(),
   parentId: z.string().nullable(),

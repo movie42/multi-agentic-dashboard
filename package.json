@@ -6,7 +6,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3100",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3100",
-    "daemon": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON daemon/main.ts",
+    "daemon": "bun daemon/main.ts",
     "lint": "eslint",
     "desktop:build": "next build && node scripts/build-desktop.mjs",
     "desktop:install": "node scripts/install-desktop.mjs",
@@ -19,8 +19,7 @@
     "skills:uninstall": "node scripts/install-skills.mjs --uninstall",
     "test": "vitest run --project node --project dom",
     "test:watch": "vitest --project node --project dom",
-    "e2e": "playwright test",
-    "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper 2>/dev/null || true"
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@a2ui/react": "0.16.1",
@@ -38,7 +37,6 @@
     "@xterm/xterm": "^6.0.0",
     "lru-cache": "^11.5.3",
     "next": "16.4.6",
-    "node-pty": "^1.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -55,7 +53,7 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",
-    "@types/node": "^20",
+    "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/ws": "^8.18.2",
@@ -70,7 +68,6 @@
     "vitest": "^5.1.0"
   },
   "trustedDependencies": [
-    "electron",
-    "node-pty"
+    "electron"
   ]
 }

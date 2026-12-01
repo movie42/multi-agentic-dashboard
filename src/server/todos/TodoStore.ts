@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultBoard } from "@/common/todos/board";
+import { recordActivity } from "@/common/todos/activity";
 import { applyTodoOp, type TodoOp, type TodoOpResult } from "@/common/todos/ops";
 import { todoBoardSchema } from "@/common/todos/schema";
-import type { TodoBoard } from "@/common/todos/types";
+import type { TodoActor, TodoBoard } from "@/common/todos/types";
 import { isMissing, parseJson, type Report } from "../shared/fallback";
 
 export class TodoStore {
@@ -22,17 +23,22 @@ export class TodoStore {
     return this.serialized(() => this.load());
   }
 
-  apply(op: TodoOp): Promise<TodoOpResult> {
-    return this.transact((board) => applyTodoOp(board, op, { now: this.now(), newId: this.newId }));
+  apply(op: TodoOp, actor: TodoActor = "user"): Promise<TodoOpResult> {
+    return this.transact((board) => applyTodoOp(board, op, { now: this.now(), newId: this.newId, actor }), actor);
   }
 
-  /** Read-modify-write under the store's queue; returning the same board skips the write. */
-  transact<T extends { board: TodoBoard }>(work: (board: TodoBoard) => T): Promise<T> {
+  /**
+   * Read-modify-write under the store's queue; returning the same board skips the write. Moves and
+   * session changes are written onto the cards' activity as `actor`'s.
+   */
+  transact<T extends { board: TodoBoard }>(work: (board: TodoBoard) => T, actor: TodoActor = "system"): Promise<T> {
     return this.serialized(async () => {
       const board = await this.load();
       const result = work(board);
-      if (result.board !== board) await this.write(result.board);
-      return result;
+      if (result.board === board) return result;
+      const recorded = { ...result, board: recordActivity(board, result.board, actor, this.now()) };
+      await this.write(recorded.board);
+      return recorded;
     });
   }
 

@@ -146,7 +146,7 @@ export function OrchestrationPanel({ agentId, terminalHandle, orchestration }: O
     <div className="flex flex-col gap-2">
       {conductor && (
         <p className="text-[12px] text-muted">
-          지휘자 · {SCOPE_LABEL[conductor.scope.kind]} ({reachOf(conductor)})
+          {conductor.bot ? `최상위 · 지휘자에게 일을 맡겨요 (${reachOf(conductor)})` : `지휘자 · ${SCOPE_LABEL[conductor.scope.kind]} (${reachOf(conductor)})`}
         </p>
       )}
       {conductor && <ConductorWorkers conductorId={agentId} />}

@@ -59,6 +59,8 @@ export interface CommandRequest {
   model?: string;
   effort?: string;
   judge?: boolean;
+  extraRole?: string;
+  disallowedTools?: string[];
 }
 
 export interface Command {
@@ -193,6 +195,8 @@ export class SessionRegistry {
       ...(claude && request.model ? { model: request.model } : {}),
       ...(claude && request.effort ? { effort: request.effort } : {}),
       ...(claude && request.judge ? { judge: true } : {}),
+      ...(conductor && request.extraRole ? { extraRole: request.extraRole } : {}),
+      ...(claude && request.disallowedTools?.length ? { disallowedTools: request.disallowedTools } : {}),
     });
     const pty = this.#options.spawn(command.file, command.args, {
       cwd,

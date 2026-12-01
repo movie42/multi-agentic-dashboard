@@ -24,7 +24,7 @@ export function MessageView({ message }: MessageViewProps) {
               <span className="group-open:hidden">전체 보기 ▾</span>
               <span className="hidden group-open:inline">접기 ▴</span>
             </summary>
-            <div className="mt-2 max-h-[28rem] overflow-y-auto border-l-2 border-hair pl-3">
+            <div className="mt-2 max-h-[28rem] overflow-y-auto pl-3">
               <Markdown text={parsed.rest} />
             </div>
           </details>

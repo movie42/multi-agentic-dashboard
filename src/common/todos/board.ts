@@ -1,7 +1,13 @@
 import { DEFAULT_WEEK_STARTS_ON } from "./schema";
-import type { TodoBoard, TodoCard, TodoColumn, TodoMoveSource, TodoStatus } from "./types";
+import { INBOX_STATUS_ID, INBOX_STATUS_NAME, type TodoBoard, type TodoCard, type TodoColumn, type TodoMoveSource, type TodoStatus, type TodoStatusColor } from "./types";
 
 export class TodoRuleError extends Error {}
+
+/** The fields a new card starts with besides what its creator gives it. */
+export const NEW_CARD_FIELDS = { assignee: null, kind: null, nowLine: null, activity: [] } satisfies Pick<
+  TodoCard,
+  "assignee" | "kind" | "nowLine" | "activity"
+>;
 
 function fail(message: string): never {
   throw new TodoRuleError(message);
@@ -9,10 +15,10 @@ function fail(message: string): never {
 
 export function defaultBoard(): TodoBoard {
   const statuses: TodoStatus[] = [
-    { id: "st-todo", name: "할일", description: "아직 손대지 않은 일", next: ["st-progress"] },
-    { id: "st-progress", name: "진행 중", description: "세션이 이 일을 하고 있을 때", next: ["st-review", "st-todo"] },
-    { id: "st-review", name: "리뷰", description: "PR이 열려 리뷰를 기다릴 때", next: ["st-done", "st-progress"] },
-    { id: "st-done", name: "끝", description: "머지되었거나 더 할 일이 없을 때", next: ["st-progress"] },
+    { id: "st-todo", name: "할일", description: "아직 손대지 않은 일", next: ["st-progress"], color: "gray" },
+    { id: "st-progress", name: "진행 중", description: "세션이 이 일을 하고 있을 때", next: ["st-review", "st-todo"], color: "blue" },
+    { id: "st-review", name: "리뷰", description: "PR이 열려 리뷰를 기다릴 때", next: ["st-done", "st-progress"], color: "violet" },
+    { id: "st-done", name: "끝", description: "머지되었거나 더 할 일이 없을 때", next: ["st-progress"], color: "green" },
   ];
   return {
     version: 1,
@@ -24,9 +30,32 @@ export function defaultBoard(): TodoBoard {
       hidden: status.id === "st-review",
     })),
     cards: [],
-    sync: { jiraImportedAt: null },
+    sync: { jiraImportedAt: null, dismissedSources: [], jiraStatusSeen: {} },
     settings: { weekStartsOn: DEFAULT_WEEK_STARTS_ON },
   };
+}
+
+export const DISMISSED_LIMIT = 500;
+
+/** The inbox status right after the first one, in its own column right after the first column. */
+export function ensureInbox(board: TodoBoard): TodoBoard {
+  if (statusOf(board, INBOX_STATUS_ID)) return board;
+  const created = createStatus(board, { id: INBOX_STATUS_ID, name: INBOX_STATUS_NAME, description: "sia가 바깥에서 가져온 제안. 사람이 받아들이면 옮겨요", color: "orange" });
+  const [first, ...rest] = created.statuses.map((status) => status.id);
+  const ordered = reorderStatuses(created, [first ?? "", INBOX_STATUS_ID, ...rest.filter((id) => id !== INBOX_STATUS_ID)]);
+  const inboxColumn = ordered.columns.find((column) => column.statusIds.includes(INBOX_STATUS_ID));
+  if (!inboxColumn || ordered.columns.length < 2) return ordered;
+  const others = ordered.columns.filter((column) => column.id !== inboxColumn.id);
+  return { ...ordered, columns: [...others.slice(0, 1), inboxColumn, ...others.slice(1)] };
+}
+
+/** A deleted inbox proposal's sources, remembered so the same post is not proposed again. */
+export function rememberDismissed(board: TodoBoard, card: TodoCard): TodoBoard {
+  if (card.statusId !== INBOX_STATUS_ID || card.origin === null) return board;
+  const sources = [...card.links.map((link) => link.url), ...card.jira.map((jira) => jira.url)];
+  if (sources.length === 0) return board;
+  const dismissedSources = [...new Set([...board.sync.dismissedSources, ...sources])].slice(-DISMISSED_LIMIT);
+  return { ...board, sync: { ...board.sync, dismissedSources } };
 }
 
 export function statusOf(board: TodoBoard, statusId: string): TodoStatus | undefined {
@@ -108,7 +137,7 @@ export function updateCard(board: TodoBoard, cardId: string, patch: Partial<Todo
 export function moveCard(board: TodoBoard, cardId: string, statusId: string, now: number, source: TodoMoveSource = "user"): TodoBoard {
   const card = requireCard(board, cardId);
   requireStatus(board, statusId);
-  if (source === "agent") {
+  if (source !== "user") {
     if (board.statuses.at(-1)?.id === statusId) fail("끝 상태로는 사람이 옮겨요. 대신 card-suggest-done으로 제안하세요");
     if (!statusOf(board, card.statusId)?.next.includes(statusId)) fail("지금 상태에서 그 상태로 가는 전환이 없어요");
   }
@@ -116,7 +145,7 @@ export function moveCard(board: TodoBoard, cardId: string, statusId: string, now
     ...card,
     statusId,
     doneAt: doneAtFor(board, card, statusId, now),
-    agentMovedAt: source === "agent" ? now : null,
+    agentMovedAt: source !== "user" ? now : null,
     doneSuggestedAt: null,
     updatedAt: now,
   };
@@ -130,10 +159,10 @@ export function suggestDone(board: TodoBoard, cardId: string, now: number): Todo
 
 export function createStatus(
   board: TodoBoard,
-  input: { id: string; name: string; description?: string; columnId?: string },
+  input: { id: string; name: string; description?: string; columnId?: string; color?: TodoStatusColor },
 ): TodoBoard {
   const last = board.statuses.at(-1) ?? fail("상태 목록이 비어 있어요");
-  const status: TodoStatus = { id: input.id, name: input.name, description: input.description ?? "", next: [] };
+  const status: TodoStatus = { id: input.id, name: input.name, description: input.description ?? "", next: [], color: input.color ?? "blue" };
   const statuses = [...board.statuses.slice(0, -1), status, last];
   if (input.columnId) {
     requireColumn(board, input.columnId);
@@ -151,7 +180,7 @@ export function createStatus(
 export function updateStatus(
   board: TodoBoard,
   statusId: string,
-  patch: { name?: string; description?: string; next?: readonly string[] },
+  patch: { name?: string; description?: string; next?: readonly string[]; color?: TodoStatusColor },
 ): TodoBoard {
   requireStatus(board, statusId);
   if (patch.next) {

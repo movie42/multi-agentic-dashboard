@@ -155,7 +155,15 @@
                 "text": "대부분의 카드는 한 턴에 끝나 설정이 필요 없고, 여러 턴에 걸치는 카드만 명령의 종료 코드로 정해 AI의 말에 기대지 않아요.",
                 "by": "recommended"
               },
-              "appliedTo": "예시 표 ① 계획 행, 03 계획 작성 시"
+              "appliedTo": "예시 표 ① 계획 행, 03 계획 작성 시",
+              "answer": {
+                "choice": "b",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q2",
@@ -166,7 +174,15 @@
                 "text": "갈림길만 AI가 판단한다는 [[R1-Q1]]의 뜻을 지키고, 흐름이 캔버스에 그려진 대로만 움직이게 해요.",
                 "by": "recommended"
               },
-              "appliedTo": "예시 표 ④ 리뷰 행, 03 계획 작성 시"
+              "appliedTo": "예시 표 ④ 리뷰 행, 03 계획 작성 시",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q3",
@@ -177,7 +193,15 @@
                 "text": "고칠 것만 전달하면 되는 상황이라 기억을 살리는 쪽이 빠르고 토큰도 덜 들어요.",
                 "by": "recommended"
               },
-              "appliedTo": "예시 표 ④ 리뷰 행, 03 계획 작성 시"
+              "appliedTo": "예시 표 ④ 리뷰 행, 03 계획 작성 시",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q4",
@@ -188,7 +212,15 @@
                 "text": "브랜치 이름에 Jira 키를 넣는 습관이면 아무것도 쓰지 않아도 끝까지 돌아요.",
                 "by": "recommended"
               },
-              "appliedTo": "작업 intent, 03 계획 작성 시"
+              "appliedTo": "작업 intent, 03 계획 작성 시",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q5",
@@ -199,7 +231,15 @@
                 "text": "워크트리 하나를 작업 하나로 쓰고 있어서 폴더를 나눌 일이 드물고, 펼치기도 한 번에 끝나요.",
                 "by": "recommended"
               },
-              "appliedTo": "03 계획 작성 시"
+              "appliedTo": "03 계획 작성 시",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             }
           ]
         },
@@ -986,5 +1026,6 @@
       "why": "사용자가 2026-11-19 채팅에서 '구현 안 된 것도 검증 안 된 것도 없다, 전부 체크하고 완료 처리'라고 지시했어요."
     }
   ],
-  "pruned": "2026-11-19"
+  "pruned": "2026-11-19",
+  "pulledAt": 1794835629015
 }

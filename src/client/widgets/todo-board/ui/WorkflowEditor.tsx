@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { columnOfStatus, isFixedStatus } from "@/common/todos/board";
 import { TODO_DESCRIPTION_LIMIT } from "@/common/todos/schema";
-import type { TodoBoard, TodoStatus } from "@/common/todos/types";
-import { statusTone, TONE_DOT } from "../model/kinds";
+import { TODO_STATUS_COLORS, type TodoBoard, type TodoStatus } from "@/common/todos/types";
+import { STATUS_COLOR } from "../model/kinds";
 import type { RunTodoOp } from "../model/run";
 import { Modal } from "@/client/shared/ui/Modal";
 
@@ -64,7 +64,7 @@ function StatusRow({ board, status, index, onRun }: StatusRowProps) {
   return (
     <li className="flex flex-col gap-2 border-b border-hair py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`size-2.5 shrink-0 rounded-full ${TONE_DOT[statusTone(board, status.id)]}`} />
+        <span className={`size-2.5 shrink-0 rounded-full ${STATUS_COLOR[status.color].dot}`} />
         <input
           aria-label={`${status.name} 이름`}
           value={name}
@@ -105,6 +105,23 @@ function StatusRow({ board, status, index, onRun }: StatusRowProps) {
         }}
         className={`${INPUT} ml-4.5`}
       />
+      <fieldset className="ml-4.5 flex items-center gap-1.5 text-[12px]">
+        <legend className="sr-only">{`${status.name} 색`}</legend>
+        <span className="mr-1 text-muted">색</span>
+        {TODO_STATUS_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            aria-label={`${status.name} ${STATUS_COLOR[color].label}`}
+            aria-pressed={status.color === color}
+            title={STATUS_COLOR[color].label}
+            onClick={() => {
+              if (status.color !== color) void onRun({ type: "status-update", statusId: status.id, color });
+            }}
+            className={`size-4 shrink-0 rounded-full outline-offset-2 hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-fg ${STATUS_COLOR[color].dot}`}
+          />
+        ))}
+      </fieldset>
       <fieldset className="ml-4.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
         <legend className="sr-only">{`${status.name}에서 갈 수 있는 상태`}</legend>
         <span className="text-muted">다음 →</span>

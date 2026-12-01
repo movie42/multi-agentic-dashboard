@@ -22,7 +22,15 @@
                 "text": "스프린트가 한 주라 한 화면에 한 스프린트가 꼭 맞고, 요일 칸이 넓어 막대를 끌어 날짜를 바꾸기 쉽다.",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획 — 타임라인 화면 · 주 이동 · 끌기 Phase"
+              "appliedTo": "03 구현 계획 — 타임라인 화면 · 주 이동 · 끌기 Phase",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q2",
@@ -33,7 +41,15 @@
                 "text": "하위 이슈마다 담당 작업트리 · 세션 · 날짜가 다른 경우가 많아 카드는 남기고, 보이는 자리만 스토리 밑으로 모은다.",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획 — 카드 부모 키 · 지라 가져오기 · 묶음 표시 Phase"
+              "appliedTo": "03 구현 계획 — 카드 부모 키 · 지라 가져오기 · 묶음 표시 Phase",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             }
           ]
         }
@@ -391,5 +407,6 @@
       "why": "사용자가 질문 · 승인 멈춤 없이 완료까지 진행하라고 했다(메모리 flow-implement-dont-grill). 커밋 · PR은 요청할 때 한다."
     }
   ],
-  "pruned": "2026-11-25"
+  "pruned": "2026-11-25",
+  "pulledAt": 1795577206026
 }

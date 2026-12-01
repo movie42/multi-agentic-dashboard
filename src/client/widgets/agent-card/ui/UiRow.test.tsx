@@ -57,4 +57,29 @@ describe("UiRow", () => {
     render(<UiRow step={step} />);
     expect(screen.getByText("터미널이 닫혀 있어서 답할 수 없어요")).toBeTruthy();
   });
+
+  it("frames a card still waiting for the person's answer and names it, and calms it once answered", async () => {
+    post.mockResolvedValue();
+    const { container } = render(
+      <UiActionTarget.Provider value="term-1">
+        <UiRow step={step} waiting />
+      </UiActionTarget.Provider>,
+    );
+    expect(screen.getByText("답을 기다려요")).toBeTruthy();
+    expect(container.querySelector("[data-waiting-ask]")).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /A안/ }));
+    expect(await screen.findByText(/plan: A/)).toBeTruthy();
+    expect(screen.queryByText("답을 기다려요")).toBeNull();
+    expect(container.querySelector("[data-waiting-ask]")).toBeNull();
+  });
+
+  it("keeps an earlier card that is not waiting as plain as before", () => {
+    const { container } = render(
+      <UiActionTarget.Provider value="term-1">
+        <UiRow step={step} />
+      </UiActionTarget.Provider>,
+    );
+    expect(screen.queryByText("답을 기다려요")).toBeNull();
+    expect(container.querySelector("[data-waiting-ask]")).toBeNull();
+  });
 });

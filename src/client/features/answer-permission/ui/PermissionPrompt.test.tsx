@@ -48,6 +48,7 @@ describe("PermissionPrompt", () => {
   it("keeps the allow and deny buttons for a tool request", async () => {
     post.mockResolvedValue();
     render(<PermissionPrompt terminalHandle="s1" permission={tool} />);
+    expect(screen.getByText("허락을 기다리는 요청")).toBeTruthy();
     expect(screen.getByText("Bash 실행 허락이 필요해요")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "허용" }));
     expect(post).toHaveBeenCalledWith({
@@ -61,6 +62,7 @@ describe("PermissionPrompt", () => {
   it("shows the question with its options and sends a single choice at once", async () => {
     post.mockResolvedValue();
     render(<PermissionPrompt terminalHandle="s1" permission={asking([single])} />);
+    expect(screen.getByText("답을 기다리는 질문")).toBeTruthy();
     expect(screen.getByText("Pull 방식")).toBeTruthy();
     expect(screen.getByText("어떻게 맞출까요?")).toBeTruthy();
     expect(screen.getByText("reset --hard")).toBeTruthy();

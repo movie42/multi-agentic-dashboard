@@ -12,8 +12,8 @@ const EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "
 function readRunnerConfig() {
   try {
     const config = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "runner.json"), "utf8"));
-    return typeof config.node === "string" && typeof config.daemonEntry === "string"
-      ? { RUNNER_NODE: config.node, RUNNER_DAEMON_ENTRY: config.daemonEntry }
+    return typeof config.runtime === "string" && typeof config.daemonEntry === "string"
+      ? { RUNNER_RUNTIME: config.runtime, RUNNER_DAEMON_ENTRY: config.daemonEntry }
       : {};
   } catch (error) {
     console.warn("[agent-control] no runner.json — the server cannot start the session runner daemon", error);

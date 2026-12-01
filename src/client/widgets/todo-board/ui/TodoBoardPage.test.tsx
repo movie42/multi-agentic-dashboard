@@ -181,7 +181,7 @@ describe("TodoBoardPage sessions", () => {
         <TodoBoardPage repos={[]} agents={[agent]} worktrees={[]} now={1} modeOf={() => "company"} onAction={onAction} onJumpToAgent={onJump} />
       </QueryClientProvider>,
     );
-    await user.click(await screen.findByRole("button", { name: "세션 카드" }));
+    await user.click(await screen.findByRole("button", { name: "세션 카드 · 작업 중" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "에이전트로 이동" }));
     expect(onJump).toHaveBeenCalledWith(agent);
     expect(onAction).not.toHaveBeenCalled();

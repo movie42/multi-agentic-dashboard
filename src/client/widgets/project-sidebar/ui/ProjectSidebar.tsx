@@ -7,12 +7,12 @@ import { AppStatusPanel } from "@/client/features/apply-app";
 import { CanvasColorPanel } from "@/client/features/customize-canvas-color";
 import { PromptColorPanel } from "@/client/features/customize-prompt-color";
 import { ImportProject } from "@/client/features/import-project";
+import { AttentionCounts, AttentionDot } from "@/client/entities/agent";
 import { TokenTotal } from "@/client/entities/tokens";
 import { UsageMeter } from "@/client/entities/usage";
-import type { WorkspacePage, WorkspacePrefs } from "@/client/entities/workspace";
+import type { WorkspacePrefs } from "@/client/entities/workspace";
 import { useState } from "react";
 import type { MenuPoint } from "@/client/shared/ui/ContextMenu";
-import { PageMenu } from "./PageMenu";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectWorktrees, type WorktreeCounts } from "./ProjectWorktrees";
 
@@ -28,9 +28,8 @@ interface ProjectSidebarProps {
   countsByRepo: Map<string, ProjectCounts>;
   worktreesByRepo: Map<string, WorktreeSummary[]>;
   countsByWorktree: Map<string, WorktreeCounts>;
-  totalNeedsInput: number;
-  totalNeedsMe: number;
-  totalWorking: number;
+  /** The button that opens the quick menu, where the screens (전체, 지난 세션, 할일, sia, 변경) live. */
+  quickMenu: React.ReactNode;
   prefs: WorkspacePrefs;
   focused: Set<string>;
   onToggleFocus: (repo: string) => void;
@@ -58,13 +57,6 @@ const SHORTCUTS: [string, string][] = [
   ["esc", "입력창 나가기"],
   ["⌘ 클릭", "프로젝트를 전체 포커스에 넣고 빼기"],
 ];
-
-function dotClass(needsInput: number, needsMe: number, working: number): string {
-  if (needsInput > 0) return "animate-pulse bg-accent";
-  if (needsMe > 0) return "bg-ask";
-  if (working > 0) return "bg-now";
-  return "shadow-[inset_0_0_0_1.5px_var(--faint)]";
-}
 
 interface NavItemProps {
   label: string;
@@ -110,20 +102,12 @@ function NavItem({
         heading,
       )}`}
     >
-      <span className={`size-2 rounded-full ${dotClass(needsInput, needsMe, working)}`} />
+      <AttentionDot counts={{ needsInput, needsMe, working }} />
       <span className="truncate">
         {label}
         {note && <span className="ml-1.5 text-[12px] font-semibold text-focus">{note}</span>}
       </span>
-      <span className="flex items-center gap-1.5 text-[11px] font-semibold">
-        {needsInput > 0 && (
-          <span title="입력이 필요한 세션" className="rounded-full bg-accent px-1.5 py-0.5 leading-none text-accent-ink">
-            입력 {needsInput}
-          </span>
-        )}
-        {needsMe > 0 && <span className="text-ask">{needsMe}</span>}
-        {working > 0 && <span className="text-now">{working}</span>}
-      </span>
+      <AttentionCounts counts={{ needsInput, needsMe, working }} />
     </button>
   );
 }
@@ -133,9 +117,7 @@ export function ProjectSidebar({
   countsByRepo,
   worktreesByRepo,
   countsByWorktree,
-  totalNeedsInput,
-  totalNeedsMe,
-  totalWorking,
+  quickMenu,
   prefs,
   focused,
   onToggleFocus,
@@ -146,11 +128,6 @@ export function ProjectSidebar({
 }: ProjectSidebarProps) {
   const [collapsedRepos, writeCollapsedRepos] = useStoredList("agent-control:sidebar-collapsed-repos");
   const [menu, setMenu] = useState<{ project: ProjectSummary; at: MenuPoint } | null>(null);
-  const [pageMenu, setPageMenu] = useState<{ page: WorkspacePage; label: string; open: () => void; at: MenuPoint } | null>(null);
-  const pageMenuOn = (page: WorkspacePage, label: string, open: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    setPageMenu({ page, label, open, at: { x: event.clientX, y: event.clientY } });
-  };
   const isOpen = (repo: string) => !collapsedRepos.includes(repo);
   const setOpen = (repo: string, open: boolean) =>
     writeCollapsedRepos(open ? collapsedRepos.filter((item) => item !== repo) : [...collapsedRepos, repo]);
@@ -185,47 +162,7 @@ export function ProjectSidebar({
         <UsageMeter />
       </div>
 
-      <div className="flex">
-        <NavItem
-          label="전체"
-          note={focused.size > 0 ? `포커스 ${focused.size}` : undefined}
-          active={prefs.selectedRepo === null && !prefs.showingSessions && !prefs.showingDiff && !prefs.showingTodo}
-          needsInput={totalNeedsInput}
-          needsMe={totalNeedsMe}
-          working={totalWorking}
-          onSelect={() => prefs.selectRepo(null)}
-        />
-      </div>
-      <div className="flex">
-        <NavItem
-          label="지난 세션"
-          active={prefs.showingSessions}
-          needsMe={0}
-          working={0}
-          onSelect={prefs.openSessions}
-          onContextMenu={pageMenuOn("sessions", "지난 세션", prefs.openSessions)}
-        />
-      </div>
-      <div className="flex">
-        <NavItem
-          label="할일"
-          active={prefs.showingTodo}
-          needsMe={0}
-          working={0}
-          onSelect={prefs.openTodo}
-          onContextMenu={pageMenuOn("todo", "할일", prefs.openTodo)}
-        />
-      </div>
-      <div className="flex">
-        <NavItem
-          label="변경"
-          active={prefs.showingDiff}
-          needsMe={0}
-          working={0}
-          onSelect={prefs.openDiff}
-          onContextMenu={pageMenuOn("diff", "변경", prefs.openDiff)}
-        />
-      </div>
+      <div className="flex">{quickMenu}</div>
 
       <p className="mt-6 mb-2 text-[11px] font-bold tracking-[0.04em] text-muted">프로젝트</p>
       <div className="flex flex-col gap-px">
@@ -316,9 +253,6 @@ export function ProjectSidebar({
           }}
           onClose={() => setMenu(null)}
         />
-      )}
-      {pageMenu && (
-        <PageMenu page={pageMenu.page} label={pageMenu.label} at={pageMenu.at} onOpen={pageMenu.open} onClose={() => setPageMenu(null)} />
       )}
       <ImportProject />
       <AppStatusPanel />

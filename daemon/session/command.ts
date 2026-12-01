@@ -32,7 +32,7 @@ export function mcpUrl(baseUrl: string, sessionId: string): string {
  */
 function mcpArgs(request: CommandRequest, baseUrl: string): string[] {
   const config = { mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: mcpUrl(baseUrl, request.id) } } };
-  const role = request.conductor ? conductorInstructions() : request.judge ? judgeInstructions() : null;
+  const role = request.conductor ? [conductorInstructions(), request.extraRole].filter(Boolean).join("\n\n") : request.judge ? judgeInstructions() : null;
   return [
     "--mcp-config",
     JSON.stringify(config),
@@ -40,6 +40,7 @@ function mcpArgs(request: CommandRequest, baseUrl: string): string[] {
     `mcp__${MCP_SERVER_NAME}`,
     "--append-system-prompt",
     [role, uiInstructions()].filter(Boolean).join("\n\n"),
+    ...(request.disallowedTools?.length ? ["--disallowedTools", ...request.disallowedTools] : []),
   ];
 }
 

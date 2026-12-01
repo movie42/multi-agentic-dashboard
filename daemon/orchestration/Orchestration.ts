@@ -60,6 +60,9 @@ function conductorOf(value: unknown): Conductor | null {
     knownProjects: strings(raw.knownProjects),
     worktreeRequest: null,
     projectRequest: null,
+    bot: typeof raw.bot === "string" ? raw.bot : null,
+    ...(typeof raw.cardId === "string" ? { cardId: raw.cardId } : {}),
+    ...(raw.workersReadOnly === true ? { workersReadOnly: true } : {}),
   };
 }
 
@@ -202,6 +205,13 @@ export class Orchestration {
     return this.#links.find((link) => link.kind === "delegate" && link.to === id)?.from ?? null;
   }
 
+  /** The bot that handed this session its work, directly or through the conductors it opened. */
+  botAbove(id: string, seen: ReadonlySet<string> = new Set([id])): string | null {
+    const parent = this.parentOf(id);
+    if (!parent || seen.has(parent)) return null;
+    return this.#conductors.get(parent)?.bot ?? this.botAbove(parent, new Set([...seen, parent]));
+  }
+
   links(): OrchestrationLink[] {
     return [...this.#links];
   }
@@ -216,6 +226,9 @@ export class Orchestration {
       knownProjects: [...launch.knownProjects],
       worktreeRequest: null,
       projectRequest: null,
+      bot: launch.bot ?? null,
+      ...(launch.cardId ? { cardId: launch.cardId } : {}),
+      ...(launch.workersReadOnly ? { workersReadOnly: true } : {}),
     };
     this.#conductors.set(id, conductor);
     this.#deps.onChange();
@@ -398,6 +411,30 @@ export class Orchestration {
 
   queued(id: string): number {
     return this.#queues.get(id)?.length ?? 0;
+  }
+
+  /** Idle, no permission waiting, and nothing the daemon typed in is still on its way to a prompt. */
+  isFree(id: string): boolean {
+    const target = this.#deps.get(id);
+    const sentAt = this.#inflight.get(id);
+    return target !== null && target.status === "idle" && target.permission === null && (sentAt === undefined || this.#deps.now() - sentAt >= INFLIGHT_MS);
+  }
+
+  /**
+   * `to` replaces `from`: every line and message waiting for `from` now belongs to `to`. Done before `from`
+   * closes, so a report fired in between is not lost.
+   */
+  handover(from: string, to: string): void {
+    const moved = (id: string) => (id === from ? to : id);
+    this.#links = this.#links
+      .map((link) => ({ ...link, from: moved(link.from), to: moved(link.to) }))
+      .filter((link) => link.from !== link.to);
+    const waiting = this.#queues.get(from) ?? [];
+    this.#queues.delete(from);
+    [this.#answers, this.#fedBy, this.#inflight].forEach((map) => map.delete(from));
+    if (waiting.length > 0) this.#queues.set(to, [...(this.#queues.get(to) ?? []), ...waiting]);
+    this.#deps.onChange();
+    this.flush(to);
   }
 
   flush(id: string): void {

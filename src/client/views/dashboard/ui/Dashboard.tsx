@@ -16,10 +16,11 @@ import type { FeatureSummary, WorkflowMode } from "@/common/workflow/types";
 import { postAction } from "@/client/shared/api/actions";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { toastError } from "@/client/shared/model/toastStore";
-import { AgentCardView, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
-import { foldWorkers, groupAgents, needsInput, openSessionWindow, type FoldedAgents } from "@/client/entities/agent";
+import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
+import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, type FoldedAgents } from "@/client/entities/agent";
+import { SIA_BOT_ID } from "@/common/bots/types";
 import { InputAlerts } from "@/client/widgets/input-alerts";
-import { CommandPalette } from "@/client/widgets/command-palette";
+import { CommandPalette, QuickMenuButton, type PalettePage } from "@/client/widgets/command-palette";
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
 import { ProjectCommandHost } from "@/client/features/run-project-command";
 import { FeatureGroup } from "@/client/widgets/feature-group";
@@ -32,6 +33,7 @@ import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
 import { StageBoard } from "@/client/widgets/stage-board";
+import { BotPage, type ThreadSlots } from "@/client/widgets/bot-page";
 import { TodoBoardPage } from "@/client/widgets/todo-board";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
@@ -41,7 +43,7 @@ import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useBoard } from "../model/useBoard";
 import { useSidebarCollapsed } from "../model/useSidebarCollapsed";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
-import { useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
+import { openPageWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
 import { WorktreePanel } from "@/client/widgets/worktree-panel";
 import { ProjectCanvas, type CanvasPanel, type CanvasScope } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
@@ -273,6 +275,10 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const needsMeCount = groupAgents(folded.top, rest.restOf).needsMe
     .length;
   const jumpToAgent = (agent: AgentCard) => {
+    if (agent.orchestration?.conductor?.bot && !pageWindow) {
+      prefs.openBot();
+      return;
+    }
     if (pageWindow) {
       openSessionWindow(agent.id);
       return;
@@ -316,7 +322,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     };
   };
 
-  const renderCard = (agent: AgentCard, withProgress: boolean, chatLayout: ChatLayout, surface: CardSurface = "card") => (
+  const renderCard = (agent: AgentCard, withProgress: boolean, chatLayout: ChatLayout, surface: CardSurface = "card", thread: ThreadSlots | null = null) => (
     <AgentCardView
       key={agent.id}
       agent={agent}
@@ -330,6 +336,8 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
       surface={surface}
       onRest={(kind) => rest.setRest([agent], kind)}
       onAction={runAction}
+      chatLead={thread?.chatLead}
+      minimalHeader={thread?.minimalHeader}
     />
   );
 
@@ -408,14 +416,41 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     prefs.selectedRepo && projectByRepo.has(prefs.selectedRepo)
       ? prefs.selectedRepo
       : null;
-  const onPage = prefs.showingSessions || prefs.showingTodo || prefs.showingDiff;
+  const onPage = prefs.showingSessions || prefs.showingTodo || prefs.showingDiff || prefs.showingBot;
   const onAllCanvas = selectedRepo === null && view === "canvas" && !onPage;
   // The canvas carries the document tabs in its own right panel, so the floating one stays away.
   const onCanvas = onAllCanvas || (selectedRepo !== null && prefs.selectedWorktreeId === null && !onPage);
-  // App conductors belong to no project, so no focus or search hides them.
+  // App conductors belong to no project, so no focus or search hides them. sia sits above them all and has her own page.
   const canvasAgents = [
     ...visibleAgents,
-    ...board.agents.filter((agent) => !agent.repo && agent.orchestration?.conductor && !visibleAgents.includes(agent)),
+    ...board.agents.filter((agent) => !agent.repo && agent.orchestration?.conductor && !agent.orchestration.conductor.bot && !visibleAgents.includes(agent)),
+  ];
+  const sia = botTeam(board.agents, SIA_BOT_ID);
+  const siaGroups = groupAgents(sia.members, rest.restOf);
+  const botCounts = { needsInput: sia.members.filter(needsInput).length, needsMe: siaGroups.needsMe.length, working: siaGroups.working.length };
+  const focusInput = inputAgents.filter((agent) => inFocus(agent.repo));
+  const allCounts = { needsInput: focusInput.length, needsMe: focusGroups.needsMe.length, working: focusGroups.working.length };
+  // sia's workers sit in projects too, so the menu button counts each session once.
+  const countOnce = (...lists: AgentCard[][]) => new Set(lists.flat().map((agent) => agent.id)).size;
+  const menuCounts = {
+    needsInput: countOnce(focusInput, sia.members.filter(needsInput)),
+    needsMe: countOnce(focusGroups.needsMe, siaGroups.needsMe),
+    working: countOnce(focusGroups.working, siaGroups.working),
+  };
+  const noCounts = { needsInput: 0, needsMe: 0, working: 0 };
+  const pages: PalettePage[] = [
+    {
+      key: "all",
+      label: "전체",
+      ...(focused.size > 0 ? { note: `포커스 ${focused.size}` } : {}),
+      active: selectedRepo === null && !onPage,
+      counts: allCounts,
+      run: () => prefs.selectRepo(null),
+    },
+    { key: "sessions", label: "지난 세션", active: prefs.showingSessions, counts: noCounts, run: prefs.openSessions, openWindow: () => openPageWindow("sessions") },
+    { key: "todo", label: "할일", active: prefs.showingTodo, counts: noCounts, run: prefs.openTodo, openWindow: () => openPageWindow("todo") },
+    { key: "bot", label: "sia", active: prefs.showingBot, counts: botCounts, run: prefs.openBot },
+    { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
   const floatingDocOpen = docOpen && !onCanvas;
 
@@ -447,12 +482,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
       {!onCanvas && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />
-      <CommandPalette
-        board={board}
-        onSelectRepo={prefs.selectRepo}
-        onSelectWorktree={prefs.selectWorktree}
-        onOpenSessions={prefs.openSessions}
-      />
+      <CommandPalette board={board} pages={pages} onSelectRepo={prefs.selectRepo} onSelectWorktree={prefs.selectWorktree} />
       <ProjectCommandHost />
       <RemoveWorktreeHost />
       <PromptColorSync />
@@ -464,9 +494,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           countsByRepo={countsByRepo}
           worktreesByRepo={worktreesByRepo}
           countsByWorktree={countsByWorktree}
-          totalNeedsInput={inputAgents.filter((agent) => inFocus(agent.repo)).length}
-          totalNeedsMe={focusGroups.needsMe.length}
-          totalWorking={focusGroups.working.length}
+          quickMenu={<QuickMenuButton counts={menuCounts} />}
           focused={focused}
           onToggleFocus={toggleFocus}
           prefs={prefs}
@@ -482,7 +510,9 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           onCanvas
             ? "flex h-dvh min-w-0 flex-col"
             : `mx-auto flex max-w-[1920px] min-w-0 flex-col px-5 md:px-12 ${
-                selectedRepo !== null && !prefs.showingSessions && !prefs.showingTodo && !prefs.showingDiff ? "gap-6 pt-8" : "gap-16 pt-14 pb-36"
+                selectedRepo !== null && !onPage
+                  ? "gap-6 pt-8"
+                  : `gap-16 pt-14 ${prefs.showingBot ? "min-h-dvh pb-36 has-[[data-fills-window]]:pb-0" : "pb-36"}`
               }`
         }
       >
@@ -497,6 +527,14 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             modeOf={modeOfRepo}
             onAction={runAction}
             onJumpToAgent={jumpToAgent}
+          />
+        ) : prefs.showingBot ? (
+          <BotPage
+            session={sia.bot}
+            worktrees={board.worktrees}
+            now={now}
+            renderSession={(agent, thread) => renderCard(agent, false, "page", "card", thread)}
+            renderSteps={(steps) => <ChatSteps steps={steps} working={false} />}
           />
         ) : prefs.showingDiff ? (
           <DiffTab worktrees={board.worktrees} />

@@ -7,6 +7,7 @@ import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import { archivedCards, boardCards, firstStatusOfColumn, statusOf } from "@/common/todos/board";
 import { dayOf, inScope, newCardDueDate, isCardDone, type SprintScope } from "@/common/todos/sprint";
 import type { TodoBoard, TodoCard, TodoColumn as TodoColumnData } from "@/common/todos/types";
+import { useRestOverrides } from "@/client/entities/agent";
 import { sessionListQueryOptions } from "@/client/entities/session";
 import { todoBoardQueryOptions, todoJiraStatusQueryOptions, useJiraImport, useTodoOp } from "@/client/entities/todo";
 import { useTodoAgentStore } from "@/client/features/talk-to-todo-agent";
@@ -17,16 +18,19 @@ import { PendingButton } from "@/client/shared/ui/PendingButton";
 import { cardContext, type ModeOf } from "../model/cardContext";
 import type { DatePatch } from "../model/timeline";
 import { dueCaption, WEEKDAYS } from "../model/due";
-import { NO_PROJECT, statusTone } from "../model/kinds";
+import { NO_PROJECT } from "../model/kinds";
+import { overviewRows } from "../model/overview";
 import { Segmented } from "./Segmented";
 import { sessionLookup } from "../model/sessions";
 import { usePinnedHeight } from "../model/usePinnedHeight";
 import type { ColumnMenuActions } from "./ColumnMenu";
+import { Briefing } from "./Briefing";
 import { TodoArchive } from "./TodoArchive";
 import { TodoCard as TodoCardView } from "./TodoCard";
 import { TodoCardDetail } from "./TodoCardDetail";
 import { TodoColumn } from "./TodoColumn";
 import { TodoChip } from "./TodoChip";
+import { TodoOverview } from "./TodoOverview";
 import { TodoSchedule } from "./TodoSchedule";
 import { WorkflowEditor } from "./WorkflowEditor";
 
@@ -47,11 +51,12 @@ interface TodoBoardPageProps {
 
 const PILL = "rounded-full bg-tint px-3.5 py-1.5 text-[13px] leading-none font-semibold text-muted hover:text-fg";
 
-type TodoView = "kanban" | "schedule";
+type TodoView = "kanban" | "schedule" | "overview";
 
 const VIEWS: readonly { value: TodoView; label: string }[] = [
   { value: "kanban", label: "칸반" },
   { value: "schedule", label: "일정" },
+  { value: "overview", label: "현황" },
 ];
 
 const SCOPES: readonly { value: SprintScope; label: string }[] = [
@@ -100,6 +105,7 @@ export function TodoBoardPage({ repos, agents, worktrees, now, modeOf, onAction,
   const agentPending = useTodoAgentStore((state) => state.pending);
   const rootRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef<HTMLDivElement>(null);
+  const { restOf } = useRestOverrides();
 
   const board: TodoBoard | undefined = boardQuery.data;
   usePinnedHeight(pinnedRef, rootRef, board !== undefined);
@@ -179,9 +185,10 @@ export function TodoBoardPage({ repos, agents, worktrees, now, modeOf, onAction,
     <TodoCardView
       card={card}
       status={statusOf(board, card.statusId)}
-      tone={statusTone(board, card.statusId)}
+      finished={board.statuses.at(-1)?.id === card.statusId}
       now={now}
       sessionOf={sessionOf}
+      restOf={restOf}
       context={contextOf(card)}
       jiraStatuses={jiraStatuses}
       onOpen={setOpenCardId}
@@ -210,11 +217,13 @@ export function TodoBoardPage({ repos, agents, worktrees, now, modeOf, onAction,
         </p>
       </header>
 
+      <Briefing repoOf={(projectPath) => worktrees.find((worktree) => worktree.projectPath === projectPath)?.repo ?? projectPath.split("/").at(-1) ?? projectPath} />
+
       <div ref={rootRef}>
         <div ref={pinnedRef} className="sticky top-0 z-20 -mx-5 flex flex-col gap-3 bg-bg px-5 pt-6 pb-3 md:-mx-12 md:px-12">
           <div className="flex flex-wrap items-center gap-3">
             <Segmented label="보기" options={VIEWS} value={view} onChange={(next) => writeView([next])} />
-            {view === "kanban" && <Segmented label="스프린트" options={scopeOptions} value={scope} onChange={(next) => writeScope([next])} />}
+            {view !== "schedule" && <Segmented label="스프린트" options={scopeOptions} value={scope} onChange={(next) => writeScope([next])} />}
             <select
               aria-label="스프린트 시작 요일"
               value={weekStartsOn}
@@ -296,6 +305,16 @@ export function TodoBoardPage({ repos, agents, worktrees, now, modeOf, onAction,
               onOpen={setOpenCardId}
               onPatch={patchDates}
               onCarryOver={(cardIds) => void run({ type: "cards-carry-over", cardIds })}
+            />
+          </div>
+        ) : view === "overview" ? (
+          <div className="mt-3">
+            <TodoOverview
+              board={board}
+              rows={overviewRows(board, board.cards.filter(visible), sessionOf, now, restOf)}
+              now={now}
+              sessionOf={sessionOf}
+              onOpen={setOpenCardId}
             />
           </div>
         ) : (

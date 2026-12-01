@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultBoard } from "./board";
+import { defaultBoard, NEW_CARD_FIELDS } from "./board";
 import { addDays, carryOverDay, isTodoDay, dayOf, inScope, isOverdue, newCardDueDate, sprintDays, sprintStart } from "./sprint";
 import type { TodoBoard, TodoCard } from "./types";
 
@@ -26,6 +26,7 @@ function card(patch: Partial<TodoCard>): TodoCard {
     startDate: null,
     jiraParent: null,
     jiraParentChecked: false,
+    ...NEW_CARD_FIELDS,
     createdAt: 0,
     updatedAt: 0,
     ...patch,

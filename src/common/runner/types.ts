@@ -90,6 +90,10 @@ export interface RunnerLaunchRequest {
   model?: string;
   effort?: string;
   judge?: boolean;
+  /** Daemon-only: text appended after the conductor's role, such as a bot's rules and files. */
+  extraRole?: string;
+  /** Daemon-only: tools the session is never given, such as a bot's connector write tools. */
+  disallowedTools?: string[];
 }
 
 export interface RunnerInputRequest {

@@ -228,6 +228,25 @@ body {
   background: none;
   padding: 0;
 }
+/* In a chat the answers sit on the page itself, so code keeps only the faintest ground. */
+[data-chat-steps] .md pre,
+[data-chat-steps] .md code {
+  background: var(--tint);
+}
+[data-chat-steps] .md pre code {
+  background: none;
+}
+/* A turn nobody typed (a scheduled check, a handoff) stays in the flow but steps back. */
+[data-chat-steps] [data-quiet] {
+  opacity: 0.6;
+}
+/* The message a search hit pointed at, marked where the conversation opens. */
+[data-chat-steps] [data-found] {
+  scroll-margin: 6rem;
+  text-decoration: underline;
+  text-decoration-color: var(--now);
+  text-underline-offset: 4px;
+}
 .md table {
   width: 100%;
   border-collapse: collapse;

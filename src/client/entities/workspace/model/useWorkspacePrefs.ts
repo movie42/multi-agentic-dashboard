@@ -9,7 +9,8 @@ import type { WorkspacePage, WorkspaceScope } from "./workspaceWindow";
 const SESSIONS_PAGE = "@sessions";
 const DIFF_PAGE = "@diff";
 const TODO_PAGE = "@todo";
-const PAGES: ReadonlySet<string> = new Set([SESSIONS_PAGE, DIFF_PAGE, TODO_PAGE]);
+const BOT_PAGE = "@bot";
+const PAGES: ReadonlySet<string> = new Set([SESSIONS_PAGE, DIFF_PAGE, TODO_PAGE, BOT_PAGE]);
 const PAGE_SELECTION: Record<WorkspacePage, string[]> = { sessions: [SESSIONS_PAGE], todo: [TODO_PAGE], diff: [DIFF_PAGE] };
 
 function initialSelection(scope: WorkspaceScope | null): string[] {
@@ -25,9 +26,11 @@ export interface WorkspacePrefs {
   showingSessions: boolean;
   showingDiff: boolean;
   showingTodo: boolean;
+  showingBot: boolean;
   openSessions: () => void;
   openDiff: () => void;
   openTodo: () => void;
+  openBot: () => void;
   selectRepo: (repo: string | null) => void;
   selectWorktree: (repo: string, worktreeId: string) => void;
   modeOf: (project: ProjectSummary) => WorkflowMode;
@@ -60,9 +63,11 @@ export function useWorkspacePrefs(scope: WorkspaceScope | null = null): Workspac
     showingSessions: selected[0] === SESSIONS_PAGE,
     showingDiff: selected[0] === DIFF_PAGE,
     showingTodo: selected[0] === TODO_PAGE,
+    showingBot: selected[0] === BOT_PAGE,
     openSessions: () => writeSelected([SESSIONS_PAGE]),
     openDiff: () => writeSelected([DIFF_PAGE]),
     openTodo: () => writeSelected([TODO_PAGE]),
+    openBot: () => writeSelected([BOT_PAGE]),
     selectRepo: (repo) => writeSelected(repo ? [repo] : []),
     selectWorktree: (repo, worktreeId) => writeSelected([repo, worktreeId]),
     modeOf,

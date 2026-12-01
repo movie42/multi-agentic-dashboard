@@ -1,5 +1,6 @@
 import { mkdir, stat } from "node:fs/promises";
 import http from "node:http";
+import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { DaemonInfo } from "../src/common/appStatus/types.ts";
 import { CONDUCTOR_SCOPE_KINDS, LINK_KINDS, type ConductorLaunch } from "../src/common/orchestration/types.ts";
@@ -20,6 +21,19 @@ import { handleUiMessage, withUiTool } from "./ui/uiMcp.ts";
 import { templateOf } from "../src/common/templates/types.ts";
 import type { TemplateRuns } from "./templates/TemplateRuns.ts";
 import type { TemplateStore } from "./templates/TemplateStore.ts";
+import type { BotStore } from "./bots/BotStore.ts";
+import { BotBriefings } from "./bots/briefing.ts";
+import { BotChecks } from "./bots/BotChecks.ts";
+import { BotWaker } from "./bots/BotWaker.ts";
+import type { BotThreads } from "./bots/BotThreads.ts";
+import { AskError, BotAsks, type AskRun } from "./bots/BotAsks.ts";
+import type { BotWorker } from "./bots/BotDb.ts";
+import { botHomeOf } from "./bots/botHome.ts";
+import { CardFacts } from "./bots/cardFacts.ts";
+import { DispatchError, Dispatcher } from "./bots/dispatch.ts";
+import type { ScheduledRun } from "./bots/Schedule.ts";
+import { localDate } from "../src/common/bots/types.ts";
+import type { TodoAccess } from "./bots/todoClient.ts";
 import { DICTATION_HANDLE, type Dictation } from "./session/Dictation.ts";
 import { answerOf, permissionInputOf } from "./session/permissions.ts";
 import { parseStatusLine } from "./session/statusLine.ts";
@@ -35,6 +49,17 @@ export interface RunnerServerOptions {
   allowedOrigins: readonly string[];
   /** Where a conductor opened outside any project runs; created on first use. */
   appConductorFolder: string;
+  bots: BotStore;
+  /** Each bot runs in its own folder under this one. */
+  botsFolder: string;
+  /** The to-do board on the app server; bots read and write cards through it. */
+  todos?: TodoAccess;
+  /** The bot's next scheduled check, shown next to its briefing. */
+  nextCheck?: (botId: string) => ScheduledRun | null;
+  /** Bots' conversations in the database, filled from their transcripts; the daemon is its only reader and writer. */
+  threads?: BotThreads;
+  /** Runs the one-off read-only Claude that answers side questions about a bot's chat. */
+  askRun?: AskRun;
   info?: () => DaemonInfo;
   readAnswer?: (body: unknown) => Promise<string | null>;
 }
@@ -42,6 +67,8 @@ export interface RunnerServerOptions {
 export interface RunnerServer {
   server: http.Server;
   broadcast(message: SessionsMessage): void;
+  checks: BotChecks;
+  dispatcher: Dispatcher | null;
 }
 
 const MAX_BODY = 1024 * 1024;
@@ -65,6 +92,15 @@ const PROJECT_REQUEST_PATH = /^\/conductors\/([^/]+)\/project$/;
 const TEMPLATE_PATH = /^\/templates\/([^/]+)$/;
 const RUN_PATH = /^\/runs\/([^/]+)$/;
 const RUN_ACTION_PATH = /^\/runs\/([^/]+)\/(start|continue|retry|stop)$/;
+const BOT_WAKE_PATH = /^\/bots\/([^/]+)\/wake$/;
+const BOT_CHECK_PATH = /^\/bots\/([^/]+)\/check$/;
+const BOT_DISPATCH_PATH = /^\/bots\/([^/]+)\/dispatch$/;
+const BOT_BRIEFING_PATH = /^\/bots\/([^/]+)\/briefings\/(\d{4}-\d{2}-\d{2}|today)$/;
+const BOT_THREAD_PATH = /^\/bots\/([^/]+)\/thread$/;
+const BOT_ASKS_PATH = /^\/bots\/([^/]+)\/asks$/;
+const BOT_WORKERS_PATH = /^\/bots\/([^/]+)\/workers$/;
+const BOT_ASK_ACTION_PATH = /^\/bots\/([^/]+)\/asks\/([^/]+)\/(turns|draft|send)$/;
+const BOT_THREAD_SEARCH_PATH = /^\/bots\/([^/]+)\/thread\/search$/;
 
 function isHookEvent(value: string): value is RunnerHookEvent {
   return RUNNER_HOOK_EVENTS.some((event) => event === value);
@@ -166,6 +202,12 @@ export function createRunnerServer({
   port,
   allowedOrigins,
   appConductorFolder,
+  bots,
+  botsFolder,
+  todos,
+  nextCheck,
+  threads,
+  askRun,
   info,
   readAnswer = lastAnswerOf,
 }: RunnerServerOptions): RunnerServer {
@@ -178,7 +220,52 @@ export function createRunnerServer({
     get: (id) => registry.get(id),
     launch: (request) => registry.launch(request),
     isDirectory,
+    ...(todos ? { todos } : {}),
+    close: (id) => registry.close(id),
+    workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? 3,
   };
+  const waker = new BotWaker({
+    orchestration,
+    list: () => registry.list(),
+    launch: (request) => registry.launch(request),
+    close: (id) => registry.close(id),
+    botsFolder,
+    bot: (id) => bots.get(id),
+    ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
+  });
+  const briefings = new BotBriefings({ bot: (id) => bots.get(id), botsFolder });
+  const checks = new BotChecks({ waker, briefings, ...(todos ? { todos } : {}), sessions: () => registry.list() });
+  toolDeps.briefings = briefings;
+  toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
+  const recordWorker = threads ? (worker: BotWorker) => threads.db.saveWorker(worker) : undefined;
+  if (recordWorker) toolDeps.recordWorker = recordWorker;
+  const dispatcher = todos
+    ? new Dispatcher({ todos, waker, orchestration, launch: (request) => registry.launch(request), template: (id) => templates.get(id), runs, ...(recordWorker ? { recordWorker } : {}) })
+    : null;
+  toolDeps.autoStart = async (botId, cardId) => {
+    const bot = await bots.get(botId);
+    const card = dispatcher && todos ? (await todos.read()).cards.find((each) => each.id === cardId) : null;
+    if (!bot || !card?.kind || !bot.assignments[card.kind].autoStart || !dispatcher) return null;
+    return dispatcher.dispatch(bot, cardId).catch((error: unknown) => `Could not start it: ${error instanceof Error ? error.message : String(error)}`);
+  };
+  const asks =
+    threads && askRun
+      ? new BotAsks({
+          db: () => threads.db,
+          index: (botId) => threads.index(botId),
+          // A folder of their own: Claude Code files transcripts by folder, and the bot's thread reads its folder's.
+          home: (botId) => path.join(botHomeOf(botsFolder, botId), "asks"),
+          run: askRun,
+          deliver: async (botId, text) => {
+            const bot = await bots.get(botId);
+            if (!bot) throw new AskError("봇을 찾을 수 없어요.");
+            const projects = bot.watch.map((watch) => watch.project);
+            await waker.wake(bot, { prompt: text, projects, knownProjects: projects });
+          },
+        })
+      : null;
+  const isBotWorker = (id: string): boolean => orchestration.botAbove(id) !== null;
+  const cardFacts = todos ? new CardFacts({ todos, isBotWorker }) : null;
 
   const respond = (response: http.ServerResponse, origin: string | undefined, status: number, body: unknown) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -224,6 +311,7 @@ export function createRunnerServer({
           respond(response, undefined, 200, {});
           return;
         }
+        void cardFacts?.permissionAsked(id, input.toolName);
         const pending = registry.holdPermission(id, input);
         const requestId = registry.get(id)?.permission?.id ?? null;
         const onClose = () => {
@@ -233,6 +321,7 @@ export function createRunnerServer({
         const output = await pending;
         response.off("close", onClose);
         console.log("[runner] permission settled", id, output.hookSpecificOutput?.decision.behavior ?? "none");
+        void cardFacts?.permissionSettled(id, output.hookSpecificOutput?.decision.behavior ?? null);
         respond(response, undefined, 200, output);
         return;
       }
@@ -278,6 +367,8 @@ export function createRunnerServer({
           try {
             const answer = await readAnswer(body);
             orchestration.onStop(id, answer);
+            waker.turnEnded(id);
+            void cardFacts?.turnEnded(id, answer);
             runs.onStop(id, answer).catch((error: unknown) => console.warn("[runner] template run stop failed", id, error));
           } catch (error) {
             console.warn("[runner] stop lines failed", id, error);
@@ -397,6 +488,140 @@ export function createRunnerServer({
         const settled =
           typeof requestId === "string" ? orchestration.settleProject(conductorId, requestId, folder, typeof error === "string" ? error : undefined) : null;
         respond(response, origin, settled ? 200 : 409, settled ? { ok: true } : { ok: false, error: "이미 처리한 프로젝트 요청이에요." });
+        return;
+      }
+
+      if (url.pathname === "/bots" && request.method === "GET") {
+        respond(response, origin, 200, { ok: true, bots: await bots.list() });
+        return;
+      }
+
+      if (url.pathname === "/bots" && request.method === "POST") {
+        const bot = await bots.save(await readBody(request));
+        respond(response, origin, bot ? 200 : 400, bot ? { ok: true, bot } : { ok: false, error: "봇 설정을 저장하지 못했어요. 값을 확인해 주세요." });
+        return;
+      }
+
+      const botWake = BOT_WAKE_PATH.exec(url.pathname);
+      if (botWake && request.method === "POST") {
+        const bot = await bots.get(decodeURIComponent(botWake[1] ?? ""));
+        if (!bot) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        const body = await readBody(request);
+        const text = field(body, "prompt");
+        const session = await waker.wake(bot, {
+          prompt: typeof text === "string" && text.trim() ? text : null,
+          projects: absoluteFolders(field(body, "projects")),
+          knownProjects: absoluteFolders(field(body, "knownProjects")),
+        });
+        respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
+        return;
+      }
+
+      const botCheck = BOT_CHECK_PATH.exec(url.pathname);
+      if (botCheck && request.method === "POST") {
+        const bot = await bots.get(decodeURIComponent(botCheck[1] ?? ""));
+        if (!bot) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        const session = await checks.run(bot, "check");
+        respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
+        return;
+      }
+
+      const botDispatch = BOT_DISPATCH_PATH.exec(url.pathname);
+      if (botDispatch && request.method === "POST") {
+        const bot = await bots.get(decodeURIComponent(botDispatch[1] ?? ""));
+        const cardId = field(await readBody(request), "cardId");
+        if (!bot || !dispatcher || typeof cardId !== "string") {
+          respond(response, origin, 404, { ok: false, error: dispatcher ? "봇이나 카드를 찾을 수 없어요." : "할일 보드에 연결되지 않았어요." });
+          return;
+        }
+        try {
+          respond(response, origin, 200, { ok: true, message: await dispatcher.dispatch(bot, cardId) });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          respond(response, origin, error instanceof DispatchError ? 409 : 500, { ok: false, error: message });
+        }
+        return;
+      }
+
+      const botAsks = BOT_ASKS_PATH.exec(url.pathname);
+      const botAskAction = BOT_ASK_ACTION_PATH.exec(url.pathname);
+      if ((botAsks && (request.method === "GET" || request.method === "POST")) || (botAskAction && request.method === "POST")) {
+        const bot = await bots.get(decodeURIComponent((botAsks ?? botAskAction)?.[1] ?? ""));
+        if (!bot || !asks) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        if (botAsks && request.method === "GET") {
+          respond(response, origin, 200, { ok: true, threads: asks.list(bot.id) });
+          return;
+        }
+        const body = await readBody(request);
+        const str = (key: string) => {
+          const value = field(body, key);
+          return typeof value === "string" ? value : "";
+        };
+        try {
+          const askId = decodeURIComponent(botAskAction?.[2] ?? "");
+          const action = botAskAction?.[3];
+          const thread = botAsks
+            ? await asks.ask(bot.id, { segmentId: str("segmentId"), messageId: str("messageId"), quote: str("quote"), question: str("question") })
+            : action === "turns"
+              ? await asks.followUp(bot.id, askId, str("question"))
+              : action === "draft"
+                ? await asks.draft(bot.id, askId)
+                : await asks.send(bot.id, askId, str("text"));
+          respond(response, origin, 200, { ok: true, thread });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          respond(response, origin, error instanceof AskError ? 400 : 500, { ok: false, error: message });
+        }
+        return;
+      }
+
+      const botWorkers = BOT_WORKERS_PATH.exec(url.pathname);
+      if (botWorkers && request.method === "GET") {
+        const bot = await bots.get(decodeURIComponent(botWorkers[1] ?? ""));
+        if (!bot || !threads) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        respond(response, origin, 200, { ok: true, workers: threads.db.workers(bot.id) });
+        return;
+      }
+
+      const botThreadSearch = BOT_THREAD_SEARCH_PATH.exec(url.pathname);
+      if (botThreadSearch && request.method === "GET") {
+        const bot = await bots.get(decodeURIComponent(botThreadSearch[1] ?? ""));
+        if (!bot || !threads) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        respond(response, origin, 200, { ok: true, hits: await threads.search(bot.id, url.searchParams.get("q") ?? "") });
+        return;
+      }
+
+      const botThread = BOT_THREAD_PATH.exec(url.pathname);
+      if (botThread && request.method === "GET") {
+        const bot = await bots.get(decodeURIComponent(botThread[1] ?? ""));
+        if (!bot || !threads) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        respond(response, origin, 200, { ok: true, segments: await threads.segments(bot.id) });
+        return;
+      }
+
+      const botBriefing = BOT_BRIEFING_PATH.exec(url.pathname);
+      if (botBriefing && request.method === "GET") {
+        const botId = decodeURIComponent(botBriefing[1] ?? "");
+        const date = botBriefing[2] === "today" ? localDate(Date.now()) : (botBriefing[2] ?? "");
+        respond(response, origin, 200, { ok: true, day: await briefings.day(botId, date), nextCheck: nextCheck?.(botId) ?? null });
         return;
       }
 
@@ -598,5 +823,7 @@ export function createRunnerServer({
   return {
     server,
     broadcast: (message) => watchers.forEach((ws) => send(ws, message)),
+    checks,
+    dispatcher,
   };
 }

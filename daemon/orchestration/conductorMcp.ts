@@ -1,5 +1,10 @@
-import { isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
+import { CARD_TOOLS, callCardTool, isCardTool } from "../bots/cardTools.ts";
+import type { TodoAccess } from "../bots/todoClient.ts";
+import type { BotBriefings } from "../bots/briefing.ts";
+import type { BotWorker } from "../bots/BotDb.ts";
+import { READONLY_TOOLS } from "../bots/readOnly.ts";
 import { isWithin, type Orchestration } from "./Orchestration.ts";
 
 export const MCP_SERVER_NAME = "agent-control";
@@ -11,6 +16,19 @@ export interface ConductorToolDeps {
   get: (id: string) => RunnerSession | null;
   launch: (request: RunnerLaunchRequest) => RunnerSession;
   isDirectory: (path: string) => Promise<boolean>;
+  /** The to-do board, for bot conductors' card tools; absent where no app server is wired. */
+  todos?: TodoAccess;
+  close?: (id: string) => boolean;
+  /** How many workers a bot keeps open at once. */
+  workerLimit?: (botId: string) => Promise<number>;
+  briefings?: BotBriefings;
+  now?: () => number;
+  /** Starts a card at once when its kind's assignment allows starting without approval; returns what happened, or null. */
+  autoStart?: (botId: string, cardId: string) => Promise<string | null>;
+  /** Moves the bot into a fresh conversation once its current turn ends, opening with its note. */
+  requestRotation?: (sessionId: string, note: string) => void;
+  /** Keeps which work a bot handed to which conductor, so its chat can group the reports by that work. */
+  recordWorker?: (worker: BotWorker) => void;
 }
 
 interface ToolDefinition {
@@ -105,6 +123,108 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
   },
 ];
 
+const BOT_TOOLS: ToolDefinition[] = [
+  ...CARD_TOOLS,
+  {
+    name: "save_briefing",
+    description:
+      "Save what you wrote for today. kind 'briefing': the morning briefing (also copied into today's diary note; give diary_markdown for the diary's version). kind 'digest': good-to-know lines for one project, added to that project's digest for the day.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["briefing", "digest"] },
+        markdown: str("Korean markdown"),
+        diary_markdown: str("For 'briefing': the diary's version, without the pull request list (optional)"),
+        project: str("For 'digest': the project folder"),
+      },
+      required: ["kind", "markdown"],
+    },
+  },
+  {
+    name: "set_topic",
+    description:
+      "Name the piece of work this turn is about, before you answer. The person's chat groups your turns by it, so they can read one piece of work alone. Pass the card_id or the conductor's session_id when the turn is about one; a short Korean title always.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: str("Short Korean name of the work, e.g. 'U+ VIP 쿠폰 문서' or '새 컴퓨터로 기록 옮기기'"),
+        card_id: str("The to-do card the turn is about (optional)"),
+        session_id: str("The conductor session the turn is about (optional)"),
+      },
+      required: ["title"],
+    },
+  },
+  {
+    name: "close_session",
+    description: "Close a conductor you opened once its work is done, so it no longer counts toward your limit.",
+    inputSchema: { type: "object", properties: { session_id: str("Worker session id") }, required: ["session_id"] },
+  },
+  {
+    name: "start_new_session",
+    description:
+      "Continue in a fresh conversation once this turn ends, when you finished a topic and the earlier context is no longer needed. The person keeps seeing one continuous chat with you. Put anything worth keeping long term into MEMORY.md first; the handoff note is the first thing your next conversation reads.",
+    inputSchema: {
+      type: "object",
+      properties: { handoff: str("For your next conversation: open threads, what the person asked last, decisions still waiting. Korean, a few lines") },
+      required: ["handoff"],
+    },
+  },
+];
+
+const START_CONDUCTOR: ToolDefinition = {
+  name: "start_conductor",
+  description:
+    "Open a conductor session for one piece of work in a worktree folder inside your scope and give it its first request. The conductor opens and directs its own workers there and reports back to you each time it finishes a turn. Name the to-do card it works on so the conductor and every worker it opens are attached to the card.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      cwd: str("Absolute worktree folder, inside your scope"),
+      prompt: str("The conductor's first request"),
+      card_id: str("The to-do card this conductor works on (optional)"),
+    },
+    required: ["cwd", "prompt"],
+  },
+};
+
+/** A bot sits above conductors: it opens conductors instead of workers, and has the card and close tools. */
+export function toolsFor(bot: boolean): ToolDefinition[] {
+  if (!bot) return CONDUCTOR_TOOLS;
+  return [...CONDUCTOR_TOOLS.filter((tool) => tool.name !== "start_session"), START_CONDUCTOR, ...BOT_TOOLS];
+}
+
+export interface ConductorUnderBot {
+  cwd: string;
+  prompt: string;
+  knownProjects: string[];
+  cardId?: string;
+  workersReadOnly?: boolean;
+  /** What the work is called in the bot's chat: its card's title; the worktree folder's name when left out. */
+  label?: string;
+}
+
+/** Opens a conductor confined to one worktree, directed by the bot `parentId` and reporting back to it. */
+export function openConductorUnder(
+  deps: Pick<ConductorToolDeps, "orchestration" | "launch" | "recordWorker">,
+  parentId: string,
+  input: ConductorUnderBot,
+): RunnerSession {
+  const conductor = {
+    scope: { kind: "worktree" as const, root: input.cwd, paths: [input.cwd], projects: [] },
+    knownProjects: [...input.knownProjects],
+    ...(input.cardId ? { cardId: input.cardId } : {}),
+    ...(input.workersReadOnly ? { workersReadOnly: true } : {}),
+  };
+  const session = deps.launch({ cwd: input.cwd, prompt: input.prompt, conductor });
+  deps.orchestration.addConductor(session.id, conductor);
+  deps.orchestration.connect(parentId, session.id, "delegate");
+  deps.orchestration.connect(session.id, parentId, "report");
+  const botId = deps.orchestration.conductor(parentId)?.bot;
+  if (botId && deps.recordWorker) {
+    deps.recordWorker({ sessionId: session.id, botId, label: input.label ?? basename(input.cwd), cardId: input.cardId ?? null, cwd: input.cwd, prompt: input.prompt, startedAt: Date.now() });
+  }
+  return session;
+}
+
 export function conductorInstructions(): string {
   return [
     "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
@@ -143,11 +263,32 @@ export async function callConductorTool(conductorId: string, name: string, args:
   const { orchestration } = deps;
   const conductor = orchestration.conductor(conductorId);
   if (!conductor) return fail("This session is not a conductor.");
+  if (conductor.bot && isCardTool(name)) {
+    if (!deps.todos) return fail("The to-do board is not reachable from here.");
+    const result = await callCardTool(name, args, deps.todos);
+    if (name !== "classify_card" || result.isError || !deps.autoStart) return result;
+    const started = await deps.autoStart(conductor.bot, arg(args, "card_id"));
+    return started ? ok(`Classified. ${started}`) : result;
+  }
+  const ownWorkers = () => deps.list().filter((session) => session.status !== "exited" && orchestration.parentOf(session.id) === conductorId);
   const folders = await orchestration.scopeFolders(conductorId);
   const within = (cwd: string) => folders.some((folder) => isWithin(cwd, folder));
   const inScopeSession = (id: string): RunnerSession | null => {
     const session = deps.get(id);
     return session && id !== conductorId && within(session.cwd) ? session : null;
+  };
+  const attach = async (cardId: string, sessionId: string): Promise<string> => {
+    if (!cardId || !deps.todos) return "";
+    return deps.todos
+      .apply({ type: "session-attach", cardId, sessionId }, "sia")
+      .then(() => ` Attached to card ${cardId}.`)
+      .catch((error: unknown) => ` Could not attach it to card ${cardId}: ${error instanceof Error ? error.message : String(error)}.`);
+  };
+  const openFolder = async (cwd: string): Promise<string | null> => {
+    if (!isAbsolute(cwd) || !within(cwd)) {
+      return `${cwd || "(empty)"} is outside your scope. Allowed folders: ${folders.join(", ")}. Use request_worktree for a new worktree or request_project for another project.`;
+    }
+    return (await deps.isDirectory(cwd)) ? null : `${cwd} does not exist.`;
   };
 
   switch (name) {
@@ -166,17 +307,35 @@ export async function callConductorTool(conductorId: string, name: string, args:
       return ok(JSON.stringify({ scope: conductor.scope, sessions: sessions.map((session) => summary(session, deps)) }, null, 2));
     }
     case "start_session": {
+      if (conductor.bot) return fail("You direct conductors, not workers: use start_conductor.");
       const cwd = arg(args, "cwd");
       const prompt = arg(args, "prompt");
       if (!prompt) return fail("prompt is required.");
-      if (!isAbsolute(cwd) || !within(cwd)) {
-        return fail(`${cwd || "(empty)"} is outside your scope. Allowed folders: ${folders.join(", ")}. Use request_worktree for a new worktree or request_project for another project.`);
-      }
-      if (!(await deps.isDirectory(cwd))) return fail(`${cwd} does not exist.`);
-      const worker = deps.launch({ cwd, prompt });
+      const refused = await openFolder(cwd);
+      if (refused) return fail(refused);
+      const worker = deps.launch({ cwd, prompt, ...(conductor.workersReadOnly ? { disallowedTools: [...READONLY_TOOLS] } : {}) });
       orchestration.connect(conductorId, worker.id, "delegate");
       orchestration.connect(worker.id, conductorId, "report");
-      return ok(`Started worker ${worker.id} in ${cwd}. It will report back when it finishes a turn.`);
+      const attached = await attach(conductor.cardId ?? "", worker.id);
+      return ok(`Started worker ${worker.id} in ${cwd}. It will report back when it finishes a turn.${attached}`);
+    }
+    case "start_conductor": {
+      if (!conductor.bot) return fail(`Unknown tool ${name}.`);
+      const cwd = arg(args, "cwd");
+      const prompt = arg(args, "prompt");
+      if (!prompt) return fail("prompt is required.");
+      const refused = await openFolder(cwd);
+      if (refused) return fail(refused);
+      if (deps.workerLimit) {
+        const limit = await deps.workerLimit(conductor.bot);
+        const open = ownWorkers();
+        if (open.length >= limit) return fail(`You already have ${open.length} conductors open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`);
+      }
+      const cardId = arg(args, "card_id");
+      const card = cardId && deps.todos ? (await deps.todos.read().catch(() => null))?.cards.find((each) => each.id === cardId) : undefined;
+      const launched = openConductorUnder(deps, conductorId, { cwd, prompt, knownProjects: conductor.knownProjects, ...(cardId ? { cardId } : {}), ...(card ? { label: card.title } : {}) });
+      const attached = await attach(cardId, launched.id);
+      return ok(`Started conductor ${launched.id} in ${cwd}. It opens its own workers and reports back when it finishes a turn.${attached}`);
     }
     case "send_to_session": {
       const target = inScopeSession(arg(args, "session_id"));
@@ -227,6 +386,38 @@ export async function callConductorTool(conductorId: string, name: string, args:
       orchestration.requestProject(conductorId, { path: project, reason });
       return ok("Asked the person on the dashboard. You will get a message when they confirm or decline.");
     }
+    case "save_briefing": {
+      if (!conductor.bot || !deps.briefings) return fail(`Unknown tool ${name}.`);
+      const markdown = typeof args.markdown === "string" ? args.markdown.trim() : "";
+      if (!markdown) return fail("markdown is required.");
+      const now = deps.now?.() ?? Date.now();
+      if (arg(args, "kind") === "briefing") {
+        const diary = typeof args.diary_markdown === "string" && args.diary_markdown.trim() ? args.diary_markdown.trim() : null;
+        return ok(await deps.briefings.saveBriefing(conductor.bot, markdown, diary, now));
+      }
+      if (arg(args, "kind") !== "digest") return fail("kind must be 'briefing' or 'digest'.");
+      const project = arg(args, "project");
+      if (!project) return fail("project is required for a digest.");
+      await deps.briefings.saveDigest(conductor.bot, project, markdown, now);
+      return ok("Added to today's digest.");
+    }
+    case "start_new_session": {
+      if (!conductor.bot || !deps.requestRotation) return fail(`Unknown tool ${name}.`);
+      const note = typeof args.handoff === "string" ? args.handoff.trim() : "";
+      if (!note) return fail("handoff is required.");
+      deps.requestRotation(conductorId, note);
+      return ok("You continue in a fresh conversation after this turn ends. Finish your reply to the person now.");
+    }
+    case "set_topic": {
+      if (!conductor.bot) return fail(`Unknown tool ${name}.`);
+      return arg(args, "title") ? ok("Topic noted.") : fail("title is required.");
+    }
+    case "close_session": {
+      if (!conductor.bot || !deps.close) return fail(`Unknown tool ${name}.`);
+      const id = arg(args, "session_id");
+      if (!ownWorkers().some((session) => session.id === id)) return fail("Only an open conductor you started can be closed.");
+      return deps.close(id) ? ok(`Closed ${id}.`) : fail("That session is already closed.");
+    }
     default:
       return fail(`Unknown tool ${name}.`);
   }
@@ -271,7 +462,7 @@ export async function handleMcpMessage(conductorId: string, body: unknown, deps:
     case "ping":
       return reply({});
     case "tools/list":
-      return reply({ tools: CONDUCTOR_TOOLS });
+      return reply({ tools: toolsFor(deps.orchestration.conductor(conductorId)?.bot != null) });
     case "tools/call": {
       const name = typeof rpc.params.name === "string" ? rpc.params.name : "";
       return reply(await callConductorTool(conductorId, name, record(rpc.params.arguments) ?? {}, deps));

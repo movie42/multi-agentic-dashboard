@@ -62,6 +62,20 @@ describe("Orchestration records", () => {
     expect(worker?.orchestration?.parentId).toBe("c");
   });
 
+  it("finds the bot above a session through any number of delegate lines", () => {
+    const { orchestration } = setup(["sia", "c", "a", "person", "b"]);
+    orchestration.addConductor("sia", { scope, knownProjects: [], bot: "sia" });
+    orchestration.addConductor("c", { scope, knownProjects: [] });
+    orchestration.connect("sia", "c", "delegate");
+    orchestration.connect("c", "a", "delegate");
+    orchestration.addConductor("person", { scope, knownProjects: [] });
+    orchestration.connect("person", "b", "delegate");
+    expect(orchestration.botAbove("a")).toBe("sia");
+    expect(orchestration.botAbove("c")).toBe("sia");
+    expect(orchestration.botAbove("sia")).toBeNull();
+    expect(orchestration.botAbove("b")).toBeNull();
+  });
+
   it("saves under the conversation id a restart resumes with and reads it back", () => {
     const { orchestration, sessions } = setup();
     orchestration.addConductor("c", { scope, knownProjects: [] });
@@ -289,5 +303,41 @@ describe("watch lines", () => {
     const { orchestration } = setup(["sh", "a"]);
     const link = orchestration.connect("sh", "a", "watch");
     expect(orchestration.edit(link!.id, "x")).toBe(false);
+  });
+});
+
+describe("handing a session over to its replacement", () => {
+  it("moves the lines and the waiting messages to the new session, so reports reach it", () => {
+    const { orchestration, sessions, sent, setStatus } = setup(["old", "c", "new"]);
+    orchestration.addConductor("old", { scope, knownProjects: [], bot: "sia" });
+    orchestration.connect("old", "c", "delegate");
+    orchestration.connect("c", "old", "report");
+    setStatus("old", "working");
+    orchestration.deliver("old", "아직 못 받은 보고", null);
+
+    orchestration.handover("old", "new");
+    expect(orchestration.links().map(({ from, to, kind }) => `${from}>${to}:${kind}`)).toEqual(["new>c:delegate", "c>new:report"]);
+    expect(orchestration.parentOf("c")).toBe("new");
+    expect(sent).toEqual([{ id: "new", text: "아직 못 받은 보고" }]);
+    expect(orchestration.queued("old")).toBe(0);
+
+    orchestration.onStop("c", "다 했어요");
+    expect(sent.at(-1)?.id).toBe("new");
+    expect(sessions.get("old")?.status).toBe("working");
+  });
+
+  it("is free only when idle, with no permission waiting and nothing just typed in", () => {
+    const { orchestration, sessions, setStatus, clock } = setup(["a"]);
+    expect(orchestration.isFree("a")).toBe(true);
+    setStatus("a", "working");
+    expect(orchestration.isFree("a")).toBe(false);
+    setStatus("a", "idle");
+    orchestration.deliver("a", "지금 보냄", null);
+    expect(orchestration.isFree("a")).toBe(false);
+    clock.now += 20_000;
+    expect(orchestration.isFree("a")).toBe(true);
+    sessions.set("a", session("a", { permission: { id: "p", receivedAt: 1, toolName: "Bash", toolInput: {}, suggestions: [] } }));
+    expect(orchestration.isFree("a")).toBe(false);
+    expect(orchestration.isFree("missing")).toBe(false);
   });
 });

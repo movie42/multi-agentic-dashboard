@@ -1,19 +1,24 @@
 "use client";
 
+import { LINK_LABEL } from "@/common/todos/links";
 import type { TodoCard as TodoCardData, TodoJiraStatuses, TodoStatus } from "@/common/todos/types";
 import { dayOf } from "@/common/todos/sprint";
 import { StateBadge } from "@/client/entities/agent";
-import { AGENT_MARK_MS, CARD_DRAG_TYPE, type StatusTone, TONE_CHIP } from "../model/kinds";
+import type { RestOf } from "@/client/entities/agent";
+import { AGENT_MARK_MS, ASSIGNEE_LABEL, CARD_DRAG_TYPE, STATUS_COLOR } from "../model/kinds";
 import { type CardContext, pullRequestLabel } from "../model/cardContext";
 import { DUE_CHIP, dueCaption } from "../model/due";
+import { cardMotion, MOTION_LABEL, MOTION_STRIPE } from "../model/motion";
 import type { SessionLookup } from "../model/sessions";
 
 interface TodoCardProps {
   card: TodoCardData;
   status: TodoStatus | undefined;
-  tone: StatusTone;
+  /** In the last status the card is finished, so it carries no motion stripe or done suggestion. */
+  finished: boolean;
   now: number;
   sessionOf: SessionLookup;
+  restOf: RestOf;
   context: CardContext;
   jiraStatuses: TodoJiraStatuses;
   onOpen: (cardId: string) => void;
@@ -26,15 +31,17 @@ function memoLead(memo: string): string {
   return line.replace(/^[#>\-*\s]+/, "").trim();
 }
 
-export function TodoCard({ card, status, tone, now, sessionOf, context, jiraStatuses, onOpen }: TodoCardProps) {
+export function TodoCard({ card, status, finished, now, sessionOf, restOf, context, jiraStatuses, onOpen }: TodoCardProps) {
   const sessions = card.sessionIds.map(sessionOf);
+  const motion = finished ? null : cardMotion(sessions, now, restOf);
+  const color = STATUS_COLOR[status?.color ?? "gray"];
   const live = sessions.filter((session) => session.agent !== null);
   const closed = sessions.length - live.length;
   const agentMoved = card.agentMovedAt !== null && now - card.agentMovedAt < AGENT_MARK_MS;
   const lead = memoLead(card.memo);
   const { pullRequest, flowTasks, worktree } = context;
   const flow = flowTasks[0];
-  const due = card.dueDate ? dueCaption(card.dueDate, dayOf(now), tone === "last") : null;
+  const due = card.dueDate ? dueCaption(card.dueDate, dayOf(now), finished) : null;
 
   return (
     <div
@@ -42,7 +49,8 @@ export function TodoCard({ card, status, tone, now, sessionOf, context, jiraStat
       tabIndex={0}
       draggable
       data-todo-card={card.id}
-      aria-label={card.title}
+      data-motion={motion ?? undefined}
+      aria-label={motion ? `${card.title} · ${MOTION_LABEL[motion]}` : card.title}
       onDragStart={(event: React.DragEvent<HTMLDivElement>) => {
         event.dataTransfer.setData(CARD_DRAG_TYPE, card.id);
         event.dataTransfer.effectAllowed = "move";
@@ -54,15 +62,19 @@ export function TodoCard({ card, status, tone, now, sessionOf, context, jiraStat
           onOpen(card.id);
         }
       }}
-      className={`flex cursor-grab flex-col gap-2 rounded-[10px] bg-bg p-3 text-left shadow-[inset_0_0_0_1px_var(--hair)] outline-none hover:shadow-[inset_0_0_0_1.5px_var(--faint)] focus-visible:shadow-[inset_0_0_0_2px_var(--focus)] active:cursor-grabbing ${
+      className={`relative flex cursor-grab flex-col gap-2 overflow-hidden rounded-[10px] ${color.card} p-3 text-left shadow-[inset_0_0_0_1px_var(--hair)] outline-none hover:shadow-[inset_0_0_0_1.5px_var(--faint)] focus-visible:shadow-[inset_0_0_0_2px_var(--focus)] active:cursor-grabbing ${
         card.hidden ? "opacity-60" : ""
       }`}
     >
+      {motion && <span aria-hidden title={MOTION_LABEL[motion]} className={`absolute inset-y-0 left-0 w-1 ${MOTION_STRIPE[motion]}`} />}
       <p className="line-clamp-2 text-[14px] leading-snug font-semibold">{card.title}</p>
+      {card.nowLine && <p className="line-clamp-1 text-[12px] font-medium">{card.nowLine.text}</p>}
       {lead && <p className="line-clamp-1 text-[12px] text-muted">{lead}</p>}
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] leading-none font-semibold">
-        {status && <span className={`rounded-full px-2 py-1 ${TONE_CHIP[tone]}`}>{status.name}</span>}
+        {status && <span className={`rounded-full px-2 py-1 ${color.chip}`}>{status.name}</span>}
         {due && <span className={`rounded-full px-2 py-1 ${DUE_CHIP[due.tone]}`}>{due.text}</span>}
+        {card.assignee && <span className="rounded-full bg-fg px-2 py-1 text-bg">{ASSIGNEE_LABEL[card.assignee]}</span>}
+        {card.origin && card.origin !== "jira" && <span className="rounded-full bg-tint-2 px-2 py-1 text-fg">{LINK_LABEL[card.origin]}</span>}
         {card.jiraParent && (
           <span title={card.jiraParent.summary} className="rounded-full bg-tint px-2 py-1 text-muted">
             <span className="font-mono">{card.jiraParent.key}</span> 하위
@@ -104,7 +116,7 @@ export function TodoCard({ card, status, tone, now, sessionOf, context, jiraStat
         )}
         {card.links.length > 0 && <span className="font-normal text-muted">{`링크 ${card.links.length}`}</span>}
         {agentMoved && <span className="rounded-full px-2 py-1 text-focus shadow-[inset_0_0_0_1px_var(--focus)]">에이전트가 옮김</span>}
-        {card.doneSuggestedAt !== null && tone !== "last" && <span className="rounded-full bg-done/15 px-2 py-1 text-done">끝으로 옮겨도 될 것 같아요</span>}
+        {card.doneSuggestedAt !== null && !finished && <span className="rounded-full bg-done/15 px-2 py-1 text-done">끝으로 옮겨도 될 것 같아요</span>}
         {card.hidden && <span className="text-muted">숨김</span>}
       </div>
       {(live.length > 0 || closed > 0) && (

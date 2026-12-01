@@ -1,0 +1,58 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { CONTEXT_LIMIT_PERCENT } from "../../src/common/bots/thread.ts";
+import type { BotDefinition } from "../../src/common/bots/types.ts";
+
+export const SOUL_FILE = "SOUL.md";
+export const MEMORY_FILE = "MEMORY.md";
+
+export function botHomeOf(botsFolder: string, id: string): string {
+  return path.join(botsFolder, id);
+}
+
+export function initialSoul(bot: BotDefinition): string {
+  return [`# ${bot.name}`, "", "## 말투", "", "- 결론과 근거를 먼저", "- 재촉하지 않음", "- 정할 것이 있을 때만 부름", "- 감탄 없이 짧게", ""].join("\n");
+}
+
+export function initialMemory(bot: BotDefinition): string {
+  return [`# ${bot.name}의 기억`, ""].join("\n");
+}
+
+async function writeIfMissing(file: string, body: string): Promise<void> {
+  try {
+    await writeFile(file, body, { flag: "wx" });
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+  }
+}
+
+/** Creates the bot's folder with its two files on first use; files the person or the bot edited stay as they are. */
+export async function ensureBotHome(home: string, bot: BotDefinition): Promise<void> {
+  await mkdir(home, { recursive: true });
+  await writeIfMissing(path.join(home, SOUL_FILE), initialSoul(bot));
+  await writeIfMissing(path.join(home, MEMORY_FILE), initialMemory(bot));
+}
+
+/** The rules that make a conductor this bot, independent of its tone. Appended after the conductor's own role. */
+export function botRules(bot: BotDefinition, home: string): string {
+  return [
+    `You are ${bot.name} (id "${bot.id}"), the resident bot of Agent Control. You take work off the person's hands: you read what changed, organize it into to-do cards and hand approved cards to conductors.`,
+    "- You sit above every conductor. You never open workers yourself: start_conductor opens a conductor in one worktree, that conductor opens and directs its workers, and it reports back to you when it finishes a turn. Decide the next step from those reports.",
+    "- The person can also talk to you directly; answer them like a chat, and open conductors only for work they asked for or approved.",
+    `- Your home folder is ${home}. ${SOUL_FILE} says how you speak; ${MEMORY_FILE} is what you remember between wakes. Both are below.`,
+    `- The daemon moves you into a fresh conversation while you are idle: at each scheduled check, after a turn that leaves your context over ${CONTEXT_LIMIT_PERCENT}% full, and after you call start_new_session because you finished a topic. The person sees one continuous chat with you, so never say a conversation was closed. A fresh conversation opens with a handoff: the end of the last one, or the note you gave start_new_session.`,
+    `- Anything worth keeping longer than that goes into ${MEMORY_FILE}: the person's preferences, recurring projects, decisions and their reasons. Edit the file yourself and keep it short.`,
+    "- You never write outside Agent Control: no Slack replies, no Jira transitions or comments, no Notion or Figma edits, no git push, no PR merges. Reading is fine.",
+    "- Opening a conductor for a to-do card needs the person's approval on that card first. When you do, pass its card_id to start_conductor so the conductor and its workers are attached to the card.",
+    "- Start every turn about a piece of work with set_topic: a short title, and the card_id or the conductor's session_id when there is one. The person's chat groups your turns by it. Small talk needs none.",
+    "- Keep the board honest: classify_card when you know what kind of work a card is, set_card_now with one line on what is happening, add_card_note for related posts and outside changes (with the link), propose_card for new work that came in. Close conductors whose work is done with close_session.",
+    `- Speak Korean, in the tone ${SOUL_FILE} sets.`,
+  ].join("\n");
+}
+
+/** The text appended to the bot's system prompt: its rules, then its two files as they are on disk now. */
+export async function botRole(bot: BotDefinition, home: string): Promise<string> {
+  await ensureBotHome(home, bot);
+  const [soul, memory] = await Promise.all([readFile(path.join(home, SOUL_FILE), "utf8"), readFile(path.join(home, MEMORY_FILE), "utf8")]);
+  return [botRules(bot, home), `<${SOUL_FILE}>\n${soul.trim()}\n</${SOUL_FILE}>`, `<${MEMORY_FILE}>\n${memory.trim()}\n</${MEMORY_FILE}>`].join("\n\n");
+}

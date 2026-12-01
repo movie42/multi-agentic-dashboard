@@ -42,4 +42,18 @@ describe("TodoStore", () => {
     await expect(store(() => undefined).apply({ type: "status-delete", statusId: "st-todo" })).rejects.toThrow("처음과 끝");
     expect(await readdir(dir)).toEqual([]);
   });
+
+  it("records a move as the caller's and a direct board change as the app's", async () => {
+    const { store } = await setup();
+    const todos = store(() => undefined);
+    await todos.apply({ type: "card-create", title: "a" });
+    await todos.apply({ type: "card-move", cardId: "id-1", statusId: "st-progress" }, "sia");
+    const { board } = await todos.transact((current) => ({
+      board: { ...current, cards: current.cards.map((card) => ({ ...card, statusId: "st-review" })) },
+    }));
+    expect(board.cards[0]?.activity.map((line) => [line.actor, line.text])).toEqual([
+      ["sia", "할일 → 진행 중"],
+      ["system", "진행 중 → 리뷰"],
+    ]);
+  });
 });

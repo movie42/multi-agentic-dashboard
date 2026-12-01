@@ -24,7 +24,15 @@
                 "text": "Claude Code에 이미 있는 보이스 기능을 에이전트 컨트롤에서도 쓰고 싶다.",
                 "by": "user"
               },
-              "appliedTo": "task intent"
+              "appliedTo": "task intent",
+              "answer": {
+                "choice": "unsure",
+                "why": "",
+                "note": "",
+                "followUp": "내가 원하는건 클로드 코드 음성 챗을 그냥 넣어달라는건데",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q2",
@@ -401,5 +409,6 @@
       "why": "사용자가 2026-11-19 채팅에서 '구현 안 된 것도 검증 안 된 것도 없다, 전부 체크하고 완료 처리'라고 지시했어요."
     }
   ],
-  "pruned": "2026-11-19"
+  "pruned": "2026-11-19",
+  "pulledAt": 1794554258251
 }
