@@ -160,5 +160,22 @@ describe("ChatSteps", () => {
     expect(screen.getByText("스크롤 답")).toBeTruthy();
     expect(screen.getByText("스크롤 칩")).toBeTruthy();
   });
+
+  it("draws each turn a lens marks as one unit, its head first, the person's words and the answer inside", () => {
+    const steps = [prompt("p1", "쿠폰"), tool("t1", "Read", "a.ts"), { kind: "text" as const, id: "a1", at: null, text: "쿠폰 답" }, prompt("p2", "스크롤"), { kind: "text" as const, id: "a2", at: null, text: "스크롤 답" }];
+    const unitOf = new Map([["p1", "p1"], ["t1", "p1"], ["a1", "p1"], ["p2", "p2"], ["a2", "p2"]]);
+    render(
+      <ChatTurnLens.Provider value={() => ({ keep: null, heads: new Map([["p1", <span key="h">쿠폰 머리</span>]]), unitOf })}>
+        <ChatSteps steps={steps} working={false} />
+      </ChatTurnLens.Provider>,
+    );
+    const units = [...document.querySelectorAll<HTMLElement>("[data-chat-unit]")];
+    expect(units).toHaveLength(2);
+    const first = units[0] as HTMLElement;
+    expect(first.textContent?.startsWith("쿠폰 머리")).toBe(true);
+    expect(within(first).getByText("쿠폰 답")).toBeTruthy();
+    expect(within(first).queryByText("스크롤 답")).toBeNull();
+    expect(within(units[1] as HTMLElement).getByText("스크롤 답")).toBeTruthy();
+  });
 });
 

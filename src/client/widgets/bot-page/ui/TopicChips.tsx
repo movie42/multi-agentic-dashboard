@@ -21,7 +21,7 @@ interface TopicBarProps {
   onPick: (key: string | null) => void;
 }
 
-/** Every topic of today's chat with how many turns it has; picking one keeps only its turns, 전체 shows them all again. */
+/** Every keyword of today's chat with how many turns it has; picking one keeps only its turns, 전체 shows them all again. */
 export function TopicBar({ topics, generalTurns, active, onPick }: TopicBarProps) {
   const chip = (key: string | null, label: string, turns: number | null) => (
     <button
@@ -52,7 +52,7 @@ interface TurnChipsProps {
   onPick: (key: string) => void;
 }
 
-/** The topics at the start of a turn whose topics differ from the turn before; pressing one filters to it. */
+/** The keywords at the start of a turn whose keywords differ from the turn before; pressing one filters to it. */
 export function TurnChips({ topics, active, onPick }: TurnChipsProps) {
   const shown = topics.slice(0, MAX_TURN_CHIPS);
   return (
@@ -69,5 +69,18 @@ export function TurnChips({ topics, active, onPick }: TurnChipsProps) {
       ))}
       {topics.length > shown.length && <span className="text-[11px] text-faint">+{topics.length - shown.length}</span>}
     </div>
+  );
+}
+
+interface TurnHeadProps {
+  topics: Topic[];
+}
+
+/** The top of one message-and-answer unit under a picked keyword: the work it was about, such as the card's title. */
+export function TurnHead({ topics }: TurnHeadProps) {
+  return (
+    <p data-turn-head className="truncate pt-2 text-[11px] leading-none font-semibold text-faint">
+      {topics.map((topic) => topic.label).join(" · ")}
+    </p>
   );
 }

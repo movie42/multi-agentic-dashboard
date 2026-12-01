@@ -46,7 +46,7 @@ function LensSteps({ steps }: { steps: ActivityStep[] }) {
         .map((step) => (
           <Fragment key={step.id}>
             {view?.heads.get(step.id)}
-            <li>{"text" in step ? step.text : step.kind}</li>
+            <li data-unit={view?.unitOf?.get(step.id)}>{"text" in step ? step.text : step.kind}</li>
           </Fragment>
         ))}
     </ul>
@@ -55,6 +55,7 @@ function LensSteps({ steps }: { steps: ActivityStep[] }) {
 
 const CARDS = [
   { id: "c-vip", title: "U+ VIP 쿠폰 문서", jira: [{ key: "COMP-671", url: "" }], sessionIds: [] },
+  { id: "c-vip-fe", title: "[FE] U+ VIP콕 쿠폰 화면", jira: [{ key: "COMP-672", url: "" }], sessionIds: [] },
   { id: "c-scroll", title: "채팅 스크롤 버그", jira: [{ key: "AC-9", url: "" }], sessionIds: [] },
 ];
 
@@ -145,23 +146,34 @@ describe("BotPage", () => {
     expect(screen.getByText("PR 세 건 봐 줘에 대한 답")).toBeTruthy();
   });
 
-  it("lists today's topics above the chat and keeps only the picked topic's turns until it is let go", async () => {
-    const mixed: ActivityStep[] = [...said("vip", "COMP-671 어떻게 됐어?"), ...said("scroll", "AC-9 스크롤 버그 봐 줘"), ...said("vip2", "COMP-671 문서 링크도")];
+  it("groups today's turns under short keywords above the chat and keeps only the picked keyword's turns until it is let go", async () => {
+    const mixed: ActivityStep[] = [...said("vip", "COMP-671 어떻게 됐어?"), ...said("scroll", "AC-9 스크롤 버그 봐 줘"), ...said("fe", "COMP-672 화면은?")];
     renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: mixed });
     const bar = screen.getByRole("group", { name: "주제" });
-    const vip = within(bar).getByRole("button", { name: /U\+ VIP 쿠폰 문서/ });
-    expect(vip.textContent).toContain("2");
-    await userEvent.click(vip);
-    expect(screen.getByText("COMP-671 문서 링크도에 대한 답")).toBeTruthy();
+    expect(within(bar).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["전체", "U+2", "채팅1"]);
+    await userEvent.click(within(bar).getByRole("button", { name: /U\+/ }));
+    expect(screen.getByText("COMP-672 화면은?에 대한 답")).toBeTruthy();
     expect(screen.queryByText("AC-9 스크롤 버그 봐 줘에 대한 답")).toBeNull();
     await userEvent.click(within(bar).getByRole("button", { name: "전체" }));
     expect(screen.getByText("AC-9 스크롤 버그 봐 줘에 대한 답")).toBeTruthy();
   });
 
-  it("marks where the topic changes with chips at the start of a turn", () => {
-    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: [...said("vip", "COMP-671 봐 줘"), ...said("scroll", "AC-9 봐 줘")] });
+  it("shows a picked keyword's turns one message and its answer at a time, each headed by the work it was about", async () => {
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: [...said("vip", "COMP-671 봐 줘"), ...said("fe", "COMP-672 봐 줘")] });
+    await userEvent.click(within(screen.getByRole("group", { name: "주제" })).getByRole("button", { name: /U\+/ }));
+    const unitOf = (text: string) => screen.getByText(text).getAttribute("data-unit");
+    expect(unitOf("COMP-671 봐 줘")).toBe(unitOf("COMP-671 봐 줘에 대한 답"));
+    expect(unitOf("COMP-671 봐 줘")).not.toBe(unitOf("COMP-672 봐 줘"));
+    expect([...document.querySelectorAll("[data-turn-head]")].map((head) => head.textContent)).toEqual(["U+ VIP 쿠폰 문서", "[FE] U+ VIP콕 쿠폰 화면"]);
+  });
+
+  it("marks where the keyword changes with chips at the start of a turn", () => {
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], {
+      before: [...said("vip", "COMP-671 봐 줘"), ...said("fe", "COMP-672 봐 줘"), ...said("scroll", "AC-9 봐 줘")],
+    });
     const chips = [...document.querySelectorAll("[data-turn-topics]")].map((row) => row.textContent);
-    expect(chips).toEqual(["U+ VIP 쿠폰 문서", "채팅 스크롤 버그"]);
+    expect(chips).toEqual(["U+", "채팅"]);
+    expect(document.querySelector("[data-unit]")).toBeNull();
   });
 
   it("searches the whole chat from above it and brings an older conversation's message in", async () => {
@@ -174,14 +186,14 @@ describe("BotPage", () => {
     expect(screen.getByText("chat of sia-session")).toBeTruthy();
   });
 
-  it("names a turn after the topic sia set and keeps that labelling call out of the chat", () => {
+  it("files a turn under the keyword sia set and keeps that labelling call out of the chat", () => {
     const labelled: ActivityStep[] = [
       { kind: "prompt", id: "m-p", at: null, text: "기록 옮겨 줘" },
-      { kind: "tool", id: "m-t", at: null, name: "mcp__agent-control__set_topic", summary: null, detail: null, document: null, result: null, status: "ok", refs: { cardIds: [], sessionIds: [], topic: "새 컴퓨터로 기록 옮기기" } },
+      { kind: "tool", id: "m-t", at: null, name: "mcp__agent-control__set_topic", summary: null, detail: null, document: null, result: null, status: "ok", refs: { cardIds: [], sessionIds: [], topic: "새 컴퓨터로 기록 옮기기", keyword: "기록" } },
       { kind: "text", id: "m-a", at: null, text: "옮겼어요" },
     ];
     renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: labelled });
-    expect(within(screen.getByRole("group", { name: "주제" })).getByRole("button", { name: /새 컴퓨터로 기록 옮기기/ })).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "주제" })).getByRole("button", { name: /^기록/ })).toBeTruthy();
     expect(screen.getByText("옮겼어요")).toBeTruthy();
     expect(screen.queryByText("tool")).toBeNull();
   });

@@ -143,15 +143,16 @@ const BOT_TOOLS: ToolDefinition[] = [
   {
     name: "set_topic",
     description:
-      "Name the piece of work this turn is about, before you answer. The person's chat groups your turns by it, so they can read one piece of work alone. Pass the card_id or the conductor's session_id when the turn is about one; a short Korean title always.",
+      "Name the piece of work this turn is about, before you answer. The person's chat groups your turns under the keyword, so they can read one piece of work alone: keep it to one short word the person would say (U+, MIS, 토스, webp, 대시보드) and reuse the same keyword for every turn about the same work, even across cards. Add a short Korean title, and the card_id or the conductor's session_id when the turn is about one.",
     inputSchema: {
       type: "object",
       properties: {
+        keyword: str("One short word the chat groups the turn under, e.g. 'U+', 'MIS', '토스', 'webp', '대시보드'. Reuse it for the same work."),
         title: str("Short Korean name of the work, e.g. 'U+ VIP 쿠폰 문서' or '새 컴퓨터로 기록 옮기기'"),
         card_id: str("The to-do card the turn is about (optional)"),
         session_id: str("The conductor session the turn is about (optional)"),
       },
-      required: ["title"],
+      required: ["keyword", "title"],
     },
   },
   {
@@ -410,6 +411,7 @@ export async function callConductorTool(conductorId: string, name: string, args:
     }
     case "set_topic": {
       if (!conductor.bot) return fail(`Unknown tool ${name}.`);
+      if (!arg(args, "keyword")) return fail("keyword is required: one short word such as U+ or MIS.");
       return arg(args, "title") ? ok("Topic noted.") : fail("title is required.");
     }
     case "close_session": {

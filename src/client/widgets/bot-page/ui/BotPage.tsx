@@ -17,8 +17,8 @@ import { BotSettings } from "./BotSettings";
 import { PastSessions } from "./PastSessions";
 import { ThreadLead, type RenderSteps, type ThreadFocus } from "./ThreadLead";
 import { ThreadSearch } from "./ThreadSearch";
-import { GENERAL_TOPIC, TopicBar, TurnChips } from "./TopicChips";
-import { turnTopics, type TurnTopics } from "../model/topics";
+import { GENERAL_TOPIC, TopicBar, TurnChips, TurnHead } from "./TopicChips";
+import { turnTopics, type Topic, type TurnTopics } from "../model/topics";
 import { todaysPast, useTodayTopics, useTopicSources } from "../model/useChatTopics";
 
 type BotTab = "chat" | "sessions" | "settings";
@@ -137,7 +137,7 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
             />
             <TopicBar topics={todayTopics.topics} generalTurns={todayTopics.generalTurns} active={activeTopic} onPick={setActiveTopic} />
           </div>
-          <ChatTurnLens.Provider value={(steps) => topicView(steps, turnTopics(steps, sources), activeTopic, setActiveTopic)}>
+          <ChatTurnLens.Provider value={(steps) => topicView(steps, turnTopics(steps, sources, todayTopics.vocabulary), activeTopic, setActiveTopic)}>
             <AskLayer botId={SIA_BOT_ID} liveSegmentId={liveId} fillsWindow={session !== null}>
               {session ? (
                 renderSession(session, { chatLead: lead, minimalHeader: true })
@@ -171,21 +171,30 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
   );
 }
 
-function sameTopics(a: TurnTopics | undefined, b: TurnTopics): boolean {
-  return a !== undefined && a.topics.length === b.topics.length && a.topics.every((topic, index) => topic.key === b.topics[index]?.key);
+function sameKeys(a: Topic[] | undefined, b: Topic[]): boolean {
+  return a !== undefined && a.length === b.length && a.every((topic, index) => topic.key === b[index]?.key);
 }
 
 /**
- * One conversation seen through the topic filter: the turns of the picked topic, and chips where the topic changes.
- * The bot's set_topic calls only label turns, so their rows stay out of the chat.
+ * One conversation seen through the keyword filter. With every keyword shown, chips mark where the keyword
+ * changes; with one picked, only its turns stay, each drawn as one unit of a message and its answer, headed by the
+ * work it was about. The bot's set_topic calls only label turns, so their rows stay out of the chat.
  */
 function topicView(steps: ActivityStep[], turns: TurnTopics[], active: string | null, onPick: (key: string) => void): ChatTurnView {
-  const labels = new Set(steps.flatMap((step) => (step.kind === "tool" && step.refs?.topic ? [step.id] : [])));
-  const inTopic = (turn: TurnTopics) => active === null || (active === GENERAL_TOPIC ? turn.topics.length === 0 : turn.topics.some((topic) => topic.key === active));
-  const keep = new Set(turns.filter(inTopic).flatMap((turn) => turn.stepIds.filter((id) => !labels.has(id))));
+  const labels = new Set(steps.flatMap((step) => (step.kind === "tool" && (step.refs?.topic || step.refs?.keyword) ? [step.id] : [])));
+  const inTopic = (turn: TurnTopics) => active === null || (active === GENERAL_TOPIC ? turn.keywords.length === 0 : turn.keywords.some((keyword) => keyword.key === active));
+  const shown = turns.filter(inTopic);
+  const keep = new Set(shown.flatMap((turn) => turn.stepIds.filter((id) => !labels.has(id))));
+  if (active !== null) {
+    const heads = new Map(shown.flatMap((turn) => (turn.topics.length > 0 ? [[turn.leadId, <TurnHead key={turn.leadId} topics={turn.topics} />] as const] : [])));
+    const unitOf = new Map(shown.flatMap((turn) => turn.stepIds.map((id) => [id, turn.leadId] as const)));
+    return { keep, heads, unitOf };
+  }
   const heads = new Map(
     turns.flatMap((turn, index) =>
-      turn.topics.length > 0 && !sameTopics(turns[index - 1], turn) ? [[turn.leadId, <TurnChips key={turn.leadId} topics={turn.topics} active={active} onPick={onPick} />] as const] : [],
+      turn.keywords.length > 0 && !sameKeys(turns[index - 1]?.keywords, turn.keywords)
+        ? [[turn.leadId, <TurnChips key={turn.leadId} topics={turn.keywords} active={active} onPick={onPick} />] as const]
+        : [],
     ),
   );
   return { keep, heads };

@@ -341,7 +341,12 @@ describe("chatItemsOf agent-control refs", () => {
 
   it("keeps the topic the bot set for its turn", () => {
     const chat = chatItemsOf([use("t1", "set_topic", { title: "새 컴퓨터로 기록 옮기기" })]);
-    expect(chat[0]).toMatchObject({ refs: { cardIds: [], sessionIds: [], topic: "새 컴퓨터로 기록 옮기기" } });
+    expect(chat[0]).toMatchObject({ refs: { cardIds: [], sessionIds: [], topic: "새 컴퓨터로 기록 옮기기", keyword: null } });
+  });
+
+  it("keeps the short keyword the bot set for its turn", () => {
+    const chat = chatItemsOf([use("t1", "set_topic", { keyword: " U+ ", title: "U+ VIP 쿠폰 문서" }), use("t2", "add_card_note", { card_id: "c", keyword: "MIS" })]);
+    expect(chat).toMatchObject([{ refs: { topic: "U+ VIP 쿠폰 문서", keyword: "U+" } }, { refs: { topic: null, keyword: null } }]);
   });
 
   it("leaves other tools without refs", () => {

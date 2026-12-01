@@ -90,7 +90,13 @@ function refsOf(name: string, input: Record<string, unknown> | undefined): ToolR
   if (!name.startsWith(AGENT_CONTROL_TOOL)) return null;
   const card = stringField(input, "card_id");
   const session = stringField(input, "session_id");
-  return { cardIds: card ? [card] : [], sessionIds: session ? [session] : [], topic: name.endsWith("__set_topic") ? stringField(input, "title") : null };
+  const labels = name.endsWith("__set_topic");
+  return {
+    cardIds: card ? [card] : [],
+    sessionIds: session ? [session] : [],
+    topic: labels ? stringField(input, "title") : null,
+    keyword: labels ? (stringField(input, "keyword")?.trim() ?? null) : null,
+  };
 }
 
 type PendingStep = Extract<ActivityStep, { kind: "tool" | "question" | "plan" | "ui" }>;

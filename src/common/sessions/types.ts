@@ -80,6 +80,8 @@ export interface ToolRefs {
   sessionIds: string[];
   /** The title the bot gave its turn with set_topic. */
   topic: string | null;
+  /** The short keyword the bot gave its turn with set_topic (U+, MIS), which the chat's topic chips group by. */
+  keyword: string | null;
 }
 
 export interface ToolDocument {

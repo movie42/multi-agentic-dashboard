@@ -7,6 +7,8 @@ export interface ChatTurnView {
   keep: ReadonlySet<string> | null;
   /** Drawn right before the row with this id, such as the topic chips at the start of a turn. */
   heads: ReadonlyMap<string, ReactNode>;
+  /** The unit each row belongs to by its id: one message and its answer, drawn together in one box. Absent draws rows loose. */
+  unitOf?: ReadonlyMap<string, string>;
 }
 
 /**

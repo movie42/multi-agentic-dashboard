@@ -544,14 +544,33 @@ interface ChatStepsProps {
   terminalHandle?: string | null;
 }
 
-/** The rows of one conversation as a document: answers flow on the page, only the person's words are bubbles. */
+function idsOf(item: ChatItem): string[] {
+  return item.kind === "reports" ? item.turns.map((turn) => turn.id) : item.kind === "tools" ? [item.steps[0].id] : [item.step.id];
+}
+
 function headOf(item: ChatItem, view: ChatTurnView | null): React.ReactNode {
   if (!view) return null;
-  const ids = item.kind === "reports" ? item.turns.map((turn) => turn.id) : item.kind === "tools" ? [item.steps[0].id] : [item.step.id];
-  const id = ids.find((each) => view.heads.has(each));
+  const id = idsOf(item).find((each) => view.heads.has(each));
   return id === undefined ? null : <li className="list-none">{view.heads.get(id)}</li>;
 }
 
+interface ItemUnit {
+  id: string | null;
+  /** The key of its first item. */
+  key: string;
+  items: ChatItem[];
+}
+
+/** Runs of items in the same unit; a report group sits where its last turn is, so it joins that turn's unit. */
+function unitsOf(items: ChatItem[], unitOf: ReadonlyMap<string, string> | undefined): ItemUnit[] {
+  return items.reduce<ItemUnit[]>((units, item) => {
+    const id = unitOf?.get(idsOf(item).at(-1) ?? "") ?? null;
+    const last = units.at(-1);
+    return last && last.id === id ? [...units.slice(0, -1), { ...last, items: [...last.items, item] }] : [...units, { id, key: itemKey(item), items: [item] }];
+  }, []);
+}
+
+/** The rows of one conversation as a document: answers flow on the page, only the person's words are bubbles. */
 export function ChatSteps({ steps, working, terminalHandle = null }: ChatStepsProps) {
   const lens = useContext(ChatTurnLens);
   const view = lens ? lens(steps) : null;
@@ -562,12 +581,20 @@ export function ChatSteps({ steps, working, terminalHandle = null }: ChatStepsPr
   return (
     <UiActionTarget.Provider value={terminalHandle}>
       <ol data-chat-steps className="flex flex-col gap-1">
-        {arrange(shown).map((item) => (
-          <Fragment key={itemKey(item)}>
-            {headOf(item, view)}
-            {renderItem(item, working, lastTextId, waiting)}
-          </Fragment>
-        ))}
+        {unitsOf(arrange(shown), view?.unitOf).map((unit) => {
+          const rows = unit.items.map((item) => (
+            <Fragment key={itemKey(item)}>
+              {headOf(item, view)}
+              {renderItem(item, working, lastTextId, waiting)}
+            </Fragment>
+          ));
+          if (unit.id === null) return <Fragment key={unit.key}>{rows}</Fragment>;
+          return (
+            <li key={unit.key} data-chat-unit className="my-1.5 list-none rounded-[14px] px-4 pt-1 pb-2 shadow-[0_0_0_1px_var(--hair)]">
+              <ol className="flex flex-col gap-1">{rows}</ol>
+            </li>
+          );
+        })}
       </ol>
     </UiActionTarget.Provider>
   );

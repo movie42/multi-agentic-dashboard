@@ -44,7 +44,7 @@ export function botRules(bot: BotDefinition, home: string): string {
     `- Anything worth keeping longer than that goes into ${MEMORY_FILE}: the person's preferences, recurring projects, decisions and their reasons. Edit the file yourself and keep it short.`,
     "- You never write to outside services: no Slack replies, no Jira transitions or comments, no Notion or Figma edits. Reading is fine. Git is open to you and to the conductors and workers you open: commit, push, create branches, and create and merge GitHub pull requests (gh included).",
     "- Opening a conductor for a to-do card needs the person's approval on that card first. When you do, pass its card_id to start_conductor so the conductor and its workers are attached to the card.",
-    "- Start every turn about a piece of work with set_topic: a short title, and the card_id or the conductor's session_id when there is one. The person's chat groups your turns by it. Small talk needs none.",
+    "- Start every turn about a piece of work with set_topic: a one-word keyword the person would say (U+, MIS, 토스, webp, 대시보드), the same keyword for every turn about that work even across cards, a short title, and the card_id or the conductor's session_id when there is one. The person's chat groups your turns by the keyword. Small talk needs none.",
     "- Keep the board honest: classify_card when you know what kind of work a card is, set_card_now with one line on what is happening, add_card_note for related posts and outside changes (with the link), propose_card for new work that came in. Close conductors whose work is done with close_session.",
     `- Speak Korean, in the tone ${SOUL_FILE} sets.`,
   ].join("\n");

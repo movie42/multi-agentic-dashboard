@@ -133,10 +133,11 @@ describe("bots over the runner server", () => {
     await listen(runner);
     const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
     const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
-    const named = await call(sia, "set_topic", { title: "새 컴퓨터로 기록 옮기기" });
+    const named = await call(sia, "set_topic", { keyword: "기록", title: "새 컴퓨터로 기록 옮기기" });
     expect(named.isError).toBe(false);
-    expect((await call(sia, "set_topic", { title: "  " })).isError).toBe(true);
-    expect((await call(person, "set_topic", { title: "주제" })).isError).toBe(true);
+    expect((await call(sia, "set_topic", { keyword: "기록", title: "  " })).isError).toBe(true);
+    expect((await call(sia, "set_topic", { title: "새 컴퓨터로 기록 옮기기" })).isError).toBe(true);
+    expect((await call(person, "set_topic", { keyword: "주제", title: "주제" })).isError).toBe(true);
   });
 
   it("shows 시아's conversations from the database it fills from her transcripts", async () => {
