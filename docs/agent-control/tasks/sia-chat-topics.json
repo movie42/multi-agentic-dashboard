@@ -313,5 +313,15 @@
     }
   ],
   "base": "ce1f935",
-  "pruned": "2026-12-01"
+  "pruned": "2026-12-01",
+  "followUps": [
+    {
+      "date": "2026-12-01",
+      "text": "2026-12-01 주제 칩을 키워드로 묶고 칩 선택 시 대화=대답 묶음 상자로 표시 — topics.ts(키워드 추정) · TopicChips.tsx · BotPage.tsx · ChatView.tsx(unitOf) · set_topic keyword 인자. 데몬 재시작 후 반영",
+      "files": [
+        "src/client/widgets/bot-page/model/topics.ts"
+      ],
+      "sha": "20a6b8d"
+    }
+  ]
 }
