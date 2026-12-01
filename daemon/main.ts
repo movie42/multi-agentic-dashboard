@@ -20,7 +20,6 @@ import { BotThreads } from "./bots/BotThreads.ts";
 import { claudeAskRun } from "./bots/askRun.ts";
 import { botHomeOf, botRole } from "./bots/botHome.ts";
 import { APP_ORIGINS, TodoClient } from "./bots/todoClient.ts";
-import { BOT_DISALLOWED_TOOLS } from "./bots/readOnly.ts";
 import { BotScheduler } from "./bots/Schedule.ts";
 import { commandFor } from "./session/command.ts";
 import { Dictation } from "./session/Dictation.ts";
@@ -272,7 +271,7 @@ runner.server.listen(port, "127.0.0.1", () => {
         ...(conductor
           ? {
               conductor: { scope: conductor.scope, knownProjects: conductor.knownProjects, ...(conductor.bot ? { bot: conductor.bot } : {}) },
-              ...(conductor.bot && botRoles.has(conductor.bot) ? { extraRole: botRoles.get(conductor.bot), disallowedTools: [...BOT_DISALLOWED_TOOLS] } : {}),
+              ...(conductor.bot && botRoles.has(conductor.bot) ? { extraRole: botRoles.get(conductor.bot) } : {}),
             }
           : {}),
         ...(id ? runs.launchOptionsOf(id) : {}),

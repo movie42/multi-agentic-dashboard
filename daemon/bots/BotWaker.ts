@@ -5,7 +5,6 @@ import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner
 import type { Orchestration } from "../orchestration/Orchestration.ts";
 import { botHomeOf, botRole } from "./botHome.ts";
 import { recentExchanges } from "./handoff.ts";
-import { BOT_DISALLOWED_TOOLS } from "./readOnly.ts";
 import { claudeTranscripts, type TranscriptSource } from "./transcripts.ts";
 
 /** How long after a turn the bot must still be idle before it is moved, so a message typed right then is not cut off. */
@@ -137,7 +136,6 @@ export class BotWaker {
       ...(prompt ? { prompt } : {}),
       conductor,
       extraRole: role,
-      disallowedTools: [...BOT_DISALLOWED_TOOLS],
     });
     this.#deps.orchestration.addConductor(session.id, conductor);
     return session;
