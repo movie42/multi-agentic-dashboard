@@ -967,6 +967,14 @@
         "src/client/widgets/project-graph/ui/ProjectCanvas.tsx"
       ],
       "sha": "c81fbfe"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 워크트리 틀을 머리글 실제 폭 이상으로(Frames.tsx 측정 → canvasState headWidths → layout · frames · settle). 넓어진 틀의 이웃은 비킨다",
+      "files": [
+        "src/client/widgets/project-graph/ui/Frames.tsx"
+      ],
+      "sha": "0855a83"
     }
   ]
 }
