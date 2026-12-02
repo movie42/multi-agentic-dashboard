@@ -983,6 +983,14 @@
         "src/server/terminals/openTerminal.ts"
       ],
       "sha": "f30edbc"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 답 기다리는 질문 알림: '답할 질문 N개' + 누를 때마다 다음 질문으로 이동·강조(jumpToWaiting, data-jumped). 워커의 waitingForPerson은 넣지 않음",
+      "files": [
+        "src/client/widgets/agent-card/ui/AskWaitingNotice.tsx"
+      ],
+      "sha": "9d4cf19"
     }
   ]
 }
