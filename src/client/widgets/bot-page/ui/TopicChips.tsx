@@ -9,6 +9,9 @@ export const GENERAL_TOPIC = "general";
 
 const CHIP = "shrink-0 rounded-full px-2.5 py-1 text-[12px] leading-none font-semibold whitespace-nowrap";
 const CHIP_TONE = { on: "bg-fg text-bg", off: "bg-tint-2 text-muted hover:text-fg" } as const;
+/** A 4px bar in its own strip under the chips; the top padding, 4px more than the bottom, keeps the chips centred. */
+const THIN_SCROLLBAR =
+  "pt-1.5 pb-0.5 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-hair [&::-webkit-scrollbar-thumb:hover]:bg-faint";
 
 export interface TopicCount {
   topic: Topic;
@@ -39,7 +42,7 @@ export function TopicBar({ topics, generalTurns, active, onPick }: TopicBarProps
     </button>
   );
   return (
-    <div role="group" aria-label="주제" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+    <div role="group" aria-label="주제" className={`flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto ${THIN_SCROLLBAR}`}>
       {chip(null, "전체", null)}
       {topics.map(({ topic, turns }) => chip(topic.key, topic.label, turns, true))}
       {generalTurns > 0 && chip(GENERAL_TOPIC, "기타", generalTurns)}

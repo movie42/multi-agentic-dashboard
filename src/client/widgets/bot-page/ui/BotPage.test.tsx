@@ -62,6 +62,18 @@ const CARDS = [
   { id: "c-scroll", title: "채팅 스크롤 버그", jira: [{ key: "AC-9", url: "" }], sessionIds: [] },
 ];
 
+const sideQuestion: AskThread = {
+  id: "ask-side",
+  segmentId: "now",
+  messageId: "now-a",
+  quote: "답",
+  turns: [{ question: "이건 뭐야?", answer: "그거", error: null, askedAt: 1, answeredAt: 2 }],
+  conclusion: null,
+  sentAt: null,
+  createdAt: 1,
+  updatedAt: 2,
+};
+
 function renderPage(
   session: AgentCard | null,
   segments: BotSegment[] = [],
@@ -85,6 +97,7 @@ function renderPage(
         renderSteps={(steps) => <LensSteps steps={steps} />}
         renderSession={(agent, thread) => (
           <div>
+            <header data-testid="card-header">{thread.headerAside}</header>
             {thread.chatLead}
             <p>{`chat of ${agent.id}`}</p>
           </div>
@@ -226,6 +239,17 @@ describe("BotPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "꼬리질문 1" }));
     await userEvent.click(within(screen.getByRole("list", { name: "꼬리질문 목록" })).getByRole("button", { name: /세 건 다 머지됐어/ }));
     expect(screen.getByText("PR 세 건 봐 줘에 대한 답")).toBeTruthy();
+  });
+
+  it("puts the side-question button in the card header next to the chat / terminal switch, out of the keyword row", () => {
+    renderPage(liveSia("now"), [segment("now", 14)], {}, {}, [sideQuestion]);
+    expect(within(screen.getByTestId("card-header")).getByRole("button", { name: "꼬리질문 1" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "꼬리질문 1" })).toHaveLength(1);
+  });
+
+  it("keeps the side-question button above the chat while she is asleep, when there is no card header", () => {
+    renderPage(null, [segment("last", 10)], {}, {}, [sideQuestion]);
+    expect(screen.getByRole("button", { name: "꼬리질문 1" })).toBeTruthy();
   });
 
   it("searches the whole chat from above it and brings an older conversation's message in", async () => {

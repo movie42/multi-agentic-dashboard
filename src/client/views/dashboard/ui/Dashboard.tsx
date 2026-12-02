@@ -358,6 +358,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
       onAction={runAction}
       chatLead={thread?.chatLead}
       minimalHeader={thread?.minimalHeader}
+      headerAside={thread?.headerAside}
     />
   );
 

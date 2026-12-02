@@ -27,6 +27,8 @@ export interface ThreadSlots {
   chatLead: React.ReactNode;
   /** The card header keeps only the state and the chat / terminal switch. */
   minimalHeader: true;
+  /** Sits in the card header just before the chat / terminal switch, such as the 꼬리질문 button. */
+  headerAside: React.ReactNode;
 }
 
 interface BotPageProps {
