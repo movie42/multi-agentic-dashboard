@@ -609,8 +609,14 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           sizes={canvas.sizes}
           headWidths={canvas.headWidths}
           onMeasureHead={(id, width) => {
-            // A header that got wider widens its frame, which keeps its spot and moves its neighbours.
-            if (canvas.headWidths[id] !== width) save((current) => (current.headWidths[id] === width ? current : settleAfter({ lead: [id] })({ ...current, headWidths: { ...current.headWidths, [id]: width } })));
+            // A frame measured for the first time is still being placed, so it is the one that finds room;
+            // a later change keeps it where it is, and placed neighbours never move.
+            if (canvas.headWidths[id] !== width)
+              save((current) =>
+                current.headWidths[id] === width
+                  ? current
+                  : settleAfter(current.headWidths[id] === undefined ? { yielding: [id] } : { lead: [id] })({ ...current, headWidths: { ...current.headWidths, [id]: width } }),
+              );
           }}
           projectFrames={projectFrames}
           extrasOf={extrasOf}

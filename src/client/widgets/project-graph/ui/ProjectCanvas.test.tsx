@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink } from "@/common/orchestration/types";
@@ -299,7 +299,7 @@ describe("ProjectCanvas", () => {
     expect(onOpenProject).toHaveBeenCalledWith("web");
   });
 
-  it("widens a project frame to its header so the button is not cut off, and moves the next frame out of the way", () => {
+  it("widens a project frame to its header so the button is not cut off, and keeps it clear of the next frame", () => {
     const observed = vi.fn();
     vi.stubGlobal(
       "ResizeObserver",
@@ -354,6 +354,64 @@ describe("ProjectCanvas", () => {
     const apart = Math.max(canceler.x - (webview.x + webview.w), webview.x - (canceler.x + canceler.w), canceler.y - (webview.y + webview.h), webview.y - (canceler.y + canceler.h));
     expect(apart).toBeGreaterThanOrEqual(72);
     expect(JSON.parse(localStorage.getItem("agent-control:canvas::all")!).headWidths["project:webview"]).toBe(740);
+    if (offsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidth);
+    vi.unstubAllGlobals();
+    localStorage.removeItem("agent-control:canvas::all");
+  });
+
+  it("moves a placed project frame whose header is measured for the first time off its neighbour, and leaves the neighbour where a person put it", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly report: () => void) {}
+        // A browser reports after layout, once the saved canvas is read.
+        observe() {
+          setTimeout(this.report, 0);
+        }
+        disconnect() {}
+      },
+    );
+    const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.textContent?.startsWith("PROJECTwebview")) return 600;
+        return this.textContent === "들어가기 →" ? 90 : 0;
+      },
+    });
+    // Both frames placed side by side before webview's header was ever measured.
+    localStorage.setItem("agent-control:canvas::all", JSON.stringify({ positions: { "project:webview": { x: 0, y: 0 }, "project:canceler": { x: 400, y: 0 } } }));
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          repos={["webview", "canceler"]}
+          worktrees={[]}
+          agents={[]}
+          everyAgent={[]}
+          onOpenElsewhere={() => {}}
+          onOpenProject={() => {}}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    const frame = (repo: string) => {
+      const rect = document.querySelector(`[data-project="${repo}"]`)!;
+      return { x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")), w: Number(rect.getAttribute("width")), h: Number(rect.getAttribute("height")) };
+    };
+    await waitFor(() => expect(frame("webview").w).toBe(740));
+    const webview = frame("webview");
+    const canceler = frame("canceler");
+    expect(canceler).toMatchObject({ x: 400, y: 0 });
+    const apart = Math.max(canceler.x - (webview.x + webview.w), webview.x - (canceler.x + canceler.w), canceler.y - (webview.y + webview.h), webview.y - (canceler.y + canceler.h));
+    expect(apart).toBeGreaterThanOrEqual(72);
     if (offsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidth);
     vi.unstubAllGlobals();
     localStorage.removeItem("agent-control:canvas::all");

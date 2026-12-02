@@ -46,11 +46,12 @@ const NEW = 2;
 const MAKES_ROOM = 3;
 
 /**
- * The saved-or-auto layout with no frames on top of each other. A new session goes to the nearest
- * clear spot beside its worktree's placed sessions; then at each level — worktrees and conductors
- * inside a project frame, then the frames themselves and 시아 — a frame that overlaps another, or sits
- * closer to it than the level's gap, moves to the nearest clear spot, carrying everything in it. Who stays: a frame that grew or was just
- * changed, then frames a person or an earlier draw placed, then new ones; a dropped frame makes room.
+ * The saved-or-auto layout, where only what is being placed finds room. A new session goes to the
+ * nearest clear spot beside its worktree's placed sessions; then at each level — worktrees and
+ * conductors inside a project frame, then the frames themselves and 시아 — a new frame, or the one a
+ * person just dropped, that overlaps another or sits closer to it than the level's gap moves to the
+ * nearest clear spot, carrying everything in it. A frame a person or an earlier draw placed never
+ * moves, even when something grows over it.
  */
 export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
   const resolved = resolveLayout(auto, saved, inArea);
@@ -112,7 +113,10 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       .map((item, index) => ({ item, index, rank: rank(item) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map((entry) => entry.item);
-    const moved = separate(ordered, gap);
+    const moved = separate(
+      ordered.map((item) => ({ ...item, fixed: rank(item) < NEW })),
+      gap,
+    );
     ordered.forEach((item) => {
       const to = moved.get(item.id);
       if (to) moveBy(item.members, to.x - item.rect.x, to.y - item.rect.y);

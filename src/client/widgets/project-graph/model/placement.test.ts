@@ -60,6 +60,21 @@ describe("separate", () => {
   it("leaves a frame exactly the gap away where it is", () => {
     expect(separate([{ id: "a", rect: box(0, 0), frame: true }, { id: "b", rect: box(0, 120), frame: true }], 20).size).toBe(0);
   });
+
+  it("never moves a fixed item, even onto another, and moves only the loose one off them", () => {
+    const spots = separate(
+      [
+        { id: "a", rect: box(0, 0), frame: true, fixed: true },
+        { id: "b", rect: box(50, 0), frame: true, fixed: true },
+        { id: "c", rect: box(20, 20), frame: true },
+      ],
+      20,
+    );
+    expect(spots.has("a")).toBe(false);
+    expect(spots.has("b")).toBe(false);
+    const c = { ...moved(spots, "c"), w: 100, h: 100 };
+    expect(intersects(c, box(0, 0)) || intersects(c, box(50, 0))).toBe(false);
+  });
 });
 
 function moved(spots: Map<string, { x: number; y: number }>, id: string) {

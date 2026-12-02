@@ -24,20 +24,22 @@ export interface Spaced {
   rect: Rect;
   /** A frame keeps the gap from every sibling; two boxes only must not overlap. */
   frame?: boolean;
+  /** Already placed: stays where it is even when it overlaps another; only loose items make room. */
+  fixed?: boolean;
 }
 
 /**
- * Items in order of who keeps their spot: each one that overlaps an item before it — or, for a frame,
- * sits closer than `gap` to it — moves to the nearest spot clear of every other item, including the
- * ones after it, so a move never lands on a box that was fine. Returns the new top-left of each item
- * that moved.
+ * Items in order of who keeps their spot: a fixed item never moves; each loose one that overlaps an
+ * item before it — or, for a frame, sits closer than `gap` to it — moves to the nearest spot clear of
+ * every other item, including the ones after it, so a move never lands on a box that was fine.
+ * Returns the new top-left of each item that moved.
  */
 export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string, Point> {
   const settled: Spaced[] = [];
   const moved = new Map<string, Point>();
   const crowds = (a: Spaced, b: Spaced) => intersects(a.frame || b.frame ? grow(a.rect, gap) : a.rect, b.rect);
   items.forEach((item, index) => {
-    if (!settled.some((other) => crowds(other, item))) {
+    if (item.fixed || !settled.some((other) => crowds(other, item))) {
       settled.push(item);
       return;
     }

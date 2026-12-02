@@ -93,17 +93,17 @@ describe("settleLayout", () => {
     expect(settled.changed.has("b1")).toBe(true);
   });
 
-  it("keeps a worktree frame that grew and moves its neighbour out of the way", () => {
+  it("keeps a worktree frame that grew where it is and leaves the placed neighbour it grew over in place too", () => {
     const canvas = projectCanvas();
-    const { auto } = settle(canvas, {});
-    const a = clusterId("/p/shop-a");
-    const b = clusterId("/p/shop-b");
+    const first = settle(canvas, {}).settled;
+    const pinned = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
     // a1 dragged under b's session: a's frame now stretches across b.
-    const grown = { a1: shift(auto.positions.get("b1")!, 0, 80) };
-    const { frames, settled } = settle(canvas, grown, { lead: ["a1"] });
+    const grown = { ...pinned, a1: shift(first.positions.get("b1")!, 0, 80) };
+    const { settled } = settle(canvas, grown, { lead: ["a1"] });
     expect(settled.positions.get("a1")).toEqual(grown.a1);
-    expect(overlap(frames.clusters.get(a), frames.clusters.get(b))).toBe(false);
-    expect(settled.changed.has("b1")).toBe(true);
+    expect(settled.positions.get("b1")).toEqual(first.positions.get("b1"));
+    expect(settled.anchors.get(clusterId("/p/shop-b"))).toEqual(first.anchors.get(clusterId("/p/shop-b")));
+    expect(settled.changed.size).toBe(0);
   });
 
   it("puts a new frame in a clear spot instead of under one a person placed", () => {
@@ -151,25 +151,46 @@ describe("settleLayout", () => {
     expect(shop).toBe("project:shop");
   });
 
-  it("moves a project frame saved closer than the gap to another away from it, and keeps the other in place", () => {
+  it("leaves two project frames a person placed where they are, however close they sit", () => {
     // The spots a person saved: canceler 5px under webview's 84px-tall frame.
     const webview = { x: 984, y: 1185 };
-    const saved = { [projectKey("webview")]: webview, [projectKey("canceler")]: { x: 995, y: 1274 } };
+    const canceler = { x: 995, y: 1274 };
+    const saved = { [projectKey("webview")]: webview, [projectKey("canceler")]: canceler };
     const { frames, settled } = settle(emptyProjects(), saved);
     expect(projectRectOf(frames, "webview")).toMatchObject(webview);
-    expect(spacing(projectRectOf(frames, "webview"), projectRectOf(frames, "canceler"))).toBeGreaterThanOrEqual(PROJECT_GAP);
-    expect(settled.changed.has(projectKey("canceler"))).toBe(true);
+    expect(projectRectOf(frames, "canceler")).toMatchObject(canceler);
+    expect(settled.changed.size).toBe(0);
   });
 
-  it("draws a project frame as wide as its header and moves its neighbour out of the way", () => {
+  it("puts a project frame that has no spot yet clear of the placed ones, keeping the gap", () => {
+    const first = settle(emptyProjects(), {});
+    // canceler's auto spot is taken: webview was dragged onto it.
+    const auto = first.settled.anchors.get(projectKey("canceler"))!;
+    const { frames, settled } = settle(emptyProjects(), { [projectKey("webview")]: auto });
+    expect(projectRectOf(frames, "webview")).toMatchObject(auto);
+    expect(spacing(projectRectOf(frames, "webview"), projectRectOf(frames, "canceler"))).toBeGreaterThanOrEqual(PROJECT_GAP);
+    expect(settled.changed.has(projectKey("webview"))).toBe(false);
+  });
+
+  it("draws a project frame as wide as its header and leaves the placed neighbour where it is", () => {
     const webview = projectKey("webview");
     const canceler = projectKey("canceler");
     const first = settle(emptyProjects(), {});
     const saved = Object.fromEntries(missingPins({}, first.settled.positions, first.settled.anchors, new Set()));
-    const { frames } = settle(emptyProjects(), saved, { lead: [webview] }, { [webview]: 900 });
+    const { frames, settled } = settle(emptyProjects(), saved, { lead: [webview] }, { [webview]: 900 });
     expect(projectRectOf(frames, "webview")).toMatchObject({ ...first.settled.anchors.get(webview), w: 900 });
+    expect(settled.anchors.get(canceler)).toEqual(first.settled.anchors.get(canceler));
+    expect(settled.changed.size).toBe(0);
+  });
+
+  it("moves a frame whose header was just measured for the first time, not its placed neighbour", () => {
+    const webview = projectKey("webview");
+    const canceler = projectKey("canceler");
+    const first = settle(emptyProjects(), {});
+    const saved = Object.fromEntries(missingPins({}, first.settled.positions, first.settled.anchors, new Set()));
+    const { frames, settled } = settle(emptyProjects(), saved, { yielding: [webview] }, { [webview]: 900 });
+    expect(settled.anchors.get(canceler)).toEqual(first.settled.anchors.get(canceler));
     expect(spacing(projectRectOf(frames, "webview"), projectRectOf(frames, "canceler"))).toBeGreaterThanOrEqual(PROJECT_GAP);
-    expect(canceler).toBe("project:canceler");
   });
 
   it("leaves conductors side by side in the auto layout although they sit closer than the frame gap", () => {
@@ -227,12 +248,12 @@ describe("missingPins", () => {
     expect(closed.positions.get("b1")).toEqual(first.positions.get("b1"));
   });
 
-  it("moves only the neighbour when sessions joining a pinned worktree grow it over that neighbour", () => {
+  it("leaves the placed neighbour where it is when sessions joining a pinned worktree grow it over that neighbour", () => {
     const first = settle(projectCanvas(), {}).settled;
     const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
     const grown = settle(projectCanvas(["a2", "a3"]), saved);
     expect(grown.settled.positions.get("a1")).toEqual(first.positions.get("a1"));
-    expect(grown.settled.positions.get("b1")).not.toEqual(first.positions.get("b1"));
-    expect(overlap(grown.frames.clusters.get(clusterId("/p/shop-a")), grown.frames.clusters.get(clusterId("/p/shop-b")))).toBe(false);
+    expect(grown.settled.positions.get("b1")).toEqual(first.positions.get("b1"));
+    expect(grown.settled.anchors.get(clusterId("/p/shop-b"))).toEqual(first.anchors.get(clusterId("/p/shop-b")));
   });
 });
