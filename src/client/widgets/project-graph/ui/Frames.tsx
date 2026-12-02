@@ -234,15 +234,17 @@ export function ProjectFrame({ repo, rect, agents, worktrees, onOpen }: ProjectF
   const states = agents.map((agent) => displayStateOf(agent, restOf));
   const myTurn = states.filter((state) => state === "done" || state === "blocked" || state === "waiting").length;
   const working = states.filter((state) => state === "working").length;
+  const terminals = agents.filter((agent) => agent.agentType === "shell").length;
   return (
     <g data-color-key={colorKey({ scope: "project", id: repo })}>
       <rect data-project={repo} x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={22} strokeWidth={1.5} className="fill-canvas-project-fill stroke-canvas-project-line" />
       <foreignObject x={rect.x} y={rect.y} width={rect.w} height={PROJECT_HEAD}>
         <div data-drag="project" data-id={repo} className="flex h-full cursor-grab items-center gap-2.5 px-5 text-[12px] leading-none text-canvas-project-ink select-none active:cursor-grabbing">
-          <span className="text-[10px] font-semibold tracking-[0.08em] text-canvas-project-soft">PROJECT</span>
-          <span className="max-w-full shrink-0 truncate text-[16px] font-bold">{repo}</span>
+          <span className="text-[10px] font-semibold tracking-[0.08em] text-canvas-project-soft">{repo ? "PROJECT" : "APP"}</span>
+          <span className="max-w-full shrink-0 truncate text-[16px] font-bold">{repo || "프로젝트 밖"}</span>
           <span className="min-w-0 truncate text-canvas-project-soft">
-            워크트리 {worktrees} · 세션 {agents.length}
+            {agents.length === 0 ? "세션 없음" : `${worktrees > 0 ? `워크트리 ${worktrees} · ` : ""}세션 ${agents.filter((agent) => agent.agentType !== "shell").length}`}
+            {terminals > 0 && ` · 터미널 ${terminals}`}
             {myTurn > 0 && <span className="font-semibold text-ask"> · 내 차례 {myTurn}</span>}
             {working > 0 && <span className="font-semibold text-now"> · 작업 중 {working}</span>}
           </span>
@@ -251,9 +253,9 @@ export function ProjectFrame({ repo, rect, agents, worktrees, onOpen }: ProjectF
               type="button"
               onClick={onOpen}
               title={`${repo} 프로젝트 캔버스 열기`}
-              className="ml-auto shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              className="ml-auto shrink-0 rounded-md px-2 py-1 font-semibold shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint"
             >
-              열기
+              들어가기 →
             </button>
           )}
         </div>

@@ -5,7 +5,7 @@ import type { WorktreeSummary } from "@/common/board/types";
 import type { WorkflowStep } from "@/common/workflow/types";
 import type { SessionArea } from "@/client/entities/session-area";
 import { clampZoom, type Viewport } from "../model/canvasState";
-import type { GraphEdge, ProjectGraph } from "../model/graph";
+import { projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
 import {
   clusterRect,
   areaKey,
@@ -25,11 +25,14 @@ import {
   type Side,
   type Size,
   type Sizes,
+  siaSize,
+  EMPTY_PROJECT,
   unionRect,
 } from "../model/layout";
 import { EdgeMarkers, GraphEdges } from "./GraphEdges";
 import { AreaFrame, ClusterFrame, ProjectFrame, ResizeCorner } from "./Frames";
-import { NodeBox } from "./NodeBox";
+import { NodeBox, type NodeExtras } from "./NodeBox";
+import { SiaNode, siaChildren } from "./SiaNode";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
 import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, type SketchTool, useSketchTools } from "./SketchLayer";
@@ -105,6 +108,8 @@ interface CanvasStageProps {
   sizes: Sizes;
   /** Draw a frame around each project's worktrees, for the canvas that shows every project. */
   projectFrames?: boolean;
+  /** Chips and lines a box shows beyond the session itself. */
+  extrasOf?: (node: GraphNode) => NodeExtras;
   selectedIds: ReadonlySet<string>;
   selectedEdgeId: string | null;
   ends: Record<string, EdgeEnds>;
@@ -212,6 +217,7 @@ export function CanvasStage(props: CanvasStageProps) {
     renamingAreaId,
     sizes: savedSizes,
     projectFrames = false,
+    extrasOf,
     selectedIds,
     selectedEdgeId,
     ends,
@@ -246,7 +252,8 @@ export function CanvasStage(props: CanvasStageProps) {
   const [resizing, setResizing] = useState<{ id: string; rect: Rect } | null>(null);
 
   const sizes: Sizes = resizing ? { ...savedSizes, [resizing.id]: { w: resizing.rect.w, h: resizing.rect.h } } : savedSizes;
-  const sizeOf = (id: string) => nodeSize(sizes, id);
+  const sia = graph.sia;
+  const sizeOf = (id: string) => (sia && id === sia.id ? siaSize(sia.ghost) : nodeSize(sizes, id));
   const shown = new Map(
     [...positions].map(([id, point]) => [id, shifted(point, drag, id)]),
   );
@@ -273,13 +280,28 @@ export function CanvasStage(props: CanvasStageProps) {
     return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? null);
   };
   const portRects = placePorts(graph.ports, shown, sizes);
-  const projectRects = projectFrames
-    ? [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => {
-        const clusters = graph.clusters.filter((cluster) => cluster.worktree.repo === repo);
-        const rect = projectRect(clusters.flatMap((cluster) => clusterRects.get(cluster.id) ?? []));
-        return rect ? [{ repo, rect, clusters }] : [];
-      })
-    : [];
+  const emptyIds: string[] = [];
+  // A frame wraps its worktrees and, once projects are listed, the conductors that work in it; an empty one stays at its anchor.
+  const projectRects = !projectFrames
+    ? []
+    : graph.projects.length > 0
+      ? graph.projects.map((project) => {
+          const clusters = graph.clusters.filter((cluster) => cluster.worktree.repo === project.repo);
+          const inside = [
+            ...clusters.flatMap((cluster) => clusterRects.get(cluster.id) ?? []),
+            ...project.conductorIds.flatMap((id) => {
+              const point = shown.get(id);
+              return point ? [nodeRect(point, sizeOf(id))] : [];
+            }),
+          ];
+          const rect = projectRect(inside) ?? { ...shownAnchor(projectKey(project.repo)), ...EMPTY_PROJECT };
+          return { repo: project.repo, rect, clusters, conductorIds: project.conductorIds };
+        })
+      : [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => {
+          const clusters = graph.clusters.filter((cluster) => cluster.worktree.repo === repo);
+          const rect = projectRect(clusters.flatMap((cluster) => clusterRects.get(cluster.id) ?? []));
+          return rect ? [{ repo, rect, clusters, conductorIds: emptyIds }] : [];
+        });
 
   const toWorld = (clientX: number, clientY: number): Point => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -491,9 +513,13 @@ export function CanvasStage(props: CanvasStageProps) {
       const clusterIdOf = dragKind === "area" ? areas.find((entry) => entry.area.id === id)?.clusterId : id;
       const ids =
         dragKind === "project"
-          ? graph.clusters
-              .filter((cluster) => cluster.worktree.repo === id)
-              .flatMap((cluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds.filter((member) => positions.has(member))])
+          ? [
+              projectKey(id),
+              ...(graph.projects.find((project) => project.repo === id)?.conductorIds.filter((member) => positions.has(member)) ?? []),
+              ...graph.clusters
+                .filter((cluster) => cluster.worktree.repo === id)
+                .flatMap((cluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds.filter((member) => positions.has(member))]),
+            ]
           : clusterIdOf
             ? [clusterIdOf, ...areaKeysOf(clusterIdOf), ...(graph.clusters.find((cluster) => cluster.id === clusterIdOf)?.nodeIds ?? [])]
             : [];
@@ -734,14 +760,14 @@ export function CanvasStage(props: CanvasStageProps) {
         <EdgeMarkers />
         <rect width="100%" height="100%" fill="url(#canvas-dots)" />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
-          {projectRects.map(({ repo, rect, clusters }) => (
+          {projectRects.map(({ repo, rect, clusters, conductorIds }) => (
             <ProjectFrame
               key={repo}
               repo={repo}
               rect={rect}
-              agents={clusters.flatMap((cluster) => cluster.nodeIds.flatMap((id) => graph.nodes.get(id)?.agent ?? []))}
+              agents={[...conductorIds, ...clusters.flatMap((cluster) => cluster.nodeIds)].flatMap((id) => graph.nodes.get(id)?.agent ?? [])}
               worktrees={clusters.length}
-              onOpen={props.onOpenProject ? () => props.onOpenProject?.(repo) : undefined}
+              onOpen={props.onOpenProject && repo ? () => props.onOpenProject?.(repo) : undefined}
             />
           ))}
           {graph.clusters.map((cluster) => {
@@ -813,12 +839,24 @@ export function CanvasStage(props: CanvasStageProps) {
                     selected={selectedIds.has(node.id)}
                     workers={graph.conducted.get(node.id) ?? []}
                     roomy={size.h > NODE_SIZE.h}
+                    extras={extrasOf?.(node)}
                   />
                 </foreignObject>
                 <ResizeCorner id={node.id} rect={nodeRect(point, size)} label="세션 상자 크기 조절" />
               </g>
             );
           })}
+          {sia &&
+            (() => {
+              const point = shown.get(sia.id);
+              if (!point) return null;
+              const size = sizeOf(sia.id);
+              return (
+                <foreignObject x={point.x} y={point.y} width={size.w} height={size.h} data-node={sia.id} className="overflow-visible">
+                  <SiaNode spot={sia} opened={siaChildren(sia, graph.nodes.values())} selected={selectedIds.has(sia.id)} />
+                </foreignObject>
+              );
+            })()}
           {[...graph.reserved.values()].map((reserved) => {
             const point = shown.get(reserved.id);
             if (!point) return null;

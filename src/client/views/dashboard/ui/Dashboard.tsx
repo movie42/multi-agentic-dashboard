@@ -28,6 +28,7 @@ import { FocusChips, FocusToggle } from "@/client/features/focus-projects";
 import { usePendingLaunchStore } from "@/client/features/launch-agent";
 import { boardKeys } from "@/client/entities/board";
 import { tokenKeys } from "@/client/entities/tokens";
+import { requestTodoCard } from "@/client/entities/todo";
 import { SiaLauncher, type LauncherPage } from "@/client/widgets/sia-launcher";
 import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
@@ -427,6 +428,10 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     { key: "sessions", label: "지난 세션", active: prefs.showingSessions, run: prefs.openSessions },
     { key: "diff", label: "변경", active: prefs.showingDiff, run: prefs.openDiff },
   ];
+  const openCard = (cardId: string) => {
+    requestTodoCard(cardId);
+    prefs.openTodo();
+  };
   const projectMenu: ProjectMenuActions = {
     open: prefs.selectRepo,
     openWindow: openWorkspaceWindow,
@@ -543,6 +548,10 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             onOpenElsewhere={prefs.selectWorktree}
             onOpenProject={prefs.selectRepo}
             projectMenu={projectMenu}
+            sia={{ agent: sia.bot }}
+            repos={board.projects.map((project) => project.repo).filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo)))}
+            onOpenSia={prefs.openBot}
+            onOpenCard={openCard}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
           />
         ) : selectedRepo === null ? (
