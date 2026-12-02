@@ -34,7 +34,7 @@ import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
 import { StageBoard } from "@/client/widgets/stage-board";
-import { BotPage, type ThreadSlots } from "@/client/widgets/bot-page";
+import { BotChat, BotPage, closeSiaPanel, openSiaPanel, toggleSiaPanel, useSiaPanelOpen, useSiaPanelShortcut, type ThreadSlots } from "@/client/widgets/bot-page";
 import { TodoBoardPage } from "@/client/widgets/todo-board";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
@@ -45,7 +45,7 @@ import { useBoard } from "../model/useBoard";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
 import { openPageWindow, openWorkspaceWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
 import { WorktreePanel } from "@/client/widgets/worktree-panel";
-import { ProjectCanvas, type CanvasPanel, type CanvasScope, type ProjectMenuActions } from "@/client/widgets/project-graph";
+import { ProjectCanvas, type CanvasPanel, type CanvasScope, type ProjectMenuActions, type SiaTab } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { DocPanel, QuickOpen } from "@/client/widgets/doc-panel";
 import { useFileExplorerStore } from "@/client/features/browse-files";
@@ -286,6 +286,8 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   useAttention(board?.agents ?? null, needsMeCount, folded.foldedIds, jumpToAgent);
   useSessionDock({ main: scope === null, agents: board?.agents ?? null, selectRepo: prefs.selectRepo });
   useKeyboardNav();
+  const siaOpen = useSiaPanelOpen();
+  useSiaPanelShortcut(() => prefs.showingBot);
 
   if (!board) {
     if (!error) return <DashboardLoading />;
@@ -422,6 +424,24 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
   const floatingDocOpen = docOpen && !onCanvas;
+  const siaFloating = siaOpen && !onCanvas && !prefs.showingBot;
+  const openSiaFull = () => {
+    closeSiaPanel();
+    prefs.openBot();
+  };
+  const siaChat = (
+    <BotChat
+      session={sia.bot}
+      worktrees={board.worktrees}
+      now={now}
+      inPanel
+      onFullScreen={openSiaFull}
+      {...(onCanvas ? {} : { onClose: closeSiaPanel })}
+      renderSession={(agent, thread) => renderCard(agent, false, "page", "flush", thread)}
+      renderSteps={(steps) => <ChatSteps steps={steps} working={false} />}
+    />
+  );
+  const siaTab = { content: siaChat, open: siaOpen, onOpen: openSiaPanel, onClose: closeSiaPanel };
   const launcherPages: LauncherPage[] = [
     { key: "canvas", label: "캔버스", active: !onPage, run: () => prefs.selectRepo(null) },
     { key: "todo", label: "할 일", active: prefs.showingTodo, run: prefs.openTodo },
@@ -450,7 +470,12 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   };
 
   return (
-    <div className={floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}>
+    <div className={siaFloating ? "md:pr-[var(--canvas-panel-w,440px)]" : floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}>
+      {siaFloating && (
+        <aside aria-label="시아" className="fixed inset-y-0 right-0 z-[45] flex w-[var(--canvas-panel-w,440px)] flex-col border-l border-hair bg-bg">
+          {siaChat}
+        </aside>
+      )}
       {!onCanvas && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />
@@ -465,12 +490,12 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           counts={menuCounts}
           siaWorking={sia.bot?.state === "working"}
           pages={launcherPages}
-          onTalk={prefs.openBot}
-          talking={prefs.showingBot}
+          onTalk={() => (prefs.showingBot ? undefined : toggleSiaPanel())}
+          talking={prefs.showingBot || siaOpen}
           onQuickMenu={openPalette}
           fetchedAt={board.fetchedAt}
           error={error}
-          rightInset={onCanvas ? "canvas" : floatingDocOpen ? "doc" : null}
+          rightInset={onCanvas || siaFloating ? "canvas" : floatingDocOpen ? "doc" : null}
         />
       )}
 
@@ -549,8 +574,9 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             onOpenProject={prefs.selectRepo}
             projectMenu={projectMenu}
             sia={{ agent: sia.bot }}
+            siaTab={siaTab}
             repos={board.projects.map((project) => project.repo).filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo)))}
-            onOpenSia={prefs.openBot}
+            onOpenSia={openSiaPanel}
             onOpenCard={openCard}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
           />
@@ -685,7 +711,8 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             onOpenElsewhere={prefs.selectWorktree}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
             sia={sia.bot}
-            onOpenSia={prefs.openBot}
+            siaTab={siaTab}
+            onOpenSia={openSiaPanel}
             onOpenCard={openCard}
             onOpenAll={() => prefs.selectRepo(null)}
             onOpenCanvas={() => prefs.selectRepo(selectedRepo)}
@@ -734,6 +761,7 @@ interface ProjectViewProps {
   onOpenAll: () => void;
   /** Back to this project's canvas from a worktree's list. */
   onOpenCanvas: () => void;
+  siaTab: SiaTab;
 }
 
 function ProjectView({
@@ -760,6 +788,7 @@ function ProjectView({
   onOpenCard,
   onOpenAll,
   onOpenCanvas,
+  siaTab,
 }: ProjectViewProps) {
   const { ordered } = useWorktreeOrder(repo, worktrees);
   const worktree =
@@ -838,6 +867,7 @@ function ProjectView({
         modeOf={() => mode}
         now={now}
         sia={{ agent: sia, ghost: true }}
+        siaTab={siaTab}
         onOpenSia={onOpenSia}
         onOpenCard={onOpenCard}
         header={

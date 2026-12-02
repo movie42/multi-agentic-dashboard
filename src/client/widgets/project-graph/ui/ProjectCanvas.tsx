@@ -43,6 +43,15 @@ const PANEL_PREF = "agent-control:canvas-panel";
 const tabsPref = (key: string) => `agent-control:panel-tabs:${key}`;
 const SELECTION_TAB = "selection";
 const EMPTY_TAB = "empty";
+const SIA_TAB = "sia";
+
+/** 시아's chat as the panel's fixed first tab; open says it is the tab in front. */
+export interface SiaTab {
+  content: React.ReactNode;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}
 
 export interface CanvasPanelTab {
   id: string;
@@ -103,6 +112,7 @@ interface ProjectCanvasProps {
   onOpenSia?: () => void;
   /** A to-do chip on a box pressed. */
   onOpenCard?: (cardId: string) => void;
+  siaTab?: SiaTab;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
 }
 
@@ -131,7 +141,7 @@ function isTyping(target: EventTarget | null): boolean {
  * The project overview as a canvas: conductors on top, every worktree as a frame of session boxes,
  * the lines between them, and the selected session answered in the side panel.
  */
-export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onOpenCard, renderPanel }: ProjectCanvasProps) {
+export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onOpenCard, siaTab, renderPanel }: ProjectCanvasProps) {
   // Worktree lines (fork, same files) come from git, not from anything a person connected, so they stay off until asked for.
   const [showWorktreeLines, setShowWorktreeLines] = useState(false);
   const overlapPaths = showWorktreeLines ? worktrees.filter((worktree) => !worktree.isMain).map((worktree) => worktree.path) : [];
@@ -179,7 +189,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [templateFor, setTemplateFor] = useState<{ clusterId: string; at: Point } | null>(null);
   const [editing, setEditing] = useState<{ template: WorkflowTemplate; isNew: boolean; run?: TemplateRun } | null>(null);
   const [panelPref, writePanelPref] = useStoredList(PANEL_PREF);
-  const panelCollapsed = panelPref.includes("collapsed");
+  const panelCollapsed = panelPref.includes("collapsed") && !siaTab?.open;
   const [storedTabs, writeTabs] = useStoredList(tabsPref(canvasKey(scope)));
   /** The lead tab last brought forward: a session id, or the current selection. */
   const [focus, setFocus] = useState(SELECTION_TAB);
@@ -209,9 +219,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
 
   const select = (ids: string[], additive: boolean) => {
     if (graph.sia && ids.length === 1 && ids[0] === graph.sia.id && !additive) {
-      onOpenSia?.();
+      showLead();
+      if (siaTab) siaTab.onOpen();
+      else onOpenSia?.();
       return;
     }
+    if (ids.length > 0 && siaTab?.open) siaTab.onClose();
     setMenu(null);
     setEdgeId(null);
     setShowAllLinks(false);
@@ -451,8 +464,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         : liveSelected.length > 1
           ? { kind: "many", count: liveSelected.length }
           : null;
-  const activeId =
-    focus === SELECTION_TAB && selectionView
+  const activeId = siaTab?.open
+    ? SIA_TAB
+    : focus === SELECTION_TAB && selectionView
       ? SELECTION_TAB
       : sessionTabs.includes(focus)
         ? focus
@@ -486,6 +500,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     />
   );
   const leadTabs: CanvasPanelTab[] = [
+    ...(siaTab ? [{ id: SIA_TAB, label: "시아", content: siaTab.content, closable: false }] : []),
     ...sessionTabs.flatMap((id): CanvasPanelTab[] => {
       const agent = graph.nodes.get(id)?.agent;
       if (!agent) return [];
@@ -498,6 +513,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     ...(sessionTabs.length === 0 && !selectionView ? [{ id: EMPTY_TAB, label: panelLabel({ kind: "empty" }), content: sidePanel({ kind: "empty" }), closable: false }] : []),
   ];
   const activateTab = (id: string) => {
+    if (id === SIA_TAB) {
+      siaTab?.onOpen();
+      return;
+    }
+    if (siaTab?.open) siaTab.onClose();
     if (id === SELECTION_TAB || id === EMPTY_TAB) {
       setFocus(SELECTION_TAB);
       return;
@@ -689,7 +709,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           activeId,
           onActivate: activateTab,
           onClose: closeTab,
-          onCollapse: () => writePanelPref(["collapsed"]),
+          onCollapse: () => {
+            writePanelPref(["collapsed"]);
+            siaTab?.onClose();
+          },
           onDropSession: requestDock,
         })
       )}
