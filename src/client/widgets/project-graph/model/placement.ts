@@ -18,22 +18,32 @@ export function freeSpot(rect: Rect, taken: ReadonlyArray<Rect>, gap: number): P
   return spots.find((spot) => clear(spot.x, spot.y)) ?? { x: rect.x, y: rect.y };
 }
 
+/** A box or a frame to keep apart from its siblings. */
+export interface Spaced {
+  id: string;
+  rect: Rect;
+  /** A frame keeps the gap from every sibling; two boxes only must not overlap. */
+  frame?: boolean;
+}
+
 /**
- * Items in order of who keeps their spot: each one that overlaps an item before it moves to the
- * nearest spot clear of every other item, including the ones after it, so a move never lands on a
- * box that was fine. Returns the new top-left of each item that moved.
+ * Items in order of who keeps their spot: each one that overlaps an item before it — or, for a frame,
+ * sits closer than `gap` to it — moves to the nearest spot clear of every other item, including the
+ * ones after it, so a move never lands on a box that was fine. Returns the new top-left of each item
+ * that moved.
  */
-export function separate(items: ReadonlyArray<{ id: string; rect: Rect }>, gap: number): Map<string, Point> {
-  const settled: Rect[] = [];
+export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string, Point> {
+  const settled: Spaced[] = [];
   const moved = new Map<string, Point>();
+  const crowds = (a: Spaced, b: Spaced) => intersects(a.frame || b.frame ? grow(a.rect, gap) : a.rect, b.rect);
   items.forEach((item, index) => {
-    if (!settled.some((other) => intersects(other, item.rect))) {
-      settled.push(item.rect);
+    if (!settled.some((other) => crowds(other, item))) {
+      settled.push(item);
       return;
     }
-    const spot = freeSpot(item.rect, [...settled, ...items.slice(index + 1).map((later) => later.rect)], gap);
+    const spot = freeSpot(item.rect, [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)], gap);
     moved.set(item.id, spot);
-    settled.push({ ...item.rect, ...spot });
+    settled.push({ ...item, rect: { ...item.rect, ...spot } });
   });
   return moved;
 }

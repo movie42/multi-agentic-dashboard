@@ -37,27 +37,38 @@ interface ClusterFrameProps {
   onMeasureHead?: (width: number) => void;
 }
 
-/** The header's side padding (px-4) on both sides and the gap (gap-2) between its two halves. */
+/** A worktree header's side padding (px-4) on both sides and the gap (gap-2) between its two halves. */
 const HEAD_SPARE = 16 * 2 + 8;
+/** A project header's side padding (px-5) on both sides and the gap (gap-2.5) between its two halves. */
+const PROJECT_HEAD_SPARE = 20 * 2 + 10;
 
 const stopPropagation = (event: React.SyntheticEvent) => event.stopPropagation();
 
-/** A worktree as a dashed frame; dragging its header moves every session in it. */
-export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, empty, onOpen, onOpenDoc, onMeasureHead }: ClusterFrameProps) {
-  const [flowMenu, setFlowMenu] = useState<MenuPoint | null>(null);
+/**
+ * Refs for a frame header's two halves, and a report of how wide the header is with nothing cut off
+ * whenever that changes. Both halves never shrink, so their widths are what the header needs whatever
+ * the frame's width is now.
+ */
+function useHeadWidth(spare: number, onMeasure: ((width: number) => void) | undefined) {
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  const reportHead = useEffectEvent((width: number) => onMeasureHead?.(width));
-  // Both halves never shrink, so their widths are what the header needs whatever the frame's width is now.
+  const report = useEffectEvent((width: number) => onMeasure?.(width));
   useEffect(() => {
     const left = leftRef.current;
     const right = rightRef.current;
     if (!left || !right || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => reportHead(Math.ceil(left.offsetWidth + right.offsetWidth + HEAD_SPARE)));
+    const observer = new ResizeObserver(() => report(Math.ceil(left.offsetWidth + right.offsetWidth + spare)));
     observer.observe(left);
     observer.observe(right);
     return () => observer.disconnect();
-  }, []);
+  }, [spare]);
+  return { leftRef, rightRef };
+}
+
+/** A worktree as a dashed frame; dragging its header moves every session in it. */
+export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, empty, onOpen, onOpenDoc, onMeasureHead }: ClusterFrameProps) {
+  const [flowMenu, setFlowMenu] = useState<MenuPoint | null>(null);
+  const { leftRef, rightRef } = useHeadWidth(HEAD_SPARE, onMeasureHead);
   const current = steps?.findIndex((step) => step.status === "now" || step.status === "ask") ?? -1;
   const pr = worktree.pullRequest.kind === "found" ? worktree.pullRequest : null;
   const flowDocs = flowDocsOf(worktree.flowTasks[0]);
@@ -254,11 +265,14 @@ interface ProjectFrameProps {
   agents: AgentCard[];
   worktrees: number;
   onOpen?: () => void;
+  /** How wide the header is with nothing cut off, whenever that changes. */
+  onMeasureHead?: (width: number) => void;
 }
 
 /** A project on the all-projects canvas, wrapped around its worktree frames; dragging its header moves all of them. */
-export function ProjectFrame({ repo, rect, agents, worktrees, onOpen }: ProjectFrameProps) {
+export function ProjectFrame({ repo, rect, agents, worktrees, onOpen, onMeasureHead }: ProjectFrameProps) {
   const { restOf } = useRestOverrides();
+  const { leftRef, rightRef } = useHeadWidth(PROJECT_HEAD_SPARE, onMeasureHead);
   const states = agents.map((agent) => displayStateOf(agent, restOf));
   const myTurn = states.filter((state) => state === "done" || state === "blocked" || state === "waiting").length;
   const working = states.filter((state) => state === "working").length;
@@ -268,24 +282,28 @@ export function ProjectFrame({ repo, rect, agents, worktrees, onOpen }: ProjectF
       <rect data-project={repo} x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={22} strokeWidth={1.5} className="fill-canvas-project-fill stroke-canvas-project-line" />
       <foreignObject x={rect.x} y={rect.y} width={rect.w} height={PROJECT_HEAD}>
         <div data-drag="project" data-id={repo} className="flex h-full cursor-grab items-center gap-2.5 px-5 text-[12px] leading-none text-canvas-project-ink select-none active:cursor-grabbing">
-          <span className="text-[10px] font-semibold tracking-[0.08em] text-canvas-project-soft">{repo ? "PROJECT" : "APP"}</span>
-          <span className="max-w-full shrink-0 truncate text-[16px] font-bold">{repo || "프로젝트 밖"}</span>
-          <span className="min-w-0 truncate text-canvas-project-soft">
-            {agents.length === 0 ? "세션 없음" : `${worktrees > 0 ? `워크트리 ${worktrees} · ` : ""}세션 ${agents.filter((agent) => agent.agentType !== "shell").length}`}
-            {terminals > 0 && ` · 터미널 ${terminals}`}
-            {myTurn > 0 && <span className="font-semibold text-ask"> · 내 차례 {myTurn}</span>}
-            {working > 0 && <span className="font-semibold text-now"> · 작업 중 {working}</span>}
-          </span>
-          {onOpen && (
-            <button
-              type="button"
-              onClick={onOpen}
-              title={`${repo} 프로젝트 캔버스 열기`}
-              className="ml-auto shrink-0 rounded-md px-2 py-1 font-semibold shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint"
-            >
-              들어가기 →
-            </button>
-          )}
+          <div ref={leftRef} className="flex shrink-0 items-center gap-2.5">
+            <span className="text-[10px] font-semibold tracking-[0.08em] text-canvas-project-soft">{repo ? "PROJECT" : "APP"}</span>
+            <span className="text-[16px] font-bold whitespace-nowrap">{repo || "프로젝트 밖"}</span>
+            <span className="whitespace-nowrap text-canvas-project-soft">
+              {agents.length === 0 ? "세션 없음" : `${worktrees > 0 ? `워크트리 ${worktrees} · ` : ""}세션 ${agents.filter((agent) => agent.agentType !== "shell").length}`}
+              {terminals > 0 && ` · 터미널 ${terminals}`}
+              {myTurn > 0 && <span className="font-semibold text-ask"> · 내 차례 {myTurn}</span>}
+              {working > 0 && <span className="font-semibold text-now"> · 작업 중 {working}</span>}
+            </span>
+          </div>
+          <div ref={rightRef} className="ml-auto flex shrink-0 items-center">
+            {onOpen && (
+              <button
+                type="button"
+                onClick={onOpen}
+                title={`${repo} 프로젝트 캔버스 열기`}
+                className="shrink-0 rounded-md px-2 py-1 font-semibold shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint"
+              >
+                들어가기 →
+              </button>
+            )}
+          </div>
         </div>
       </foreignObject>
     </g>

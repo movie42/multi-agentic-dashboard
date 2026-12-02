@@ -102,10 +102,10 @@ interface CanvasStageProps {
   renamingAreaId: string | null;
   /** Boxes and frames a person resized. */
   sizes: Sizes;
-  /** Worktree frame headers' widths, by cluster id; a frame is never narrower than its header. */
+  /** Worktree and project frame headers' widths, by cluster id or `projectKey`; a frame is never narrower than its header. */
   headWidths: HeadWidths;
-  /** A worktree frame's header was measured at this width. */
-  onMeasureHead: (clusterId: string, width: number) => void;
+  /** A worktree or project frame's header was measured at this width. */
+  onMeasureHead: (frameId: string, width: number) => void;
   /** Draw a frame around each project's worktrees, for the canvas that shows every project. */
   projectFrames?: boolean;
   /** Chips and lines a box shows beyond the session itself. */
@@ -734,6 +734,7 @@ export function CanvasStage(props: CanvasStageProps) {
               agents={[...conductorIds, ...clusters.flatMap((cluster) => cluster.nodeIds)].flatMap((id) => graph.nodes.get(id)?.agent ?? [])}
               worktrees={clusters.length}
               onOpen={props.onOpenProject && repo ? () => props.onOpenProject?.(repo) : undefined}
+              onMeasureHead={(width) => props.onMeasureHead(projectKey(repo), width)}
             />
           ))}
           {graph.clusters.map((cluster) => {

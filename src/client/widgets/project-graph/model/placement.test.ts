@@ -49,4 +49,21 @@ describe("separate", () => {
     const b = { ...moved.get("b")!, w: 100, h: 100 };
     expect(intersects(b, box(0, 0)) || intersects(b, box(120, 0))).toBe(false);
   });
+
+  it("moves a frame that sits closer than the gap to an earlier frame, but leaves boxes that close", () => {
+    // 5px under a: not on top of it, but close enough that the two read as one.
+    const frames = separate([{ id: "a", rect: box(0, 0), frame: true }, { id: "b", rect: box(0, 105), frame: true }], 20);
+    expect(moved(frames, "b").y).toBeGreaterThanOrEqual(120);
+    expect(separate([{ id: "a", rect: box(0, 0) }, { id: "b", rect: box(0, 105) }], 20).size).toBe(0);
+  });
+
+  it("leaves a frame exactly the gap away where it is", () => {
+    expect(separate([{ id: "a", rect: box(0, 0), frame: true }, { id: "b", rect: box(0, 120), frame: true }], 20).size).toBe(0);
+  });
 });
+
+function moved(spots: Map<string, { x: number; y: number }>, id: string) {
+  const spot = spots.get(id);
+  if (!spot) throw new Error(`${id} did not move`);
+  return spot;
+}

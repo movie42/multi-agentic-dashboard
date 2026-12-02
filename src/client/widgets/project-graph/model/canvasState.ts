@@ -24,7 +24,7 @@ export interface CanvasState {
   ends: Record<string, EdgeEnds>;
   /** Boxes and worktree frames a person resized, by node id or cluster id. */
   sizes: Record<string, Size>;
-  /** How wide each worktree frame's header was last drawn, by cluster id; its frame is never narrower. */
+  /** How wide each worktree or project frame's header was last drawn, by cluster id or `projectKey`; its frame is never narrower. */
   headWidths: Record<string, number>;
 }
 

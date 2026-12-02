@@ -55,7 +55,7 @@ export type Sizes = Readonly<Record<string, Size>>;
 
 export const nodeSize = (sizes: Sizes, id: string): Size => sizes[id] ?? NODE_SIZE;
 
-/** How wide each worktree frame's header is drawn, by cluster id, so the frame never cuts it off. */
+/** How wide each frame's header is drawn, by cluster id or `projectKey`, so the frame never cuts it off. */
 export type HeadWidths = Readonly<Record<string, number>>;
 
 export interface LayoutOptions {
@@ -201,13 +201,13 @@ function clusterBlock(cluster: GraphCluster, graph: ProjectGraph, sizes: Sizes, 
 }
 
 /** Clusters in the order given, grouped by project in the order each project first appears. */
-function projectBlocks(clusters: Block[], graph: ProjectGraph): Block[] {
+function projectBlocks(clusters: Block[], graph: ProjectGraph, headWidths: HeadWidths): Block[] {
   const byRepo = new Map<string, Block[]>();
   graph.clusters.forEach((cluster, index) => byRepo.set(cluster.worktree.repo, [...(byRepo.get(cluster.worktree.repo) ?? []), clusters[index]!]));
-  return [...byRepo.values()].map((blocks) => {
+  return [...byRepo].map(([repo, blocks]) => {
     const inner = grid(blocks, blocks.length > 3 ? 2 : 1, CLUSTER_GAP);
     return {
-      w: inner.w + PROJECT_PAD * 2,
+      w: Math.max(inner.w + PROJECT_PAD * 2, headWidths[projectKey(repo)] ?? 0),
       h: inner.h + PROJECT_HEAD + PROJECT_PAD,
       place: (origin) => inner.place({ x: origin.x + PROJECT_PAD, y: origin.y + PROJECT_HEAD }),
     };
@@ -230,16 +230,16 @@ function conductorRow(ids: string[], sizes: Sizes, layout: AutoLayout, owner: st
 }
 
 /** A project frame's content: its conductors in a row, its worktrees below; a project with neither is the empty frame. */
-function framedProjectBlock(project: GraphProject, clusters: Block[], graph: ProjectGraph, sizes: Sizes, layout: AutoLayout): Block {
+function framedProjectBlock(project: GraphProject, clusters: Block[], graph: ProjectGraph, sizes: Sizes, layout: AutoLayout, headWidth: number): Block {
   const key = projectKey(project.repo);
   const own = clusters.filter((_, index) => graph.clusters[index]?.worktree.repo === project.repo);
   const inner = grid(own, own.length > 3 ? 2 : 1, CLUSTER_GAP);
   const row = conductorRow(project.conductorIds, sizes, layout, key);
   const gap = row.h > 0 && inner.h > 0 ? CONDUCTOR_GAP / 2 : 0;
   const content = { w: Math.max(row.w, inner.w), h: row.h + gap + inner.h };
-  if (content.h === 0) return { ...EMPTY_PROJECT, place: (origin) => layout.anchors.set(key, origin) };
+  if (content.h === 0) return { ...EMPTY_PROJECT, w: Math.max(EMPTY_PROJECT.w, headWidth), place: (origin) => layout.anchors.set(key, origin) };
   return {
-    w: content.w + PROJECT_PAD * 2,
+    w: Math.max(content.w + PROJECT_PAD * 2, headWidth),
     h: content.h + PROJECT_HEAD + PROJECT_PAD,
     place: (origin) => {
       layout.anchors.set(key, origin);
@@ -302,12 +302,12 @@ export function autoLayout(graph: ProjectGraph, { sizes = {}, byProject = false,
   const sia = siaBlock(graph, layout);
 
   if (byProject && graph.projects.length > 0) {
-    const frames = graph.projects.map((project) => framedProjectBlock(project, clusters, graph, sizes, layout));
+    const frames = graph.projects.map((project) => framedProjectBlock(project, clusters, graph, sizes, layout, headWidths[projectKey(project.repo)] ?? 0));
     (sia ? aroundSia(frames, sia) : grid(frames, PROJECT_COLUMNS, PROJECT_GAP)).place({ x: 0, y: 0 });
     return layout;
   }
 
-  const body = byProject ? grid(projectBlocks(clusters, graph), PROJECT_COLUMNS, PROJECT_GAP) : grid(clusters, GRID_COLUMNS, CLUSTER_GAP);
+  const body = byProject ? grid(projectBlocks(clusters, graph, headWidths), PROJECT_COLUMNS, PROJECT_GAP) : grid(clusters, GRID_COLUMNS, CLUSTER_GAP);
   const row = conductorRow(graph.conductors.map((node) => node.id), sizes, layout, null);
   const siaTop = sia ? sia.h + CONDUCTOR_GAP : 0;
   const top = siaTop + (row.h > 0 ? row.h + CONDUCTOR_GAP : 0);
@@ -382,11 +382,11 @@ export function areaRect(memberIds: string[], positions: ReadonlyMap<string, Poi
   return { x: box.x - AREA_PAD, y: box.y - AREA_HEAD, w: Math.max(AREA_MIN_W, box.w + AREA_PAD * 2), h: box.h + AREA_HEAD + AREA_PAD };
 }
 
-/** A project frame on the all-projects canvas wraps its worktree frames wherever they went. */
-export function projectRect(clusterRects: Rect[]): Rect | null {
+/** A project frame on the all-projects canvas wraps its worktree frames wherever they went, at least as wide as its header. */
+export function projectRect(clusterRects: Rect[], headWidth = 0): Rect | null {
   const box = unionRect(clusterRects);
   if (!box) return null;
-  return { x: box.x - PROJECT_PAD, y: box.y - PROJECT_HEAD, w: box.w + PROJECT_PAD * 2, h: box.h + PROJECT_HEAD + PROJECT_PAD };
+  return { x: box.x - PROJECT_PAD, y: box.y - PROJECT_HEAD, w: Math.max(box.w + PROJECT_PAD * 2, headWidth), h: box.h + PROJECT_HEAD + PROJECT_PAD };
 }
 
 export function unionRect(rects: Rect[]): Rect | null {

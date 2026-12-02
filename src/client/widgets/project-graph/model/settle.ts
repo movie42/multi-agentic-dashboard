@@ -37,6 +37,7 @@ interface Item {
   members: string[];
   /** Ids inside it that can have a saved spot. */
   inside: string[];
+  frame: boolean;
 }
 
 const KEEPS = 0;
@@ -47,8 +48,8 @@ const MAKES_ROOM = 3;
 /**
  * The saved-or-auto layout with no frames on top of each other. A new session goes to the nearest
  * clear spot beside its worktree's placed sessions; then at each level — worktrees and conductors
- * inside a project frame, then the frames themselves and 시아 — a frame that overlaps another moves
- * to the nearest clear spot, carrying everything in it. Who stays: a frame that grew or was just
+ * inside a project frame, then the frames themselves and 시아 — a frame that overlaps another, or sits
+ * closer to it than the level's gap, moves to the nearest clear spot, carrying everything in it. Who stays: a frame that grew or was just
  * changed, then frames a person or an earlier draw placed, then new ones; a dropped frame makes room.
  */
 export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
@@ -85,18 +86,20 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       });
   });
 
-  const boxItem = (id: string): Item => ({ id, rect: boxRect(id), members: [id], inside: [] });
+  const boxItem = (id: string): Item => ({ id, rect: boxRect(id), members: [id], inside: [], frame: false });
   const clusterItem = (cluster: GraphCluster, rect: Rect): Item => ({
     id: cluster.id,
     rect,
     members: [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds],
     inside: loose(cluster),
+    frame: true,
   });
   const projectItem = (project: ProjectFrameRect): Item => ({
     id: projectKey(project.repo),
     rect: project.rect,
     members: [projectKey(project.repo), ...project.conductorIds, ...project.clusters.flatMap((cluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds])],
     inside: [...project.conductorIds, ...project.clusters.flatMap((cluster) => [cluster.id, ...loose(cluster)])],
+    frame: true,
   });
   const rank = (item: Item) => {
     if (yielding.has(item.id)) return MAKES_ROOM;
