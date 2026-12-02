@@ -17,7 +17,7 @@ function launcher(overrides: Partial<React.ComponentProps<typeof SiaLauncher>> =
     counts,
     siaWorking: true,
     pages: [
-      { key: "canvas", label: "캔버스", active: true, run: vi.fn() },
+      { key: "canvas", label: "Sia Canvas", active: true, run: vi.fn() },
       { key: "todo", label: "할 일", active: false, count: 3, run: vi.fn() },
     ],
     onTalk: vi.fn(),

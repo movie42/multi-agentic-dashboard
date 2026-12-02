@@ -109,7 +109,7 @@ function Section({
 type OverviewView = "canvas" | "turn" | "stage";
 
 const VIEW_OPTIONS: { key: OverviewView; label: string }[] = [
-  { key: "canvas", label: "캔버스" },
+  { key: "canvas", label: "Sia Canvas" },
   { key: "turn", label: "차례별" },
   { key: "stage", label: "단계별" },
 ];
@@ -419,7 +419,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const pages: PalettePage[] = [
     {
       key: "all",
-      label: "시아 캔버스",
+      label: "Sia Canvas",
       ...(focused.size > 0 ? { note: `포커스 ${focused.size}` } : {}),
       active: selectedRepo === null && !onPage,
       counts: allCounts,
@@ -451,7 +451,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   );
   const siaTab = { content: siaChat, open: siaOpen, onOpen: openSiaPanel, onClose: closeSiaPanel };
   const launcherPages: LauncherPage[] = [
-    { key: "canvas", label: "캔버스", active: !onPage, run: () => prefs.selectRepo(null) },
+    { key: "canvas", label: "Sia Canvas", active: !onPage, run: () => prefs.selectRepo(null) },
     { key: "todo", label: "할 일", active: prefs.showingTodo, run: prefs.openTodo },
     { key: "sessions", label: "지난 세션", active: prefs.showingSessions, run: prefs.openSessions },
     { key: "diff", label: "변경", active: prefs.showingDiff, run: prefs.openDiff },
@@ -618,7 +618,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             header={
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">시아 캔버스</h1>
+                  <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">Sia Canvas</h1>
                   <ViewToggle view={view} onChange={(next) => writeView([next])} />
                 </div>
                 <input
@@ -909,7 +909,7 @@ function ProjectView({
 
   const crumbAll = (
     <button type="button" onClick={onOpenAll} className="font-semibold text-muted hover:text-fg hover:underline">
-      시아 캔버스
+      Sia Canvas
     </button>
   );
   const header = (
