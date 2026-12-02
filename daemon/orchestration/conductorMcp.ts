@@ -19,6 +19,10 @@ export interface ConductorToolDeps {
   /** The to-do board, for bot conductors' card tools; absent where no app server is wired. */
   todos?: TodoAccess;
   close?: (id: string) => boolean;
+  /** Types into a session's terminal, such as the command a new shell runs first. */
+  write?: (id: string, data: string) => void;
+  /** A session's recent terminal output as plain text, for a shell that has no last answer. */
+  log?: (id: string, lines: number) => Promise<string | null>;
   /** How many workers a bot keeps open at once. */
   workerLimit?: (botId: string) => Promise<number>;
   briefings?: BotBriefings;
@@ -64,6 +68,16 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
       type: "object",
       properties: { cwd: str("Absolute worktree folder, inside your scope"), prompt: str("The worker's first request") },
       required: ["cwd", "prompt"],
+    },
+  },
+  {
+    name: "start_terminal",
+    description:
+      "Open a shell terminal in a folder inside your scope, for a dev server, a test run or a log to watch. It is recorded as opened by you and shows under you on the dashboard; read_result shows its recent lines.",
+    inputSchema: {
+      type: "object",
+      properties: { cwd: str("Absolute folder, inside your scope"), command: str("A command to run in it right away (optional)") },
+      required: ["cwd"],
     },
   },
   {
@@ -157,7 +171,7 @@ const BOT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "close_session",
-    description: "Close a conductor you opened once its work is done, so it no longer counts toward your limit.",
+    description: "Close a conductor, session or terminal you opened once its work is done, so it no longer counts toward your limit.",
     inputSchema: { type: "object", properties: { session_id: str("Worker session id") }, required: ["session_id"] },
   },
   {
@@ -187,10 +201,25 @@ const START_CONDUCTOR: ToolDefinition = {
   },
 };
 
-/** A bot sits above conductors: it opens conductors instead of workers, and has the card and close tools. */
+const BOT_START_SESSION: ToolDefinition = {
+  name: "start_session",
+  description:
+    "Open a Claude Code worker session yourself for a small piece of work that needs no conductor, in a worktree folder inside your scope, and give it its first request. It reports back to you each time it finishes a turn and counts toward your limit with your conductors. Name the to-do card it works on to attach it.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      cwd: str("Absolute worktree folder, inside your scope"),
+      prompt: str("The worker's first request"),
+      card_id: str("The to-do card this session works on (optional)"),
+    },
+    required: ["cwd", "prompt"],
+  },
+};
+
+/** A bot sits above conductors: it opens conductors or small sessions itself, and has the card and close tools. */
 export function toolsFor(bot: boolean): ToolDefinition[] {
   if (!bot) return CONDUCTOR_TOOLS;
-  return [...CONDUCTOR_TOOLS.filter((tool) => tool.name !== "start_session"), START_CONDUCTOR, ...BOT_TOOLS];
+  return [...CONDUCTOR_TOOLS.map((tool) => (tool.name === "start_session" ? BOT_START_SESSION : tool)), START_CONDUCTOR, ...BOT_TOOLS];
 }
 
 export interface ConductorUnderBot {
@@ -230,6 +259,7 @@ export function conductorInstructions(): string {
   return [
     "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
     "- start_session opens a worker in a worktree inside your scope. Workers run without asking for approval and report their last answer back to you whenever they finish a turn.",
+    "- start_terminal opens a shell for a dev server, a test run or a log to watch; it shows under you on the dashboard, and read_result shows its recent lines.",
     "- Messages that start with [Agent Control] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
     "- After handing out work, end your turn and wait for the reports; decide the next step from each report. read_result shows a worker's status and last answer.",
     "- list_projects and list_worktrees show the projects and folders you may open sessions in. Worktrees a person adds later count too.",
@@ -247,6 +277,8 @@ function arg(args: Record<string, unknown>, key: string): string {
   const value = args[key];
   return typeof value === "string" ? value.trim() : "";
 }
+
+const TERMINAL_LINES = 40;
 
 function summary(session: RunnerSession, deps: ConductorToolDeps) {
   return {
@@ -272,6 +304,17 @@ export async function callConductorTool(conductorId: string, name: string, args:
     return started ? ok(`Classified. ${started}`) : result;
   }
   const ownWorkers = () => deps.list().filter((session) => session.status !== "exited" && orchestration.parentOf(session.id) === conductorId);
+  // Terminals stay outside the bot's limit: they run commands, not Claude turns.
+  const overLimit = async (botId: string): Promise<string | null> => {
+    if (!deps.workerLimit) return null;
+    const limit = await deps.workerLimit(botId);
+    const open = ownWorkers().filter((session) => session.kind !== "shell");
+    return open.length >= limit
+      ? `You already have ${open.length} conductors and sessions open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`
+      : null;
+  };
+  const cardTitle = async (cardId: string): Promise<string | undefined> =>
+    cardId && deps.todos ? (await deps.todos.read().catch(() => null))?.cards.find((each) => each.id === cardId)?.title : undefined;
   const folders = await orchestration.scopeFolders(conductorId);
   const within = (cwd: string) => folders.some((folder) => isWithin(cwd, folder));
   const inScopeSession = (id: string): RunnerSession | null => {
@@ -308,17 +351,36 @@ export async function callConductorTool(conductorId: string, name: string, args:
       return ok(JSON.stringify({ scope: conductor.scope, sessions: sessions.map((session) => summary(session, deps)) }, null, 2));
     }
     case "start_session": {
-      if (conductor.bot) return fail("You direct conductors, not workers: use start_conductor.");
       const cwd = arg(args, "cwd");
       const prompt = arg(args, "prompt");
       if (!prompt) return fail("prompt is required.");
       const refused = await openFolder(cwd);
       if (refused) return fail(refused);
+      if (conductor.bot) {
+        const full = await overLimit(conductor.bot);
+        if (full) return fail(full);
+      }
       const worker = deps.launch({ cwd, prompt, ...(conductor.workersReadOnly ? { disallowedTools: [...READONLY_TOOLS] } : {}) });
       orchestration.connect(conductorId, worker.id, "delegate");
       orchestration.connect(worker.id, conductorId, "report");
-      const attached = await attach(conductor.cardId ?? "", worker.id);
+      const cardId = conductor.bot ? arg(args, "card_id") : (conductor.cardId ?? "");
+      if (conductor.bot && deps.recordWorker) {
+        const label = (await cardTitle(cardId)) ?? basename(cwd);
+        deps.recordWorker({ sessionId: worker.id, botId: conductor.bot, label, cardId: cardId || null, cwd, prompt, startedAt: Date.now() });
+      }
+      const attached = await attach(cardId, worker.id);
       return ok(`Started worker ${worker.id} in ${cwd}. It will report back when it finishes a turn.${attached}`);
+    }
+    case "start_terminal": {
+      if (conductor.workersReadOnly) return fail("Your work only reads; a terminal could change files, so it is not opened.");
+      const cwd = arg(args, "cwd");
+      const refused = await openFolder(cwd);
+      if (refused) return fail(refused);
+      const shell = deps.launch({ cwd, kind: "shell" });
+      orchestration.connect(conductorId, shell.id, "delegate");
+      const command = arg(args, "command");
+      if (command) deps.write?.(shell.id, `${command}\r`);
+      return ok(`Opened terminal ${shell.id} in ${cwd}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`);
     }
     case "start_conductor": {
       if (!conductor.bot) return fail(`Unknown tool ${name}.`);
@@ -327,14 +389,11 @@ export async function callConductorTool(conductorId: string, name: string, args:
       if (!prompt) return fail("prompt is required.");
       const refused = await openFolder(cwd);
       if (refused) return fail(refused);
-      if (deps.workerLimit) {
-        const limit = await deps.workerLimit(conductor.bot);
-        const open = ownWorkers();
-        if (open.length >= limit) return fail(`You already have ${open.length} conductors open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`);
-      }
+      const full = await overLimit(conductor.bot);
+      if (full) return fail(full);
       const cardId = arg(args, "card_id");
-      const card = cardId && deps.todos ? (await deps.todos.read().catch(() => null))?.cards.find((each) => each.id === cardId) : undefined;
-      const launched = openConductorUnder(deps, conductorId, { cwd, prompt, knownProjects: conductor.knownProjects, ...(cardId ? { cardId } : {}), ...(card ? { label: card.title } : {}) });
+      const title = await cardTitle(cardId);
+      const launched = openConductorUnder(deps, conductorId, { cwd, prompt, knownProjects: conductor.knownProjects, ...(cardId ? { cardId } : {}), ...(title ? { label: title } : {}) });
       const attached = await attach(cardId, launched.id);
       return ok(`Started conductor ${launched.id} in ${cwd}. It opens its own workers and reports back when it finishes a turn.${attached}`);
     }
@@ -350,6 +409,10 @@ export async function callConductorTool(conductorId: string, name: string, args:
     case "read_result": {
       const target = inScopeSession(arg(args, "session_id"));
       if (!target) return fail("No such session in your scope.");
+      if (target.kind === "shell") {
+        const recentLines = (await deps.log?.(target.id, TERMINAL_LINES)) ?? null;
+        return ok(JSON.stringify({ ...summary(target, deps), shell: target.shell ?? null, recentLines }, null, 2));
+      }
       return ok(JSON.stringify({ ...summary(target, deps), lastAnswer: orchestration.lastAnswer(target.id) }, null, 2));
     }
     case "link_sessions": {
@@ -417,7 +480,7 @@ export async function callConductorTool(conductorId: string, name: string, args:
     case "close_session": {
       if (!conductor.bot || !deps.close) return fail(`Unknown tool ${name}.`);
       const id = arg(args, "session_id");
-      if (!ownWorkers().some((session) => session.id === id)) return fail("Only an open conductor you started can be closed.");
+      if (!ownWorkers().some((session) => session.id === id)) return fail("Only an open conductor, session or terminal you started can be closed.");
       return deps.close(id) ? ok(`Closed ${id}.`) : fail("That session is already closed.");
     }
     default:

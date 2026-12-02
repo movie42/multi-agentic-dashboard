@@ -54,7 +54,7 @@ describe("restore", () => {
     expect(parseSavedSessions({ sessions: "x" })).toEqual([]);
   });
 
-  it("resumes a conversation, and opens shells and empty sessions fresh, in the original order", () => {
+  it("resumes a conversation, reopens shells under their id and empty sessions fresh, in the original order", () => {
     expect(
       restoreRequestsOf([
         { id: "shell", cwd: "/b", kind: "shell", prompted: false, startedAt: 30 },
@@ -64,7 +64,7 @@ describe("restore", () => {
     ).toEqual([
       { startedAt: 10, launch: { cwd: "/a", resumeSessionId: "talk" } },
       { startedAt: 20, launch: { cwd: "/a" } },
-      { startedAt: 30, launch: { cwd: "/b", kind: "shell" } },
+      { startedAt: 30, id: "shell", launch: { cwd: "/b", kind: "shell" } },
     ]);
   });
 });

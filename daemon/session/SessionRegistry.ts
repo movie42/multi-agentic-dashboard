@@ -174,15 +174,17 @@ export class SessionRegistry {
     return this.#entries.get(id)?.session ?? null;
   }
 
-  launch(request: RunnerLaunchRequest): RunnerSession {
+  /** `shellId` reopens a saved shell under its old id, so the orchestration lines pointing at it still hold. */
+  launch(request: RunnerLaunchRequest, shellId?: string): RunnerSession {
     const { cwd } = request;
     const kind = request.kind ?? "claude";
     const resumeSessionId = kind === "claude" ? request.resumeSessionId : undefined;
+    const keptId = resumeSessionId ?? (kind === "shell" ? shellId : undefined);
     const prompt = kind === "claude" && request.prompt ? request.prompt : undefined;
-    const running = resumeSessionId ? this.#entries.get(resumeSessionId) : undefined;
+    const running = keptId ? this.#entries.get(keptId) : undefined;
     if (running && running.session.status !== "exited") return running.session;
     running?.screen.dispose();
-    const id = resumeSessionId ?? this.#options.newId();
+    const id = keptId ?? this.#options.newId();
     const now = this.#options.now();
     const conductor = kind === "claude" && request.conductor !== undefined;
     const claude = kind === "claude";
@@ -259,7 +261,7 @@ export class SessionRegistry {
   restore(requests: RestoreRequest[]): RunnerSession[] {
     const restored = requests.flatMap((request) => {
       try {
-        const session = this.launch(request.launch);
+        const session = this.launch(request.launch, request.id);
         const entry = this.#entries.get(session.id);
         if (!entry) return [];
         entry.session = { ...entry.session, startedAt: request.startedAt };

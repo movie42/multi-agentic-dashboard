@@ -13,6 +13,8 @@ export interface SavedSession {
 export interface RestoreRequest {
   launch: RunnerLaunchRequest;
   startedAt: number;
+  /** A shell's saved id, reused so links to it survive a daemon restart. */
+  id?: string;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -44,13 +46,9 @@ export function parseSavedSessions(body: unknown): SavedSession[] {
 export function restoreRequestsOf(saved: SavedSession[]): RestoreRequest[] {
   return [...saved]
     .sort((a, b) => a.startedAt - b.startedAt)
-    .map((session) => ({
-      startedAt: session.startedAt,
-      launch:
-        session.kind === "shell"
-          ? { cwd: session.cwd, kind: "shell" }
-          : session.prompted
-            ? { cwd: session.cwd, resumeSessionId: session.id }
-            : { cwd: session.cwd },
-    }));
+    .map((session): RestoreRequest =>
+      session.kind === "shell"
+        ? { startedAt: session.startedAt, id: session.id, launch: { cwd: session.cwd, kind: "shell" } }
+        : { startedAt: session.startedAt, launch: session.prompted ? { cwd: session.cwd, resumeSessionId: session.id } : { cwd: session.cwd } },
+    );
 }

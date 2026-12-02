@@ -222,6 +222,8 @@ export function createRunnerServer({
     isDirectory,
     ...(todos ? { todos } : {}),
     close: (id) => registry.close(id),
+    write: (id, data) => registry.write(id, data),
+    log: (id, lines) => registry.log(id, lines),
     workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? 3,
   };
   const waker = new BotWaker({

@@ -27,7 +27,8 @@ function setup(todos?: FakeTodos, threadsFor?: (botsFolder: string) => BotThread
   PORT += 1;
   const botsFolder = `${botsRoot}/${PORT}`;
   const base = `http://127.0.0.1:${PORT}`;
-  const pty: PtyProcess = { onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} };
+  const writes: string[] = [];
+  const pty: PtyProcess = { onData: () => {}, onExit: () => {}, write: (data) => void writes.push(data), resize: () => {}, kill: () => {} };
   const commands: Array<{ args: string[]; extraRole?: string; disallowedTools?: string[]; prompt?: string }> = [];
   let next = 0;
   const registry = new SessionRegistry({
@@ -57,7 +58,7 @@ function setup(todos?: FakeTodos, threadsFor?: (botsFolder: string) => BotThread
     return { isError: body.result?.isError === true, text: String(body.result?.content?.[0]?.text ?? "") };
   };
   const sessions = async (): Promise<RunnerSession[]> => (await (await fetch(`${base}/sessions`)).json()).sessions;
-  return { runner, registry, orchestration, sent, commands, post, call, sessions, botsFolder };
+  return { runner, registry, orchestration, sent, commands, writes, post, call, sessions, botsFolder };
 }
 
 async function listen(runner: RunnerServer): Promise<void> {
@@ -101,11 +102,10 @@ describe("bots over the runner server", () => {
     const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
     const toolsOf = async (id: string) =>
       (await (await post(`/mcp/${id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json()).result.tools.map((tool: { name: string }) => tool.name);
-    expect(await toolsOf(sia)).toEqual(expect.arrayContaining(["list_cards", "classify_card", "propose_card", "close_session", "start_conductor"]));
-    expect(await toolsOf(sia)).not.toContain("start_session");
+    expect(await toolsOf(sia)).toEqual(expect.arrayContaining(["list_cards", "classify_card", "propose_card", "close_session", "start_conductor", "start_session", "start_terminal"]));
+    expect(await toolsOf(person)).toEqual(expect.arrayContaining(["start_session", "start_terminal"]));
     expect(await toolsOf(person)).not.toContain("list_cards");
     expect((await call(person, "list_cards", {})).isError).toBe(true);
-    expect((await call(sia, "start_session", { cwd: folder, prompt: "바로 일꾼" })).isError).toBe(true);
 
     const started = await call(sia, "start_conductor", { cwd: folder, prompt: "재현 테스트부터", card_id: "card-1" });
     expect(started.text).toContain("Attached to card card-1.");
@@ -126,6 +126,61 @@ describe("bots over the runner server", () => {
     expect(fourth.text).toContain("limit 3");
     expect((await call(sia, "close_session", { session_id: conductorId })).text).toContain("Closed");
     expect((await call(sia, "start_conductor", { cwd: folder, prompt: "넷" })).isError).toBe(false);
+  });
+
+  it("lets 시아 open a session and a terminal herself, links both to her, and counts only the session toward her limit", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "환불 버그" }, "user");
+    const { runner, post, call, sessions, writes, orchestration } = setup(todos);
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+
+    const started = await call(sia, "start_session", { cwd: folder, prompt: "로그만 봐 줘", card_id: "card-1" });
+    expect(started.isError).toBe(false);
+    expect(started.text).toContain("Attached to card card-1.");
+    const workerId = todos.board.cards[0]?.sessionIds[0] ?? "";
+    const worker = (await sessions()).find((session) => session.id === workerId);
+    expect(worker?.kind).toBe("claude");
+    expect(worker?.orchestration?.parentId).toBe(sia);
+    expect(worker?.orchestration?.conductor).toBeNull();
+    expect(orchestration.links().some((link) => link.from === workerId && link.to === sia && link.kind === "report")).toBe(true);
+
+    const terminal = await call(sia, "start_terminal", { cwd: folder, command: "bun run dev" });
+    expect(terminal.isError).toBe(false);
+    const shell = (await sessions()).find((session) => session.kind === "shell");
+    expect(shell?.orchestration?.parentId).toBe(sia);
+    expect(terminal.text).toContain(shell?.id ?? "missing");
+    expect(writes).toContain("bun run dev\r");
+    expect((await call(sia, "start_terminal", { cwd: "/somewhere/else" })).isError).toBe(true);
+
+    const result = JSON.parse((await call(sia, "read_result", { session_id: shell?.id ?? "" })).text);
+    expect(result).toMatchObject({ id: shell?.id, kind: "shell" });
+    expect(result).toHaveProperty("recentLines");
+    expect(result).not.toHaveProperty("lastAnswer");
+
+    await call(sia, "start_conductor", { cwd: folder, prompt: "둘" });
+    await call(sia, "start_terminal", { cwd: folder });
+    await call(sia, "start_terminal", { cwd: folder });
+    const full = await call(sia, "start_session", { cwd: folder, prompt: "넷" });
+    expect(full.isError).toBe(false);
+    const over = await call(sia, "start_session", { cwd: folder, prompt: "다섯" });
+    expect(over.isError).toBe(true);
+    expect(over.text).toContain("limit 3");
+    expect((await call(sia, "start_terminal", { cwd: folder })).isError).toBe(false);
+
+    expect((await call(sia, "close_session", { session_id: shell?.id ?? "" })).text).toContain("Closed");
+  });
+
+  it("lets a conductor open a terminal linked to it, but not one whose workers only read", async () => {
+    const { runner, post, call, sessions, registry, orchestration } = setup();
+    await listen(runner);
+    const conductorId: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] } } })).json()).session.id;
+    expect((await call(conductorId, "start_terminal", { cwd: folder })).isError).toBe(false);
+    const shell = (await sessions()).find((session) => session.kind === "shell");
+    expect(shell?.orchestration?.parentId).toBe(conductorId);
+    const reader = registry.launch({ cwd: folder }).id;
+    orchestration.addConductor(reader, { scope: { kind: "worktree", root: folder, paths: [folder], projects: [] }, knownProjects: [], workersReadOnly: true });
+    expect((await call(reader, "start_terminal", { cwd: folder })).isError).toBe(true);
   });
 
   it("lets a bot name the topic of its turn, and only a bot", async () => {

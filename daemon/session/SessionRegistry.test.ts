@@ -319,6 +319,13 @@ describe("SessionRegistry", () => {
     expect(registry.get("talk")?.prompted).toBe(true);
   });
 
+  it("reopens a saved terminal under its old id, so the line to whoever opened it survives", () => {
+    const { registry } = setup();
+    const [shell] = registry.restore([{ startedAt: 20, id: "term-1", launch: { cwd: "/repo", kind: "shell" } }]);
+    expect(shell?.id).toBe("term-1");
+    expect(registry.get("term-1")?.kind).toBe("shell");
+  });
+
   it("holds a permission request until the dashboard answers it", async () => {
     const { registry } = setup();
     registry.launch({ cwd: "/repo" });

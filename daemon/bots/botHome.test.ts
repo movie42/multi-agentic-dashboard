@@ -33,4 +33,12 @@ describe("bot home", () => {
     expect(role).toContain("start_new_session");
     expect(role).toContain("one continuous chat");
   });
+
+  it("tells the bot it may open a small session or a terminal itself, and that both count as hers", async () => {
+    const home = path.join(await mkdtemp(path.join(tmpdir(), "bot-")), "sia");
+    const role = await botRole(defaultSia(0), home);
+    expect(role).not.toContain("You never open workers yourself");
+    expect(role).toContain("start_session");
+    expect(role).toContain("start_terminal");
+  });
 });
