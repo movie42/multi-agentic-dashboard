@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import { archivedCards, boardCards, firstStatusOfColumn, statusOf } from "@/common/todos/board";
@@ -9,7 +9,7 @@ import { dayOf, inScope, newCardDueDate, isCardDone, type SprintScope } from "@/
 import type { TodoBoard, TodoCard, TodoColumn as TodoColumnData } from "@/common/todos/types";
 import { useRestOverrides } from "@/client/entities/agent";
 import { sessionListQueryOptions } from "@/client/entities/session";
-import { todoBoardQueryOptions, todoJiraStatusQueryOptions, useJiraImport, useTodoOp } from "@/client/entities/todo";
+import { clearTodoCardRequest, peekTodoCardRequest, todoBoardQueryOptions, todoJiraStatusQueryOptions, useJiraImport, useTodoOp } from "@/client/entities/todo";
 import { useTodoAgentStore } from "@/client/features/talk-to-todo-agent";
 import { useDocViewerStore } from "@/client/features/view-doc";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
@@ -98,7 +98,8 @@ export function TodoBoardPage({ repos, agents, worktrees, now, modeOf, onAction,
   const view = viewOf(viewKeys[0]);
   const [scopeKeys, writeScope] = useStoredList("agent-control:todo-sprint");
   const scope = scopeOf(scopeKeys[0]);
-  const [openCardId, setOpenCardId] = useState<string | null>(null);
+  const [openCardId, setOpenCardId] = useState<string | null>(peekTodoCardRequest);
+  useEffect(() => clearTodoCardRequest(), []);
   const [editingWorkflow, setEditingWorkflow] = useState(false);
   const [showHiddenColumns, setShowHiddenColumns] = useState(false);
   const [columnDraft, setColumnDraft] = useState<string | null>(null);

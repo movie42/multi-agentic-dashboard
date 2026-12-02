@@ -1,4 +1,4 @@
-import type { AgentCard } from "@/common/board/types";
+import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { FlowTaskSummary } from "@/common/workflow/types";
 
 export function agentCard(overrides: Partial<AgentCard> = {}): AgentCard {
@@ -52,6 +52,27 @@ export function flowTask(overrides: Partial<FlowTaskSummary> = {}): FlowTaskSumm
     verify: null,
     featureDoc: null,
     updatedAt: 0,
+    ...overrides,
+  };
+}
+
+export function worktreeSummary(overrides: Partial<WorktreeSummary> = {}): WorktreeSummary {
+  return {
+    worktreeId: "wt-1",
+    repo: "repo",
+    name: "wt",
+    branch: "feat/x",
+    path: "/tmp/wt",
+    projectPath: "/tmp/repo",
+    isMain: false,
+    parentWorktreeId: null,
+    unread: false,
+    lastActivityAt: null,
+    flowTasks: [],
+    otherFlowTasks: [],
+    pullRequest: { kind: "none" },
+    jira: { kind: "not-applicable" },
+    featureId: null,
     ...overrides,
   };
 }

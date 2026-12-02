@@ -1,2 +1,2 @@
 export { CommandPalette, type PalettePage } from "./ui/CommandPalette";
-export { QuickMenuButton } from "./ui/QuickMenuButton";
+export { openPalette } from "./model/paletteStore";

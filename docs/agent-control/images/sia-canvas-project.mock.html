@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>시아 캔버스 · 프로젝트 안 초안</title>
+<link rel="stylesheet" href="sia-canvas.mock.css">
+</head>
+<body>
+<div class="chead" style="left:28px;top:20px">
+  <div class="crumb" data-node="crumb"><a>시아 캔버스</a> › <b>compose-app</b></div>
+  <div class="stats">세션 <b>5</b> <span class="t-ask">내 차례 <b>1</b></span> <span class="t-now">작업 중 <b>3</b></span> <span>터미널 <b>2</b></span></div>
+</div>
+
+<div class="canvas"></div>
+<div class="ctools" style="left:440px;top:22px">
+  <span class="tool">+ 세션</span><span class="tool">잇기</span><span class="tool">규칙</span><span class="tool">영역</span><span class="tool">워크트리 관계</span><span class="tool">자동 정리</span>
+</div>
+
+<!-- Sia stand-in -->
+<div class="sia-ghost" style="left:381px;top:90px;width:260px" data-node="sia-ghost">
+  <span class="face">S</span>
+  <div><div class="nm">시아</div><div class="sub">이 프로젝트에서 지휘 1 · 터미널 1</div></div>
+</div>
+
+<div class="node coord now" style="left:397px;top:214px" data-node="conductor-p">
+  <div class="k">지휘자 <span class="t">작업 중 · 3분</span></div>
+  <div class="ttl">APP-512 결제 실패 안내</div>
+  <div class="chips"><span class="chip wt">feat/APP-512</span><span class="chip todo">▢ APP-512 · 진행 중</span></div>
+</div>
+
+<!-- Worktree feat/APP-512 -->
+<div class="lane" style="left:32px;top:360px;width:640px;height:270px" data-node="lane">
+  <div class="tag">워크트리 <span class="name">feat/APP-512</span><span class="right">세션 2 · 터미널 1 · 목록으로 ↗</span></div>
+</div>
+<div class="node now" style="left:56px;top:408px">
+  <div class="k">세션 <span class="t">작업 중</span></div>
+  <div class="ttl">실패 모달 문구 반영</div>
+  <div class="msg">PaymentFailModal.tsx 고치는 중</div>
+  <div class="by">지휘자가 열었어요</div>
+</div>
+<div class="node ask sel" style="left:270px;top:408px" data-node="worker-sel">
+  <div class="k">세션 <span class="t">내 차례</span></div>
+  <div class="ttl">결제 재시도 테스트</div>
+  <div class="msg">질문: 실패 횟수 기준을 몇 번으로?</div>
+  <div class="by">지휘자가 열었어요</div>
+</div>
+<div class="node shell" style="left:56px;top:520px;width:414px" data-node="terminal-p">
+  <div class="k">터미널 <span class="t">실행 중 · 시아가 열었어요</span></div>
+  <div class="term">$ yarn test payment --watch</div>
+</div>
+
+<!-- Worktree main -->
+<div class="lane" style="left:700px;top:360px;width:330px;height:270px">
+  <div class="tag">워크트리 <span class="name">main</span><span class="right">세션 1 · 터미널 1</span></div>
+</div>
+<div class="node now" style="left:724px;top:408px;width:282px" data-node="human-session">
+  <div class="k">세션 <span class="t">작업 중</span></div>
+  <div class="ttl">주문서 API 타입 정리</div>
+  <div class="msg">orderSheet.schema.ts 읽는 중</div>
+  <div class="by">내가 열었어요</div>
+</div>
+<div class="node shell rest" style="left:724px;top:520px;width:282px">
+  <div class="k">터미널 <span class="t">멈춤 · 내가 열었어요</span></div>
+  <div class="term">$ yarn ios</div>
+</div>
+
+<!-- Worktree feat/APP-530 empty -->
+<div class="lane" style="left:32px;top:660px;width:640px;height:150px">
+  <div class="tag">워크트리 <span class="name">feat/APP-530</span><span class="right">세션 없음</span></div>
+</div>
+<div class="people" style="left:56px;top:708px;width:300px">
+  <div class="prow" style="justify-content:center;color:var(--muted)">+ 세션 · + 터미널 · + 지휘자</div>
+</div>
+
+<svg class="edges">
+  <path class="e-sia" d="M511,146 L511,214"/>
+  <path class="e-delegate" d="M450,330 C450,370 156,370 156,408"/>
+  <path class="e-delegate" d="M520,330 C520,370 370,370 370,408"/>
+  <path class="e-term" d="M641,120 C700,120 700,500 600,500 C540,500 480,540 470,552"/>
+</svg>
+<span class="pill sia" style="left:511px;top:180px">맡김</span>
+<span class="pill sia" style="left:700px;top:300px">터미널</span>
+
+<!-- Right panel -->
+<aside class="panel" style="width:384px" data-node="panel">
+  <div class="ptabs"><span class="ptab sia">시아</span><span class="ptab on">결제 재시도 테스트</span><span class="ptab">실패 모달…</span></div>
+  <div class="pbody">
+    <div class="status" style="color:var(--st-ask)">내 차례 <span class="t">· feat/APP-512 · 2분 전</span></div>
+    <h2>결제 재시도 테스트</h2>
+    <div class="sec" data-node="opened-by">
+      <h3>연 사람</h3>
+      <div class="chain"><span class="who sia">시아</span><span class="arr">→</span><span class="who">지휘자 · APP-512 결제 실패 안내</span><span class="arr">→</span><span class="who">이 세션</span></div>
+    </div>
+    <div class="sec" data-node="panel-todo">
+      <h3>할 일</h3>
+      <div class="todo"><span class="mono">APP-512 · 진행 중</span>결제 실패 시 안내 모달과 재시도</div>
+    </div>
+    <div class="sec">
+      <h3>대화</h3>
+      <div class="msgs">
+        <div class="bub"><span class="who">세션</span>재시도 버튼을 몇 번 실패하면 고객센터 안내로 바꿀까요? 기획서에는 횟수가 없어요.</div>
+      </div>
+    </div>
+    <div class="composer">답장 쓰기…<span class="send">⏎ 보내기</span></div>
+    <div class="foot"><span class="btn">새 창</span><span class="btn">워크트리 목록</span><span class="btn">셸 터미널</span></div>
+  </div>
+</aside>
+<div class="fab" style="left:984px;bottom:24px" data-node="fab">S<span class="badge">2</span><span class="live"></span></div>
+</body>
+</html>

@@ -13,6 +13,7 @@ import { ORCA_BIN, PROJECTS_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTR
 import { TokenLedger } from "./tokens/TokenLedger";
 import { createTokenService, type TokenService } from "./tokens/recordCloses";
 import { TerminalAliases } from "./runner/TerminalAliases";
+import { openTerminal, type OpenTerminalRequest } from "./terminals/openTerminal";
 import { ProjectRegistry, type Project } from "./projects/ProjectRegistry";
 import { WorktreeActions } from "./projects/WorktreeActions";
 import { WorktreeMeta } from "./projects/WorktreeMeta";
@@ -72,6 +73,7 @@ export interface Services {
   conversation: TranscriptTailReader<ConversationTurn>;
   bookmarks: BookmarkStore;
   terminalAliases: TerminalAliases;
+  terminals: { open: (request: OpenTerminalRequest) => Promise<void> };
   askStore: AskStore;
   askRunner: AskRunner;
   snapshotLog: SnapshotLog;
@@ -205,6 +207,7 @@ function createServices(): Services {
     conversation: new TranscriptTailReader(transcriptOf, { parse: turnsOf, enough: TURN_LIMIT }),
     bookmarks,
     terminalAliases,
+    terminals: { open: (request) => openTerminal(runner, request) },
     ...intentDiff,
     workflow,
     board,

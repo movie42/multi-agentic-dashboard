@@ -24,11 +24,6 @@ const MIN_WIDTH = 360;
 const TREE_MIN = 180;
 const MIN_MAIN = 400;
 
-const sidebarWidth = () =>
-  window.innerWidth >= 768 && !document.documentElement.hasAttribute("data-sidebar-collapsed")
-    ? paneWidth("--sidebar-w", 288)
-    : 0;
-
 const CANVAS_MIN = 320;
 const CANVAS_ROOM = 400;
 
@@ -164,7 +159,7 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
           edge="left"
           defaultWidth={() => Math.min(440, window.innerWidth * 0.4)}
           min={CANVAS_MIN}
-          max={() => window.innerWidth - paneWidth("--sidebar-w", 0) - CANVAS_ROOM}
+          max={() => window.innerWidth - CANVAS_ROOM}
           label="오른쪽 패널 크기 조절"
           className="absolute inset-y-0 -left-1 z-20"
         />
@@ -173,9 +168,9 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
         cssVar="--doc-panel-w"
         storageKey="agent-control:doc-panel-width"
         edge="left"
-        defaultWidth={() => (window.innerWidth - sidebarWidth()) / 2}
+        defaultWidth={() => window.innerWidth / 2}
         min={MIN_WIDTH}
-        max={() => window.innerWidth - sidebarWidth() - MIN_MAIN}
+        max={() => window.innerWidth - MIN_MAIN}
         label="문서 패널 크기 조절"
         className="absolute inset-y-0 -left-1"
       />

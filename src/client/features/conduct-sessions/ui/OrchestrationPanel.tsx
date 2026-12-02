@@ -127,7 +127,8 @@ interface ConductorWorkersProps {
 function ConductorWorkers({ conductorId }: ConductorWorkersProps) {
   // The dashboard already polls the board; this only reads the shared cache.
   const { data: board } = useQuery({ ...boardQueryOptions(), refetchInterval: false });
-  return <ConductedSessions workers={(board?.agents ?? []).filter((agent) => agent.parentId === conductorId)} />;
+  const workersOf = (id: string) => (board?.agents ?? []).filter((agent) => agent.parentId === id);
+  return <ConductedSessions workers={workersOf(conductorId)} workersOf={workersOf} />;
 }
 
 interface OrchestrationPanelProps {

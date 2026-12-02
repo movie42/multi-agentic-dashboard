@@ -12,13 +12,19 @@ export const EDGE_STYLE: Record<EdgeKind, { label: string; stroke: string; dash?
   overlap: { label: "같은 파일", stroke: "stroke-ask", dash: "6 5", marker: false, pill: "text-ask" },
 };
 
-const MARKER_KINDS = ["delegate", "report", "next", "watch", "paused"] as const;
+/** 시아's lines are drawn in her colour, so what she opened reads apart from what conductors opened. */
+export const SIA_EDGE = { stroke: "stroke-accent", pill: "text-accent" };
+/** A line to a terminal is dotted, whoever drew it. */
+export const SHELL_DASH = "5 4";
+
+const MARKER_KINDS = ["delegate", "report", "next", "watch", "paused", "sia"] as const;
 const MARKER_FILL: Record<(typeof MARKER_KINDS)[number], string> = {
   delegate: "fill-fg",
   report: "fill-now",
   next: "fill-muted",
   watch: "fill-muted",
   paused: "fill-accent",
+  sia: "fill-accent",
 };
 
 export function EdgeMarkers() {
@@ -35,6 +41,7 @@ export function EdgeMarkers() {
 
 function edgeLabel(edge: GraphEdge): string {
   if (edge.paused) return `${EDGE_STYLE[edge.kind].label} · 멈춤`;
+  if (edge.toShell && edge.kind === "delegate") return "터미널";
   if (edge.kind === "overlap") return `같은 파일 ${edge.files.length}`;
   if (edge.route?.label) return `${EDGE_STYLE[edge.kind].label} · ${edge.route.label}`;
   return EDGE_STYLE[edge.kind].label;
@@ -111,7 +118,7 @@ export function GraphEdges({ edges, rectOf, ends, endDrag, selectedId, focusClus
       {lanes.map((lane) => {
         const { lead, geometry } = lane;
         const style = EDGE_STYLE[lead.kind];
-        const markerOf = (edge: GraphEdge) => (edge.paused ? "paused" : EDGE_STYLE[edge.kind].marker ? edge.kind : null);
+        const markerOf = (edge: GraphEdge) => (edge.paused ? "paused" : edge.fromSia ? "sia" : EDGE_STYLE[edge.kind].marker ? edge.kind : null);
         const endMarker = lane.edges.map((edge) => (edge.from === lead.from ? markerOf(edge) : null)).find(Boolean);
         const startMarker = lane.edges.map((edge) => (edge.from !== lead.from ? markerOf(edge) : null)).find(Boolean);
         const target = lane.edges.find(clickable);
@@ -121,8 +128,8 @@ export function GraphEdges({ edges, rectOf, ends, endDrag, selectedId, focusClus
               d={geometry.d}
               fill="none"
               strokeWidth={lane.edges.some((edge) => edge.id === selectedId) ? 2.6 : 1.6}
-              strokeDasharray={style.dash}
-              className={`${lead.paused ? "stroke-accent" : style.stroke} ${lane.faint ? "opacity-20" : ""}`}
+              strokeDasharray={lead.toShell ? SHELL_DASH : style.dash}
+              className={`${lead.paused ? "stroke-accent" : lead.fromSia ? SIA_EDGE.stroke : style.stroke} ${lane.faint ? "opacity-20" : ""}`}
               markerEnd={endMarker ? `url(#edge-arrow-${endMarker})` : undefined}
               markerStart={startMarker ? `url(#edge-arrow-${startMarker})` : undefined}
             />
@@ -153,7 +160,7 @@ export function GraphEdges({ edges, rectOf, ends, endDrag, selectedId, focusClus
                   title={edge.kind === "overlap" ? edge.files.join("\n") : undefined}
                   onClick={() => clickable(edge) && onSelect(edge)}
                   className={`rounded-full bg-bg px-2 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-[inset_0_0_0_1px_var(--hair)] ${
-                    edge.paused ? "text-accent" : EDGE_STYLE[edge.kind].pill
+                    edge.paused ? "text-accent" : edge.fromSia ? SIA_EDGE.pill : EDGE_STYLE[edge.kind].pill
                   } ${edge.id === selectedId ? "shadow-[inset_0_0_0_1.5px_currentColor]" : ""} ${clickable(edge) ? "cursor-pointer hover:bg-tint" : "cursor-default"}`}
                 >
                   {edgeLabel(edge)}

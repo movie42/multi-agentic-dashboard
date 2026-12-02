@@ -94,6 +94,13 @@ describe("SessionRegistry", () => {
     expect(spawn).toHaveBeenCalledWith("zsh", [], expect.anything());
   });
 
+  it("keeps the title a shell was opened with, and gives a Claude session none", () => {
+    const { registry } = setup();
+    expect(registry.launch({ cwd: "/repo", kind: "shell", title: "  결제 API 로그  " }).title).toBe("결제 API 로그");
+    expect(registry.launch({ cwd: "/repo", kind: "shell" }).title).toBeNull();
+    expect(registry.launch({ cwd: "/repo", title: "무시" }).title).toBeNull();
+  });
+
   it("remembers that the session has received a prompt", () => {
     const { registry } = setup();
     registry.launch({ cwd: "/repo" });
@@ -317,6 +324,13 @@ describe("SessionRegistry", () => {
     expect(spawn).toHaveBeenLastCalledWith("zsh", [], expect.objectContaining({ cwd: "/repo" }));
     expect(spawn).toHaveBeenNthCalledWith(2, "claude", ["--resume", "talk"], expect.objectContaining({ cwd: "/repo" }));
     expect(registry.get("talk")?.prompted).toBe(true);
+  });
+
+  it("reopens a saved terminal under its old id, so the line to whoever opened it survives", () => {
+    const { registry } = setup();
+    const [shell] = registry.restore([{ startedAt: 20, id: "term-1", launch: { cwd: "/repo", kind: "shell" } }]);
+    expect(shell?.id).toBe("term-1");
+    expect(registry.get("term-1")?.kind).toBe("shell");
   });
 
   it("holds a permission request until the dashboard answers it", async () => {

@@ -118,6 +118,21 @@ describe("menuFor", () => {
     ]);
   });
 
+  it("opens a terminal from a session, named after it and linked to it", () => {
+    const onAction = vi.fn(async () => {});
+    const items = menuFor({ kind: "node", id: "s1" }, context({ onAction }))?.groups.flatMap((group) => group.items) ?? [];
+    items.find((item) => item.label === "셸 터미널")?.run();
+    expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a", openedFrom: { sessionId: "s1", title: "구현" } });
+  });
+
+  it("opens a terminal from a worktree with no session to link", () => {
+    const onAction = vi.fn(async () => {});
+    const cluster = graph.clusters.find((entry) => entry.worktree.path === "/p/shop-a")!;
+    const items = menuFor({ kind: "cluster", id: cluster.id }, context({ onAction }))?.groups.flatMap((group) => group.items) ?? [];
+    items.find((item) => item.label === "셸 터미널")?.run();
+    expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a" });
+  });
+
   it("opens a session in its own window", () => {
     const items = menuFor({ kind: "node", id: "s1" }, context())?.groups.flatMap((group) => group.items) ?? [];
     items.find((item) => item.label === "새 창에서 열기")?.run();
@@ -178,6 +193,26 @@ describe("menuFor", () => {
 
   it("keeps the canvas actions in a project frame's menu, since its empty inside is canvas too", () => {
     const items = menuFor({ kind: "project", id: "shop" }, context())?.groups.flatMap((group) => group.items) ?? [];
+    expect(labels(items)).toEqual(["모든 세션 고르기", "자동 정리"]);
+  });
+
+  it("puts the project menu the sidebar had on a project frame: open, new window, focus, workflow, and removing after a confirm", () => {
+    const project = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "회사", toggleMode: vi.fn(), remove: vi.fn() };
+    const groups = menuFor({ kind: "project", id: "shop" }, context({ project }))?.groups ?? [];
+    const byGroup = Object.fromEntries(groups.map((group) => [group.label, labels(group.items)]));
+    expect(byGroup["열기"]).toEqual(["들어가기", "새 창에서 열기"]);
+    expect(byGroup["정리"]).toEqual(["포커스에 넣기", "워크플로 바꾸기", "모든 세션 고르기", "자동 정리"]);
+    const remove = groups.flatMap((group) => group.items).find((item) => item.label === "프로젝트 목록에서 빼기");
+    expect(remove?.confirm).toBeTruthy();
+    remove?.run();
+    expect(project.remove).toHaveBeenCalledWith("shop");
+    groups.flatMap((group) => group.items).find((item) => item.label === "들어가기")?.run();
+    expect(project.open).toHaveBeenCalledWith("shop");
+  });
+
+  it("gives the frame outside every project no project menu", () => {
+    const project = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "회사", toggleMode: vi.fn(), remove: vi.fn() };
+    const items = menuFor({ kind: "project", id: "" }, context({ project }))?.groups.flatMap((group) => group.items) ?? [];
     expect(labels(items)).toEqual(["모든 세션 고르기", "자동 정리"]);
   });
 

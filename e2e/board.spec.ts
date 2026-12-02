@@ -86,7 +86,6 @@ test("the project view shows a worktree's sessions as tabs and opens a shell fro
   const tabs = page.locator("[data-session-tabs]").first();
   await expect(tabs.locator(`[data-session-tab="${SESSION_ID}"]`)).toHaveAttribute("aria-selected", "true");
   await expect(tabs.locator("[data-chat]")).toBeVisible();
-  await expect(page.locator("[data-sidebar-worktree][aria-current=page]")).toHaveCount(1);
   await tabs.locator("[data-new-session]").click();
   await expect
     .poll(() => runnerCalls().filter((call) => call.url === "/sessions" && call.method === "POST" && !JSON.stringify(call.body).includes("shell")).length)

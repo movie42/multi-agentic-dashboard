@@ -1,25 +1,18 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
-import type { BotSegment, ThreadSearchHit } from "@/common/bots/thread";
-import type { ActivityStep } from "@/common/sessions/types";
+import type { BotSegment } from "@/common/bots/thread";
 import { SIA_BOT_ID, type BotDefinition } from "@/common/bots/types";
-import { botKeys, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, saveBot, wakeBot } from "@/client/entities/runner";
-import { ChatTurnLens, type ChatTurnView } from "@/client/shared/lib/chatTurnLens";
+import { botKeys, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, saveBot } from "@/client/entities/runner";
 import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { errorMessage } from "@/client/shared/model/errorMessage";
-import { PendingButton } from "@/client/shared/ui/PendingButton";
 import { AskLayer } from "./AskLayer";
+import { BotChat } from "./BotChat";
 import { BotSettings } from "./BotSettings";
 import { PastSessions } from "./PastSessions";
-import { ThreadLead, type RenderSteps, type ThreadFocus } from "./ThreadLead";
-import { ThreadSearch } from "./ThreadSearch";
-import { GENERAL_TOPIC, TopicBar, TurnChips, TurnHead } from "./TopicChips";
-import { turnTopics, type Topic, type TurnTopics } from "../model/topics";
-import { todaysPast, useTodayTopics, useTopicSources } from "../model/useChatTopics";
+import type { RenderSteps } from "./ThreadLead";
 
 type BotTab = "chat" | "sessions" | "settings";
 
@@ -48,7 +41,7 @@ interface BotPageProps {
 }
 
 /** The conversations before the live one: every one the bot had, up to the one it is on now. */
-function pastOf(segments: BotSegment[], liveId: string | null): { past: BotSegment[]; liveStartedAt: number | null } {
+export function pastOf(segments: BotSegment[], liveId: string | null): { past: BotSegment[]; liveStartedAt: number | null } {
   const live = segments.find((segment) => segment.id === liveId) ?? null;
   const past = segments.filter((segment) => segment.id !== liveId && (live === null || segment.startedAt <= live.startedAt));
   return { past, liveStartedAt: live?.startedAt ?? null };
@@ -63,32 +56,7 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
   const workers = useQuery(botWorkersQueryOptions(SIA_BOT_ID)).data ?? [];
   const labelOf = (sessionId: string) => workers.find((worker) => worker.sessionId === sessionId)?.label ?? null;
   const liveId = session?.session?.id ?? null;
-  const { past, liveStartedAt } = pastOf(thread.data ?? [], liveId);
-  const [activeTopic, setActiveTopic] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [focus, setFocus] = useState<ThreadFocus | null>(null);
-  const sources = useTopicSources(workers);
-  const today = todaysPast(past, now);
-  const todayTopics = useTodayTopics(sources, today, liveId);
-  const lead = (
-    <ThreadLead
-      past={past}
-      minShown={activeTopic === null ? 1 : today.length}
-      focus={focus}
-      liveStartedAt={session ? liveStartedAt : null}
-      now={now}
-      renderSteps={renderSteps}
-    />
-  );
-  const goTo = (hit: ThreadSearchHit) => {
-    setQuery("");
-    setActiveTopic(null);
-    if (hit.segmentId !== liveId) {
-      setFocus({ segmentId: hit.segmentId, messageId: hit.messageId });
-      return;
-    }
-    requestAnimationFrame(() => markMessage(hit.messageId));
-  };
+  const { past } = pastOf(thread.data ?? [], liveId);
   const bot = botsQuery.data?.find((each) => each.id === SIA_BOT_ID) ?? null;
   const name = bot?.name ?? SIA_BOT_ID;
   const projects = [...new Set(worktrees.map((worktree) => worktree.projectPath))];
@@ -121,36 +89,7 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
         </div>
       </header>
 
-      {tab === "chat" && (
-        <div className="flex flex-1 flex-col [--tabs-h:3rem]">
-          <div className="sticky top-0 z-20 flex h-(--tabs-h) items-center gap-3 bg-bg">
-            <ThreadSearch
-              botId={SIA_BOT_ID}
-              botName={name}
-              now={now}
-              query={query}
-              onQuery={setQuery}
-              label="대화 찾기"
-              accept={() => true}
-              onPick={goTo}
-              overlay
-            />
-            <TopicBar topics={todayTopics.topics} generalTurns={todayTopics.generalTurns} active={activeTopic} onPick={setActiveTopic} />
-          </div>
-          <ChatTurnLens.Provider value={(steps) => topicView(steps, turnTopics(steps, sources, todayTopics.vocabulary), activeTopic, setActiveTopic)}>
-            <AskLayer botId={SIA_BOT_ID} liveSegmentId={liveId} fillsWindow={session !== null}>
-              {session ? (
-                renderSession(session, { chatLead: lead, minimalHeader: true })
-              ) : (
-                <>
-                  {lead}
-                  <WakeBox name={name} projects={projects} />
-                </>
-              )}
-            </AskLayer>
-          </ChatTurnLens.Provider>
-        </div>
-      )}
+      {tab === "chat" && <BotChat session={session} worktrees={worktrees} now={now} renderSession={renderSession} renderSteps={renderSteps} />}
 
       {tab === "sessions" && (
         <>
@@ -168,98 +107,5 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
         </>
       )}
     </ChatWorkerLabel.Provider>
-  );
-}
-
-function sameKeys(a: Topic[] | undefined, b: Topic[]): boolean {
-  return a !== undefined && a.length === b.length && a.every((topic, index) => topic.key === b[index]?.key);
-}
-
-/**
- * One conversation seen through the keyword filter. With every keyword shown, chips mark where the keyword
- * changes; with one picked, only its turns stay, each drawn as one unit of a message and its answer, headed by the
- * work it was about. The bot's set_topic calls only label turns, so their rows stay out of the chat.
- */
-function topicView(steps: ActivityStep[], turns: TurnTopics[], active: string | null, onPick: (key: string) => void): ChatTurnView {
-  const labels = new Set(steps.flatMap((step) => (step.kind === "tool" && (step.refs?.topic || step.refs?.keyword) ? [step.id] : [])));
-  const inTopic = (turn: TurnTopics) => active === null || (active === GENERAL_TOPIC ? turn.keywords.length === 0 : turn.keywords.some((keyword) => keyword.key === active));
-  const shown = turns.filter(inTopic);
-  const keep = new Set(shown.flatMap((turn) => turn.stepIds.filter((id) => !labels.has(id))));
-  if (active !== null) {
-    const heads = new Map(shown.flatMap((turn) => (turn.topics.length > 0 ? [[turn.leadId, <TurnHead key={turn.leadId} topics={turn.topics} />] as const] : [])));
-    const unitOf = new Map(shown.flatMap((turn) => turn.stepIds.map((id) => [id, turn.leadId] as const)));
-    return { keep, heads, unitOf };
-  }
-  const heads = new Map(
-    turns.flatMap((turn, index) =>
-      turn.keywords.length > 0 && !sameKeys(turns[index - 1]?.keywords, turn.keywords)
-        ? [[turn.leadId, <TurnChips key={turn.leadId} topics={turn.keywords} active={active} onPick={onPick} />] as const]
-        : [],
-    ),
-  );
-  return { keep, heads };
-}
-
-/** Scrolls the live chat to a message a search found and marks it for a moment. */
-function markMessage(messageId: string): void {
-  const row = document.querySelector<HTMLElement>(`[data-chat-steps] [data-step="${CSS.escape(messageId)}"]`);
-  if (!row) return;
-  row.scrollIntoView({ block: "center" });
-  row.setAttribute("data-found", "");
-  setTimeout(() => row.removeAttribute("data-found"), 3000);
-}
-
-interface WakeBoxProps {
-  name: string;
-  projects: string[];
-}
-
-/** While sia is asleep the chat ends in this box; what is typed wakes her and she carries on from the last conversation. */
-function WakeBox({ name, projects }: WakeBoxProps) {
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const send = async () => {
-    const prompt = draft.trim();
-    if (!prompt) return;
-    setError(null);
-    try {
-      await wakeBot(SIA_BOT_ID, { prompt, projects });
-      setDraft("");
-    } catch (failure) {
-      setError(errorMessage(failure));
-      throw failure;
-    }
-  };
-
-  return (
-    <section className="flex flex-col gap-2">
-      <textarea
-        aria-label={`${name}에게 말 걸기`}
-        value={draft}
-        rows={3}
-        placeholder={`${name}에게 말 걸기`}
-        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value)}
-        onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            void send().catch(() => undefined);
-          }
-        }}
-        className="w-full max-w-3xl resize-y rounded-[12px] bg-tint px-4 py-3 text-[14px] outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--faint)]"
-      />
-      <div className="flex items-center gap-3">
-        <PendingButton
-          onRun={send}
-          disabled={!draft.trim() || projects.length === 0}
-          pendingLabel="보내는 중"
-          className="rounded-full bg-fg px-4 py-1.5 text-[13px] leading-none font-semibold text-bg hover:opacity-85 disabled:opacity-40"
-        >
-          보내기
-        </PendingButton>
-        <span className="text-[12px] text-muted">⌘ Enter</span>
-        {error && <span className="text-[12px] text-accent">{error}</span>}
-      </div>
-    </section>
   );
 }

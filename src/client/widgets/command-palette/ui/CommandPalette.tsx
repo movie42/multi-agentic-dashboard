@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { AgentCard, BoardSnapshot } from "@/common/board/types";
-import { AttentionCounts, AttentionDot, StateBadge, type AttentionTally } from "@/client/entities/agent";
+import type { AgentCard, BoardSnapshot, WorktreeSummary } from "@/common/board/types";
+import { AttentionCounts, AttentionDot, openedBy, openedByLabel, shellStatusOf, StateBadge, type AttentionTally } from "@/client/entities/agent";
 import { requestCommandManage, requestCommandRun, useAllProjectCommands } from "@/client/entities/project-commands";
 import { openAncestors } from "@/client/shared/lib/openAncestors";
 import { closePalette, openPalette, usePaletteOpen } from "../model/paletteStore";
@@ -26,6 +26,8 @@ type PaletteItem =
   | { kind: "project"; key: string; label: string; hint: string; run: () => void }
   | { kind: "worktree"; key: string; label: string; hint: string; run: () => void }
   | { kind: "command"; key: string; label: string; hint: string; run: () => void }
+  | { kind: "terminal"; key: string; label: string; hint: string; run: () => void }
+  | { kind: "launch"; key: string; label: string; hint: string; run: () => void }
   | { kind: "agent"; key: string; label: string; hint: string; agent: AgentCard; run: () => void };
 
 const KIND_LABEL: Record<PaletteItem["kind"], string> = {
@@ -34,6 +36,8 @@ const KIND_LABEL: Record<PaletteItem["kind"], string> = {
   project: "프로젝트",
   worktree: "worktree",
   command: "명령",
+  terminal: "터미널",
+  launch: "새로 열기",
   agent: "에이전트",
 };
 
@@ -45,6 +49,12 @@ interface CommandPaletteProps {
   pages: PalettePage[];
   onSelectRepo: (repo: string | null) => void;
   onSelectWorktree: (repo: string, worktreeId: string) => void;
+  /** The worktree in view; its 터미널 열기 comes first. */
+  currentWorktreeId?: string | null;
+  onOpenTerminal?: (worktree: WorktreeSummary) => void;
+  onNewSession?: (worktree: WorktreeSummary) => void;
+  /** An open terminal picked: shown on the canvas with its panel tab. */
+  onFocusSession?: (agent: AgentCard) => void;
 }
 
 function focusCard(agentId: string, attempts = 20) {
@@ -84,7 +94,7 @@ export function CommandPalette(props: CommandPaletteProps) {
 }
 
 /** The open palette; it mounts fresh on every open, so the search starts empty. */
-function PaletteDialog({ board, pages, onSelectRepo, onSelectWorktree }: CommandPaletteProps) {
+function PaletteDialog({ board, pages, onSelectRepo, onSelectWorktree, currentWorktreeId = null, onOpenTerminal, onNewSession, onFocusSession }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -103,7 +113,28 @@ function PaletteDialog({ board, pages, onSelectRepo, onSelectWorktree }: Command
           page.openWindow ? [{ kind: "nav" as const, key: `window:${page.key}`, label: `${page.label} 새 창에서 열기`, hint: `${page.label}만 보이는 창으로 따로 띄워요`, run: page.openWindow }] : [],
         )
       : []),
-    ...board.agents.map((agent) => ({
+    ...board.agents
+      .filter((agent) => agent.agentType === "shell")
+      .map((agent) => ({
+        kind: "terminal" as const,
+        key: `shell:${agent.id}`,
+        label: agent.shell?.running?.command ?? shellStatusOf(agent)?.command ?? agent.title ?? "터미널",
+        hint: [agent.repo, agent.worktreeName, openedByLabel(openedBy(agent, board.agents).kind)].filter(Boolean).join(" · "),
+        run: () => (onFocusSession ? onFocusSession(agent) : onSelectWorktree(agent.repo, agent.worktreeId)),
+      })),
+    ...(searching
+      ? [...board.worktrees]
+          .sort((a, b) => Number(b.worktreeId === currentWorktreeId) - Number(a.worktreeId === currentWorktreeId))
+          .flatMap((worktree) => [
+            ...(onOpenTerminal
+              ? [{ kind: "terminal" as const, key: `open-terminal:${worktree.worktreeId}`, label: `${worktree.name} · 터미널 열기`, hint: [worktree.repo, worktree.branch].filter(Boolean).join(" · "), run: () => onOpenTerminal(worktree) }]
+              : []),
+            ...(onNewSession
+              ? [{ kind: "launch" as const, key: `new-session:${worktree.worktreeId}`, label: `${worktree.name} · 새 세션`, hint: [worktree.repo, worktree.branch].filter(Boolean).join(" · "), run: () => onNewSession(worktree) }]
+              : []),
+          ])
+      : []),
+    ...board.agents.filter((agent) => agent.agentType !== "shell").map((agent) => ({
       kind: "agent" as const,
       key: `agent:${agent.id}`,
       label: agent.prompt?.replace(/\s+/g, " ") ?? agent.title ?? "(요청 없음)",

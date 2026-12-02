@@ -24,9 +24,11 @@ export interface CanvasState {
   ends: Record<string, EdgeEnds>;
   /** Boxes and worktree frames a person resized, by node id or cluster id. */
   sizes: Record<string, Size>;
+  /** How wide each worktree frame's header was last drawn, by cluster id; its frame is never narrower. */
+  headWidths: Record<string, number>;
 }
 
-export const EMPTY_CANVAS: CanvasState = { positions: {}, groups: [], viewport: null, ends: {}, sizes: {} };
+export const EMPTY_CANVAS: CanvasState = { positions: {}, groups: [], viewport: null, ends: {}, sizes: {}, headWidths: {} };
 
 const SIDES: readonly Side[] = ["top", "right", "bottom", "left"];
 const asSide = (value: unknown): Side | undefined => SIDES.find((side) => side === value);
@@ -80,7 +82,10 @@ export function parseCanvasState(raw: string | null): CanvasState {
     const sizes = isRecord(parsed.sizes)
       ? Object.fromEntries(Object.entries(parsed.sizes).filter((entry): entry is [string, Size] => isSize(entry[1])))
       : {};
-    return { positions, groups, viewport, ends, sizes };
+    const headWidths = isRecord(parsed.headWidths)
+      ? Object.fromEntries(Object.entries(parsed.headWidths).filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0))
+      : {};
+    return { positions, groups, viewport, ends, sizes, headWidths };
   } catch {
     return EMPTY_CANVAS;
   }

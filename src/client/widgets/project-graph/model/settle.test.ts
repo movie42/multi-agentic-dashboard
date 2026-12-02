@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+import type { WorktreeSummary } from "@/common/board/types";
+import { agentCard } from "../../../../../test/fixtures";
+import { buildGraph, clusterId, projectKey, type ProjectGraph } from "./graph";
+import { frameRects } from "./frames";
+import { autoLayout, intersects, type Point, type Rect } from "./layout";
+import { missingPins, settleLayout, type SettleFocus } from "./settle";
+
+function worktree(path: string, repo = "shop"): WorktreeSummary {
+  return {
+    worktreeId: path,
+    repo,
+    name: path.split("/").pop() ?? path,
+    branch: null,
+    path,
+    projectPath: `/p/${repo}`,
+    isMain: false,
+    parentWorktreeId: null,
+    unread: false,
+    lastActivityAt: null,
+    flowTasks: [],
+    otherFlowTasks: [],
+    pullRequest: { kind: "none" },
+    jira: { kind: "not-applicable" },
+    featureId: null,
+  };
+}
+
+const session = (id: string, path: string, repo = "shop") => agentCard({ id, worktreeId: path, repo });
+
+interface Canvas {
+  graph: ProjectGraph;
+  projectFrames: boolean;
+}
+
+/** Two worktrees of one project, side by side on a project canvas. */
+function projectCanvas(extra: string[] = []): Canvas {
+  const agents = [session("a1", "/p/shop-a"), session("b1", "/p/shop-b"), ...extra.map((id) => session(id, "/p/shop-a"))];
+  return { graph: buildGraph(agents, [worktree("/p/shop-a"), worktree("/p/shop-b")], []), projectFrames: false };
+}
+
+/** Two projects, each a frame, on the all-projects canvas. */
+function allCanvas(): Canvas {
+  const agents = [session("s1", "/p/shop-a"), session("w1", "/p/web-a", "web")];
+  const graph = buildGraph(agents, [worktree("/p/shop-a"), worktree("/p/web-a", "web")], [], [], agents, { repos: ["shop", "web"], hideEmptyWorktrees: true });
+  return { graph, projectFrames: true };
+}
+
+function settle({ graph, projectFrames }: Canvas, saved: Record<string, Point>, focus?: SettleFocus) {
+  const auto = autoLayout(graph, { byProject: projectFrames });
+  const settled = settleLayout({ graph, auto, saved, inArea: new Set(), sizes: {}, areas: [], projectFrames, ...(focus ? { focus } : {}) });
+  const frames = frameRects({ graph, positions: settled.positions, anchorOf: (id) => settled.anchors.get(id) ?? { x: 0, y: 0 }, sizes: {}, areas: [], projectFrames });
+  return { auto, settled, frames };
+}
+
+const shift = (point: Point, dx: number, dy: number): Point => ({ x: point.x + dx, y: point.y + dy });
+const overlap = (a: Rect | undefined, b: Rect | undefined) => (a && b ? intersects(a, b) : false);
+
+describe("settleLayout", () => {
+  it("leaves an auto layout as it is", () => {
+    const canvas = projectCanvas();
+    const { auto, settled } = settle(canvas, {});
+    expect(settled.positions).toEqual(auto.positions);
+    expect(settled.changed.size).toBe(0);
+  });
+
+  it("moves a dropped worktree frame off the one it landed on, to the nearest clear spot", () => {
+    const canvas = projectCanvas();
+    const { auto } = settle(canvas, {});
+    const a = clusterId("/p/shop-a");
+    const b = clusterId("/p/shop-b");
+    // b dropped 40px right of a's corner: it covers most of a.
+    const anchor = shift(auto.anchors.get(a)!, 40, 0);
+    const box = shift(auto.positions.get("a1")!, 40, 0);
+    const dropped = { [b]: anchor, b1: box };
+    const { frames, settled } = settle(canvas, dropped, { yielding: [b] });
+    expect(overlap(frames.clusters.get(a), frames.clusters.get(b))).toBe(false);
+    expect(settled.positions.get("a1")).toEqual(auto.positions.get("a1"));
+    // b moved as a whole: its session kept its place inside it.
+    expect(settled.positions.get("b1")!.x - settled.anchors.get(b)!.x).toBe(box.x - anchor.x);
+    expect(settled.changed.has("b1")).toBe(true);
+  });
+
+  it("keeps a worktree frame that grew and moves its neighbour out of the way", () => {
+    const canvas = projectCanvas();
+    const { auto } = settle(canvas, {});
+    const a = clusterId("/p/shop-a");
+    const b = clusterId("/p/shop-b");
+    // a1 dragged under b's session: a's frame now stretches across b.
+    const grown = { a1: shift(auto.positions.get("b1")!, 0, 80) };
+    const { frames, settled } = settle(canvas, grown, { lead: ["a1"] });
+    expect(settled.positions.get("a1")).toEqual(grown.a1);
+    expect(overlap(frames.clusters.get(a), frames.clusters.get(b))).toBe(false);
+    expect(settled.changed.has("b1")).toBe(true);
+  });
+
+  it("puts a new frame in a clear spot instead of under one a person placed", () => {
+    const canvas = projectCanvas();
+    const { auto } = settle(canvas, {});
+    const a = clusterId("/p/shop-a");
+    const b = clusterId("/p/shop-b");
+    // a was dragged onto b's auto spot; b has no saved spot, so b is the one that finds room.
+    const placed = { [a]: auto.anchors.get(b)!, a1: auto.positions.get("b1")! };
+    const { frames, settled } = settle(canvas, placed);
+    expect(settled.positions.get("a1")).toEqual(placed.a1);
+    expect(overlap(frames.clusters.get(a), frames.clusters.get(b))).toBe(false);
+  });
+
+  it("puts a new session in a placed worktree beside its sessions, not on them", () => {
+    const canvas = projectCanvas(["a2"]);
+    const { auto } = settle(canvas, {});
+    const a = clusterId("/p/shop-a");
+    // a1 sits where a2 would go; a2 is new.
+    const placed = { [a]: auto.anchors.get(a)!, a1: auto.positions.get("a2")! };
+    const { settled } = settle(canvas, placed);
+    const rect = (id: string): Rect => ({ ...settled.positions.get(id)!, w: 264, h: 112 });
+    expect(intersects(rect("a1"), rect("a2"))).toBe(false);
+  });
+
+  it("moves a dropped project frame off another project's frame", () => {
+    const canvas = allCanvas();
+    const { frames: before, auto } = settle(canvas, {});
+    const shop = projectKey("shop");
+    const web = projectKey("web");
+    const shopRect = before.projects.find((project) => project.repo === "shop")!.rect;
+    const webRect = before.projects.find((project) => project.repo === "web")!.rect;
+    const dx = shopRect.x + 30 - webRect.x;
+    const dy = shopRect.y - webRect.y;
+    const webCluster = clusterId("/p/web-a");
+    const dropped = {
+      [web]: shift(auto.anchors.get(web)!, dx, dy),
+      [webCluster]: shift(auto.anchors.get(webCluster)!, dx, dy),
+      w1: shift(auto.positions.get("w1")!, dx, dy),
+    };
+    const { frames } = settle(canvas, dropped, { yielding: [web] });
+    const rectOf = (repo: string) => frames.projects.find((project) => project.repo === repo)?.rect;
+    expect(overlap(rectOf("shop"), rectOf("web"))).toBe(false);
+    expect(rectOf("shop")).toEqual(shopRect);
+    expect(shop).toBe("project:shop");
+  });
+});
+
+describe("missingPins", () => {
+  it("lists every box and frame drawn without a saved spot, but not area headers or boxes in an area", () => {
+    const positions = new Map([
+      ["a1", { x: 0, y: 0 }],
+      ["a2", { x: 300, y: 0 }],
+      ["in-area", { x: 0, y: 200 }],
+    ]);
+    const anchors = new Map([
+      ["wt:a", { x: -20, y: -40 }],
+      ["area:x", { x: 0, y: 160 }],
+    ]);
+    const pins = missingPins({ a1: { x: 0, y: 0 } }, positions, anchors, new Set(["in-area"]));
+    expect(Object.fromEntries(pins)).toEqual({ a2: { x: 300, y: 0 }, "wt:a": { x: -20, y: -40 } });
+  });
+
+  it("lists nothing once every spot is saved, so saving stops", () => {
+    const positions = new Map([["a1", { x: 0, y: 0 }]]);
+    const anchors = new Map([["wt:a", { x: -20, y: -40 }]]);
+    expect(missingPins({ a1: { x: 0, y: 0 }, "wt:a": { x: -20, y: -40 } }, positions, anchors, new Set()).size).toBe(0);
+  });
+
+  it("keeps boxes where they were pinned when a session joins, and moves nothing when one closes", () => {
+    const before = projectCanvas();
+    const first = settle(before, {}).settled;
+    const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
+    // b is the right-hand worktree: a session joining it grows it into empty space.
+    const joined = { graph: buildGraph([session("a1", "/p/shop-a"), session("b1", "/p/shop-b"), session("b2", "/p/shop-b")], [worktree("/p/shop-a"), worktree("/p/shop-b")], []), projectFrames: false };
+    const grown = settle(joined, saved).settled;
+    expect(grown.positions.get("a1")).toEqual(first.positions.get("a1"));
+    expect(grown.positions.get("b1")).toEqual(first.positions.get("b1"));
+    expect(grown.changed.size).toBe(0);
+    const pinnedAgain = { ...saved, ...Object.fromEntries(missingPins(saved, grown.positions, grown.anchors, new Set())) };
+    const closed = settle(before, pinnedAgain).settled;
+    expect(closed.positions.get("a1")).toEqual(first.positions.get("a1"));
+    expect(closed.positions.get("b1")).toEqual(first.positions.get("b1"));
+  });
+
+  it("moves only the neighbour when sessions joining a pinned worktree grow it over that neighbour", () => {
+    const first = settle(projectCanvas(), {}).settled;
+    const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
+    const grown = settle(projectCanvas(["a2", "a3"]), saved);
+    expect(grown.settled.positions.get("a1")).toEqual(first.positions.get("a1"));
+    expect(grown.settled.positions.get("b1")).not.toEqual(first.positions.get("b1"));
+    expect(overlap(grown.frames.clusters.get(clusterId("/p/shop-a")), grown.frames.clusters.get(clusterId("/p/shop-b")))).toBe(false);
+  });
+});

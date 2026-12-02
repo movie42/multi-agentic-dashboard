@@ -17,10 +17,10 @@ import { postAction } from "@/client/shared/api/actions";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { toastError } from "@/client/shared/model/toastStore";
 import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
-import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, type FoldedAgents } from "@/client/entities/agent";
+import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, expectArrival, requestDock, settleArrivals, type FoldedAgents } from "@/client/entities/agent";
 import { SIA_BOT_ID } from "@/common/bots/types";
 import { InputAlerts } from "@/client/widgets/input-alerts";
-import { CommandPalette, QuickMenuButton, type PalettePage } from "@/client/widgets/command-palette";
+import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/command-palette";
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
 import { ProjectCommandHost } from "@/client/features/run-project-command";
 import { FeatureGroup } from "@/client/widgets/feature-group";
@@ -28,12 +28,14 @@ import { FocusChips, FocusToggle } from "@/client/features/focus-projects";
 import { usePendingLaunchStore } from "@/client/features/launch-agent";
 import { boardKeys } from "@/client/entities/board";
 import { tokenKeys } from "@/client/entities/tokens";
-import { ProjectSidebar, type ProjectCounts, type WorktreeCounts } from "@/client/widgets/project-sidebar";
+import { requestTodoCard } from "@/client/entities/todo";
+import { OpenSection, SiaLauncher, type LauncherPage } from "@/client/widgets/sia-launcher";
+import { ConductorLauncher } from "@/client/features/conduct-sessions";
 import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
 import { StageBoard } from "@/client/widgets/stage-board";
-import { BotPage, type ThreadSlots } from "@/client/widgets/bot-page";
+import { BotChat, BotPage, closeSiaPanel, openSiaPanel, toggleSiaPanel, useSiaPanelOpen, useSiaPanelShortcut, type ThreadSlots } from "@/client/widgets/bot-page";
 import { TodoBoardPage } from "@/client/widgets/todo-board";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
@@ -41,18 +43,15 @@ import { AllLaunch } from "./AllLaunch";
 import { useKeyboardNav } from "@/client/shared/lib/useKeyboardNav";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useBoard } from "../model/useBoard";
-import { useSidebarCollapsed } from "../model/useSidebarCollapsed";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
-import { openPageWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
+import { openPageWindow, openWorkspaceWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
 import { WorktreePanel } from "@/client/widgets/worktree-panel";
-import { ProjectCanvas, type CanvasPanel, type CanvasScope } from "@/client/widgets/project-graph";
+import { ProjectCanvas, type CanvasPanel, type CanvasScope, type ProjectMenuActions, type SiaTab } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { DocPanel, QuickOpen } from "@/client/widgets/doc-panel";
 import { useFileExplorerStore } from "@/client/features/browse-files";
 import { CanvasColorSync, CanvasItemColorStyle } from "@/client/features/customize-canvas-color";
 import { PromptColorSync } from "@/client/features/customize-prompt-color";
-import { ResizeHandle } from "@/client/shared/ui/ResizeHandle";
-import { paneWidth } from "@/client/shared/lib/paneWidth";
 
 interface SectionProps {
   title: string;
@@ -110,7 +109,7 @@ function Section({
 type OverviewView = "canvas" | "turn" | "stage";
 
 const VIEW_OPTIONS: { key: OverviewView; label: string }[] = [
-  { key: "canvas", label: "캔버스" },
+  { key: "canvas", label: "Sia Canvas" },
   { key: "turn", label: "차례별" },
   { key: "stage", label: "단계별" },
 ];
@@ -209,7 +208,6 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const view = asView(viewKeys[0]);
   const [focusKeys, writeFocus] = useStoredList("agent-control:overview-focus");
   const [jump, setJump] = useState<JumpTarget | null>(null);
-  const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const handledJump = useRef<JumpTarget | null>(null);
   const queryClient = useQueryClient();
   const startPendingLaunch = usePendingLaunchStore((state) => state.start);
@@ -289,6 +287,14 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   useAttention(board?.agents ?? null, needsMeCount, folded.foldedIds, jumpToAgent);
   useSessionDock({ main: scope === null, agents: board?.agents ?? null, selectRepo: prefs.selectRepo });
   useKeyboardNav();
+  const siaOpen = useSiaPanelOpen();
+  useSiaPanelShortcut(() => prefs.showingBot);
+  const [conductorIn, setConductorIn] = useState<WorktreeSummary | null>(null);
+  const arrivingAgents = board?.agents ?? null;
+  useEffect(() => {
+    if (!arrivingAgents) return;
+    for (const id of settleArrivals(arrivingAgents)) requestDock(id);
+  }, [arrivingAgents]);
 
   if (!board) {
     if (!error) return <DashboardLoading />;
@@ -383,35 +389,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const visibleFold = foldWorkers(visibleAgents);
   const visibleGroups = groupAgents(visibleFold.top, rest.restOf);
 
-  const allGroups = groupAgents(folded.top, rest.restOf);
   const inputAgents = folded.top.filter(needsInput);
-  const countsByRepo = new Map<string, ProjectCounts>();
-  const bump = (repo: string, key: keyof ProjectCounts) => {
-    const counts = countsByRepo.get(repo) ?? {
-      needsInput: 0,
-      needsMe: 0,
-      working: 0,
-      worktrees: 0,
-    };
-    countsByRepo.set(repo, { ...counts, [key]: counts[key] + 1 });
-  };
-  inputAgents.forEach((agent) => bump(agent.repo, "needsInput"));
-  allGroups.needsMe.forEach((agent) => bump(agent.repo, "needsMe"));
-  allGroups.working.forEach((agent) => bump(agent.repo, "working"));
-  board.worktrees.forEach((worktree) => bump(worktree.repo, "worktrees"));
-  const countsByWorktree = new Map<string, WorktreeCounts>();
-  const bumpWorktree = (worktreeId: string, key: keyof WorktreeCounts) => {
-    const counts = countsByWorktree.get(worktreeId) ?? { needsInput: 0, needsMe: 0, working: 0 };
-    countsByWorktree.set(worktreeId, { ...counts, [key]: counts[key] + 1 });
-  };
-  inputAgents.forEach((agent) => bumpWorktree(agent.worktreeId, "needsInput"));
-  allGroups.needsMe.forEach((agent) => bumpWorktree(agent.worktreeId, "needsMe"));
-  allGroups.working.forEach((agent) => bumpWorktree(agent.worktreeId, "working"));
-  const worktreesByRepo = new Map<string, WorktreeSummary[]>();
-  board.worktrees.forEach((worktree) =>
-    worktreesByRepo.set(worktree.repo, [...(worktreesByRepo.get(worktree.repo) ?? []), worktree]),
-  );
-
   const selectedRepo =
     prefs.selectedRepo && projectByRepo.has(prefs.selectedRepo)
       ? prefs.selectedRepo
@@ -441,7 +419,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const pages: PalettePage[] = [
     {
       key: "all",
-      label: "전체",
+      label: "Sia Canvas",
       ...(focused.size > 0 ? { note: `포커스 ${focused.size}` } : {}),
       active: selectedRepo === null && !onPage,
       counts: allCounts,
@@ -452,56 +430,146 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     { key: "bot", label: "sia", active: prefs.showingBot, counts: botCounts, run: prefs.openBot },
     { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
-  const floatingDocOpen = docOpen && !onCanvas;
+  const siaFloating = siaOpen && !onCanvas && !prefs.showingBot;
+  // Off the canvas both panels take the right edge; 시아 covers the document until she is closed.
+  const floatingDocOpen = docOpen && !onCanvas && !siaFloating;
+  const openSiaFull = () => {
+    closeSiaPanel();
+    prefs.openBot();
+  };
+  const siaChat = (
+    <BotChat
+      session={sia.bot}
+      worktrees={board.worktrees}
+      now={now}
+      inPanel
+      onFullScreen={openSiaFull}
+      {...(onCanvas ? {} : { onClose: closeSiaPanel })}
+      renderSession={(agent, thread) => renderCard(agent, false, "page", "flush", thread)}
+      renderSteps={(steps) => <ChatSteps steps={steps} working={false} />}
+    />
+  );
+  const siaTab = { content: siaChat, open: siaOpen, onOpen: openSiaPanel, onClose: closeSiaPanel };
+  const launcherPages: LauncherPage[] = [
+    { key: "canvas", label: "Sia Canvas", active: !onPage, run: () => prefs.selectRepo(null) },
+    { key: "todo", label: "할 일", active: prefs.showingTodo, run: prefs.openTodo },
+    { key: "sessions", label: "지난 세션", active: prefs.showingSessions, run: prefs.openSessions },
+    { key: "diff", label: "변경", active: prefs.showingDiff, run: prefs.openDiff },
+  ];
+  // What the quick menu and the 시아 button open lands on a canvas: the one in view, or its project's.
+  const showOnCanvas = (repo: string) => {
+    if (!onAllCanvas) prefs.selectRepo(repo);
+  };
+  const openTerminalIn = (worktree: WorktreeSummary) => {
+    expectArrival(worktree.path, "shell", board.agents);
+    showOnCanvas(worktree.repo);
+    void runAction({ type: "open-terminal", worktreePath: worktree.path });
+  };
+  const newSessionIn = (worktree: WorktreeSummary) => {
+    expectArrival(worktree.path, "session", board.agents);
+    showOnCanvas(worktree.repo);
+    void runAction({ type: "launch-agent", worktreePath: worktree.path, prompt: "" });
+  };
+  const focusSession = (agent: AgentCard) => {
+    showOnCanvas(agent.repo);
+    requestDock(agent.id);
+  };
+  const viewedWorktree = board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId) ?? null;
+  const viewedRepoWorktrees = selectedRepo !== null && !onPage ? board.worktrees.filter((worktree) => worktree.repo === selectedRepo) : null;
+  const openTarget = !onPage ? (viewedWorktree ?? (viewedRepoWorktrees?.length === 1 ? viewedRepoWorktrees[0]! : null)) : null;
+  const openSection = (close: () => void) => (
+    <OpenSection
+      worktrees={viewedRepoWorktrees ?? focusedWorktrees}
+      target={openTarget}
+      onNewSession={newSessionIn}
+      onOpenTerminal={openTerminalIn}
+      onConductor={setConductorIn}
+      onDone={close}
+    />
+  );
+  const openCard = (cardId: string) => {
+    requestTodoCard(cardId);
+    prefs.openTodo();
+  };
+  const projectMenu: ProjectMenuActions = {
+    open: prefs.selectRepo,
+    openWindow: openWorkspaceWindow,
+    isFocused: (repo) => focused.has(repo),
+    toggleFocus,
+    modeLabel: (repo) => (modeOfRepo(repo) === "company" ? "회사" : "개인"),
+    toggleMode: (repo) => {
+      const project = projectByRepo.get(repo);
+      if (project) prefs.toggleMode(project);
+    },
+    remove: (repo) =>
+      void runAction({ type: "remove-project", repo }).then(() => {
+        if (prefs.selectedRepo === repo) prefs.selectRepo(null);
+        void queryClient.invalidateQueries({ queryKey: boardKeys.all });
+      }),
+  };
 
   return (
-    <div className={`${sidebarCollapsed || pageWindow ? "" : "md:pl-[var(--sidebar-w,18rem)]"} ${floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}`}>
-      {!pageWindow && (
-        <ResizeHandle
-          cssVar="--sidebar-w"
-          storageKey="agent-control:sidebar-width"
-          edge="right"
-          defaultWidth={() => 288}
-          min={200}
-          max={() => Math.min(520, window.innerWidth - (floatingDocOpen ? paneWidth("--doc-panel-w", 0) : 0) - 400)}
-          label="사이드바 크기 조절"
-          className={`fixed inset-y-0 left-[calc(var(--sidebar-w,18rem)-4px)] hidden ${sidebarCollapsed ? "" : "md:flex"}`}
-        />
+    <div className={siaFloating ? "md:pr-[var(--canvas-panel-w,440px)]" : floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}>
+      {siaFloating && (
+        <aside aria-label="시아" className="fixed inset-y-0 right-0 z-[45] flex w-[var(--canvas-panel-w,440px)] flex-col border-l border-hair bg-bg">
+          {siaChat}
+        </aside>
       )}
-      {sidebarCollapsed && !pageWindow ? (
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label="사이드바 펼치기"
-          title="사이드바 펼치기 (⌘B)"
-          className="fixed top-3 left-3 z-40 hidden h-8 w-8 items-center justify-center rounded-md text-[16px] text-muted hover:bg-tint hover:text-current md:flex"
-        >
-          »
-        </button>
-      ) : null}
-      {!onCanvas && <DocPanel agents={board.agents} />}
+      {!onCanvas && !siaFloating && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />
-      <CommandPalette board={board} pages={pages} onSelectRepo={prefs.selectRepo} onSelectWorktree={prefs.selectWorktree} />
+      <CommandPalette
+        board={board}
+        pages={pages}
+        onSelectRepo={prefs.selectRepo}
+        onSelectWorktree={prefs.selectWorktree}
+        currentWorktreeId={prefs.selectedWorktreeId}
+        onOpenTerminal={openTerminalIn}
+        onNewSession={newSessionIn}
+        onFocusSession={focusSession}
+      />
+      {conductorIn && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="지휘자 열기"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-fg/20 px-4 pt-[12vh]"
+          onMouseDown={() => setConductorIn(null)}
+          onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
+            if (event.key === "Escape") setConductorIn(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-[14px] bg-bg p-4 shadow-[0_24px_64px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]" onMouseDown={(event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation()}>
+            <ConductorLauncher
+              worktreePath={conductorIn.path}
+              scope="worktree"
+              scopeName={`${conductorIn.repo} · ${conductorIn.name}`}
+              onClose={() => setConductorIn(null)}
+              onLaunched={() => {
+                showOnCanvas(conductorIn.repo);
+                setConductorIn(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
       <ProjectCommandHost />
       <RemoveWorktreeHost />
       <PromptColorSync />
       <CanvasColorSync />
       <CanvasItemColorStyle />
       {!pageWindow && (
-        <ProjectSidebar
-          projects={board.projects}
-          countsByRepo={countsByRepo}
-          worktreesByRepo={worktreesByRepo}
-          countsByWorktree={countsByWorktree}
-          quickMenu={<QuickMenuButton counts={menuCounts} />}
-          focused={focused}
-          onToggleFocus={toggleFocus}
-          prefs={prefs}
+        <SiaLauncher
+          counts={menuCounts}
+          siaWorking={sia.bot?.state === "working"}
+          pages={launcherPages}
+          onTalk={() => (prefs.showingBot ? undefined : toggleSiaPanel())}
+          talking={prefs.showingBot || siaOpen}
+          onQuickMenu={openPalette}
+          openSection={openSection}
           fetchedAt={board.fetchedAt}
           error={error}
-          collapsed={sidebarCollapsed}
-          onToggleCollapsed={toggleSidebar}
+          rightInset={onCanvas || siaFloating ? "canvas" : floatingDocOpen ? "doc" : null}
         />
       )}
 
@@ -550,7 +618,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             header={
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">전체</h1>
+                  <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">Sia Canvas</h1>
                   <ViewToggle view={view} onChange={(next) => writeView([next])} />
                 </div>
                 <input
@@ -578,6 +646,12 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             }}
             onOpenElsewhere={prefs.selectWorktree}
             onOpenProject={prefs.selectRepo}
+            projectMenu={projectMenu}
+            sia={{ agent: sia.bot }}
+            siaTab={siaTab}
+            repos={board.projects.map((project) => project.repo).filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo)))}
+            onOpenSia={openSiaPanel}
+            onOpenCard={openCard}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
           />
         ) : selectedRepo === null ? (
@@ -710,6 +784,12 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             everyAgent={board.agents}
             onOpenElsewhere={prefs.selectWorktree}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
+            sia={sia.bot}
+            siaTab={siaTab}
+            onOpenSia={openSiaPanel}
+            onOpenCard={openCard}
+            onOpenAll={() => prefs.selectRepo(null)}
+            onOpenCanvas={() => prefs.selectRepo(selectedRepo)}
           />
         )}
       </main>
@@ -747,6 +827,15 @@ interface ProjectViewProps {
   everyAgent: AgentCard[];
   onOpenElsewhere: (repo: string, worktreeId: string) => void;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
+  /** 시아's session, or null while she sleeps; drawn as a dashed spot over the project. */
+  sia: AgentCard | null;
+  onOpenSia: () => void;
+  onOpenCard: (cardId: string) => void;
+  /** Back to the 시아 canvas over every project. */
+  onOpenAll: () => void;
+  /** Back to this project's canvas from a worktree's list. */
+  onOpenCanvas: () => void;
+  siaTab: SiaTab;
 }
 
 function ProjectView({
@@ -768,6 +857,12 @@ function ProjectView({
   everyAgent,
   onOpenElsewhere,
   renderPanel,
+  sia,
+  onOpenSia,
+  onOpenCard,
+  onOpenAll,
+  onOpenCanvas,
+  siaTab,
 }: ProjectViewProps) {
   const { ordered } = useWorktreeOrder(repo, worktrees);
   const worktree =
@@ -812,9 +907,26 @@ function ProjectView({
     />
   ) : null;
 
+  const crumbAll = (
+    <button type="button" onClick={onOpenAll} className="font-semibold text-muted hover:text-fg hover:underline">
+      Sia Canvas
+    </button>
+  );
   const header = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-      <span className="font-semibold text-fg">{repo}</span>
+      <span className="flex items-center gap-1.5">
+        {crumbAll}
+        <span aria-hidden className="text-faint">›</span>
+        <button type="button" onClick={onOpenCanvas} title="이 프로젝트 캔버스로" className="font-semibold text-fg hover:underline">
+          {repo}
+        </button>
+        {worktree && (
+          <>
+            <span aria-hidden className="text-faint">›</span>
+            <span className="font-mono text-fg">{worktree.branch ?? worktree.name}</span>
+          </>
+        )}
+      </span>
       <span>{mode === "company" ? "회사 워크플로" : "개인 워크플로"}</span>
       <FocusToggle active={focused} onToggle={onToggleFocus} />
     </div>
@@ -828,9 +940,17 @@ function ProjectView({
         agents={agents.top.flatMap((agent) => [agent, ...agents.workersOf(agent)])}
         modeOf={() => mode}
         now={now}
+        sia={{ agent: sia, ghost: true }}
+        siaTab={siaTab}
+        onOpenSia={onOpenSia}
+        onOpenCard={onOpenCard}
         header={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] text-muted">
-            <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-fg">{repo}</h1>
+            <span className="flex items-baseline gap-1.5">
+              {crumbAll}
+              <span aria-hidden className="text-faint">›</span>
+              <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-fg">{repo}</h1>
+            </span>
             <span>{mode === "company" ? "회사 워크플로" : "개인 워크플로"}</span>
             <FocusToggle active={focused} onToggle={onToggleFocus} />
           </div>

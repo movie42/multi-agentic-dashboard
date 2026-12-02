@@ -9,14 +9,19 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
-import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, resolveLayout, setEdgeEnd } from "../model/canvasState";
-import { buildGraph, type GraphEdge } from "../model/graph";
+import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, type CanvasState } from "../model/canvasState";
+import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
+import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
+import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
+import type { NodeExtras } from "./NodeBox";
+import { PanelOrigin } from "./PanelOrigin";
+import { openedBy, openedByLabel } from "@/client/entities/agent";
 import { areaKey, autoLayout, type Point, type Side } from "../model/layout";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
 import { CanvasMenu } from "./CanvasMenu";
-import { menuFor } from "./canvasMenuItems";
+import { menuFor, type ProjectMenuActions } from "./canvasMenuItems";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import type { ScreenPoint } from "@/client/shared/lib/openWindow";
@@ -39,6 +44,15 @@ const PANEL_PREF = "agent-control:canvas-panel";
 const tabsPref = (key: string) => `agent-control:panel-tabs:${key}`;
 const SELECTION_TAB = "selection";
 const EMPTY_TAB = "empty";
+const SIA_TAB = "sia";
+
+/** 시아's chat as the panel's fixed first tab; open says it is the tab in front. */
+export interface SiaTab {
+  content: React.ReactNode;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}
 
 export interface CanvasPanelTab {
   id: string;
@@ -89,6 +103,17 @@ interface ProjectCanvasProps {
   onOpenElsewhere: (repo: string, worktreeId: string) => void;
   /** A project frame's link on the all-projects canvas. */
   onOpenProject?: (repo: string) => void;
+  /** A project frame's right-click menu on the all-projects canvas. */
+  projectMenu?: ProjectMenuActions;
+  /** 시아's session, or null while she sleeps; left out where she is not drawn. */
+  sia?: { agent: AgentCard | null; ghost?: boolean };
+  /** The projects shown, in order, each as a frame holding its own conductors. */
+  repos?: string[];
+  /** 시아 pressed on the canvas. */
+  onOpenSia?: () => void;
+  /** A to-do chip on a box pressed. */
+  onOpenCard?: (cardId: string) => void;
+  siaTab?: SiaTab;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
 }
 
@@ -117,16 +142,25 @@ function isTyping(target: EventTarget | null): boolean {
  * The project overview as a canvas: conductors on top, every worktree as a frame of session boxes,
  * the lines between them, and the selected session answered in the side panel.
  */
-export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, renderPanel }: ProjectCanvasProps) {
+export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onOpenCard, siaTab, renderPanel }: ProjectCanvasProps) {
   // Worktree lines (fork, same files) come from git, not from anything a person connected, so they stay off until asked for.
   const [showWorktreeLines, setShowWorktreeLines] = useState(false);
   const overlapPaths = showWorktreeLines ? worktrees.filter((worktree) => !worktree.isMain).map((worktree) => worktree.path) : [];
   const overlaps = useQuery(fileOverlapsQueryOptions(overlapPaths)).data ?? [];
   const runner = useRunnerSessions();
   const runs = runner.state === "online" ? runner.runs : [];
-  const built = buildGraph(agents, worktrees, overlaps, runs, everyAgent);
+  const built = buildGraph(agents, worktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(repos ? { repos } : {}), hideEmptyWorktrees: scope.kind === "all" });
+  const todoBoard = useQuery(todoBoardQueryOptions()).data ?? null;
+  const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
+  const openers = everyAgent;
+  const chipsOf = (agent: AgentCard) => cardsOf(agent).map((card) => ({ id: card.id, ...cardLabel(card, todoBoard?.statuses ?? []) }));
+  const extrasOf = (node: GraphNode): NodeExtras => ({
+    ...(scope.kind === "all" ? { worktree: node.agent.branch ?? node.agent.worktreeName } : { openedBy: openedByLabel(openedBy(node.agent, openers).kind) }),
+    cards: chipsOf(node.agent),
+    ...(onOpenCard ? { onOpenCard } : {}),
+  });
   const graph = showWorktreeLines ? built : { ...built, edges: built.edges.filter((edge) => edge.kind !== "fork" && edge.kind !== "overlap") };
-  const [canvas, updateCanvas] = useCanvasState(canvasKey(scope));
+  const [canvas, updateCanvas, canvasReady] = useCanvasState(canvasKey(scope));
   const sketch = useSketch(canvasKey(scope));
   const worktreeAreas = useWorktreeAreas(worktrees.map((worktree) => worktree.worktreeId));
   const canvasAreas: CanvasArea[] = graph.clusters.flatMap((cluster) =>
@@ -137,8 +171,34 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     })),
   );
   const inArea = new Set(canvasAreas.flatMap((entry) => entry.memberIds));
-  const auto = autoLayout(graph, { sizes: canvas.sizes, byProject: scope.kind === "all", areasOf: worktreeAreas.areasOf });
-  const { positions, anchors } = resolveLayout(auto, canvas.positions, inArea);
+  const projectFrames = scope.kind === "all";
+  const settle = (state: CanvasState, focus?: SettleFocus) =>
+    settleLayout({
+      graph,
+      auto: autoLayout(graph, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
+      saved: state.positions,
+      inArea,
+      sizes: state.sizes,
+      areas: canvasAreas,
+      projectFrames,
+      headWidths: state.headWidths,
+      ...(focus ? { focus } : {}),
+    });
+  const { positions, anchors } = settle(canvas);
+  // Everything drawn keeps its spot from then on: new boxes and frames are saved where they first land.
+  const pins = canvasReady ? missingPins(canvas.positions, positions, anchors, inArea) : new Map<string, Point>();
+  const pinSignature = [...pins].map(([id, point]) => `${id}:${point.x},${point.y}`).join("\u0000");
+  useEffect(() => {
+    if (!pinSignature) return;
+    updateCanvas((current) => {
+      const settled = settle(current);
+      return movePositions(current, missingPins(current.positions, settled.positions, settled.anchors, inArea));
+    });
+    // Runs when something is drawn at a spot not saved yet; settle changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinSignature]);
+  /** After a drop or a resize: frames pushed off each other keep their new spots. */
+  const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
 
   const rest = useRestOverrides();
@@ -156,7 +216,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [templateFor, setTemplateFor] = useState<{ clusterId: string; at: Point } | null>(null);
   const [editing, setEditing] = useState<{ template: WorkflowTemplate; isNew: boolean; run?: TemplateRun } | null>(null);
   const [panelPref, writePanelPref] = useStoredList(PANEL_PREF);
-  const panelCollapsed = panelPref.includes("collapsed");
+  const panelCollapsed = panelPref.includes("collapsed") && !siaTab?.open;
   const [storedTabs, writeTabs] = useStoredList(tabsPref(canvasKey(scope)));
   /** The lead tab last brought forward: a session id, or the current selection. */
   const [focus, setFocus] = useState(SELECTION_TAB);
@@ -167,7 +227,15 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (!openInPanel(target)) void onAction({ type: "open-artifact", target });
   };
 
-  const liveIds = new Set([...graph.nodes.keys(), ...graph.reserved.keys(), ...graph.clusters.map((cluster) => cluster.id)]);
+  // Sessions hidden by a filter or another focus still live, so their spots stay saved.
+  const liveIds = new Set([
+    ...everyAgent.flatMap((agent) => [agent.id, clusterId(agent.worktreeId), projectKey(agent.repo)]),
+    ...graph.nodes.keys(),
+    ...graph.reserved.keys(),
+    ...graph.clusters.map((cluster) => cluster.id),
+    ...(graph.sia ? [graph.sia.id] : []),
+    ...graph.projects.map((project) => projectKey(project.repo)),
+  ]);
   const save = (change: (current: typeof canvas) => typeof canvas) => updateCanvas((current) => pruneCanvas(change(current), liveIds));
   const liveSelected = selected.filter((id) => graph.nodes.has(id) || graph.reserved.has(id));
   const selectedSessions = liveSelected.filter((id) => graph.nodes.has(id));
@@ -179,6 +247,13 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
 
   const select = (ids: string[], additive: boolean) => {
+    if (graph.sia && ids.length === 1 && ids[0] === graph.sia.id && !additive) {
+      showLead();
+      if (siaTab) siaTab.onOpen();
+      else onOpenSia?.();
+      return;
+    }
+    if (ids.length > 0 && siaTab?.open) siaTab.onClose();
     setMenu(null);
     setEdgeId(null);
     setShowAllLinks(false);
@@ -258,7 +333,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const endsInArea = (id: string) =>
       dropArea === undefined ? inArea.has(id) : dropArea !== null && worktreeOfSession(id) === target;
     const kept = new Map([...moved].filter(([id]) => !id.startsWith(areaKey("")) && !endsInArea(id)));
-    save((current) => movePositions(current, kept));
+    // A dropped frame makes room; boxes dropped inside a frame keep it in place and push its neighbours.
+    const frame = [...moved.keys()].find((id) => id.startsWith(projectKey(""))) ?? [...moved.keys()].find((id) => graph.clusters.some((cluster) => cluster.id === id));
+    save((current) => settleAfter(frame ? { yielding: [frame] } : { lead: sessions })(movePositions(current, kept)));
   };
 
   // A session put in an area from the session tabs forgets its dragged spot here too, the next time this canvas is open.
@@ -302,6 +379,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (dockPending === null || !dockReady) return;
     useSessionDockStore.getState().docked(dockPending);
     showLead();
+    if (siaTab?.open) siaTab.onClose();
     if (!sessionTabs.includes(dockPending)) writeTabs([...sessionTabs, dockPending]);
     if (panelCollapsed) writePanelPref([]);
     // Runs when a request arrives or the graph comes to hold its session; the helpers change every render.
@@ -402,6 +480,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         onEditRun: editRun,
         onEditColors: (targets, title) => setRecoloring({ targets, title, at: menu.screen }),
         areas: areaActions,
+        ...(projectMenu ? { project: projectMenu } : {}),
         onSaveAsTemplate: (chosen) => setEditing({ template: draftFromSelection(crypto.randomUUID(), chosen, graph.edges, nodeTitle), isNew: true }),
       })
     : null;
@@ -417,8 +496,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         : liveSelected.length > 1
           ? { kind: "many", count: liveSelected.length }
           : null;
-  const activeId =
-    focus === SELECTION_TAB && selectionView
+  const activeId = siaTab?.open
+    ? SIA_TAB
+    : focus === SELECTION_TAB && selectionView
       ? SELECTION_TAB
       : sessionTabs.includes(focus)
         ? focus
@@ -439,9 +519,20 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       onAction={onAction}
       onOpenWorktree={onOpenWorktree}
       onEditRun={editRun}
+      originOf={(agent) => (
+        <PanelOrigin
+          agent={agent}
+          agents={openers}
+          cards={chipsOf(agent)}
+          onOpenSession={(id) => (graph.nodes.has(id) ? openSessionTab(id) : undefined)}
+          onOpenSia={() => onOpenSia?.()}
+          onOpenCard={(cardId) => onOpenCard?.(cardId)}
+        />
+      )}
     />
   );
   const leadTabs: CanvasPanelTab[] = [
+    ...(siaTab ? [{ id: SIA_TAB, label: "시아", content: siaTab.content, closable: false }] : []),
     ...sessionTabs.flatMap((id): CanvasPanelTab[] => {
       const agent = graph.nodes.get(id)?.agent;
       if (!agent) return [];
@@ -454,6 +545,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     ...(sessionTabs.length === 0 && !selectionView ? [{ id: EMPTY_TAB, label: panelLabel({ kind: "empty" }), content: sidePanel({ kind: "empty" }), closable: false }] : []),
   ];
   const activateTab = (id: string) => {
+    if (id === SIA_TAB) {
+      siaTab?.onOpen();
+      return;
+    }
+    if (siaTab?.open) siaTab.onClose();
     if (id === SELECTION_TAB || id === EMPTY_TAB) {
       setFocus(SELECTION_TAB);
       return;
@@ -483,9 +579,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (panelCollapsed) writePanelPref([]);
   };
 
-  const states = agents.map((agent) => displayStateOf(agent, rest.restOf));
+  const sessionAgents = agents.filter((agent) => agent.agentType !== "shell");
+  const states = sessionAgents.map((agent) => displayStateOf(agent, rest.restOf));
   const counts = {
-    sessions: agents.length,
+    sessions: sessionAgents.length,
+    terminals: agents.length - sessionAgents.length,
     myTurn: states.filter((state) => state === "done" || state === "blocked" || state === "waiting").length,
     working: states.filter((state) => state === "working").length,
     paused: states.filter((state) => state === "paused").length,
@@ -509,7 +607,13 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           areas={canvasAreas}
           renamingAreaId={renamingAreaId}
           sizes={canvas.sizes}
-          projectFrames={scope.kind === "all"}
+          headWidths={canvas.headWidths}
+          onMeasureHead={(id, width) => {
+            // A header that got wider widens its frame, which keeps its spot and moves its neighbours.
+            if (canvas.headWidths[id] !== width) save((current) => (current.headWidths[id] === width ? current : settleAfter({ lead: [id] })({ ...current, headWidths: { ...current.headWidths, [id]: width } })));
+          }}
+          projectFrames={projectFrames}
+          extrasOf={extrasOf}
           selectedIds={new Set(liveSelected)}
           selectedEdgeId={edgeId}
           ends={canvas.ends}
@@ -568,7 +672,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             setEdgeId(edge.id);
           }}
           onMove={moveBoxes}
-          onResize={(id, size, at) => save((current) => resizeBox(current, id, size, at))}
+          onResize={(id, size, at) => save((current) => settleAfter({ lead: [id] })(resizeBox(current, id, size, at)))}
           onResetSize={(id) => save((current) => resetSize(current, id))}
           onOpenProject={onOpenProject}
           onConnect={connect}
@@ -599,10 +703,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
               세션 {counts.sessions} · <span className="text-ask">내 차례 {counts.myTurn}</span> · <span className="text-now">작업 중 {counts.working}</span>
               {counts.paused > 0 && <> · <span className="text-accent">멈춤 {counts.paused}</span></>}
               {counts.dormant > 0 && <> · <span className="text-faint">잠자는 중 {counts.dormant}</span></>}
+              {counts.terminals > 0 && <> · 터미널 {counts.terminals}</>}
               {connecting && <span className="ml-2 font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</span>}
             </p>
           </div>
-          <Legend showWorktreeLines={showWorktreeLines} />
+          <Legend showWorktreeLines={showWorktreeLines} withSia={graph.sia !== null && !graph.sia.ghost} />
           <GraphToolbar
             scope={scope}
             worktrees={worktrees}
@@ -641,7 +746,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           activeId,
           onActivate: activateTab,
           onClose: closeTab,
-          onCollapse: () => writePanelPref(["collapsed"]),
+          onCollapse: () => {
+            writePanelPref(["collapsed"]);
+            siaTab?.onClose();
+          },
           onDropSession: requestDock,
         })
       )}

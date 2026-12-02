@@ -3,7 +3,7 @@ import type { FileOverlap } from "@/common/projects/overlaps";
 import type { LinkKind } from "@/common/orchestration/types";
 import type { TemplateCard, TemplateRun } from "@/common/templates/types";
 
-export type NodeKind = "conductor" | "session";
+export type NodeKind = "conductor" | "session" | "shell";
 
 export interface GraphNode {
   id: string;
@@ -65,6 +65,39 @@ export interface GraphEdge {
   files: string[];
   /** The template run line behind a next / report edge between run cards. */
   route?: { runId: string; routeId: string; label: string | null };
+  /** A line 시아 drew: she opened the box it points at. */
+  fromSia?: boolean;
+  /** A line to a terminal, drawn dotted. */
+  toShell?: boolean;
+}
+
+/** Where 시아 sits: her session, or her spot while she sleeps. */
+export interface SiaSpot {
+  id: string;
+  agent: AgentCard | null;
+  /** On a project canvas she is a dashed placeholder over the conductors, not the centre. */
+  ghost: boolean;
+}
+
+/** The spot's id while 시아 has no session. */
+export const SIA_SPOT_ID = "sia-spot";
+
+/** A project frame on the all-projects canvas: its worktrees and the conductors that work in it. */
+export interface GraphProject {
+  /** "" for the frame of conductors outside every project. */
+  repo: string;
+  conductorIds: string[];
+}
+
+export const projectKey = (repo: string) => `project:${repo}`;
+
+export interface GraphOptions {
+  /** Draw 시아 on this canvas; `agent` is null while she sleeps. */
+  sia?: { agent: AgentCard | null; ghost?: boolean };
+  /** The projects shown, in order, for a canvas of project frames. */
+  repos?: string[];
+  /** Leave worktrees with nothing in them off the canvas. */
+  hideEmptyWorktrees?: boolean;
 }
 
 export interface ProjectGraph {
@@ -78,6 +111,9 @@ export interface ProjectGraph {
   reserved: Map<string, ReservedCard>;
   runs: TemplateRun[];
   edges: GraphEdge[];
+  sia: SiaSpot | null;
+  /** Filled only when `repos` is given. */
+  projects: GraphProject[];
 }
 
 export const clusterId = (worktreeId: string) => `wt:${worktreeId}`;
@@ -106,17 +142,20 @@ export function buildGraph(
   overlaps: FileOverlap[],
   runs: TemplateRun[] = [],
   everyAgent: AgentCard[] = agents,
+  options: GraphOptions = {},
 ): ProjectGraph {
   const nodes = new Map<string, GraphNode>();
+  const kindOf = (agent: AgentCard): NodeKind => (agent.orchestration?.conductor ? "conductor" : agent.agentType === "shell" ? "shell" : "session");
   for (const agent of agents) {
-    nodes.set(agent.id, { id: agent.id, kind: agent.orchestration?.conductor ? "conductor" : "session", agent });
+    if (agent.orchestration?.conductor?.bot) continue;
+    nodes.set(agent.id, { id: agent.id, kind: kindOf(agent), agent });
   }
   const here = new Set(nodes.keys());
   const touchesHere = (conductor: AgentCard) =>
     (conductor.orchestration?.links ?? []).some((link) => here.has(link.to)) ||
     agents.some((agent) => agent.parentId === conductor.id || (agent.orchestration?.links ?? []).some((link) => link.to === conductor.id));
   for (const agent of everyAgent) {
-    if (nodes.has(agent.id) || !agent.orchestration?.conductor || !touchesHere(agent)) continue;
+    if (nodes.has(agent.id) || !agent.orchestration?.conductor || agent.orchestration.conductor.bot || !touchesHere(agent)) continue;
     nodes.set(agent.id, { id: agent.id, kind: "conductor", agent, outside: { repo: agent.repo || null } });
   }
   const byId = new Map(everyAgent.map((agent) => [agent.id, agent]));
@@ -148,16 +187,24 @@ export function buildGraph(
   const clusters: GraphCluster[] = worktrees.map((worktree) => ({
     id: clusterId(worktree.worktreeId),
     worktree,
-    nodeIds: agents.filter((agent) => agent.worktreeId === worktree.worktreeId && nodes.get(agent.id)?.kind === "session").map((agent) => agent.id),
+    nodeIds: agents.filter((agent) => agent.worktreeId === worktree.worktreeId && isLoose(nodes.get(agent.id)?.kind)).map((agent) => agent.id),
   }));
   const clusterIds = new Set(clusters.map((cluster) => cluster.id));
 
+  const siaAgent = options.sia?.agent ?? null;
+  const sia: SiaSpot | null = options.sia ? { id: siaAgent?.id ?? SIA_SPOT_ID, agent: siaAgent, ghost: options.sia.ghost ?? false } : null;
   const edges: GraphEdge[] = [];
+  const toShell = (id: string) => nodes.get(id)?.kind === "shell";
   for (const agent of agents) {
     for (const link of agent.orchestration?.links ?? []) {
       if (!nodes.has(link.from) || !nodes.has(link.to)) continue;
-      edges.push({ id: link.id, kind: link.kind, from: link.from, to: link.to, linkId: link.id, paused: link.paused, prompt: link.prompt, files: [] });
+      edges.push({ id: link.id, kind: link.kind, from: link.from, to: link.to, linkId: link.id, paused: link.paused, prompt: link.prompt, files: [], ...(toShell(link.to) ? { toShell: true } : {}) });
     }
+  }
+  // Only her delegate lines: the report line back from each box she opened says nothing the delegate line does not.
+  for (const link of siaAgent?.orchestration?.links ?? []) {
+    if (link.kind !== "delegate" || !nodes.has(link.to)) continue;
+    edges.push({ id: link.id, kind: link.kind, from: link.from, to: link.to, linkId: link.id, paused: link.paused, prompt: link.prompt, files: [], fromSia: true, ...(toShell(link.to) ? { toShell: true } : {}) });
   }
   for (const worktree of worktrees) {
     if (!worktree.parentWorktreeId) continue;
@@ -199,7 +246,18 @@ export function buildGraph(
       });
     }
   }
-  return { conductors, conducted, ports: [...ports.values()], clusters, nodes, reserved, runs: shownRuns, edges };
+  const shownClusters = options.hideEmptyWorktrees ? clusters.filter((cluster) => cluster.nodeIds.length > 0) : clusters;
+  return { conductors, conducted, ports: [...ports.values()], clusters: shownClusters, nodes, reserved, runs: shownRuns, edges, sia, projects: projectsOf(options.repos, conductors) };
+}
+
+const isLoose = (kind: NodeKind | undefined) => kind === "session" || kind === "shell";
+
+/** The given projects in order, then any other project a conductor works in, then the frame outside every project. */
+function projectsOf(repos: string[] | undefined, conductors: GraphNode[]): GraphProject[] {
+  if (!repos) return [];
+  const homes = [...new Set([...repos, ...conductors.map((node) => node.agent.repo).filter((repo) => repo !== "")])];
+  const outside = conductors.some((node) => node.agent.repo === "") ? [""] : [];
+  return [...homes, ...outside].map((repo) => ({ repo, conductorIds: conductors.filter((node) => node.agent.repo === repo).map((node) => node.id) }));
 }
 
 /** Lines touching one session, for the side panel. */

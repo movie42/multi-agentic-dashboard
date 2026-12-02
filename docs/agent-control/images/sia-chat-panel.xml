@@ -1,0 +1,8 @@
+<frame id="sia-chat-panel" name="시아 채팅 패널 초안" x="0" y="0" width="1440" height="900">
+  <node id="sia-panel" name="sia-panel" x="1016" y="0" width="424" height="900"/>
+  <node id="fullscreen" name="fullscreen" x="1299" y="21" width="83" height="26"/>
+  <node id="topics" name="topics" x="1037" y="65" width="383" height="21"/>
+  <node id="thread" name="thread" x="1037" y="100" width="383" height="313"/>
+  <node id="composer" name="composer" x="1037" y="841" width="383" height="42"/>
+  <node id="fab" name="fab" x="944" y="820" width="56" height="56"/>
+</frame>

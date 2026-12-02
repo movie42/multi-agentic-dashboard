@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>시아 채팅 패널 초안</title>
+<link rel="stylesheet" href="sia-canvas.mock.css">
+<style>
+  .board { position: absolute; left: 0; top: 0; width: 1016px; height: 900px; background: var(--bg); padding: 24px 28px; }
+  .board h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  .cols { margin-top: 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .col { background: var(--tint); border-radius: 12px; padding: 12px; box-shadow: inset 0 0 0 1px var(--hair); height: 780px; display: flex; flex-direction: column; gap: 8px; }
+  .col h3 { font: 600 11px/1 var(--font-mono); color: var(--muted); letter-spacing: .06em; margin-bottom: 4px; }
+  .card { background: var(--tint-2); border-radius: 9px; padding: 10px; font-size: 12.5px; box-shadow: inset 0 0 0 1px var(--hair); }
+  .card .mono { font-size: 10px; color: var(--faint); display: block; margin-bottom: 4px; }
+  .dim { position: absolute; left: 0; top: 52px; width: 1016px; height: 848px; background: rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+
+<section class="board">
+  <h1>할 일</h1>
+  <div class="cols">
+    <div class="col"><h3>할 일 · 4</h3><div class="card"><span class="mono">APP-530</span>쿠폰 목록 빈 화면</div><div class="card"><span class="mono">APP-531</span>선물 내역 정렬</div></div>
+    <div class="col"><h3>진행 중 · 2</h3><div class="card"><span class="mono">APP-512 · 시아</span>결제 실패 시 안내 모달과 재시도</div><div class="card"><span class="mono">개인</span>시아 캔버스 개편</div></div>
+    <div class="col"><h3>리뷰 · 1</h3><div class="card"><span class="mono">APP-498</span>주문서 금액 표시</div></div>
+    <div class="col"><h3>끝 · 6</h3><div class="card"><span class="mono">APP-480</span>로그인 오류 문구</div></div>
+  </div>
+</section>
+
+<aside class="panel" style="width:424px" data-node="sia-panel">
+  <div class="pbody" style="padding-top:16px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="sia-ghost" style="position:static;width:auto;padding:0;border:0;background:none"><span class="face">S</span></span>
+      <div><div style="font-weight:800;font-size:15px">시아</div><div class="status" style="margin-top:2px">● 작업 중 <span class="t">· ctx 42%</span></div></div>
+      <span class="tbtn" style="margin-left:auto" data-node="fullscreen">전체 화면 ↗</span>
+      <span class="tbtn">✕</span>
+    </div>
+    <div class="topics" data-node="topics"><span class="on">전체</span><span>APP-512</span><span>캔버스</span><span>브리핑</span><span>⌕ 검색</span></div>
+    <div class="msgs" data-node="thread">
+      <div class="bub me">APP-512 워커 둘 어디까지 왔어?</div>
+      <div class="bub"><span class="who">시아</span>문구 반영 워커는 모달 수정 중이고, 재시도 테스트 워커가 실패 횟수 기준을 묻고 있어요. 캔버스에서 그 세션을 누르면 바로 답할 수 있어요.</div>
+      <div class="report"><span class="mono">보고 · 실패 모달 문구 반영</span>PaymentFailModal 문구 3곳을 기획서대로 바꿨어요. 테스트 통과.</div>
+      <div class="bub me">dashboard 워크트리에서 dev 서버 하나 띄워줘</div>
+      <div class="bub"><span class="who">시아</span>feat/sia-canvas에 터미널을 열고 <span class="mono">bun run dev</span>를 실행했어요. 캔버스에 시아 선으로 이어져 있어요.</div>
+    </div>
+    <div class="composer" data-node="composer">시아에게 말하기…<span class="send">⏎ 보내기</span></div>
+  </div>
+</aside>
+<div class="fab" style="left:944px;bottom:24px" data-node="fab">S<span class="live"></span></div>
+</body>
+</html>

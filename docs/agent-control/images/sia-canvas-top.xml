@@ -1,0 +1,16 @@
+<frame id="sia-canvas-top" name="시아 캔버스 · 맨 위 초안" x="0" y="0" width="1440" height="900">
+  <node id="tally" name="tally" x="28" y="46" width="227" height="11"/>
+  <node id="view-toggle" name="view-toggle" x="1141" y="26" width="137" height="23"/>
+  <node id="frame-head" name="frame-head" x="41" y="97" width="478" height="44"/>
+  <node id="conductor" name="conductor" x="272" y="158" width="228" height="141"/>
+  <node id="wt-chip" name="wt-chip" x="284" y="232" width="84" height="18"/>
+  <node id="todo-chip" name="todo-chip" x="284" y="255" width="154" height="33"/>
+  <node id="people" name="people" x="64" y="460" width="200" height="103"/>
+  <node id="sia-session" name="sia-session" x="944" y="158" width="200" height="141"/>
+  <node id="sia-terminal" name="sia-terminal" x="944" y="330" width="200" height="107"/>
+  <node id="sia-node" name="sia-node" x="604" y="270" width="232" height="173"/>
+  <node id="sia-summary" name="sia-summary" x="622" y="382" width="196" height="18"/>
+  <node id="edge-sia" name="edge-sia" x="535" y="281" width="34" height="18"/>
+  <node id="legend" name="legend" x="24" y="852" width="468" height="29"/>
+  <node id="fab" name="fab" x="1360" y="820" width="56" height="56"/>
+</frame>

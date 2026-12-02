@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink } from "@/common/orchestration/types";
@@ -199,6 +199,58 @@ describe("ProjectCanvas", () => {
     fireEvent.pointerUp(box, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByRole("button", { name: "터미널 옮겨 감" }));
     expect(screen.queryByRole("tab", { name: "터미널" })).toBeNull();
+  });
+
+  it("moves a worktree frame dropped on another to the nearest clear spot and saves it there", () => {
+    renderCanvas([
+      agentCard({ id: "s0", worktreeId: "/p/shop", worktreeName: "shop", title: "메인" }),
+      agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" }),
+    ]);
+    const spot = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")) };
+    };
+    const before = spot("s1");
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!;
+    const dx = spot("s0").x + 40 - before.x;
+    fireEvent.pointerDown(header, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 1, clientX: dx, clientY: 0 });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 1, clientX: dx, clientY: 0 });
+    // One session each: a frame is its box plus the frame padding, so frames clear means boxes at least a padding apart.
+    const frame = (id: string) => ({ ...spot(id), w: 264 + 40, h: 112 + 60 });
+    const a = frame("s0");
+    const b = frame("s1");
+    expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
+    expect(spot("s1")).not.toEqual({ x: before.x + dx, y: before.y });
+    expect(JSON.parse(localStorage.getItem("agent-control:canvas:shop")!).positions.s1).toEqual(spot("s1"));
+    localStorage.removeItem("agent-control:canvas:shop");
+  });
+
+  it("keeps every box where it was drawn when a conductor opens, closes, or the canvas opens again", () => {
+    const s0 = agentCard({ id: "s0", worktreeId: "/p/shop", worktreeName: "shop", title: "메인" });
+    const s1 = agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" });
+    const c = agentCard({ id: "c", worktreeId: "/p/shop", title: "코디네이터", orchestration: { conductor, parentId: null, links: [] } });
+    const spot = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")) };
+    };
+    renderCanvas([s0, s1]);
+    const first = { s0: spot("s0"), s1: spot("s1") };
+    expect(JSON.parse(localStorage.getItem("agent-control:canvas:shop")!).positions).toMatchObject(first);
+
+    cleanup();
+    renderCanvas([c, s0, s1]);
+    expect({ s0: spot("s0"), s1: spot("s1") }).toEqual(first);
+    const conductorBox = { ...spot("c"), w: 264, h: 112 };
+    for (const id of ["s0", "s1"] as const) {
+      const box = { ...first[id], w: 264, h: 112 };
+      expect(conductorBox.x < box.x + box.w && box.x < conductorBox.x + conductorBox.w && conductorBox.y < box.y + box.h && box.y < conductorBox.y + conductorBox.h).toBe(false);
+    }
+
+    cleanup();
+    renderCanvas([s0, s1]);
+    expect({ s0: spot("s0"), s1: spot("s1") }).toEqual(first);
+    localStorage.removeItem("agent-control:canvas:shop");
   });
 
   it("resizes a session box from its corner and keeps the size", () => {

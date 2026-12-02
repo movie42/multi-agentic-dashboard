@@ -9,6 +9,7 @@ import type { TemplateRun } from "@/common/templates/types";
 import { runOfNode, type GraphEdge, type ProjectGraph } from "../model/graph";
 import { EDGE_STYLE } from "./GraphEdges";
 import { nodeTitle } from "./NodeBox";
+import { openTerminalFrom } from "./terminalAction";
 import { RouteEditor } from "./RouteEditor";
 import { RunPanel } from "./RunPanel";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
@@ -98,6 +99,7 @@ function LinkPrompt({ edge, startOpen, onAction }: LinkPromptProps) {
 /** Lines between sessions with what can be done to each: resume a stopped line, unlink. */
 export function ConnectionList({ graph, edges, focusId, editing = false, onAction }: ConnectionListProps) {
   const name = (id: string) => {
+    if (graph.sia && id === graph.sia.id) return "시아";
     const agent = graph.nodes.get(id)?.agent;
     return agent ? `${nodeTitle(agent)} · ${agent.worktreeName}` : id;
   };
@@ -153,6 +155,8 @@ interface SidePanelProps {
   onAction: (action: ActionRequest) => Promise<void>;
   onOpenWorktree: (worktreeId: string) => void;
   onEditRun: (run: TemplateRun) => void;
+  /** Who opened the session and the cards it works on, under its card. */
+  originOf?: (agent: AgentCard) => React.ReactNode;
 }
 
 const HEADING = "text-[11px] font-semibold tracking-[0.08em] text-muted";
@@ -160,7 +164,7 @@ const FOOT_BUTTON =
   "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold text-muted shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint hover:text-fg";
 
 /** Answer the selected session in place, see its lines, one line, or every line of the project. */
-export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, onEditRun }: SidePanelProps) {
+export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, onEditRun, originOf }: SidePanelProps) {
   const links = graph.edges.filter((edge) => edge.linkId !== null);
   const routeEdge = view.kind === "edge" ? view.edge.route : undefined;
   const routeRun = routeEdge ? graph.runs.find((run) => run.id === routeEdge.runId) : undefined;
@@ -196,6 +200,7 @@ export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, o
         {agent && (
           <div className="flex min-h-full flex-col">
             {renderCard(agent)}
+            {originOf?.(agent)}
             {agentRun && (
               <div className="border-t border-hair px-4 pt-4 pb-4">
                 <RunPanel
@@ -227,8 +232,8 @@ export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, o
           </button>
           <button
             type="button"
-            onClick={() => void onAction({ type: "open-terminal", worktreePath: agent.worktreePath })}
-            title="이 워크트리에 셸 터미널을 새 탭으로 열어요"
+            onClick={() => void onAction(openTerminalFrom(agent))}
+            title="이 세션의 워크트리에 셸 터미널을 열고, 이 세션과 선으로 이어요"
             className={FOOT_BUTTON}
           >
             {ACTION_ICONS.terminal}

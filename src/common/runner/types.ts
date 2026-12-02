@@ -39,6 +39,8 @@ export interface RunnerSession {
   orchestration: SessionOrchestration | null;
   /** What a shell session is doing; null for Claude sessions and from older daemons. */
   shell?: ShellState | null;
+  /** The work a shell was opened for, given when it was opened; null for Claude sessions and from older daemons. */
+  title?: string | null;
 }
 
 export interface ShellState {
@@ -85,6 +87,8 @@ export interface RunnerLaunchRequest {
   prompt?: string;
   resumeSessionId?: string;
   kind?: RunnerSessionKind;
+  /** A shell's title: the work it is opened for. Claude sessions ignore it. */
+  title?: string;
   /** Launches the session as a conductor: it gets the daemon's orchestration tools. */
   conductor?: ConductorLaunch;
   model?: string;

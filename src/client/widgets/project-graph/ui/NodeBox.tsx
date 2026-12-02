@@ -18,6 +18,23 @@ import type { ConductorScopeKind } from "@/common/orchestration/types";
 import { colorKey } from "@/client/features/customize-canvas-color";
 import type { GraphNode } from "../model/graph";
 
+/** One to-do card the box belongs to, as its chip reads. */
+export interface NodeCardChip {
+  id: string;
+  key: string;
+  status: string | null;
+}
+
+/** What a box shows beyond the session itself; each line only where the canvas asks for it. */
+export interface NodeExtras {
+  /** The worktree (branch) it works in, on the all-projects canvas where the frame names only the project. */
+  worktree?: string | null;
+  cards?: NodeCardChip[];
+  /** 시아가 열었어요 · 지휘자가 열었어요 · 내가 열었어요, on a project canvas. */
+  openedBy?: string | null;
+  onOpenCard?: (cardId: string) => void;
+}
+
 const NODE_STATE: Record<DisplayState, { label: string; tone: string; dot: string }> = {
   blocked: { label: "막힘", tone: "border-accent text-accent", dot: "bg-accent" },
   waiting: { label: "내 입력 대기", tone: "border-accent text-accent", dot: "bg-accent" },
@@ -63,10 +80,11 @@ interface NodeBoxProps {
   workers: AgentCard[];
   /** Resized taller than the default, so the last message gets every line that fits. */
   roomy?: boolean;
+  extras?: NodeExtras;
 }
 
 /** One session on the canvas: state, elapsed time, title and the last message line. */
-export function NodeBox({ node, now, selected, workers, roomy = false }: NodeBoxProps) {
+export function NodeBox({ node, now, selected, workers, roomy = false, extras = {} }: NodeBoxProps) {
   const { agent, outside } = node;
   const { restOf } = useRestOverrides();
   const state = stateOf(agent, restOf);
@@ -90,6 +108,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false }: NodeBox
             {outside ? `${outside.repo ? `${outside.repo} 프로젝트` : "앱"} 지휘자 ·` : `지휘자 · ${SCOPE_TAG[conductor.scope.kind]} ·`}
           </span>
         )}
+        {node.kind === "shell" && <span className="text-canvas-card-soft">터미널 ·</span>}
         <span>{state.label}</span>
         <span className="ml-auto font-normal text-canvas-card-soft">{formatElapsed(agent.stateSince, now)}</span>
       </p>
@@ -109,6 +128,24 @@ export function NodeBox({ node, now, selected, workers, roomy = false }: NodeBox
       ) : (
         <p className={`text-[12px] text-canvas-card-soft ${roomy ? "min-h-0 flex-1 overflow-hidden leading-relaxed break-words whitespace-pre-line" : "truncate"}`}>
           {detailOf(agent)}
+        </p>
+      )}
+      {extras.openedBy && <p className="truncate text-[11px] leading-none text-canvas-card-soft">{extras.openedBy}</p>}
+      {(extras.worktree || (extras.cards?.length ?? 0) > 0) && (
+        <p className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] leading-none">
+          {extras.worktree && <span className="max-w-40 truncate rounded-[5px] bg-tint px-1.5 py-1 font-mono text-canvas-card-ink">{extras.worktree}</span>}
+          {extras.cards?.map((card) => (
+            <button
+              key={card.id}
+              type="button"
+              title="할 일 화면에서 이 카드 열기"
+              onClick={() => extras.onOpenCard?.(card.id)}
+              className="flex max-w-48 min-w-0 items-center gap-1 rounded-[5px] px-1.5 py-1 font-semibold text-focus shadow-[inset_0_0_0_1px_currentColor] hover:bg-focus/10"
+            >
+              <span aria-hidden>▢</span>
+              <span className="truncate">{card.status ? `${card.key} · ${card.status}` : card.key}</span>
+            </button>
+          ))}
         </p>
       )}
       {hasMeta && (

@@ -38,6 +38,13 @@ describe("restore", () => {
     ]);
   });
 
+  it("saves and reopens a terminal with the title it was opened with", () => {
+    const saved = savedSessionsOf([session({ id: "t", kind: "shell", prompted: false, title: "dev 서버" })]);
+    expect(saved).toEqual([{ id: "t", cwd: "/repo", kind: "shell", prompted: false, startedAt: 10, title: "dev 서버" }]);
+    expect(parseSavedSessions({ sessions: saved })).toEqual(saved);
+    expect(restoreRequestsOf(saved)).toEqual([{ startedAt: 10, id: "t", launch: { cwd: "/repo", kind: "shell", title: "dev 서버" } }]);
+  });
+
   it("reads back only well-formed entries", () => {
     expect(
       parseSavedSessions({
@@ -54,7 +61,7 @@ describe("restore", () => {
     expect(parseSavedSessions({ sessions: "x" })).toEqual([]);
   });
 
-  it("resumes a conversation, and opens shells and empty sessions fresh, in the original order", () => {
+  it("resumes a conversation, reopens shells under their id and empty sessions fresh, in the original order", () => {
     expect(
       restoreRequestsOf([
         { id: "shell", cwd: "/b", kind: "shell", prompted: false, startedAt: 30 },
@@ -64,7 +71,7 @@ describe("restore", () => {
     ).toEqual([
       { startedAt: 10, launch: { cwd: "/a", resumeSessionId: "talk" } },
       { startedAt: 20, launch: { cwd: "/a" } },
-      { startedAt: 30, launch: { cwd: "/b", kind: "shell" } },
+      { startedAt: 30, id: "shell", launch: { cwd: "/b", kind: "shell" } },
     ]);
   });
 });

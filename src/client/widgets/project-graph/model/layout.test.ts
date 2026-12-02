@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink, SessionOrchestration } from "@/common/orchestration/types";
 import { agentCard } from "../../../../../test/fixtures";
-import { buildGraph, clusterId } from "./graph";
-import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes } from "./layout";
+import { buildGraph, clusterId, projectKey, SIA_SPOT_ID } from "./graph";
+import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes, siaSize } from "./layout";
 import { EMPTY_CANVAS, parseCanvasState, pruneCanvas, groupsToAreas, resetPositions, resolveLayout, resolvePositions, setEdgeEnd } from "./canvasState";
 
 function worktree(path: string, overrides: Partial<WorktreeSummary> = {}): WorktreeSummary {
@@ -92,6 +92,83 @@ describe("buildGraph", () => {
   });
 });
 
+const siaConductor = { ...conductor, scope: { kind: "app" as const, root: "/bots/sia", paths: [], projects: ["/p/shop"] }, bot: "sia" };
+
+describe("buildGraph with 시아", () => {
+  const sia = agentCard({ id: "sia", repo: "", worktreeId: "", orchestration: orchestration({ conductor: siaConductor, links: [link("delegate", "sia", "c"), link("delegate", "sia", "t"), link("delegate", "sia", "gone")] }) });
+  const opened = agentCard({ id: "c", repo: "shop", worktreeId: "/p/shop", orchestration: orchestration({ conductor, parentId: "sia", links: [link("report", "c", "sia")] }) });
+  const terminal = agentCard({ id: "t", repo: "shop", worktreeId: "/p/shop-a", agentType: "shell", orchestration: orchestration({ parentId: "sia" }) });
+  const mine = agentCard({ id: "m", repo: "shop", worktreeId: "/p/shop-a" });
+
+  it("puts 시아 apart from the conductors, terminals in their worktree, and draws her delegate lines without the report lines back", () => {
+    const graph = buildGraph([opened, terminal, mine], [worktree("/p/shop"), worktree("/p/shop-a")], [], [], [sia, opened, terminal, mine], { sia: { agent: sia } });
+    expect(graph.sia).toEqual({ id: "sia", agent: sia, ghost: false });
+    expect(graph.conductors.map((node) => node.id)).toEqual(["c"]);
+    expect(graph.nodes.get("t")?.kind).toBe("shell");
+    expect(graph.clusters.find((cluster) => cluster.id === clusterId("/p/shop-a"))?.nodeIds).toEqual(["t", "m"]);
+    expect(graph.edges.map((edge) => [edge.kind, edge.from, edge.to, edge.fromSia ?? false, edge.toShell ?? false])).toEqual([
+      ["delegate", "sia", "c", true, false],
+      ["delegate", "sia", "t", true, true],
+    ]);
+  });
+
+  it("keeps a spot for 시아 while she sleeps, and never draws a bot as a conductor from outside", () => {
+    const graph = buildGraph([mine], [worktree("/p/shop-a")], [], [], [sia, mine], { sia: { agent: null } });
+    expect(graph.sia).toEqual({ id: SIA_SPOT_ID, agent: null, ghost: false });
+    expect(graph.nodes.has("sia")).toBe(false);
+    const project = buildGraph([opened], [worktree("/p/shop")], [], [], [sia, opened]);
+    expect(project.nodes.has("sia")).toBe(false);
+  });
+
+  it("lists every project with the conductors that belong in it, a project with no live session included, and app conductors outside", () => {
+    const app = agentCard({ id: "app", repo: "", worktreeId: "", orchestration: orchestration({ conductor: { ...conductor, scope: { kind: "app" as const, root: "/c", paths: [], projects: [] } } }) });
+    const graph = buildGraph([opened, mine, app], [worktree("/p/shop"), worktree("/p/shop-a"), worktree("/p/web", { repo: "web" })], [], [], [opened, mine, app], { repos: ["shop", "web"], hideEmptyWorktrees: true });
+    expect(graph.projects).toEqual([
+      { repo: "shop", conductorIds: ["c"] },
+      { repo: "web", conductorIds: [] },
+      { repo: "", conductorIds: ["app"] },
+    ]);
+    expect(graph.clusters.map((cluster) => cluster.id)).toEqual([clusterId("/p/shop-a")]);
+  });
+});
+
+describe("autoLayout with 시아", () => {
+  const shop = agentCard({ id: "s", repo: "shop", worktreeId: "/p/shop-a" });
+  const web = agentCard({ id: "w", repo: "web", worktreeId: "/p/web" });
+  const docs = agentCard({ id: "d", repo: "docs", worktreeId: "/p/docs" });
+  const opened = agentCard({ id: "c", repo: "shop", worktreeId: "/p/shop", orchestration: orchestration({ conductor }) });
+  const worktrees = [worktree("/p/shop"), worktree("/p/shop-a"), worktree("/p/web", { repo: "web" }), worktree("/p/docs", { repo: "docs" })];
+
+  it("puts a project's conductors inside its block, above its worktrees", () => {
+    const graph = buildGraph([opened, shop], worktrees, [], [], [opened, shop], { repos: ["shop"], hideEmptyWorktrees: true, sia: { agent: null } });
+    const { positions, anchors, owners } = autoLayout(graph, { byProject: true });
+    const block = anchors.get(projectKey("shop"))!;
+    expect(positions.get("c")!.y).toBeGreaterThan(block.y);
+    expect(positions.get("c")!.y).toBeLessThan(positions.get("s")!.y);
+    expect(owners.get("c")).toBe(projectKey("shop"));
+  });
+
+  it("sets 시아 between the projects: beside two, between the rows of three or more", () => {
+    const two = buildGraph([shop, web], worktrees, [], [], [shop, web], { repos: ["shop", "web"], hideEmptyWorktrees: true, sia: { agent: null } });
+    const beside = autoLayout(two, { byProject: true });
+    const siaAt = beside.positions.get(SIA_SPOT_ID)!;
+    expect(siaAt.x).toBeGreaterThan(beside.anchors.get(projectKey("shop"))!.x);
+    expect(siaAt.x + siaSize(false).w).toBeLessThan(beside.anchors.get(projectKey("web"))!.x);
+
+    const three = buildGraph([shop, web, docs], worktrees, [], [], [shop, web, docs], { repos: ["shop", "web", "docs"], hideEmptyWorktrees: true, sia: { agent: null } });
+    const rows = autoLayout(three, { byProject: true });
+    const centre = rows.positions.get(SIA_SPOT_ID)!;
+    expect(centre.y).toBeGreaterThan(rows.anchors.get(projectKey("shop"))!.y);
+    expect(centre.y).toBeLessThan(rows.anchors.get(projectKey("docs"))!.y);
+  });
+
+  it("puts 시아's spot above the conductors on a project canvas", () => {
+    const graph = buildGraph([opened, shop], worktrees.slice(0, 2), [], [], [opened, shop], { sia: { agent: null, ghost: true } });
+    const { positions } = autoLayout(graph);
+    expect(positions.get(SIA_SPOT_ID)!.y + siaSize(true).h).toBeLessThan(positions.get("c")!.y);
+  });
+});
+
 describe("autoLayout", () => {
   it("stacks a next chain in one column and puts unchained sessions beside it", () => {
     const agents = [
@@ -147,6 +224,19 @@ describe("autoLayout", () => {
     expect(positions.get("s2")!.x).toBeGreaterThanOrEqual(s1.x + 400);
   });
 
+  it("draws a worktree frame at least as wide as its header", () => {
+    const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: 70 }]]), { x: 20, y: 30 }, {}, [], 720);
+    expect(rect.w).toBe(720);
+    expect(rect.x).toBe(20);
+    expect(clusterRect("wt:a", [], new Map(), { x: 0, y: 0 }, {}, [], 720).w).toBe(720);
+  });
+
+  it("leaves room for a wide worktree header before the next worktree", () => {
+    const graph = buildGraph([agentCard({ id: "a1", worktreeId: "/p/shop-a" }), agentCard({ id: "b1", worktreeId: "/p/shop-b" })], [worktree("/p/shop-a"), worktree("/p/shop-b")], []);
+    const { anchors } = autoLayout(graph, { headWidths: { [clusterId("/p/shop-a")]: 720 } });
+    expect(anchors.get(clusterId("/p/shop-b"))!.x).toBeGreaterThanOrEqual(anchors.get(clusterId("/p/shop-a"))!.x + 720);
+  });
+
   it("never draws a resized worktree frame smaller than it was resized to", () => {
     const anchor = { x: 10, y: 20 };
     const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: 70 }]]), anchor, { "wt:a": { w: 900, h: 500 } });
@@ -190,12 +280,13 @@ describe("canvas state", () => {
 
   it("reads back only well-formed saved data", () => {
     expect(parseCanvasState("not json")).toEqual(EMPTY_CANVAS);
-    expect(parseCanvasState(JSON.stringify({ positions: { a: { x: 1, y: 2 }, b: "x" }, groups: [{ id: 1 }], viewport: { x: 0, y: 0, zoom: 9 }, sizes: { a: { w: 300, h: 140 }, b: { w: -1, h: 2 } } }))).toEqual({
+    expect(parseCanvasState(JSON.stringify({ positions: { a: { x: 1, y: 2 }, b: "x" }, groups: [{ id: 1 }], viewport: { x: 0, y: 0, zoom: 9 }, sizes: { a: { w: 300, h: 140 }, b: { w: -1, h: 2 } }, headWidths: { "wt:a": 640, "wt:b": "x", "wt:c": 0 } }))).toEqual({
       positions: { a: { x: 1, y: 2 } },
       groups: [],
       viewport: { x: 0, y: 0, zoom: 2 },
       ends: {},
       sizes: { a: { w: 300, h: 140 } },
+      headWidths: { "wt:a": 640 },
     });
   });
 });

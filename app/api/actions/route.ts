@@ -124,7 +124,7 @@ export async function POST(request: Request) {
     } else if (body.type === "resume-link") {
       await runner.resumeLink(body.linkId);
     } else if (body.type === "open-terminal") {
-      await runner.launch({ cwd: body.worktreePath, kind: "shell" });
+      await services().terminals.open(body);
     } else if (body.type === "run-project-command") {
       const command = (await services().projects.commandsOf(body.projectPath)).find((saved) => saved.name === body.name);
       if (!command) throw new Error(`등록된 명령이 아니에요: ${body.name}`);

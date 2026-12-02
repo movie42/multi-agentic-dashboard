@@ -14,6 +14,7 @@ import { ChatView, type ChatLayout } from "./ChatView";
 import { MessageView } from "./MessageView";
 import { SubagentRuns } from "./SubagentRuns";
 import { AskWaitingNotice } from "./AskWaitingNotice";
+import { jumpToWaiting } from "../lib/jumpToWaiting";
 import { NewMessagesButton } from "./NewMessagesButton";
 import { PermissionPrompt } from "@/client/features/answer-permission";
 import { TerminalMenuControls } from "@/client/features/answer-terminal-menu";
@@ -485,7 +486,7 @@ export function AgentCardView({
       {agent.orchestration && terminalHandle && <OrchestrationPanel agentId={agent.id} terminalHandle={terminalHandle} orchestration={agent.orchestration} />}
 
       {agent.permission && terminalHandle && (
-        <div data-jump-focus data-waiting-ask>
+        <div data-jump-focus data-waiting-ask className="rounded-[10px] transition-shadow data-[jumped]:shadow-[0_0_0_3px_var(--st-ask)]">
           <PermissionPrompt
             key={agent.permission.id}
             terminalHandle={terminalHandle}
@@ -507,7 +508,7 @@ export function AgentCardView({
           <AskWaitingNotice
             sessionId={agent.session?.id ?? null}
             asking={agent.permission ? (agent.permission.toolName === ASK_USER_QUESTION ? "question" : "tool") : null}
-            onJump={() => [...(cardRef.current?.querySelectorAll("[data-waiting-ask]") ?? [])].at(-1)?.scrollIntoView({ block: "center", behavior: "smooth" })}
+            onJump={(index) => jumpToWaiting(cardRef.current, index)}
           />
           <QuickReply
             terminalHandle={terminalHandle}
