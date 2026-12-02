@@ -942,5 +942,31 @@
       "basis": "12/02 사람과 정함 · 문제 3, [[R1-Q1]]"
     }
   ],
-  "pruned": "2026-12-02"
+  "pruned": "2026-12-02",
+  "followUps": [
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 캔버스 이름 '시아 캔버스' → 'Sia Canvas'(제목·머리글 경로·보기 탭·퀵 메뉴·시아 버튼 메뉴)",
+      "files": [
+        "src/client/views/dashboard/ui/Dashboard.tsx"
+      ],
+      "sha": "7c86b39"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 프로젝트 틀·워크트리 묶음 겹침 방지(placement.ts · frames.ts · settle.ts · ProjectCanvas · CanvasStage) — 놓은 틀은 가장 가까운 빈 자리로, 커진 틀의 이웃은 최소 거리로",
+      "files": [
+        "src/client/widgets/project-graph/model/settle.ts"
+      ],
+      "sha": "20c23bd"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 그려진 상자·틀 자리를 localStorage에 고정(settle.ts missingPins · useCanvasState ready). 영역 안 세션과 영역 머리글은 고정하지 않고 영역이 배치한다",
+      "files": [
+        "src/client/widgets/project-graph/ui/ProjectCanvas.tsx"
+      ],
+      "sha": "c81fbfe"
+    }
+  ]
 }
