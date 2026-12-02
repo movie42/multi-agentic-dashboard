@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent } from "react";
+import { useCloseLayer } from "../lib/closeLayers";
 
 interface ModalProps {
   label: string;
@@ -9,6 +10,7 @@ interface ModalProps {
 }
 
 export function Modal({ label, onClose, children }: ModalProps) {
+  useCloseLayer(true, onClose);
   const onEscape = useEffectEvent(onClose);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

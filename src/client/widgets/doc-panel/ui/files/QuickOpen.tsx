@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fileSearchQueryOptions } from "@/client/entities/files";
 import { rankFiles, useFileExplorerStore } from "@/client/features/browse-files";
+import { useCloseLayer } from "@/client/shared/lib/closeLayers";
 import { useDocViewerStore } from "@/client/features/view-doc";
 import { baseName } from "../../lib/paths";
 import { FileIcon } from "./FileIcon";
@@ -47,6 +48,7 @@ function QuickOpenDialog({ root, onClose }: QuickOpenDialogProps) {
   const [cursor, setCursor] = useState(0);
   const [all, setAll] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  useCloseLayer(true, onClose);
   const { data, error, isPending } = useQuery(fileSearchQueryOptions(root, all));
   const openFile = useDocViewerStore((state) => state.openFile);
   const show = useFileExplorerStore((state) => state.show);

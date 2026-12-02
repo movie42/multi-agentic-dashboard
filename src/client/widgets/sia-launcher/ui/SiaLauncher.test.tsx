@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CLOSE_EVENT, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import { SiaLauncher } from "./SiaLauncher";
 
@@ -81,5 +82,19 @@ describe("SiaLauncher", () => {
     expect(root()).toBe("top-left");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(JSON.parse(localStorage.getItem("agent-control:sia-button-corner") ?? "[]")).toEqual(["top-left"]);
+  });
+});
+
+describe("SiaLauncher on ⌘W", () => {
+  it("closes its open menu instead of the window", () => {
+    renderHook(() => useCloseShortcut());
+    launcher();
+    fireEvent.click(button());
+    let unclaimed = true;
+    act(() => {
+      unclaimed = window.dispatchEvent(new Event(CLOSE_EVENT, { cancelable: true }));
+    });
+    expect(unclaimed).toBe(false);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

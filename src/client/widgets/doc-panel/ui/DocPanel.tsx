@@ -9,6 +9,7 @@ import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { FileTree } from "./files/FileTree";
 import { FileView } from "./files/FileView";
 import { paneWidth } from "@/client/shared/lib/paneWidth";
+import { useCloseLayer } from "@/client/shared/lib/closeLayers";
 import { ResizeHandle } from "@/client/shared/ui/ResizeHandle";
 import { DocFrame } from "./DocFrame";
 import { DocTabButton } from "./DocTabButton";
@@ -82,6 +83,14 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
     closeTabs();
     hide();
   };
+  // ⌘W closes what is in front: a document tab, else a session tab of the host's, else the floating panel's tree.
+  const frontLead = activeTab === null ? lead?.tabs.find((tab) => tab.id === lead.activeId && tab.closable) : undefined;
+  const closeFront = () => {
+    if (activeTab) close(activeTab.target);
+    else if (frontLead) lead?.onClose(frontLead.id);
+    else hide();
+  };
+  useCloseLayer(activeTab !== null || frontLead !== undefined || (!embedded && showTree), closeFront);
   const framesRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
   const onDropSession = lead?.onDropSession;

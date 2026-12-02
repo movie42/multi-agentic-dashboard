@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, shel
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { pageShortcutOf } from "./pageShortcut.mjs";
 
 const PORT = Number(process.env.AGENT_CONTROL_PORT ?? 3199);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -160,16 +161,30 @@ function createWindow() {
     webPreferences: { preload: path.join(import.meta.dirname, "preload.cjs") },
   });
   guardContents(mainWindow.webContents);
-  // The default menu's Reload (Cmd+R) would reload the whole board; let the page reload an open
-  // document instead and fall back to a full reload when nothing claims the event.
+  // The page claims each shortcut by cancelling its event: an open document reloads instead of the
+  // board, an open panel closes instead of the window. Unclaimed, the menu's default runs.
   mainWindow.webContents.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || !input.meta || input.shift || input.alt || input.key.toLowerCase() !== "r") return;
+    const shortcut = pageShortcutOf(input);
+    if (!shortcut) return;
     event.preventDefault();
-    mainWindow.webContents
-      .executeJavaScript(
-        'if (window.dispatchEvent(new Event("agent-control:reload", { cancelable: true }))) location.reload();',
-      )
-      .catch((error) => console.warn("[agent-control] reload", error));
+    if (shortcut === "reload") {
+      mainWindow.webContents
+        .executeJavaScript(
+          'if (window.dispatchEvent(new Event("agent-control:reload", { cancelable: true }))) location.reload();',
+        )
+        .catch((error) => console.warn("[agent-control] reload", error));
+    } else if (shortcut === "close") {
+      const closing = mainWindow;
+      closing.webContents
+        .executeJavaScript('window.dispatchEvent(new Event("agent-control:close", { cancelable: true }))')
+        .catch((error) => {
+          console.warn("[agent-control] close", error);
+          return true;
+        })
+        .then((unclaimed) => {
+          if (unclaimed && !closing.isDestroyed()) closing.close();
+        });
+    }
   });
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("page-title-updated", (_event, title) => {
