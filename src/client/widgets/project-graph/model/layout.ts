@@ -1,5 +1,5 @@
 import { splitByArea, type SessionArea } from "@/client/entities/session-area";
-import type { GraphCluster, GraphPort, ProjectGraph } from "./graph";
+import { projectKey, type GraphCluster, type GraphPort, type GraphProject, type ProjectGraph } from "./graph";
 
 export interface Point {
   x: number;
@@ -31,6 +31,14 @@ export const PROJECT_PAD = 28;
 export const PROJECT_HEAD = 48;
 const PROJECT_GAP = 72;
 const PROJECT_COLUMNS = 3;
+const SIA_GAP = 96;
+/** A project frame with nothing open in it: its header and a short empty line. */
+export const EMPTY_PROJECT: Size = { w: 320, h: PROJECT_HEAD + 36 };
+
+/** 시아 in the centre of the all-projects canvas, or her dashed spot over a project's conductors. */
+export function siaSize(ghost: boolean): Size {
+  return ghost ? { w: 300, h: 60 } : { w: 248, h: 176 };
+}
 
 export interface Size {
   w: number;
@@ -202,26 +210,106 @@ function projectBlocks(clusters: Block[], graph: ProjectGraph): Block[] {
   });
 }
 
+/** Conductors side by side, top-left at the origin; each follows `owner` when it is dragged. */
+function conductorRow(ids: string[], sizes: Sizes, layout: AutoLayout, owner: string | null): Block {
+  const widths = ids.map((id) => nodeSize(sizes, id).w);
+  return {
+    w: sum(widths) + Math.max(0, ids.length - 1) * NODE_GAP,
+    h: ids.length === 0 ? 0 : Math.max(...ids.map((id) => nodeSize(sizes, id).h)),
+    place: (origin) =>
+      ids.reduce((x, id, index) => {
+        layout.positions.set(id, { x, y: origin.y });
+        if (owner) layout.owners.set(id, owner);
+        return x + widths[index]! + NODE_GAP;
+      }, origin.x),
+  };
+}
+
+/** A project frame's content: its conductors in a row, its worktrees below; a project with neither is the empty frame. */
+function framedProjectBlock(project: GraphProject, clusters: Block[], graph: ProjectGraph, sizes: Sizes, layout: AutoLayout): Block {
+  const key = projectKey(project.repo);
+  const own = clusters.filter((_, index) => graph.clusters[index]?.worktree.repo === project.repo);
+  const inner = grid(own, own.length > 3 ? 2 : 1, CLUSTER_GAP);
+  const row = conductorRow(project.conductorIds, sizes, layout, key);
+  const gap = row.h > 0 && inner.h > 0 ? CONDUCTOR_GAP / 2 : 0;
+  const content = { w: Math.max(row.w, inner.w), h: row.h + gap + inner.h };
+  if (content.h === 0) return { ...EMPTY_PROJECT, place: (origin) => layout.anchors.set(key, origin) };
+  return {
+    w: content.w + PROJECT_PAD * 2,
+    h: content.h + PROJECT_HEAD + PROJECT_PAD,
+    place: (origin) => {
+      layout.anchors.set(key, origin);
+      const x = origin.x + PROJECT_PAD;
+      const y = origin.y + PROJECT_HEAD;
+      row.place({ x: x + (content.w - row.w) / 2, y });
+      inner.place({ x, y: y + row.h + gap });
+    },
+  };
+}
+
+/** Blocks in one row, each centred on the row's height. */
+function centredRow(blocks: Block[], gap: number): Block {
+  const h = Math.max(0, ...blocks.map((block) => block.h));
+  return {
+    w: sum(blocks.map((block) => block.w)) + Math.max(0, blocks.length - 1) * gap,
+    h,
+    place: (origin) =>
+      blocks.reduce((x, block) => {
+        block.place({ x, y: origin.y + (h - block.h) / 2 });
+        return x + block.w + gap;
+      }, origin.x),
+  };
+}
+
+/** 시아 among the project frames: beside one or two of them, between the rows of three or more. */
+function aroundSia(projects: Block[], sia: Block): Block {
+  if (projects.length <= 2) return centredRow(projects.length === 1 ? [projects[0]!, sia] : [projects[0]!, sia, ...projects.slice(1)], PROJECT_GAP);
+  const half = Math.ceil(projects.length / 2);
+  const rows = [centredRow(projects.slice(0, half), PROJECT_GAP), sia, centredRow(projects.slice(half), PROJECT_GAP)];
+  const w = Math.max(...rows.map((row) => row.w));
+  return {
+    w,
+    h: sum(rows.map((row) => row.h)) + SIA_GAP * 2,
+    place: (origin) =>
+      rows.reduce((y, row) => {
+        row.place({ x: origin.x + (w - row.w) / 2, y });
+        return y + row.h + SIA_GAP;
+      }, origin.y),
+  };
+}
+
+function siaBlock(graph: ProjectGraph, layout: AutoLayout): Block | null {
+  const sia = graph.sia;
+  if (!sia) return null;
+  const size = siaSize(sia.ghost);
+  return { ...size, place: (origin) => layout.positions.set(sia.id, origin) };
+}
+
 /**
  * The first placement, and what '자동 정리' returns to: conductors in one row on top, worktree
  * clusters below in a two-column grid in sidebar order — or, across projects, each project as a
- * block of its worktrees, three projects to a row. Resized boxes keep their size.
+ * block of its worktrees, three projects to a row. With 시아 on the all-projects canvas each project
+ * frame holds its own conductors and the frames sit around her; on a project canvas her spot sits
+ * over the conductors. Resized boxes keep their size.
  */
 export function autoLayout(graph: ProjectGraph, { sizes = {}, byProject = false, areasOf = () => [] }: LayoutOptions = {}): AutoLayout {
   const layout: AutoLayout = { positions: new Map(), anchors: new Map(), owners: new Map() };
-  const conductorSizes = graph.conductors.map((node) => nodeSize(sizes, node.id));
-  const top = graph.conductors.length > 0 ? Math.max(...conductorSizes.map((size) => size.h)) + CONDUCTOR_GAP : 0;
-
   const clusters = graph.clusters.map((cluster) => clusterBlock(cluster, graph, sizes, layout, areasOf(cluster.worktree.worktreeId)));
-  const body = byProject ? grid(projectBlocks(clusters, graph), PROJECT_COLUMNS, PROJECT_GAP) : grid(clusters, GRID_COLUMNS, CLUSTER_GAP);
-  body.place({ x: 0, y: top });
+  const sia = siaBlock(graph, layout);
 
-  const rowWidth = sum(conductorSizes.map((size) => size.w)) + Math.max(0, graph.conductors.length - 1) * NODE_GAP;
-  const startX = Math.max(0, (body.w - rowWidth) / 2);
-  graph.conductors.reduce((x, node, index) => {
-    layout.positions.set(node.id, { x, y: 0 });
-    return x + conductorSizes[index]!.w + NODE_GAP;
-  }, startX);
+  if (byProject && graph.projects.length > 0) {
+    const frames = graph.projects.map((project) => framedProjectBlock(project, clusters, graph, sizes, layout));
+    (sia ? aroundSia(frames, sia) : grid(frames, PROJECT_COLUMNS, PROJECT_GAP)).place({ x: 0, y: 0 });
+    return layout;
+  }
+
+  const body = byProject ? grid(projectBlocks(clusters, graph), PROJECT_COLUMNS, PROJECT_GAP) : grid(clusters, GRID_COLUMNS, CLUSTER_GAP);
+  const row = conductorRow(graph.conductors.map((node) => node.id), sizes, layout, null);
+  const siaTop = sia ? sia.h + CONDUCTOR_GAP : 0;
+  const top = siaTop + (row.h > 0 ? row.h + CONDUCTOR_GAP : 0);
+  body.place({ x: 0, y: top });
+  row.place({ x: Math.max(0, (body.w - row.w) / 2), y: siaTop });
+  sia?.place({ x: Math.max(0, (Math.max(body.w, row.w) - sia.w) / 2), y: 0 });
   return layout;
 }
 

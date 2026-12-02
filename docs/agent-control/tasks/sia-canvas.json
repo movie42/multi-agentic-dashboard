@@ -599,7 +599,7 @@
             {
               "id": "P2-1",
               "title": "노드 종류에 sia · shell 추가, 시아를 캔버스에 포함",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -612,13 +612,25 @@
                 [
                   "패턴",
                   "지휘자 판별 <code>graph.ts:112</code>, 봇 제외 <code>Dashboard.tsx:424-427</code>"
+                ],
+                [
+                  "결정",
+                  "시아는 <code>graph.nodes</code>가 아니라 <code>graph.sia</code> 자리로 따로 둬요. 잠들어 세션이 없어도 가운데 자리가 남아야 해서예요([[X16]])."
+                ],
+                [
+                  "결정",
+                  "시아에게서 나가는 선은 맡김(<code>delegate</code>)만 그려요. 시아가 연 상자마다 되돌아오는 보고 선은 맡김 선과 같은 말이라 뺐어요."
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/project-graph/model/layout.test.ts</code>"
                 ]
               ]
             },
             {
               "id": "P2-2",
               "title": "연 사람 분류 openedBy(agent, agents) → 시아 · 지휘자 · 사람",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -631,13 +643,17 @@
                 [
                   "재사용",
                   "<code>botTeam.ts:10-20</code> 사슬 계산"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/entities/agent/model/openedBy.test.ts</code>"
                 ]
               ]
             },
             {
               "id": "P2-3",
               "title": "맨 위 배치: 시아 가운데, 프로젝트 틀 둘레, 틀 안에 모든 노드",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -658,13 +674,21 @@
                 [
                   "결정",
                   "프로젝트 틀 안에 시아가 연 것과 사람이 연 것을 같은 상자로 놓아요 [[R1-Q2]] [[R1-Q3]]"
+                ],
+                [
+                  "결정",
+                  "맨 위 캔버스에서는 세션이 하나도 없는 워크트리 묶음을 그리지 않아요. 프로젝트에 아무것도 없으면 '세션 없음' 틀만 작게 남아요([[X18]])."
+                ],
+                [
+                  "결정",
+                  "프로젝트가 1~2개면 시아 옆에 나란히, 3개 이상이면 시아 위아래 두 줄로 놓아요."
                 ]
               ]
             },
             {
               "id": "P2-4",
               "title": "세션 → 할 일 카드 조회",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -677,14 +701,27 @@
                 [
                   "패턴",
                   "<code>todo-board/model/sessions.ts:13-21</code> 의 반대 방향"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/entities/todo/model/cardsBySession.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "카드는 데몬이 붙인 러너 id와 보드가 이은 대화 id를 함께 찾아요. 숨긴 카드와 보관한 카드는 칩에 안 보여요."
                 ]
               ]
             },
             {
               "id": "P2-V",
               "title": "검증: <code>bun run test</code> — graph · layout · openedBy 테스트 통과",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "<code>bun run test src/client/widgets/project-graph/</code> 96개 통과, <code>bunx tsc --noEmit</code> 통과"
+                ]
+              ]
             }
           ]
         },
