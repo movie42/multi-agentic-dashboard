@@ -71,7 +71,12 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
     /** Connects the new session to an existing one right after it starts (the canvas ghost box). */
     link: z.object({ from: z.string().min(1), kind: z.enum(LINK_KINDS) }).optional(),
   }),
-  z.object({ type: z.literal("open-terminal"), worktreePath: absolutePath }),
+  z.object({
+    type: z.literal("open-terminal"),
+    worktreePath: absolutePath,
+    /** The session it was opened from: the terminal is named after it and linked to it. */
+    openedFrom: z.object({ sessionId: z.string().min(1), title }).optional(),
+  }),
   z.object({ type: z.literal("run-project-command"), worktreePath: absolutePath, projectPath: absolutePath, name: z.string().min(1) }),
   z.object({
     type: z.literal("launch-conductor"),

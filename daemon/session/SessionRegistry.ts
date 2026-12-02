@@ -225,6 +225,7 @@ export class SessionRegistry {
         permission: null,
         orchestration: null,
         shell: kind === "shell" ? { integrated: false, running: null, lastExit: null, ports: [] } : null,
+        title: (kind === "shell" && request.title?.trim()) || null,
       },
       hooked: false,
       pty,

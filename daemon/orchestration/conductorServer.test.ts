@@ -151,6 +151,7 @@ describe("bots over the runner server", () => {
     expect(shell?.orchestration?.parentId).toBe(sia);
     expect(terminal.text).toContain(shell?.id ?? "missing");
     expect(writes).toContain("bun run dev\r");
+    expect(shell?.title).toBe("bun run dev");
     expect((await call(sia, "start_terminal", { cwd: "/somewhere/else" })).isError).toBe(true);
 
     const result = JSON.parse((await call(sia, "read_result", { session_id: shell?.id ?? "" })).text);
@@ -159,7 +160,9 @@ describe("bots over the runner server", () => {
     expect(result).not.toHaveProperty("lastAnswer");
 
     await call(sia, "start_conductor", { cwd: folder, prompt: "둘" });
-    await call(sia, "start_terminal", { cwd: folder });
+    const titled = await call(sia, "start_terminal", { cwd: folder, title: "결제 로그 보기", command: "tail -f log" });
+    const titledId = /Opened terminal (\S+)/.exec(titled.text)?.[1];
+    expect((await sessions()).find((session) => session.id === titledId)?.title).toBe("결제 로그 보기");
     await call(sia, "start_terminal", { cwd: folder });
     const full = await call(sia, "start_session", { cwd: folder, prompt: "넷" });
     expect(full.isError).toBe(false);
@@ -181,6 +184,13 @@ describe("bots over the runner server", () => {
     const reader = registry.launch({ cwd: folder }).id;
     orchestration.addConductor(reader, { scope: { kind: "worktree", root: folder, paths: [folder], projects: [] }, knownProjects: [], workersReadOnly: true });
     expect((await call(reader, "start_terminal", { cwd: folder })).isError).toBe(true);
+  });
+
+  it("opens a terminal with the title it was asked for over the sessions endpoint", async () => {
+    const { runner, post } = setup();
+    await listen(runner);
+    const opened = (await (await post("/sessions", { cwd: folder, kind: "shell", title: "COMP-763 매장 관리" })).json()).session;
+    expect(opened).toMatchObject({ kind: "shell", title: "COMP-763 매장 관리" });
   });
 
   it("lets a bot name the topic of its turn, and only a bot", async () => {

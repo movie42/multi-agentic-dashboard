@@ -76,7 +76,11 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
       "Open a shell terminal in a folder inside your scope, for a dev server, a test run or a log to watch. It is recorded as opened by you and shows under you on the dashboard; read_result shows its recent lines.",
     inputSchema: {
       type: "object",
-      properties: { cwd: str("Absolute folder, inside your scope"), command: str("A command to run in it right away (optional)") },
+      properties: {
+        cwd: str("Absolute folder, inside your scope"),
+        command: str("A command to run in it right away (optional)"),
+        title: str("What the terminal is for, shown as its name on the dashboard (optional; the command is used when left out)"),
+      },
       required: ["cwd"],
     },
   },
@@ -376,9 +380,10 @@ export async function callConductorTool(conductorId: string, name: string, args:
       const cwd = arg(args, "cwd");
       const refused = await openFolder(cwd);
       if (refused) return fail(refused);
-      const shell = deps.launch({ cwd, kind: "shell" });
-      orchestration.connect(conductorId, shell.id, "delegate");
       const command = arg(args, "command");
+      const title = arg(args, "title").trim() || command.trim();
+      const shell = deps.launch({ cwd, kind: "shell", ...(title ? { title } : {}) });
+      orchestration.connect(conductorId, shell.id, "delegate");
       if (command) deps.write?.(shell.id, `${command}\r`);
       return ok(`Opened terminal ${shell.id} in ${cwd}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`);
     }

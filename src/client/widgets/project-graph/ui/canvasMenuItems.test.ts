@@ -118,6 +118,21 @@ describe("menuFor", () => {
     ]);
   });
 
+  it("opens a terminal from a session, named after it and linked to it", () => {
+    const onAction = vi.fn(async () => {});
+    const items = menuFor({ kind: "node", id: "s1" }, context({ onAction }))?.groups.flatMap((group) => group.items) ?? [];
+    items.find((item) => item.label === "셸 터미널")?.run();
+    expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a", openedFrom: { sessionId: "s1", title: "구현" } });
+  });
+
+  it("opens a terminal from a worktree with no session to link", () => {
+    const onAction = vi.fn(async () => {});
+    const cluster = graph.clusters.find((entry) => entry.worktree.path === "/p/shop-a")!;
+    const items = menuFor({ kind: "cluster", id: cluster.id }, context({ onAction }))?.groups.flatMap((group) => group.items) ?? [];
+    items.find((item) => item.label === "셸 터미널")?.run();
+    expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a" });
+  });
+
   it("opens a session in its own window", () => {
     const items = menuFor({ kind: "node", id: "s1" }, context())?.groups.flatMap((group) => group.items) ?? [];
     items.find((item) => item.label === "새 창에서 열기")?.run();

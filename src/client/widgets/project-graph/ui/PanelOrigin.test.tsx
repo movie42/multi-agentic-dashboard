@@ -9,7 +9,12 @@ const sia = agentCard({
   title: "시아",
   orchestration: { conductor: { scope, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: "sia" }, parentId: null, links: [] },
 });
-const conductor = agentCard({ id: "c", title: "지휘자 A", parentId: "sia" });
+const conductor = agentCard({
+  id: "c",
+  title: "지휘자 A",
+  parentId: "sia",
+  orchestration: { conductor: { scope, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: null }, parentId: "sia", links: [] },
+});
 const worker = agentCard({ id: "w", title: "작업 세션", parentId: "c" });
 
 describe("PanelOrigin", () => {

@@ -13,6 +13,7 @@ import type { ProjectGraph } from "../model/graph";
 import type { MenuGroup, MenuItem, MenuRename } from "./CanvasMenu";
 import type { MenuTarget } from "./CanvasStage";
 import { nodeTitle } from "./NodeBox";
+import { openTerminalFrom } from "./terminalAction";
 
 export interface MenuContext {
   graph: ProjectGraph;
@@ -286,7 +287,7 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
           { label: "새 창에서 열기", run: () => openSessionWindow(agent.id) },
           docsItem([agent], worktreesOf(graph, [agent]), context.onOpenDoc),
           { label: "워크트리 열기", run: () => context.onOpenWorktree(agent.worktreeId) },
-          { label: "셸 터미널", run: () => void onAction({ type: "open-terminal", worktreePath: agent.worktreePath }) },
+          { label: "셸 터미널", run: () => void onAction(openTerminalFrom(agent)) },
         ],
         create: [{ label: "다른 세션과 잇기", run: () => context.onConnectFrom(agent.id) }],
         ...sessions,

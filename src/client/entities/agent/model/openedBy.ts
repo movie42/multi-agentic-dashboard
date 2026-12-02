@@ -1,9 +1,9 @@
 import type { AgentCard } from "@/common/board/types";
 
-export type OpenerKind = "sia" | "conductor" | "person";
+export type OpenerKind = "sia" | "conductor" | "session" | "person";
 
 export interface OpenedBy {
-  /** Who opened the session itself: a bot, a conductor, or the person (no opener on the board). */
+  /** Who opened the session itself: a bot, a conductor, a plain session (a terminal opened from it), or the person (no opener on the board). */
   kind: OpenerKind;
   /** The openers above the session, the topmost first and the direct parent last. */
   chain: AgentCard[];
@@ -20,10 +20,10 @@ export function openedBy(agent: AgentCard, agents: readonly AgentCard[]): Opened
     chain.unshift(parent);
   }
   const direct = chain.at(-1);
-  const kind: OpenerKind = !direct ? "person" : direct.orchestration?.conductor?.bot ? "sia" : "conductor";
+  const kind: OpenerKind = !direct ? "person" : direct.orchestration?.conductor?.bot ? "sia" : direct.orchestration?.conductor ? "conductor" : "session";
   return { kind, chain };
 }
 
-const OPENER_LABEL: Record<OpenerKind, string> = { sia: "시아가 열었어요", conductor: "지휘자가 열었어요", person: "내가 열었어요" };
+const OPENER_LABEL: Record<OpenerKind, string> = { sia: "시아가 열었어요", conductor: "지휘자가 열었어요", session: "세션에서 열었어요", person: "내가 열었어요" };
 
 export const openedByLabel = (kind: OpenerKind): string => OPENER_LABEL[kind];

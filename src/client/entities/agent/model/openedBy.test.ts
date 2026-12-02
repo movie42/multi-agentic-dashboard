@@ -24,6 +24,12 @@ describe("openedBy", () => {
     expect(openedBy(mine, agents)).toEqual({ kind: "person", chain: [] });
   });
 
+  it("names a terminal opened from a plain session as opened from a session", () => {
+    const fromSession = agentCard({ id: "ft", parentId: "m", agentType: "shell" });
+    expect(openedBy(fromSession, [...agents, fromSession])).toEqual({ kind: "session", chain: [mine] });
+    expect(openedByLabel("session")).toBe("세션에서 열었어요");
+  });
+
   it("counts a session whose opener is gone from the board as opened by the person", () => {
     expect(openedBy(agentCard({ id: "orphan", parentId: "closed" }), agents)).toEqual({ kind: "person", chain: [] });
   });

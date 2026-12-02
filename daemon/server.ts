@@ -150,16 +150,21 @@ export function conductorLaunchOf(value: unknown): ConductorLaunch | null {
   };
 }
 
+/** A terminal title longer than this is cut, so a pasted paragraph never becomes a box title. */
+const MAX_TITLE = 120;
+
 function launchRequestOf(body: unknown): RunnerLaunchRequest | null {
   const cwd = field(body, "cwd");
   const prompt = field(body, "prompt");
   const resumeSessionId = field(body, "resumeSessionId");
   const kind = field(body, "kind");
+  const title = field(body, "title");
   const conductor = conductorLaunchOf(field(body, "conductor"));
   if (typeof cwd !== "string" || !cwd.startsWith("/")) return null;
   return {
     cwd,
     kind: kind === "shell" ? "shell" : "claude",
+    ...(kind === "shell" && typeof title === "string" && title.trim() ? { title: title.trim().slice(0, MAX_TITLE) } : {}),
     ...(typeof prompt === "string" && prompt.trim() ? { prompt } : {}),
     ...(typeof resumeSessionId === "string" && SESSION_ID.test(resumeSessionId) ? { resumeSessionId } : {}),
     ...(conductor && kind !== "shell" ? { conductor } : {}),

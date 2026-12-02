@@ -9,6 +9,7 @@ import type { TemplateRun } from "@/common/templates/types";
 import { runOfNode, type GraphEdge, type ProjectGraph } from "../model/graph";
 import { EDGE_STYLE } from "./GraphEdges";
 import { nodeTitle } from "./NodeBox";
+import { openTerminalFrom } from "./terminalAction";
 import { RouteEditor } from "./RouteEditor";
 import { RunPanel } from "./RunPanel";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
@@ -231,8 +232,8 @@ export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, o
           </button>
           <button
             type="button"
-            onClick={() => void onAction({ type: "open-terminal", worktreePath: agent.worktreePath })}
-            title="이 워크트리에 셸 터미널을 새 탭으로 열어요"
+            onClick={() => void onAction(openTerminalFrom(agent))}
+            title="이 세션의 워크트리에 셸 터미널을 열고, 이 세션과 선으로 이어요"
             className={FOOT_BUTTON}
           >
             {ACTION_ICONS.terminal}

@@ -38,6 +38,13 @@ describe("restore", () => {
     ]);
   });
 
+  it("saves and reopens a terminal with the title it was opened with", () => {
+    const saved = savedSessionsOf([session({ id: "t", kind: "shell", prompted: false, title: "dev 서버" })]);
+    expect(saved).toEqual([{ id: "t", cwd: "/repo", kind: "shell", prompted: false, startedAt: 10, title: "dev 서버" }]);
+    expect(parseSavedSessions({ sessions: saved })).toEqual(saved);
+    expect(restoreRequestsOf(saved)).toEqual([{ startedAt: 10, id: "t", launch: { cwd: "/repo", kind: "shell", title: "dev 서버" } }]);
+  });
+
   it("reads back only well-formed entries", () => {
     expect(
       parseSavedSessions({

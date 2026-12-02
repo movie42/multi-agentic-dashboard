@@ -56,7 +56,12 @@ describe("quick menu", () => {
 describe("quick menu: terminals and sessions", () => {
   const main = worktreeSummary({ worktreeId: "main", name: "main", path: "/p/main", repo: "shop" });
   const feat = worktreeSummary({ worktreeId: "feat", name: "feat-a", path: "/p/feat", repo: "shop" });
-  const conductor = agentCard({ id: "c", title: "지휘자", worktreeId: "main" });
+  const conductor = agentCard({
+    id: "c",
+    title: "지휘자",
+    worktreeId: "main",
+    orchestration: { conductor: { scope: { kind: "project", root: "/p/shop", paths: [], projects: ["/p/shop"] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: null }, parentId: null, links: [] },
+  });
   const terminal = agentCard({ id: "t", agentType: "shell", title: "pnpm dev", worktreeId: "feat", worktreeName: "feat-a", repo: "shop", parentId: "c" });
   const withShells: BoardSnapshot = { ...board, worktrees: [main, feat], agents: [conductor, terminal] };
   const actions = { onOpenTerminal: vi.fn(), onNewSession: vi.fn(), onFocusSession: vi.fn() };

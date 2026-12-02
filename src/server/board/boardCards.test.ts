@@ -82,6 +82,17 @@ describe("buildAgentCard", () => {
   });
 });
 
+describe("buildAgentCard terminal title", () => {
+  const base = { worktree: boardWorktree(), prompt: null, lastMessage: null, sessionRef: null, bookmarks: new Map(), artifacts: [], subagents: [], now: 30 };
+
+  it("names a terminal by the name a person gave it, then by the work it was opened for", () => {
+    const shell = runnerSession({ id: "t", kind: "shell", title: "COMP-763 매장 관리" });
+    expect(buildAgentCard({ ...base, session: shell }).title).toBe("COMP-763 매장 관리");
+    expect(buildAgentCard({ ...base, session: shell, alias: "내 로그" }).title).toBe("내 로그");
+    expect(buildAgentCard({ ...base, session: runnerSession({ id: "t", kind: "shell" }) }).title).toBeNull();
+  });
+});
+
 describe("isDormant", () => {
   const hours = (n: number) => n * 60 * 60 * 1000;
 
