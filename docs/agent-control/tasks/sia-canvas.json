@@ -733,7 +733,7 @@
             {
               "id": "P3-1",
               "title": "떠 있는 시아 버튼: 귀퉁이 붙기 · 위치 기억 · 배지, 누르면 버튼 메뉴(시아와 대화 · 화면 · 열기 · 퀵 메뉴 · 설정 · 토큰/사용량)",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -750,24 +750,40 @@
                 [
                   "결정",
                   "맨 위 막대 없이 떠 있는 버튼 하나로, 네 귀퉁이에만 붙어요. 메뉴 항목은 사이드 메뉴 · 막대에 있던 것을 옮긴 추정 [[R1-Q1]]"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/sia-launcher/model/corner.test.ts</code>, <code>src/client/widgets/sia-launcher/ui/SiaLauncher.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "끄는 동안 버튼은 손가락을 따라가지 않고 가장 가까운 귀퉁이로 바로 옮겨 보여요. 자유 위치를 그리려면 인라인 스타일이 필요해서예요."
+                ],
+                [
+                  "결정",
+                  "사이드 메뉴에 있던 갱신 시각 · 갱신 실패 표시는 메뉴 맨 아래로, 단축키 목록은 설정 안으로 옮겼어요."
                 ]
               ]
             },
             {
               "id": "P3-2",
               "title": "대시보드에서 사이드 메뉴 · 폭 조절 · ⌘B 접기 걷어내기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
                   "<code>src/client/views/dashboard/ui/Dashboard.tsx</code>, <code>src/client/views/dashboard/model/useSidebarCollapsed.ts</code>"
+                ],
+                [
+                  "결정",
+                  "<code>project-sidebar</code> 위젯과 <code>useSidebarCollapsed</code>를 지웠고, 문서 패널 폭 계산에서 사이드 메뉴 폭을 뺐어요."
                 ]
               ]
             },
             {
               "id": "P3-3",
               "title": "프로젝트 메뉴(새 창 · 포커스 · 워크플로 · 빼기)를 캔버스 틀 우클릭으로",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -782,19 +798,28 @@
             {
               "id": "P3-4",
               "title": "첫 화면을 맨 위 캔버스로",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
                   "<code>src/client/entities/workspace/model/useWorkspacePrefs.ts</code>"
+                ],
+                [
+                  "결정",
+                  "고른 화면이 없으면 이미 맨 위 캔버스가 첫 화면이라 <code>useWorkspacePrefs</code>는 바꾸지 않았어요. 퀵 메뉴의 '전체'만 '시아 캔버스'로 이름을 바꿨어요."
                 ]
               ]
             },
             {
               "id": "P3-V",
               "title": "검증: 브라우저에서 사이드 메뉴 없이 버튼 메뉴로 네 화면을 오가고, 버튼을 끌면 가까운 귀퉁이에 붙고 새로고침 뒤에도 그 귀퉁이에 있음",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "브라우저(1440×900)에서 버튼 메뉴로 할 일 화면에 가고, 버튼을 왼쪽 위로 끌자 그 귀퉁이에 붙고 새로고침 뒤에도 남음. 캔버스에서는 오른쪽 패널 왼쪽으로 비켜 있음([[X26]])."
+                ]
+              ]
             }
           ]
         },

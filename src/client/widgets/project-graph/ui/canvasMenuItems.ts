@@ -37,6 +37,20 @@ export interface MenuContext {
   /** Open the colour editor for these frames or cards; `title` names them in it. */
   onEditColors: (targets: ItemColorTarget[], title: string) => void;
   areas: CanvasAreaActions;
+  /** What the sidebar's project menu did, now on a project frame of the all-projects canvas. */
+  project?: ProjectMenuActions;
+}
+
+export interface ProjectMenuActions {
+  open: (repo: string) => void;
+  openWindow: (repo: string) => void;
+  isFocused: (repo: string) => boolean;
+  toggleFocus: (repo: string) => void;
+  /** 회사 or 개인, for the hint under 워크플로 바꾸기. */
+  modeLabel: (repo: string) => string;
+  toggleMode: (repo: string) => void;
+  /** Takes the project off the list; nothing on disk is touched. */
+  remove: (repo: string) => void;
 }
 
 /** The named areas inside each worktree, shared with the session tabs. */
@@ -319,8 +333,29 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
   }
 
   if (target.kind === "project") {
-    const title = `프로젝트 · ${target.id}`;
-    return { title, rename: null, groups: sectioned({ arrange: canvasItems(context, []) }), colors: colorsOf([{ scope: "project", id: target.id }], title, context) };
+    const repo = target.id;
+    const project = repo ? context.project : undefined;
+    const title = repo ? `프로젝트 · ${repo}` : "프로젝트 밖";
+    return {
+      title,
+      rename: null,
+      groups: sectioned({
+        open: project ? [{ label: "들어가기", run: () => project.open(repo) }, { label: "새 창에서 열기", hint: "이 창은 그대로 두고 따로 떠 있는 창으로", run: () => project.openWindow(repo) }] : [],
+        arrange: [
+          ...(project
+            ? [
+                { label: project.isFocused(repo) ? "포커스에서 빼기" : "포커스에 넣기", run: () => project.toggleFocus(repo) },
+                { label: "워크플로 바꾸기", hint: `지금은 ${project.modeLabel(repo)} 워크플로`, run: () => project.toggleMode(repo) },
+              ]
+            : []),
+          ...canvasItems(context, []),
+        ],
+        danger: project
+          ? [{ label: "프로젝트 목록에서 빼기", danger: true, confirm: `${repo} 프로젝트를 목록에서 뺄까요? 폴더와 워크트리, 세션은 그대로 남아요.`, run: () => project.remove(repo) }]
+          : [],
+      }),
+      colors: colorsOf([{ scope: "project", id: repo }], title, context),
+    };
   }
 
   if (target.kind === "area") {

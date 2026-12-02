@@ -30,7 +30,7 @@ describe("runnerSessionSchema", () => {
   });
 
   it("reads a conductor from an older daemon that sends no card", () => {
-    const { cardId: _cardId, ...conductor } = session.orchestration.conductor;
+    const conductor = Object.fromEntries(Object.entries(session.orchestration.conductor).filter(([key]) => key !== "cardId"));
     const parsed = runnerSessionSchema.parse({ ...session, orchestration: { ...session.orchestration, conductor } });
     expect(parsed.orchestration?.conductor?.cardId).toBeUndefined();
   });

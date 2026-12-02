@@ -16,7 +16,7 @@ import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasS
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
 import { CanvasMenu } from "./CanvasMenu";
-import { menuFor } from "./canvasMenuItems";
+import { menuFor, type ProjectMenuActions } from "./canvasMenuItems";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import type { ScreenPoint } from "@/client/shared/lib/openWindow";
@@ -89,6 +89,8 @@ interface ProjectCanvasProps {
   onOpenElsewhere: (repo: string, worktreeId: string) => void;
   /** A project frame's link on the all-projects canvas. */
   onOpenProject?: (repo: string) => void;
+  /** A project frame's right-click menu on the all-projects canvas. */
+  projectMenu?: ProjectMenuActions;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
 }
 
@@ -117,7 +119,7 @@ function isTyping(target: EventTarget | null): boolean {
  * The project overview as a canvas: conductors on top, every worktree as a frame of session boxes,
  * the lines between them, and the selected session answered in the side panel.
  */
-export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, renderPanel }: ProjectCanvasProps) {
+export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, renderPanel }: ProjectCanvasProps) {
   // Worktree lines (fork, same files) come from git, not from anything a person connected, so they stay off until asked for.
   const [showWorktreeLines, setShowWorktreeLines] = useState(false);
   const overlapPaths = showWorktreeLines ? worktrees.filter((worktree) => !worktree.isMain).map((worktree) => worktree.path) : [];
@@ -402,6 +404,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         onEditRun: editRun,
         onEditColors: (targets, title) => setRecoloring({ targets, title, at: menu.screen }),
         areas: areaActions,
+        ...(projectMenu ? { project: projectMenu } : {}),
         onSaveAsTemplate: (chosen) => setEditing({ template: draftFromSelection(crypto.randomUUID(), chosen, graph.edges, nodeTitle), isNew: true }),
       })
     : null;

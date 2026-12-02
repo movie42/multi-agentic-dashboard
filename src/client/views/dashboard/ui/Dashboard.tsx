@@ -20,7 +20,7 @@ import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurf
 import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, type FoldedAgents } from "@/client/entities/agent";
 import { SIA_BOT_ID } from "@/common/bots/types";
 import { InputAlerts } from "@/client/widgets/input-alerts";
-import { CommandPalette, QuickMenuButton, type PalettePage } from "@/client/widgets/command-palette";
+import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/command-palette";
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
 import { ProjectCommandHost } from "@/client/features/run-project-command";
 import { FeatureGroup } from "@/client/widgets/feature-group";
@@ -28,7 +28,7 @@ import { FocusChips, FocusToggle } from "@/client/features/focus-projects";
 import { usePendingLaunchStore } from "@/client/features/launch-agent";
 import { boardKeys } from "@/client/entities/board";
 import { tokenKeys } from "@/client/entities/tokens";
-import { ProjectSidebar, type ProjectCounts, type WorktreeCounts } from "@/client/widgets/project-sidebar";
+import { SiaLauncher, type LauncherPage } from "@/client/widgets/sia-launcher";
 import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
@@ -41,18 +41,15 @@ import { AllLaunch } from "./AllLaunch";
 import { useKeyboardNav } from "@/client/shared/lib/useKeyboardNav";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useBoard } from "../model/useBoard";
-import { useSidebarCollapsed } from "../model/useSidebarCollapsed";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
-import { openPageWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
+import { openPageWindow, openWorkspaceWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
 import { WorktreePanel } from "@/client/widgets/worktree-panel";
-import { ProjectCanvas, type CanvasPanel, type CanvasScope } from "@/client/widgets/project-graph";
+import { ProjectCanvas, type CanvasPanel, type CanvasScope, type ProjectMenuActions } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { DocPanel, QuickOpen } from "@/client/widgets/doc-panel";
 import { useFileExplorerStore } from "@/client/features/browse-files";
 import { CanvasColorSync, CanvasItemColorStyle } from "@/client/features/customize-canvas-color";
 import { PromptColorSync } from "@/client/features/customize-prompt-color";
-import { ResizeHandle } from "@/client/shared/ui/ResizeHandle";
-import { paneWidth } from "@/client/shared/lib/paneWidth";
 
 interface SectionProps {
   title: string;
@@ -209,7 +206,6 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const view = asView(viewKeys[0]);
   const [focusKeys, writeFocus] = useStoredList("agent-control:overview-focus");
   const [jump, setJump] = useState<JumpTarget | null>(null);
-  const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const handledJump = useRef<JumpTarget | null>(null);
   const queryClient = useQueryClient();
   const startPendingLaunch = usePendingLaunchStore((state) => state.start);
@@ -383,35 +379,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const visibleFold = foldWorkers(visibleAgents);
   const visibleGroups = groupAgents(visibleFold.top, rest.restOf);
 
-  const allGroups = groupAgents(folded.top, rest.restOf);
   const inputAgents = folded.top.filter(needsInput);
-  const countsByRepo = new Map<string, ProjectCounts>();
-  const bump = (repo: string, key: keyof ProjectCounts) => {
-    const counts = countsByRepo.get(repo) ?? {
-      needsInput: 0,
-      needsMe: 0,
-      working: 0,
-      worktrees: 0,
-    };
-    countsByRepo.set(repo, { ...counts, [key]: counts[key] + 1 });
-  };
-  inputAgents.forEach((agent) => bump(agent.repo, "needsInput"));
-  allGroups.needsMe.forEach((agent) => bump(agent.repo, "needsMe"));
-  allGroups.working.forEach((agent) => bump(agent.repo, "working"));
-  board.worktrees.forEach((worktree) => bump(worktree.repo, "worktrees"));
-  const countsByWorktree = new Map<string, WorktreeCounts>();
-  const bumpWorktree = (worktreeId: string, key: keyof WorktreeCounts) => {
-    const counts = countsByWorktree.get(worktreeId) ?? { needsInput: 0, needsMe: 0, working: 0 };
-    countsByWorktree.set(worktreeId, { ...counts, [key]: counts[key] + 1 });
-  };
-  inputAgents.forEach((agent) => bumpWorktree(agent.worktreeId, "needsInput"));
-  allGroups.needsMe.forEach((agent) => bumpWorktree(agent.worktreeId, "needsMe"));
-  allGroups.working.forEach((agent) => bumpWorktree(agent.worktreeId, "working"));
-  const worktreesByRepo = new Map<string, WorktreeSummary[]>();
-  board.worktrees.forEach((worktree) =>
-    worktreesByRepo.set(worktree.repo, [...(worktreesByRepo.get(worktree.repo) ?? []), worktree]),
-  );
-
   const selectedRepo =
     prefs.selectedRepo && projectByRepo.has(prefs.selectedRepo)
       ? prefs.selectedRepo
@@ -441,7 +409,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const pages: PalettePage[] = [
     {
       key: "all",
-      label: "전체",
+      label: "시아 캔버스",
       ...(focused.size > 0 ? { note: `포커스 ${focused.size}` } : {}),
       active: selectedRepo === null && !onPage,
       counts: allCounts,
@@ -453,32 +421,31 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
   const floatingDocOpen = docOpen && !onCanvas;
+  const launcherPages: LauncherPage[] = [
+    { key: "canvas", label: "캔버스", active: !onPage, run: () => prefs.selectRepo(null) },
+    { key: "todo", label: "할 일", active: prefs.showingTodo, run: prefs.openTodo },
+    { key: "sessions", label: "지난 세션", active: prefs.showingSessions, run: prefs.openSessions },
+    { key: "diff", label: "변경", active: prefs.showingDiff, run: prefs.openDiff },
+  ];
+  const projectMenu: ProjectMenuActions = {
+    open: prefs.selectRepo,
+    openWindow: openWorkspaceWindow,
+    isFocused: (repo) => focused.has(repo),
+    toggleFocus,
+    modeLabel: (repo) => (modeOfRepo(repo) === "company" ? "회사" : "개인"),
+    toggleMode: (repo) => {
+      const project = projectByRepo.get(repo);
+      if (project) prefs.toggleMode(project);
+    },
+    remove: (repo) =>
+      void runAction({ type: "remove-project", repo }).then(() => {
+        if (prefs.selectedRepo === repo) prefs.selectRepo(null);
+        void queryClient.invalidateQueries({ queryKey: boardKeys.all });
+      }),
+  };
 
   return (
-    <div className={`${sidebarCollapsed || pageWindow ? "" : "md:pl-[var(--sidebar-w,18rem)]"} ${floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}`}>
-      {!pageWindow && (
-        <ResizeHandle
-          cssVar="--sidebar-w"
-          storageKey="agent-control:sidebar-width"
-          edge="right"
-          defaultWidth={() => 288}
-          min={200}
-          max={() => Math.min(520, window.innerWidth - (floatingDocOpen ? paneWidth("--doc-panel-w", 0) : 0) - 400)}
-          label="사이드바 크기 조절"
-          className={`fixed inset-y-0 left-[calc(var(--sidebar-w,18rem)-4px)] hidden ${sidebarCollapsed ? "" : "md:flex"}`}
-        />
-      )}
-      {sidebarCollapsed && !pageWindow ? (
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label="사이드바 펼치기"
-          title="사이드바 펼치기 (⌘B)"
-          className="fixed top-3 left-3 z-40 hidden h-8 w-8 items-center justify-center rounded-md text-[16px] text-muted hover:bg-tint hover:text-current md:flex"
-        >
-          »
-        </button>
-      ) : null}
+    <div className={floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}>
       {!onCanvas && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />
@@ -489,19 +456,16 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
       <CanvasColorSync />
       <CanvasItemColorStyle />
       {!pageWindow && (
-        <ProjectSidebar
-          projects={board.projects}
-          countsByRepo={countsByRepo}
-          worktreesByRepo={worktreesByRepo}
-          countsByWorktree={countsByWorktree}
-          quickMenu={<QuickMenuButton counts={menuCounts} />}
-          focused={focused}
-          onToggleFocus={toggleFocus}
-          prefs={prefs}
+        <SiaLauncher
+          counts={menuCounts}
+          siaWorking={sia.bot?.state === "working"}
+          pages={launcherPages}
+          onTalk={prefs.openBot}
+          talking={prefs.showingBot}
+          onQuickMenu={openPalette}
           fetchedAt={board.fetchedAt}
           error={error}
-          collapsed={sidebarCollapsed}
-          onToggleCollapsed={toggleSidebar}
+          rightInset={onCanvas ? "canvas" : floatingDocOpen ? "doc" : null}
         />
       )}
 
@@ -550,7 +514,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             header={
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">전체</h1>
+                  <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">시아 캔버스</h1>
                   <ViewToggle view={view} onChange={(next) => writeView([next])} />
                 </div>
                 <input
@@ -578,6 +542,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             }}
             onOpenElsewhere={prefs.selectWorktree}
             onOpenProject={prefs.selectRepo}
+            projectMenu={projectMenu}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
           />
         ) : selectedRepo === null ? (

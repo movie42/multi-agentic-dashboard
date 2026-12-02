@@ -181,6 +181,26 @@ describe("menuFor", () => {
     expect(labels(items)).toEqual(["모든 세션 고르기", "자동 정리"]);
   });
 
+  it("puts the project menu the sidebar had on a project frame: open, new window, focus, workflow, and removing after a confirm", () => {
+    const project = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "회사", toggleMode: vi.fn(), remove: vi.fn() };
+    const groups = menuFor({ kind: "project", id: "shop" }, context({ project }))?.groups ?? [];
+    const byGroup = Object.fromEntries(groups.map((group) => [group.label, labels(group.items)]));
+    expect(byGroup["열기"]).toEqual(["들어가기", "새 창에서 열기"]);
+    expect(byGroup["정리"]).toEqual(["포커스에 넣기", "워크플로 바꾸기", "모든 세션 고르기", "자동 정리"]);
+    const remove = groups.flatMap((group) => group.items).find((item) => item.label === "프로젝트 목록에서 빼기");
+    expect(remove?.confirm).toBeTruthy();
+    remove?.run();
+    expect(project.remove).toHaveBeenCalledWith("shop");
+    groups.flatMap((group) => group.items).find((item) => item.label === "들어가기")?.run();
+    expect(project.open).toHaveBeenCalledWith("shop");
+  });
+
+  it("gives the frame outside every project no project menu", () => {
+    const project = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "회사", toggleMode: vi.fn(), remove: vi.fn() };
+    const items = menuFor({ kind: "project", id: "" }, context({ project }))?.groups.flatMap((group) => group.items) ?? [];
+    expect(labels(items)).toEqual(["모든 세션 고르기", "자동 정리"]);
+  });
+
   it("offers no colours for a line or the empty canvas", () => {
     expect(menuFor({ kind: "canvas", id: "" }, context())?.colors).toBeUndefined();
   });
