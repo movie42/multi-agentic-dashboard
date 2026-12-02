@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { thisWindowId } from "@/client/entities/agent";
 import { useDocViewerStore } from "@/client/features/view-doc";
+import { CLOSE_EVENT, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { DocPanel } from "./DocPanel";
 
 const DOC = "/w/docs/d/A/index.html";
@@ -189,5 +190,74 @@ describe("DocPanel with a lead tab", () => {
     fireEvent.dragStart(tab, { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
     fireEvent.dragEnd(tab, { ...OUTSIDE, dataTransfer: { dropEffect: "move" } });
     expect(open).toHaveBeenCalled();
+  });
+});
+
+describe("DocPanel on ⌘W", () => {
+  afterEach(() => useDocViewerStore.getState().closeAll());
+
+  const pressClose = () => {
+    let unclaimed = true;
+    act(() => {
+      unclaimed = window.dispatchEvent(new Event(CLOSE_EVENT, { cancelable: true }));
+    });
+    return unclaimed;
+  };
+
+  function renderLead(tab: { closable: boolean }, onClose = vi.fn()) {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DocPanel
+          agents={[]}
+          lead={{
+            tabs: [{ id: "a", label: "결제 API", content: <p>세션 내용</p>, closable: tab.closable }],
+            activeId: "a",
+            onActivate: vi.fn(),
+            onClose,
+            onCollapse: vi.fn(),
+          }}
+        />
+      </QueryClientProvider>,
+    );
+    return onClose;
+  }
+
+  it("closes the document tab in front first", () => {
+    renderHook(() => useCloseShortcut());
+    useDocViewerStore.getState().open(DOC);
+    const onClose = renderLead({ closable: true });
+    expect(pressClose()).toBe(false);
+    expect(useDocViewerStore.getState().tabs).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes the session tab in front through the host", () => {
+    renderHook(() => useCloseShortcut());
+    const onClose = renderLead({ closable: true });
+    expect(pressClose()).toBe(false);
+    expect(onClose).toHaveBeenCalledWith("a");
+  });
+
+  it("leaves ⌘W to the window when the tab in front cannot close", () => {
+    renderHook(() => useCloseShortcut());
+    const onClose = renderLead({ closable: false });
+    expect(pressClose()).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes the floating panel's documents one at a time", () => {
+    renderHook(() => useCloseShortcut());
+    useDocViewerStore.getState().open(DOC);
+    useDocViewerStore.getState().open("/w/docs/d/B/index.html");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DocPanel agents={[]} />
+      </QueryClientProvider>,
+    );
+    expect(pressClose()).toBe(false);
+    expect(useDocViewerStore.getState().tabs).toHaveLength(1);
+    expect(pressClose()).toBe(false);
+    expect(useDocViewerStore.getState().tabs).toHaveLength(0);
+    expect(pressClose()).toBe(true);
   });
 });

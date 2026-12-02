@@ -35,12 +35,13 @@ import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
 import { StageBoard } from "@/client/widgets/stage-board";
-import { BotChat, BotPage, closeSiaPanel, openSiaPanel, toggleSiaPanel, useSiaPanelOpen, useSiaPanelShortcut, type ThreadSlots } from "@/client/widgets/bot-page";
+import { BotChat, BotPage, closeSiaPanel, openSiaPanel, toggleSiaPanel, useSiaPanelCloseLayer, useSiaPanelOpen, useSiaPanelShortcut, type ThreadSlots } from "@/client/widgets/bot-page";
 import { TodoBoardPage } from "@/client/widgets/todo-board";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
 import { AllLaunch } from "./AllLaunch";
 import { useKeyboardNav } from "@/client/shared/lib/useKeyboardNav";
+import { useCloseLayer, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useBoard } from "../model/useBoard";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
@@ -179,6 +180,17 @@ function agentMatches(
 }
 
 
+interface SiaCloseLayerProps {
+  onCanvas: boolean;
+  fullScreen: boolean;
+}
+
+/** Hooks 시아's panel into ⌘W from below the board's loading return, where the canvas is known. */
+function SiaCloseLayer(props: SiaCloseLayerProps) {
+  useSiaPanelCloseLayer(props);
+  return null;
+}
+
 export function DashboardLoading() {
   return (
     <main className="flex flex-col items-start gap-4 px-12 py-14 text-[14px] text-muted">
@@ -290,6 +302,8 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const siaOpen = useSiaPanelOpen();
   useSiaPanelShortcut(() => prefs.showingBot);
   const [conductorIn, setConductorIn] = useState<WorktreeSummary | null>(null);
+  useCloseShortcut();
+  useCloseLayer(conductorIn !== null, () => setConductorIn(null));
   const arrivingAgents = board?.agents ?? null;
   useEffect(() => {
     if (!arrivingAgents) return;
@@ -553,6 +567,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           </div>
         </div>
       )}
+      <SiaCloseLayer onCanvas={onCanvas} fullScreen={prefs.showingBot} />
       <ProjectCommandHost />
       <RemoveWorktreeHost />
       <PromptColorSync />

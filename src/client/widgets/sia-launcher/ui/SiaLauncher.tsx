@@ -8,6 +8,7 @@ import { AppStatusPanel } from "@/client/features/apply-app";
 import { CanvasColorPanel } from "@/client/features/customize-canvas-color";
 import { PromptColorPanel } from "@/client/features/customize-prompt-color";
 import { ImportProject } from "@/client/features/import-project";
+import { useCloseLayer } from "@/client/shared/lib/closeLayers";
 import { formatClock } from "@/client/shared/lib/format";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
@@ -101,6 +102,7 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
   const root = useRef<HTMLDivElement>(null);
   const corner = dragCorner ?? parseCorner(stored[0]);
   const waiting = counts.needsInput + counts.needsMe;
+  useCloseLayer(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;

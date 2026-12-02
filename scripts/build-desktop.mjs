@@ -63,6 +63,7 @@ for (const file of readdirSync(path.join(root, runtimeDir))) {
   }
 }
 cpSync(path.join(root, "desktop", "main.mjs"), path.join(stage, "main.mjs"));
+cpSync(path.join(root, "desktop", "pageShortcut.mjs"), path.join(stage, "pageShortcut.mjs"));
 cpSync(path.join(root, "desktop", "preload.cjs"), path.join(stage, "preload.cjs"));
 
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));

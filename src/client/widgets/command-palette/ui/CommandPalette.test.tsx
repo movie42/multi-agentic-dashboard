@@ -1,7 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardSnapshot } from "@/common/board/types";
+import { CLOSE_EVENT, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { agentCard, worktreeSummary } from "../../../../../test/fixtures";
 import { closePalette } from "../model/paletteStore";
 import { CommandPalette, type PalettePage } from "./CommandPalette";
@@ -50,6 +51,18 @@ describe("quick menu", () => {
     expect(within(sia).getByText("3", { selector: "[data-working]" })).toBeTruthy();
     await userEvent.click(sia);
     expect(run).toHaveBeenCalledWith("bot");
+  });
+
+  it("closes on ⌘W instead of the window", async () => {
+    renderHook(() => useCloseShortcut());
+    render(<CommandPalette board={board} pages={pages(vi.fn())} onSelectRepo={vi.fn()} onSelectWorktree={vi.fn()} />);
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    let unclaimed = true;
+    act(() => {
+      unclaimed = window.dispatchEvent(new Event(CLOSE_EVENT, { cancelable: true }));
+    });
+    expect(unclaimed).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "퀵메뉴" })).toBeNull();
   });
 });
 

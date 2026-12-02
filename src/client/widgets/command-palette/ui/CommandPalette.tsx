@@ -5,6 +5,7 @@ import type { AgentCard, BoardSnapshot, WorktreeSummary } from "@/common/board/t
 import { AttentionCounts, AttentionDot, openedBy, openedByLabel, shellStatusOf, StateBadge, type AttentionTally } from "@/client/entities/agent";
 import { requestCommandManage, requestCommandRun, useAllProjectCommands } from "@/client/entities/project-commands";
 import { openAncestors } from "@/client/shared/lib/openAncestors";
+import { useCloseLayer } from "@/client/shared/lib/closeLayers";
 import { closePalette, openPalette, usePaletteOpen } from "../model/paletteStore";
 
 /** A screen of the app the quick menu moves to, with the sessions it counts. */
@@ -98,6 +99,7 @@ function PaletteDialog({ board, pages, onSelectRepo, onSelectWorktree, currentWo
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  useCloseLayer(true, closePalette);
   const commandsByProject = useAllProjectCommands();
 
   useEffect(() => {
