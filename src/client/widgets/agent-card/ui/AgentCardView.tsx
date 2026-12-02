@@ -483,7 +483,7 @@ export function AgentCardView({
         </div>
       )}
 
-      {agent.orchestration && terminalHandle && <OrchestrationPanel agentId={agent.id} terminalHandle={terminalHandle} orchestration={agent.orchestration} />}
+      {agent.orchestration && terminalHandle && <OrchestrationPanel agentId={agent.id} terminalHandle={terminalHandle} worktreePath={agent.worktreePath} orchestration={agent.orchestration} />}
 
       {agent.permission && terminalHandle && (
         <div data-jump-focus data-waiting-ask className="rounded-[10px] transition-shadow data-[jumped]:shadow-[0_0_0_3px_var(--st-ask)]">

@@ -122,24 +122,36 @@ function PausedLinkRow({ link }: PausedLinkRowProps) {
 
 interface ConductorWorkersProps {
   conductorId: string;
+  /** Where a session added with 추가 opens; null where none may be added (sia's own folder). */
+  addIn: string | null;
 }
 
-function ConductorWorkers({ conductorId }: ConductorWorkersProps) {
+function ConductorWorkers({ conductorId, addIn }: ConductorWorkersProps) {
   // The dashboard already polls the board; this only reads the shared cache.
   const { data: board } = useQuery({ ...boardQueryOptions(), refetchInterval: false });
+  const { run } = useAction();
   const workersOf = (id: string) => (board?.agents ?? []).filter((agent) => agent.parentId === id);
-  return <ConductedSessions workers={workersOf(conductorId)} workersOf={workersOf} />;
+  return (
+    <ConductedSessions
+      workers={workersOf(conductorId)}
+      workersOf={workersOf}
+      onCloseSession={(terminalHandle) => run({ type: "close-terminal", terminalHandle })}
+      {...(addIn ? { onAddSession: () => run({ type: "launch-agent", worktreePath: addIn, prompt: "", link: { from: conductorId, kind: "delegate" } }) } : {})}
+    />
+  );
 }
 
 interface OrchestrationPanelProps {
   /** The session this card shows, which is the conductor id when it is one. */
   agentId: string;
   terminalHandle: string;
+  /** The session's worktree, where a session the conductor is given opens. */
+  worktreePath: string;
   orchestration: SessionOrchestration;
 }
 
 /** What a person must see or settle on a session's card: its conductor role and workers, a worktree request, stopped lines. */
-export function OrchestrationPanel({ agentId, terminalHandle, orchestration }: OrchestrationPanelProps) {
+export function OrchestrationPanel({ agentId, terminalHandle, worktreePath, orchestration }: OrchestrationPanelProps) {
   const { conductor, links } = orchestration;
   const paused = links.filter((link) => link.paused);
   if (!conductor && paused.length === 0) return null;
@@ -150,7 +162,7 @@ export function OrchestrationPanel({ agentId, terminalHandle, orchestration }: O
           {conductor.bot ? `최상위 · 지휘자에게 일을 맡겨요 (${reachOf(conductor)})` : `지휘자 · ${SCOPE_LABEL[conductor.scope.kind]} (${reachOf(conductor)})`}
         </p>
       )}
-      {conductor && <ConductorWorkers conductorId={agentId} />}
+      {conductor && <ConductorWorkers conductorId={agentId} addIn={conductor.bot ? null : worktreePath} />}
       {conductor?.projectRequest && <ProjectRequestRow key={conductor.projectRequest.id} terminalHandle={terminalHandle} request={conductor.projectRequest} />}
       {conductor?.worktreeRequest && <WorktreeRequestRow key={conductor.worktreeRequest.id} terminalHandle={terminalHandle} request={conductor.worktreeRequest} />}
       {paused.map((link) => (
