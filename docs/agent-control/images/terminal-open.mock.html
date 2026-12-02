@@ -5,8 +5,8 @@
 <title>터미널 여는 곳 초안</title>
 <link rel="stylesheet" href="sia-canvas.mock.css">
 <style>
-  .scrim { position: absolute; inset: 52px 0 0 0; background: rgba(0,0,0,.55); }
-  .pal { position: absolute; left: 300px; top: 110px; width: 640px; border-radius: 14px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--hair), 0 24px 64px rgba(0,0,0,.6); overflow: hidden; }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+  .pal { position: absolute; left: 260px; top: 90px; width: 640px; border-radius: 14px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--hair), 0 24px 64px rgba(0,0,0,.6); overflow: hidden; }
   .pal .q { padding: 16px 18px; font-size: 15px; border-bottom: 1px solid var(--hair); display: flex; gap: 10px; align-items: center; }
   .pal .q .cur { width: 1.5px; height: 18px; background: var(--fg); }
   .pal .q .hint { margin-left: auto; font: 500 11px/1 var(--font-mono); color: var(--faint); }
@@ -24,32 +24,12 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <span class="brand">Agent Control</span>
-  <nav class="tabs">
-    <span class="tab on">캔버스</span>
-    <span class="tab">할 일 <span class="n">3</span></span>
-    <span class="tab">지난 세션</span>
-    <span class="tab">변경</span>
-  </nav>
-  <span class="crumb"><a>시아 캔버스</a> › <b>compose-app</b></span>
-  <div class="right">
-    <span class="meter">토큰 <b>1.2M</b> · 5시간 <b>38%</b></span>
-    <span class="tbtn" style="color:var(--fg)" data-node="open-button">+ 열기</span>
-    <span class="tbtn">퀵 메뉴 <kbd>⌘K</kbd></span>
-    <span class="tbtn sia"><span class="dot"></span>시아 <kbd>⌘J</kbd></span>
-  </div>
-</header>
+<div class="chead" style="left:28px;top:20px;z-index:1">
+  <div class="crumb"><a>시아 캔버스</a> › <b>compose-app</b></div>
+</div>
 <div class="canvas"></div>
 <div class="scrim"></div>
 
-<div class="menu" data-node="open-menu">
-  <div class="cap">compose-app · feat/APP-512 에서</div>
-  <div class="it"><span class="ic s">◆</span>새 세션<span class="sub">N</span></div>
-  <div class="it"><span class="ic">▮</span>터미널<span class="sub">T</span></div>
-  <div class="it"><span class="ic p">◇</span>지휘자<span class="sub">C</span></div>
-  <div class="it"><span class="ic p">⋯</span>다른 워크트리 고르기…</div>
-</div>
 
 <div class="pal" data-node="palette">
   <div class="q">터미널<span class="cur"></span><span class="hint">↑↓ 고르기 · ⏎ 열기 · ⌘⏎ 새 창</span></div>
@@ -71,5 +51,21 @@
     <div class="it"><span class="ic p">□</span>할 일<span class="k">⌘2</span></div>
   </div>
 </div>
+<div class="pop" style="right:24px;bottom:92px" data-node="fab-menu">
+  <div class="it sia on" data-node="fab-chat">시아와 대화<span class="sub">⌘J</span></div>
+  <div class="cap">화면</div>
+  <div class="row" data-node="fab-pages"><span class="on">캔버스</span><span>할 일 3</span><span>지난 세션</span><span>변경</span></div>
+  <div class="cap" data-node="open-menu">열기 · compose-app › feat/APP-512</div>
+  <div class="it">◆ 새 세션<span class="sub">N</span></div>
+  <div class="it" style="color:#8abeb7">▮ 터미널<span class="sub">T</span></div>
+  <div class="it">◇ 지휘자<span class="sub">C</span></div>
+  <div class="it">퀵 메뉴<span class="sub">⌘K</span></div>
+  <div class="it">⋯ 설정 · 프로젝트 가져오기 · 색</div>
+  <div class="meter2">토큰 1.2M · 5시간 38%</div>
+</div>
+<div class="fab" style="right:24px;bottom:24px" data-node="open-button">S<span class="badge">2</span><span class="live"></span></div>
+<span class="corner" style="left:16px;top:16px;border-right:0;border-bottom:0"></span>
+<span class="corner" style="right:16px;top:16px;border-left:0;border-bottom:0"></span>
+<span class="corner" style="left:16px;bottom:16px;border-right:0;border-top:0"></span>
 </body>
 </html>

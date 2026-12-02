@@ -6,30 +6,18 @@
 <link rel="stylesheet" href="sia-canvas.mock.css">
 </head>
 <body>
-<header class="top">
-  <span class="brand">Agent Control</span>
-  <nav class="tabs">
-    <span class="tab on">캔버스</span>
-    <span class="tab">할 일 <span class="n">3</span></span>
-    <span class="tab">지난 세션</span>
-    <span class="tab">변경</span>
-  </nav>
-  <span class="crumb" data-node="crumb"><a>시아 캔버스</a> › <b>compose-app</b></span>
-  <div class="right">
-    <span class="meter">토큰 <b>1.2M</b> · 5시간 <b>38%</b></span>
-    <span class="tbtn">+ 열기</span>
-    <span class="tbtn">퀵 메뉴 <kbd>⌘K</kbd></span>
-    <span class="tbtn sia"><span class="dot"></span>시아 <kbd>⌘J</kbd></span>
-  </div>
-</header>
+<div class="chead" style="left:28px;top:20px">
+  <div class="crumb" data-node="crumb"><a>시아 캔버스</a> › <b>compose-app</b></div>
+  <div class="stats">세션 <b>5</b> <span class="t-ask">내 차례 <b>1</b></span> <span class="t-now">작업 중 <b>3</b></span> <span>터미널 <b>2</b></span></div>
+</div>
 
 <div class="canvas"></div>
-<div class="ctools" style="left:24px;top:66px">
+<div class="ctools" style="left:440px;top:22px">
   <span class="tool">+ 세션</span><span class="tool">잇기</span><span class="tool">규칙</span><span class="tool">영역</span><span class="tool">워크트리 관계</span><span class="tool">자동 정리</span>
 </div>
 
 <!-- Sia stand-in -->
-<div class="sia-ghost" style="left:381px;top:110px;width:260px" data-node="sia-ghost">
+<div class="sia-ghost" style="left:381px;top:90px;width:260px" data-node="sia-ghost">
   <span class="face">S</span>
   <div><div class="nm">시아</div><div class="sub">이 프로젝트에서 지휘 1 · 터미널 1</div></div>
 </div>
@@ -85,12 +73,12 @@
 </div>
 
 <svg class="edges">
-  <path class="e-sia" d="M511,166 L511,214"/>
+  <path class="e-sia" d="M511,146 L511,214"/>
   <path class="e-delegate" d="M450,330 C450,370 156,370 156,408"/>
   <path class="e-delegate" d="M520,330 C520,370 370,370 370,408"/>
-  <path class="e-term" d="M626,140 C700,140 700,500 600,500 C540,500 480,540 470,552"/>
+  <path class="e-term" d="M641,120 C700,120 700,500 600,500 C540,500 480,540 470,552"/>
 </svg>
-<span class="pill sia" style="left:511px;top:190px">맡김</span>
+<span class="pill sia" style="left:511px;top:180px">맡김</span>
 <span class="pill sia" style="left:700px;top:300px">터미널</span>
 
 <!-- Right panel -->
@@ -117,5 +105,6 @@
     <div class="foot"><span class="btn">새 창</span><span class="btn">워크트리 목록</span><span class="btn">셸 터미널</span></div>
   </div>
 </aside>
+<div class="fab" style="left:984px;bottom:24px" data-node="fab">S<span class="badge">2</span><span class="live"></span></div>
 </body>
 </html>

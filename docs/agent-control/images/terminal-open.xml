@@ -1,8 +1,11 @@
 <frame id="terminal-open" name="터미널 여는 곳 초안" x="0" y="0" width="1440" height="900">
-  <node id="open-button" name="open-button" x="1194" y="13" width="56" height="26"/>
-  <node id="open-menu" name="open-menu" x="1014" y="50" width="230" height="182"/>
-  <node id="palette" name="palette" x="300" y="110" width="640" height="470"/>
-  <node id="pal-terminal" name="pal-terminal" x="300" y="166" width="640" height="188"/>
-  <node id="pal-running" name="pal-running" x="300" y="354" width="640" height="113"/>
-  <node id="pal-pages" name="pal-pages" x="300" y="467" width="640" height="113"/>
+  <node id="palette" name="palette" x="260" y="90" width="640" height="470"/>
+  <node id="pal-terminal" name="pal-terminal" x="260" y="146" width="640" height="188"/>
+  <node id="pal-running" name="pal-running" x="260" y="334" width="640" height="113"/>
+  <node id="pal-pages" name="pal-pages" x="260" y="447" width="640" height="113"/>
+  <node id="fab-menu" name="fab-menu" x="1148" y="469" width="268" height="339"/>
+  <node id="fab-chat" name="fab-chat" x="1154" y="475" width="256" height="35"/>
+  <node id="fab-pages" name="fab-pages" x="1154" y="535" width="256" height="38"/>
+  <node id="open-menu" name="open-menu" x="1154" y="573" width="256" height="26"/>
+  <node id="open-button" name="open-button" x="1360" y="820" width="56" height="56"/>
 </frame>

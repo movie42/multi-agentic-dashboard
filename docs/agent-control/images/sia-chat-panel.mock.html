@@ -5,10 +5,10 @@
 <title>시아 채팅 패널 초안</title>
 <link rel="stylesheet" href="sia-canvas.mock.css">
 <style>
-  .board { position: absolute; left: 0; top: 52px; width: 1016px; height: 848px; background: var(--bg); padding: 24px 28px; }
+  .board { position: absolute; left: 0; top: 0; width: 1016px; height: 900px; background: var(--bg); padding: 24px 28px; }
   .board h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
   .cols { margin-top: 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-  .col { background: var(--tint); border-radius: 12px; padding: 12px; box-shadow: inset 0 0 0 1px var(--hair); height: 700px; display: flex; flex-direction: column; gap: 8px; }
+  .col { background: var(--tint); border-radius: 12px; padding: 12px; box-shadow: inset 0 0 0 1px var(--hair); height: 780px; display: flex; flex-direction: column; gap: 8px; }
   .col h3 { font: 600 11px/1 var(--font-mono); color: var(--muted); letter-spacing: .06em; margin-bottom: 4px; }
   .card { background: var(--tint-2); border-radius: 9px; padding: 10px; font-size: 12.5px; box-shadow: inset 0 0 0 1px var(--hair); }
   .card .mono { font-size: 10px; color: var(--faint); display: block; margin-bottom: 4px; }
@@ -16,21 +16,6 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <span class="brand">Agent Control</span>
-  <nav class="tabs">
-    <span class="tab">캔버스</span>
-    <span class="tab on">할 일 <span class="n">3</span></span>
-    <span class="tab">지난 세션</span>
-    <span class="tab">변경</span>
-  </nav>
-  <div class="right">
-    <span class="meter">토큰 <b>1.2M</b> · 5시간 <b>38%</b></span>
-    <span class="tbtn">+ 열기</span>
-    <span class="tbtn">퀵 메뉴 <kbd>⌘K</kbd></span>
-    <span class="tbtn sia on" data-node="sia-button">시아 <kbd>⌘J</kbd></span>
-  </div>
-</header>
 
 <section class="board">
   <h1>할 일</h1>
@@ -61,5 +46,6 @@
     <div class="composer" data-node="composer">시아에게 말하기…<span class="send">⏎ 보내기</span></div>
   </div>
 </aside>
+<div class="fab" style="left:944px;bottom:24px" data-node="fab">S<span class="live"></span></div>
 </body>
 </html>

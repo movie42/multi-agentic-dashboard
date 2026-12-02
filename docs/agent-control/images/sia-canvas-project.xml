@@ -1,12 +1,13 @@
 <frame id="sia-canvas-project" name="시아 캔버스 · 프로젝트 안 초안" x="0" y="0" width="1440" height="900">
-  <node id="crumb" name="crumb" x="389" y="20" width="162" height="12"/>
-  <node id="sia-ghost" name="sia-ghost" x="381" y="110" width="260" height="55"/>
+  <node id="crumb" name="crumb" x="28" y="20" width="220" height="20"/>
+  <node id="sia-ghost" name="sia-ghost" x="381" y="90" width="260" height="55"/>
   <node id="conductor-p" name="conductor-p" x="397" y="214" width="228" height="121"/>
   <node id="lane" name="lane" x="32" y="360" width="640" height="270"/>
   <node id="worker-sel" name="worker-sel" x="270" y="408" width="200" height="93"/>
   <node id="terminal-p" name="terminal-p" x="56" y="520" width="414" height="65"/>
   <node id="human-session" name="human-session" x="724" y="408" width="282" height="93"/>
-  <node id="panel" name="panel" x="1056" y="52" width="384" height="848"/>
-  <node id="opened-by" name="opened-by" x="1077" y="174" width="343" height="58"/>
-  <node id="panel-todo" name="panel-todo" x="1077" y="246" width="343" height="88"/>
+  <node id="panel" name="panel" x="1056" y="0" width="384" height="900"/>
+  <node id="opened-by" name="opened-by" x="1077" y="122" width="343" height="58"/>
+  <node id="panel-todo" name="panel-todo" x="1077" y="194" width="343" height="88"/>
+  <node id="fab" name="fab" x="984" y="820" width="56" height="56"/>
 </frame>

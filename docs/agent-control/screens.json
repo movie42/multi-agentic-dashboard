@@ -529,14 +529,14 @@
       "markers": [
         {
           "id": "S31",
-          "section": "상단 막대",
-          "node": "topbar-tabs",
-          "kind": "pending",
-          "title": "화면 탭",
+          "section": "떠 있는 버튼",
+          "node": "fab",
+          "kind": "action",
+          "title": "떠 있는 시아 버튼",
           "field": "—",
-          "rule": "사이드 메뉴 대신 맨 위 막대에 캔버스 · 할 일 · 지난 세션 · 변경 탭이 항상 보여요. 퀵 메뉴의 화면 묶음도 그대로 남아요.",
-          "note": "사이드 메뉴의 프로젝트 목록을 없애기로 함(12/02). 자리는 [[sia-canvas#R1-Q1]]",
-          "side": "bottom"
+          "rule": "사이드 메뉴와 맨 위 막대 없이, 화면 위에 둥근 시아 버튼 하나가 떠 있어요. 끌어 옮기면 가까운 네 귀퉁이 중 하나에 붙고, 귀퉁이 말고는 머물지 않아요. 고른 귀퉁이는 기억해요. 누르면 버튼 메뉴 [[S54]]가 펼쳐져요. 내 차례 수를 배지로, 시아가 일하는 중이면 파란 점을 붙여요.",
+          "note": "[[sia-canvas#R1-Q1]]. 아이콘 모양은 sia 리브랜딩 때 바꿔요",
+          "side": "left"
         },
         {
           "id": "S32",
@@ -564,11 +564,11 @@
           "id": "S34",
           "section": "캔버스",
           "node": "frame-head",
-          "kind": "pending",
+          "kind": "action",
           "title": "프로젝트 틀",
           "field": "<code>projects[].repo</code>",
           "rule": "프로젝트마다 틀 하나. 시아가 연 것과 사람이 연 것이 모두 자기 프로젝트 틀 안에 놓이고, '들어가기'를 누르면 프로젝트 안 캔버스로 가요.",
-          "note": "배치 방식은 [[sia-canvas#R1-Q2]]"
+          "note": "틀 안 배치로 정함 [[sia-canvas#R1-Q2]]"
         },
         {
           "id": "S35",
@@ -618,11 +618,11 @@
           "id": "S39",
           "section": "캔버스",
           "node": "people",
-          "kind": "pending",
+          "kind": "server",
           "title": "사람이 연 세션",
           "field": "<code>delegate</code> 링크 없는 세션",
-          "rule": "시아와 선으로 잇지 않고 자기 프로젝트 틀 안에 둬요.",
-          "note": "보이는 크기는 [[sia-canvas#R1-Q3]]",
+          "rule": "시아가 연 것과 같은 크기 상자로 자기 프로젝트 틀 안에 놓여요. 시아와 잇는 선만 없어요.",
+          "note": "큰 상자로 정함 [[sia-canvas#R1-Q3]]",
           "side": "right"
         },
         {
@@ -645,6 +645,17 @@
           "field": "<code>agent-control:overview-view</code>",
           "rule": "맨 위 캔버스에서 지금의 '차례' · '단계' 목록 보기로 바꿀 수 있어요.",
           "note": "<code>Dashboard.tsx:110-141</code> <code>ViewToggle</code> 재사용",
+          "side": "bottom"
+        },
+        {
+          "id": "S59",
+          "section": "캔버스 머리글",
+          "node": "tally",
+          "kind": "format",
+          "title": "전체 세션 집계",
+          "field": "<code>agents[].state</code>",
+          "rule": "캔버스 왼쪽 위에 세션 · 내 차례 · 작업 중 · 터미널 수를 지금 캔버스 머리글과 같은 방식으로 보여요.",
+          "note": "지금과 똑같이 하기로 함 [[sia-canvas#R1-Q3]]",
           "side": "right"
         }
       ],
@@ -703,12 +714,12 @@
       "markers": [
         {
           "id": "S42",
-          "section": "상단 막대",
+          "section": "캔버스 머리글",
           "node": "crumb",
           "kind": "action",
           "title": "경로",
           "field": "—",
-          "rule": "'시아 캔버스 › 프로젝트'. 앞부분을 누르면 맨 위 캔버스로 돌아가요.",
+          "rule": "캔버스 왼쪽 위에 '시아 캔버스 › 프로젝트'. 앞부분을 누르면 맨 위 캔버스로 돌아가요.",
           "note": "사이드 메뉴의 프로젝트 줄을 대신해요",
           "side": "bottom"
         },
@@ -727,11 +738,11 @@
           "id": "S44",
           "section": "캔버스",
           "node": "lane",
-          "kind": "pending",
+          "kind": "action",
           "title": "워크트리 묶음",
           "field": "<code>worktrees[]</code>",
-          "rule": "워크트리마다 묶음. 세션과 터미널이 그 안에 놓여요.",
-          "note": "머리글을 누를 때 동작은 [[sia-canvas#R1-Q4]]",
+          "rule": "워크트리마다 묶음. 세션과 터미널이 그 안에 놓여요. 머리글을 누르면 캔버스에서 그 묶음을 고르고, 머리글 끝의 '목록으로'를 누르면 지금의 워크트리 목록 화면으로 가요.",
+          "note": "목록 화면을 남기기로 함 [[sia-canvas#R1-Q4]]",
           "side": "left"
         },
         {
@@ -785,6 +796,12 @@
           "state": "시아가 이 프로젝트에 연 것 없음",
           "when": "이 프로젝트 cwd 아래 시아 자식이 없을 때",
           "shows": "시아 자리표를 흐리게, 선 없이"
+        },
+        {
+          "id": "X26",
+          "state": "오른쪽 패널이 열려 있을 때",
+          "when": "버튼이 오른쪽 귀퉁이에 붙어 있고 패널을 열었을 때",
+          "shows": "버튼이 패널 왼쪽 가장자리로 비켜 패널 입력창을 가리지 않아요"
         }
       ]
     },
@@ -796,31 +813,31 @@
       "metadata": "images/sia-chat-panel.xml",
       "entry": [
         {
-          "text": "어느 화면에서나 맨 위 막대 시아 버튼 · ⌘J · 시아 노드",
+          "text": "어느 화면에서나 버튼 메뉴 '시아와 대화' · ⌘J · 시아 노드",
           "at": "src/client/views/dashboard/ui/Dashboard.tsx"
         }
       ],
       "markers": [
         {
           "id": "S49",
-          "section": "상단 막대",
-          "node": "sia-button",
+          "section": "떠 있는 버튼",
+          "node": "fab",
           "kind": "action",
-          "title": "시아 버튼",
+          "title": "패널을 여는 길",
           "field": "<code>botTeam(...).bot.state</code>",
-          "rule": "어느 화면에서나 시아 버튼이나 ⌘J로 시아 채팅 패널을 열고 닫아요. 시아가 일하는 중이면 파란 점이 붙어요.",
+          "rule": "버튼 메뉴의 '시아와 대화'나 ⌘J로 어느 화면에서나 패널을 열고 닫아요. 패널이 열리면 오른쪽 귀퉁이에 붙은 버튼은 패널 왼쪽 가장자리로 비켜요.",
           "note": "⌘J는 추정: 지금 앱에 같은 단축키가 없어요(<code>CommandPalette.tsx:71-81</code>)",
-          "side": "bottom"
+          "side": "top"
         },
         {
           "id": "S50",
           "section": "패널",
           "node": "sia-panel",
-          "kind": "pending",
+          "kind": "format",
           "title": "시아 채팅 패널",
           "field": "<code>BotPage</code> 대화 탭",
-          "rule": "지금 시아 화면의 대화 탭을 패널 크기로 보여요. 주제 칩 · 검색 · 보고 묶음이 그대로 들어가요.",
-          "note": "<code>BotPage</code>는 화면 크기를 전제로 짜여 있어요(<code>BotPage.tsx:105</code>, <code>AgentCardView.tsx:60-67</code>). 캔버스 패널과의 관계는 [[sia-canvas#R1-Q5]]",
+          "rule": "지금 시아 화면의 대화 탭을 패널 크기로 보여요. 주제 칩 · 검색 · 보고 묶음이 그대로 들어가요. 캔버스에서는 오른쪽 패널 맨 앞의 고정 '시아' 탭이고, 캔버스 밖 화면에서는 같은 자리 · 같은 폭의 패널 하나예요.",
+          "note": "[[sia-canvas#R1-Q5]]. <code>BotPage</code>는 화면 크기를 전제로 짜여 있어요(<code>BotPage.tsx:105</code>, <code>AgentCardView.tsx:60-67</code>)",
           "side": "left"
         },
         {
@@ -875,26 +892,26 @@
     {
       "id": "terminal-open",
       "title": "터미널 · 세션 여는 곳",
-      "figma": "Figma 없음 · HTML 초안 images/terminal-open.mock.html (샘플 데이터)",
+      "figma": "Figma 없음 · HTML 초안 images/terminal-open.mock.html (퀵 메뉴와 버튼 메뉴를 한 장에 함께, 샘플 데이터)",
       "image": "images/terminal-open.png",
       "metadata": "images/terminal-open.xml",
       "entry": [
         {
-          "text": "⌘K 퀵 메뉴, 맨 위 막대 '+ 열기'",
+          "text": "⌘K 퀵 메뉴, 떠 있는 시아 버튼 메뉴",
           "at": "src/client/widgets/command-palette/ui/CommandPalette.tsx"
         }
       ],
       "markers": [
         {
           "id": "S54",
-          "section": "상단 막대",
-          "node": "open-button",
+          "section": "떠 있는 버튼",
+          "node": "fab-menu",
           "kind": "action",
-          "title": "+ 열기",
+          "title": "버튼 메뉴",
           "field": "—",
-          "rule": "어느 화면에서나 새 세션 · 터미널 · 지휘자를 여는 메뉴를 펼쳐요.",
-          "note": "지금 '+ 세션'은 캔버스 도구 막대에만 있어요(<code>GraphToolbar.tsx:57-102</code>)",
-          "side": "bottom"
+          "rule": "버튼 위로 펼쳐져요: 시아와 대화(⌘J) · 화면(캔버스 · 할 일 · 지난 세션 · 변경) · 열기(새 세션 · 터미널 · 지휘자) · 퀵 메뉴(⌘K) · 설정(프로젝트 가져오기 · 앱 상태 · 색) · 토큰/사용량. 버튼이 붙은 귀퉁이 쪽으로 펼쳐져요.",
+          "note": "메뉴에 넣는 항목은 사이드 메뉴 · 맨 위 막대에 있던 것을 옮긴 추정 [[sia-canvas#R1-Q1]]",
+          "side": "left"
         },
         {
           "id": "S55",
@@ -931,13 +948,24 @@
         },
         {
           "id": "S58",
-          "section": "열기 메뉴",
+          "section": "떠 있는 버튼",
           "node": "open-menu",
           "kind": "action",
-          "title": "열기 메뉴",
+          "title": "열기 묶음",
           "field": "—",
-          "rule": "새 세션(N) · 터미널(T) · 지휘자(C). 지금 보는 프로젝트 · 워크트리가 대상이고, '다른 워크트리 고르기'로 대상만 바꿔요. 맨 위 캔버스에서는 워크트리 고르기가 먼저 나와요.",
+          "rule": "새 세션(N) · 터미널(T) · 지휘자(C). 지금 보는 프로젝트 · 워크트리가 대상이고, 맨 위 캔버스에서는 워크트리 고르기가 먼저 나와요.",
           "note": "—",
+          "side": "left"
+        },
+        {
+          "id": "S60",
+          "section": "떠 있는 버튼",
+          "node": "fab-pages",
+          "kind": "action",
+          "title": "화면 이동",
+          "field": "<code>useWorkspacePrefs</code>",
+          "rule": "버튼 메뉴 안의 화면 줄. 지금 화면이 칠해져 있고, 누르면 그 화면으로 가요.",
+          "note": "[[sia-canvas#R1-Q1]]",
           "side": "left"
         }
       ],
