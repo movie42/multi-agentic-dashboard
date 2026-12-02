@@ -684,6 +684,11 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             everyAgent={board.agents}
             onOpenElsewhere={prefs.selectWorktree}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
+            sia={sia.bot}
+            onOpenSia={prefs.openBot}
+            onOpenCard={openCard}
+            onOpenAll={() => prefs.selectRepo(null)}
+            onOpenCanvas={() => prefs.selectRepo(selectedRepo)}
           />
         )}
       </main>
@@ -721,6 +726,14 @@ interface ProjectViewProps {
   everyAgent: AgentCard[];
   onOpenElsewhere: (repo: string, worktreeId: string) => void;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
+  /** 시아's session, or null while she sleeps; drawn as a dashed spot over the project. */
+  sia: AgentCard | null;
+  onOpenSia: () => void;
+  onOpenCard: (cardId: string) => void;
+  /** Back to the 시아 canvas over every project. */
+  onOpenAll: () => void;
+  /** Back to this project's canvas from a worktree's list. */
+  onOpenCanvas: () => void;
 }
 
 function ProjectView({
@@ -742,6 +755,11 @@ function ProjectView({
   everyAgent,
   onOpenElsewhere,
   renderPanel,
+  sia,
+  onOpenSia,
+  onOpenCard,
+  onOpenAll,
+  onOpenCanvas,
 }: ProjectViewProps) {
   const { ordered } = useWorktreeOrder(repo, worktrees);
   const worktree =
@@ -786,9 +804,26 @@ function ProjectView({
     />
   ) : null;
 
+  const crumbAll = (
+    <button type="button" onClick={onOpenAll} className="font-semibold text-muted hover:text-fg hover:underline">
+      시아 캔버스
+    </button>
+  );
   const header = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-      <span className="font-semibold text-fg">{repo}</span>
+      <span className="flex items-center gap-1.5">
+        {crumbAll}
+        <span aria-hidden className="text-faint">›</span>
+        <button type="button" onClick={onOpenCanvas} title="이 프로젝트 캔버스로" className="font-semibold text-fg hover:underline">
+          {repo}
+        </button>
+        {worktree && (
+          <>
+            <span aria-hidden className="text-faint">›</span>
+            <span className="font-mono text-fg">{worktree.branch ?? worktree.name}</span>
+          </>
+        )}
+      </span>
       <span>{mode === "company" ? "회사 워크플로" : "개인 워크플로"}</span>
       <FocusToggle active={focused} onToggle={onToggleFocus} />
     </div>
@@ -802,9 +837,16 @@ function ProjectView({
         agents={agents.top.flatMap((agent) => [agent, ...agents.workersOf(agent)])}
         modeOf={() => mode}
         now={now}
+        sia={{ agent: sia, ghost: true }}
+        onOpenSia={onOpenSia}
+        onOpenCard={onOpenCard}
         header={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] text-muted">
-            <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-fg">{repo}</h1>
+            <span className="flex items-baseline gap-1.5">
+              {crumbAll}
+              <span aria-hidden className="text-faint">›</span>
+              <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em] text-fg">{repo}</h1>
+            </span>
             <span>{mode === "company" ? "회사 워크플로" : "개인 워크플로"}</span>
             <FocusToggle active={focused} onToggle={onToggleFocus} />
           </div>

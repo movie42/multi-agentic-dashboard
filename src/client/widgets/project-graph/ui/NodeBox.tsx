@@ -110,7 +110,6 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         )}
         {node.kind === "shell" && <span className="text-canvas-card-soft">터미널 ·</span>}
         <span>{state.label}</span>
-        {extras.openedBy && <span className="truncate font-normal text-canvas-card-soft">· {extras.openedBy}</span>}
         <span className="ml-auto font-normal text-canvas-card-soft">{formatElapsed(agent.stateSince, now)}</span>
       </p>
       <p className="truncate text-[14px] leading-snug font-bold text-canvas-card-ink">{nodeTitle(agent)}</p>
@@ -131,6 +130,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
           {detailOf(agent)}
         </p>
       )}
+      {extras.openedBy && <p className="truncate text-[11px] leading-none text-canvas-card-soft">{extras.openedBy}</p>}
       {(extras.worktree || (extras.cards?.length ?? 0) > 0) && (
         <p className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] leading-none">
           {extras.worktree && <span className="max-w-40 truncate rounded-[5px] bg-tint px-1.5 py-1 font-mono text-canvas-card-ink">{extras.worktree}</span>}

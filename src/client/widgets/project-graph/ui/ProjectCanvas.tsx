@@ -13,6 +13,8 @@ import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, r
 import { buildGraph, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
 import type { NodeExtras } from "./NodeBox";
+import { PanelOrigin } from "./PanelOrigin";
+import { openedBy, openedByLabel } from "@/client/entities/agent";
 import { areaKey, autoLayout, type Point, type Side } from "../model/layout";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
 import { useSketch } from "../model/useSketch";
@@ -139,9 +141,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const built = buildGraph(agents, worktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(repos ? { repos } : {}), hideEmptyWorktrees: scope.kind === "all" });
   const todoBoard = useQuery(todoBoardQueryOptions()).data ?? null;
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
+  const openers = everyAgent;
+  const chipsOf = (agent: AgentCard) => cardsOf(agent).map((card) => ({ id: card.id, ...cardLabel(card, todoBoard?.statuses ?? []) }));
   const extrasOf = (node: GraphNode): NodeExtras => ({
-    ...(scope.kind === "all" ? { worktree: node.agent.branch ?? node.agent.worktreeName } : {}),
-    cards: cardsOf(node.agent).map((card) => ({ id: card.id, ...cardLabel(card, todoBoard?.statuses ?? []) })),
+    ...(scope.kind === "all" ? { worktree: node.agent.branch ?? node.agent.worktreeName } : { openedBy: openedByLabel(openedBy(node.agent, openers).kind) }),
+    cards: chipsOf(node.agent),
     ...(onOpenCard ? { onOpenCard } : {}),
   });
   const graph = showWorktreeLines ? built : { ...built, edges: built.edges.filter((edge) => edge.kind !== "fork" && edge.kind !== "overlap") };
@@ -469,6 +473,16 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       onAction={onAction}
       onOpenWorktree={onOpenWorktree}
       onEditRun={editRun}
+      originOf={(agent) => (
+        <PanelOrigin
+          agent={agent}
+          agents={openers}
+          cards={chipsOf(agent)}
+          onOpenSession={(id) => (graph.nodes.has(id) ? openSessionTab(id) : undefined)}
+          onOpenSia={() => onOpenSia?.()}
+          onOpenCard={(cardId) => onOpenCard?.(cardId)}
+        />
+      )}
     />
   );
   const leadTabs: CanvasPanelTab[] = [

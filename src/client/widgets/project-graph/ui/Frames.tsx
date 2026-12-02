@@ -103,8 +103,14 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
               PR #{pr.number}
             </button>
           )}
-          <button type="button" onClick={onOpen} className="ml-auto shrink-0 text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current">
-            세션 {sessions}
+          <span className="ml-auto shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
+          <button
+            type="button"
+            onClick={onOpen}
+            title="이 워크트리를 목록 화면으로 열어요"
+            className="shrink-0 font-semibold text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
+          >
+            목록으로
           </button>
           <DevPortBadges worktreePath={worktree.path} />
           <WorktreeCommandButtons worktree={worktree} />

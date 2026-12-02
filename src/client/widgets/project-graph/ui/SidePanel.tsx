@@ -98,6 +98,7 @@ function LinkPrompt({ edge, startOpen, onAction }: LinkPromptProps) {
 /** Lines between sessions with what can be done to each: resume a stopped line, unlink. */
 export function ConnectionList({ graph, edges, focusId, editing = false, onAction }: ConnectionListProps) {
   const name = (id: string) => {
+    if (graph.sia && id === graph.sia.id) return "시아";
     const agent = graph.nodes.get(id)?.agent;
     return agent ? `${nodeTitle(agent)} · ${agent.worktreeName}` : id;
   };
@@ -153,6 +154,8 @@ interface SidePanelProps {
   onAction: (action: ActionRequest) => Promise<void>;
   onOpenWorktree: (worktreeId: string) => void;
   onEditRun: (run: TemplateRun) => void;
+  /** Who opened the session and the cards it works on, under its card. */
+  originOf?: (agent: AgentCard) => React.ReactNode;
 }
 
 const HEADING = "text-[11px] font-semibold tracking-[0.08em] text-muted";
@@ -160,7 +163,7 @@ const FOOT_BUTTON =
   "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold text-muted shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint hover:text-fg";
 
 /** Answer the selected session in place, see its lines, one line, or every line of the project. */
-export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, onEditRun }: SidePanelProps) {
+export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, onEditRun, originOf }: SidePanelProps) {
   const links = graph.edges.filter((edge) => edge.linkId !== null);
   const routeEdge = view.kind === "edge" ? view.edge.route : undefined;
   const routeRun = routeEdge ? graph.runs.find((run) => run.id === routeEdge.runId) : undefined;
@@ -196,6 +199,7 @@ export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, o
         {agent && (
           <div className="flex min-h-full flex-col">
             {renderCard(agent)}
+            {originOf?.(agent)}
             {agentRun && (
               <div className="border-t border-hair px-4 pt-4 pb-4">
                 <RunPanel
