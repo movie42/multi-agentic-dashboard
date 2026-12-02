@@ -1,0 +1,1061 @@
+{
+  "id": "sia-canvas",
+  "title": "시아 중심 캔버스로 대시보드 개편",
+  "type": "기능 개발",
+  "branch": "feat/sia-canvas",
+  "links": [],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "범위 · 지금 구조 · 데몬 변경 정리됨",
+      "conclusion": [
+        "사이드 메뉴의 프로젝트 목록을 없애고, 맨 위 막대의 화면 탭과 '시아 캔버스'(맨 위 → 프로젝트 안 두 단계)로 바꿔요.",
+        "맨 위 캔버스는 시아를 가운데 두고 시아가 연 지휘자 · 세션 · 터미널을 선으로 잇고, 모든 노드를 자기 프로젝트 틀 안에 둬요. 사람이 연 세션은 선 없이 같은 틀에 놓여요.",
+        "시아 채팅은 어느 화면에서나 여는 옆 패널이 되고, 지금의 시아 화면은 '전체 화면'으로 남아요. 할 일 보드는 그대로 두고 노드에 할 일 칩만 붙여요.",
+        "데몬은 시아에게 start_session을 열어 주고, 시아와 지휘자가 쓰는 start_terminal을 새로 만들어 터미널도 누가 열었는지 delegate 링크로 남겨요.",
+        "리브랜딩(앱 이름 · 아이콘을 sia로)은 이 작업 뒤에 따로 해요."
+      ],
+      "blocks": [
+        {
+          "type": "quote",
+          "title": "사람과 정한 것",
+          "sub": "기획서 대신 2026-12-02 대화에서 정한 문장",
+          "items": [
+            {
+              "text": "시아가 다른 지휘자처럼 열려서 시아가 맨 위(마스터)라는 게 안 보인다.",
+              "source": "문제"
+            },
+            {
+              "text": "시아가 무엇을 열었고 무엇을 제어 중인지 한눈에 안 보인다. 터미널을 열어도 누가 열었는지 연결이 없다.",
+              "source": "문제"
+            },
+            {
+              "text": "전체 보기 같은 핵심 화면이 퀵 메뉴 안에 숨어 있다.",
+              "source": "문제"
+            },
+            {
+              "text": "사이드 메뉴의 프로젝트 목록을 없애고 캔버스로 통일한다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "맨 위 캔버스: 시아가 가운데. 시아 → 지휘자 → 워커, 시아 → 세션/터미널을 선으로 연결한다. 각 노드에는 어느 프로젝트를 제어 중인지 보인다. 프로젝트와 동떨어진 노드가 아니다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "프로젝트로 들어가면 그 프로젝트의 워크트리와 각 워크트리의 세션이 캔버스에 펼쳐진다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "사람이 직접 연 세션도 캔버스에 둔다. 시아가 연 게 아니므로 시아와 연결선만 없다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "시아 채팅: 시아 노드를 누르면 옆 패널로 열린다. 어느 화면에서든(전역) 열 수 있어야 하고, 지금처럼 전체 채팅 화면으로도 볼 수 있다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "할 일 보드는 지금처럼 따로 둔다. 캔버스 노드에는 연결된 할 일 카드를 표시한다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "터미널은 퀵 메뉴 등 어디서든 열 수 있게 한다.",
+              "source": "12/02 결정 · 화면"
+            },
+            {
+              "text": "시아가 지휘자뿐 아니라 세션도 직접 열 수 있어야 하고, 터미널(셸) 세션도 누가 열었는지(delegatedBy) 기록돼야 한다.",
+              "source": "12/02 결정 · 데몬"
+            },
+            {
+              "text": "리브랜딩(앱 이름·아이콘을 sia로)은 이 개편 뒤에 따로 한다.",
+              "source": "12/02 결정 · 범위 밖"
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "title": "지금 구조",
+          "sub": "코드를 읽고 확인한 것",
+          "columns": [
+            "영역",
+            "지금",
+            "바뀌는 것"
+          ],
+          "rows": [
+            [
+              "사이드 메뉴",
+              "프로젝트 · 워크트리 목록, 토큰 · 사용량, 퀵 메뉴 버튼, 프로젝트 가져오기 · 앱 상태 · 색 설정(<code>ProjectSidebar.tsx:135-271</code>)",
+              "없어지고 맨 위 막대로 옮겨요"
+            ],
+            [
+              "화면 고르기",
+              "<code>useWorkspacePrefs</code>가 localStorage 목록 하나로 프로젝트 · 워크트리 · 페이지(<code>@todo</code> <code>@bot</code> …)를 골라요(<code>useWorkspacePrefs.ts:9-39</code>)",
+              "같은 저장소를 쓰고, 탭과 경로가 이 값을 바꿔요"
+            ],
+            [
+              "전체 캔버스",
+              "직접 그린 SVG. 노드는 지휘자 · 세션 두 종류, 프로젝트마다 묶음, 봇 지휘자(시아)는 뺌(<code>graph.ts:6</code>, <code>Dashboard.tsx:424-427</code>)",
+              "시아를 가운데에 넣고 터미널을 따로 그리는 맨 위 캔버스로"
+            ],
+            [
+              "프로젝트 캔버스",
+              "워크트리 묶음 안에 세션, 묶음 머리글을 누르면 워크트리 목록 화면으로 나감(<code>Dashboard.tsx:575-578</code>)",
+              "시아 자리표 · 연 사람 표시를 더해요"
+            ],
+            [
+              "퀵 메뉴 ⌘K",
+              "화면 · 에이전트 · 프로젝트 · 워크트리 · 명령. 새 세션 · 터미널 항목 없음(<code>CommandPalette.tsx:99-155</code>)",
+              "터미널 열기 · 열린 터미널 · 새 세션 묶음을 더해요"
+            ],
+            [
+              "시아 채팅",
+              "대시보드 안 한 화면, 화면 크기를 전제로 짜임. 패널 모양 없음(<code>BotPage.tsx:105</code>)",
+              "대화 탭을 패널로 떼어 어디서나 열어요"
+            ],
+            [
+              "누가 열었는지",
+              "세션 기록에는 없고, 데몬 <code>orchestration.json</code>의 <code>delegate</code> 링크로만 남아요. 앱에는 <code>parentId</code>로 와요(<code>Orchestration.ts:204-206</code>)",
+              "같은 링크를 터미널에도 남겨요"
+            ],
+            [
+              "시아의 도구",
+              "<code>start_conductor</code>만 열 수 있고 <code>start_session</code>은 막혀 있어요. 터미널을 여는 도구는 아무에게도 없어요(<code>conductorMcp.ts:193</code>, <code>:311</code>)",
+              "<code>start_session</code> 허용, <code>start_terminal</code> 새로"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "title": "데몬 변경",
+          "columns": [
+            "변경",
+            "바꾸는 곳",
+            "이유"
+          ],
+          "rows": [
+            [
+              "시아에게 <code>start_session</code> 허용",
+              "<code>daemon/orchestration/conductorMcp.ts:191-194</code>, <code>:310-322</code>",
+              "시아가 지휘자 없이 작은 일을 바로 맡겨요. delegate · 보고 링크와 할 일 연결은 지휘자 때와 같아요"
+            ],
+            [
+              "새 MCP 도구 <code>start_terminal</code> {cwd, command?}",
+              "<code>conductorMcp.ts</code> 도구 목록과 처리, <code>SessionRegistry.launch</code>",
+              "시아 · 지휘자가 서버 · 테스트를 띄울 셸을 열고, 연 쪽 → 터미널 delegate 링크를 남겨요"
+            ],
+            [
+              "터미널에 <code>read_result</code> · <code>close_session</code>",
+              "<code>conductorMcp.ts:350-354</code>, <code>:417-420</code>",
+              "셸은 '마지막 답'이 없으니 최근 화면 줄을 돌려주고, 시아가 연 터미널은 시아가 닫을 수 있어요"
+            ],
+            [
+              "터미널을 같은 id로 되살리기",
+              "<code>daemon/session/restore.ts:44-56</code>, <code>SessionRegistry.ts:259-274</code>",
+              "지금은 데몬을 다시 켜면 셸이 새 id로 열려 링크가 지워져요"
+            ],
+            [
+              "시아 · 지휘자 규칙 문구",
+              "<code>daemon/bots/botHome.ts:37-51</code>, <code>conductorMcp.ts:229-239</code>",
+              "'워커는 직접 열지 않는다'를 바꾸고 <code>start_terminal</code>을 알려요"
+            ],
+            [
+              "<code>Conductor.cardId</code>를 앱까지",
+              "<code>src/common/runner/schema.ts:4-34</code>",
+              "지금 zod 스키마가 지워서, 지휘자 노드에 할 일 칩을 못 붙여요"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "title": "디자인",
+          "html": "Figma가 없어 HTML 초안 4장을 앱 다크 모드 색으로 그렸어요: 맨 위 캔버스, 프로젝트 안 캔버스, 시아 채팅 패널(할 일 화면 위), 터미널 · 세션 여는 곳. 초안과 행은 01 화면 · SOT 맵에 있어요([[S31]]–[[S58]])."
+        },
+        {
+          "type": "text",
+          "title": "범위 밖",
+          "html": "앱 이름 · 아이콘 리브랜딩. 카드에서 지휘자를 열 때 쓰는 프롬프트가 아직 'push나 PR은 하지 마세요'라고 해서 시아 규칙과 어긋나요(<code>daemon/bots/dispatch.ts:34-42</code>) — 이 작업에서 고치지 않아요."
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "로컬 데스크톱 앱이라 사용량 데이터(GA4 등)가 없어요. 여정 대신 화면 초안 4장과 '누가 열었는지 기록되는 경로' 표로 대신해요."
+          }
+        }
+      }
+    },
+    "screen": {
+      "status": "ask",
+      "summary": "초안 4장 · 행 28개 · 확인 필요 5",
+      "conclusion": [
+        "맨 위 캔버스 [[S31]]–[[S41]]: 시아 노드 [[S32]]가 가운데, 시아가 연 것은 주황 선 [[S36]], 사람이 연 세션은 선 없이 [[S39]], 노드마다 워크트리 칩 [[S35]]과 할 일 칩 [[S40]].",
+        "프로젝트 안 캔버스 [[S42]]–[[S48]]: 맨 위에 시아 자리표 [[S43]], 노드와 패널에 연 사람 표시 [[S46]] [[S47]].",
+        "시아 채팅 패널 [[S49]]–[[S53]]: 맨 위 막대 시아 버튼 · ⌘J로 어디서나 열고, '전체 화면'으로 지금의 시아 화면에 가요.",
+        "터미널 · 세션 여는 곳 [[S54]]–[[S58]]: 퀵 메뉴 터미널 묶음과 맨 위 막대 '+ 열기'.",
+        "확인 필요 5행 [[S31]] [[S34]] [[S39]] [[S44]] [[S50]]은 [[R1]]에 올렸어요."
+      ]
+    },
+    "grill": {
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/02",
+          "from": "화면 초안의 확인 필요 행 [[S31]] [[S34]] [[S39]] [[S44]] [[S50]]과 시아 한도",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "사이드 메뉴가 빠진 뒤 화면 이동 자리",
+              "said": "“사이드 메뉴의 프로젝트 목록을 없애고 캔버스로 통일한다.” · “핵심 화면이 퀵 메뉴 안에 숨어 있다.” — [[S31]]",
+              "intent": "사이드 메뉴가 없어지면 할 일 · 지난 세션 · 변경으로 가는 길이 다시 퀵 메뉴에만 남을 수 있어요. 늘 보이는 자리를 정하지 않으면 문제 3이 그대로예요.",
+              "body": "지금 할 일 · 시아 · 지난 세션 · 변경 화면은 퀵 메뉴로만 가요. 사이드 메뉴를 없애면 그 자리에 있던 토큰 · 사용량, 프로젝트 가져오기, 앱 상태, 입력창 색 · 캔버스 색 설정, 단축키 안내도 갈 곳이 필요해요. 초안은 맨 위 막대에 화면 탭을 두고, 토큰 · 사용량은 막대 오른쪽, 나머지 설정은 막대의 '⋯' 메뉴로 옮겼어요.",
+              "recommendation": "맨 위 막대 탭을 추천해요. 캔버스가 화면 폭을 다 쓰고, 탭 이름이 글자로 보여서 처음 보는 사람도 바로 알아요.",
+              "recommended": "a",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "맨 위 막대에 글자 탭 (초안대로)"
+                },
+                {
+                  "value": "b",
+                  "label": "왼쪽에 아이콘만 있는 좁은 줄(폭 약 48px)"
+                }
+              ],
+              "context": [
+                [
+                  "지금 앱",
+                  "<code>ProjectSidebar.tsx:135-271</code>, 화면 이동은 <code>CommandPalette.tsx:99-155</code>"
+                ]
+              ]
+            },
+            {
+              "id": "Q2",
+              "title": "맨 위 캔버스에서 노드를 놓는 방식",
+              "said": "“각 노드에는 어느 프로젝트를 제어 중인지 보인다. 프로젝트와 동떨어진 노드가 아니다.” — [[S34]]",
+              "intent": "같은 결정을 두 가지로 그릴 수 있어요. 프로젝트 틀 안에 노드를 넣으면 프로젝트가 먼저 보이고, 틀 없이 시아 나무로 그리면 지휘 관계가 먼저 보여요. 맨 위 화면의 첫인상이 이걸로 정해져요.",
+              "body": "초안은 시아를 가운데 두고 프로젝트 틀을 둘레에 놓은 뒤, 시아가 연 지휘자 · 세션 · 터미널과 사람이 연 세션을 모두 자기 프로젝트 틀 안에 넣었어요. 시아에서 나간 선이 틀 안으로 들어가요. 다른 방법은 틀 없이 시아 → 지휘자 → 워커 나무로 펼치고 노드마다 프로젝트 칩만 붙이는 것인데, 이러면 사람이 연 세션은 놓을 자리가 애매해요.",
+              "recommendation": "프로젝트 틀 안에 두는 방식을 추천해요. '프로젝트와 동떨어진 노드가 아니다'를 그림 자체로 보여 주고, 사람이 연 세션도 같은 틀에 자연스럽게 들어가요. 지금 전체 캔버스의 프로젝트 묶음 배치도 재사용해요.",
+              "recommended": "a",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "프로젝트 틀이 시아 둘레에, 노드는 자기 틀 안 (초안대로)"
+                },
+                {
+                  "value": "b",
+                  "label": "틀 없이 시아 중심 나무, 노드마다 프로젝트 칩"
+                },
+                {
+                  "value": "c",
+                  "label": "시아 → 프로젝트 노드 → 지휘자로 프로젝트도 한 칸으로"
+                }
+              ],
+              "context": [
+                [
+                  "지금 앱",
+                  "전체 캔버스는 프로젝트마다 묶음(<code>layout.ts:192-203</code>)"
+                ]
+              ]
+            },
+            {
+              "id": "Q3",
+              "title": "맨 위 캔버스에서 사람이 연 세션의 크기",
+              "said": "“사람이 직접 연 세션도 캔버스에 둔다. 시아가 연 게 아니므로 시아와 연결선만 없다.” — [[S39]]",
+              "intent": "사람이 연 세션은 보통 시아가 연 것보다 많아요. 크게 그리면 맨 위 화면이 세션으로 덮여 시아의 지휘 관계가 묻히고, 너무 작게 그리면 '캔버스에 둔다'가 약해져요.",
+              "body": "초안은 프로젝트 틀 안에 '사람이 연 세션 n' 아래 작은 줄(상태 점 · 종류 · 제목 · 워크트리)로 모았어요. 줄을 누르면 오른쪽 패널에서 열려요. 프로젝트 안 캔버스에서는 시아가 연 것과 같은 크기 상자로 보여요.",
+              "recommendation": "작은 줄을 추천해요. 시아의 선과 상자가 먼저 눈에 들어오고, 사람이 연 세션도 상태 점으로 '내 차례'를 놓치지 않아요.",
+              "recommended": "a",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "작은 줄로 모아서 (초안대로)"
+                },
+                {
+                  "value": "b",
+                  "label": "시아가 연 것과 같은 크기 상자"
+                },
+                {
+                  "value": "c",
+                  "label": "숫자만, 보려면 프로젝트로 들어가기"
+                }
+              ]
+            },
+            {
+              "id": "Q4",
+              "title": "워크트리 목록 화면을 남길지",
+              "said": "“프로젝트로 들어가면 그 프로젝트의 워크트리와 각 워크트리의 세션이 캔버스에 펼쳐진다.” — [[S44]]",
+              "intent": "지금 워크트리를 고르면 열리는 목록 화면에는 캔버스에 없는 것들(파일 탐색, flow 단계, 상태별 거르기, 워크트리 메뉴 전체)이 있어요. 없애면 그 기능이 갈 곳을 따로 정해야 해요.",
+              "body": "지금 캔버스의 워크트리 묶음 머리글을 누르면 캔버스를 떠나 워크트리 목록 화면(세션 탭 · 파일 탐색 · flow 단계)으로 가요. 사이드 메뉴가 없어지면 이 화면으로 가는 길은 캔버스뿐이에요. 초안은 머리글 끝에 '목록으로 ↗'를 두고, 머리글 자체를 누르면 캔버스에서 그 묶음을 골라 보여 주게 했어요.",
+              "recommendation": "목록 화면을 남기고 '목록으로'로 가는 방식을 추천해요. 지금 기능을 잃지 않고, 캔버스가 기본이라는 결정도 지켜요.",
+              "recommended": "a",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "남기고 머리글의 '목록으로'로 감 (초안대로)"
+                },
+                {
+                  "value": "b",
+                  "label": "없애고 캔버스만, 필요한 기능은 오른쪽 패널로 옮김"
+                }
+              ],
+              "context": [
+                [
+                  "지금 앱",
+                  "<code>WorktreePanel.tsx</code> 파일 탐색 · 거르기 · 메뉴, 머리글 클릭은 <code>Dashboard.tsx:575-578</code>"
+                ]
+              ]
+            },
+            {
+              "id": "Q5",
+              "title": "시아 채팅 패널과 캔버스 오른쪽 패널",
+              "said": "“시아 노드를 누르면 옆 패널로 열린다. 어느 화면에서든(전역) 열 수 있어야 하고” — [[S50]]",
+              "intent": "캔버스에는 이미 세션을 띄우는 오른쪽 패널이 있어요. 시아 패널이 그 위에 겹치면 세션에 답하면서 시아와 이야기하기 어렵고, 탭으로 넣으면 둘을 오가는 데 한 번 눌러야 해요.",
+              "body": "초안(프로젝트 안 캔버스)은 캔버스 오른쪽 패널의 맨 앞에 '시아' 탭을 고정했어요. 세션 탭과 나란히 있어서 누르면 바꿔 보여요. 할 일 · 지난 세션처럼 캔버스가 아닌 화면에서는 같은 자리, 같은 폭으로 시아 패널 하나만 떠요.",
+              "recommendation": "오른쪽 패널의 고정 탭을 추천해요. 패널이 한 자리에만 있어서 화면이 겹치지 않고, 어느 화면에서든 시아가 같은 곳에 있어요.",
+              "recommended": "a",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "캔버스에서는 오른쪽 패널의 고정 '시아' 탭 (초안대로)"
+                },
+                {
+                  "value": "b",
+                  "label": "언제나 따로 겹쳐 뜨는 서랍"
+                }
+              ],
+              "context": [
+                [
+                  "지금 앱",
+                  "캔버스 패널 탭 <code>ProjectCanvas.tsx:434-455</code>, 시아 화면 <code>BotPage.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "Q6",
+              "title": "시아가 바로 연 세션 · 터미널을 한도에 셀지",
+              "said": "“시아가 지휘자뿐 아니라 세션도 직접 열 수 있어야 하고”",
+              "intent": "시아는 지금 지휘자를 동시에 3개(시아 설정의 동시 일꾼 수)까지만 열 수 있어요. 바로 연 세션과 터미널을 세지 않으면 시아가 한도 없이 세션을 늘릴 수 있고, 다 세면 dev 서버 하나 띄우는 것도 한도를 먹어요.",
+              "body": "한도는 시아가 연 자식 중 아직 살아 있는 것을 세서 정해요. 지휘자 아래 워커는 세지 않아요.",
+              "recommendation": "세션은 세고 터미널은 세지 않는 것을 추천해요. 세션은 토큰을 쓰는 일꾼이라 지휘자와 같지만, 터미널은 토큰을 쓰지 않아요.",
+              "recommended": "a",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "세션은 세고 터미널은 안 셈"
+                },
+                {
+                  "value": "b",
+                  "label": "둘 다 셈"
+                },
+                {
+                  "value": "c",
+                  "label": "둘 다 안 셈"
+                }
+              ],
+              "context": [
+                [
+                  "지금 앱",
+                  "<code>conductorMcp.ts:330-334</code>, 기본값 3은 <code>daemon/server.ts:225</code>"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "ask",
+      "summary": "Phase 8개 · 승인 대기",
+      "conclusion": [
+        "데몬 먼저 바꿔요: 시아의 start_session, 새 start_terminal, 터미널 되살리기, 규칙 문구 [[P1]].",
+        "그다음 그래프 모델에 시아 · 터미널 노드와 연 사람 분류를 더하고 [[P2]], 사이드 메뉴를 맨 위 막대로 바꿔요 [[P3]].",
+        "화면은 맨 위 캔버스 [[P4]] → 프로젝트 안 캔버스 [[P5]] → 시아 채팅 패널 [[P6]] → 터미널 여는 곳 [[P7]] 순서예요.",
+        "질문 [[R1]]에 걸린 항목에는 blocker를 달았고, 나머지는 답과 상관없이 진행할 수 있어요.",
+        "공유 컴포넌트(src/client/shared)는 바꾸지 않아요. 패널 · 막대는 새 위젯으로 만들어요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 데몬: 시아가 세션 · 터미널을 열고 기록",
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "시아에게 start_session 허용",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S37]] [[S36]]"
+                ],
+                [
+                  "재사용",
+                  "<code>openFolder</code> (<code>conductorMcp.ts:288-293</code>), <code>attach</code> (:281-287), 지휘자 링크 연결 (:318-319)"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/orchestration/conductorServer.test.ts</code>"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q6]] 한도에 셀지"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "새 도구 start_terminal {cwd, command?} — 시아 · 지휘자 공통",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code>, <code>daemon/session/SessionRegistry.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S38]]"
+                ],
+                [
+                  "패턴",
+                  "UI의 <code>open-terminal</code> (<code>app/api/actions/route.ts:126-127</code>) 과 같은 <code>launch({cwd, kind: \"shell\"})</code>, 뒤에 delegate 링크"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "터미널에 read_result는 최근 화면 줄, close_session은 시아가 연 터미널까지",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "셸 로그 (<code>daemon/server.ts:749-758</code>)"
+                ]
+              ]
+            },
+            {
+              "id": "P1-4",
+              "title": "데몬 재시작 뒤 터미널을 같은 id로 되살리기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/session/restore.ts</code>, <code>daemon/session/SessionRegistry.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[X20]]"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/session/restore.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-5",
+              "title": "시아 · 지휘자 규칙에 start_session · start_terminal 쓰임새",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/botHome.ts</code>, <code>daemon/orchestration/conductorMcp.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>daemon/bots/botHome.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-6",
+              "title": "Conductor.cardId를 앱까지 보내기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/runner/schema.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S40]]"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bun run test</code> 통과, 데몬 테스트에서 시아 start_session · start_terminal이 delegate 링크를 남김",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 그래프 모델: 시아 · 터미널 · 연 사람",
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "노드 종류에 sia · shell 추가, 시아를 캔버스에 포함",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/graph.ts</code>, <code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S32]] [[S38]] [[S45]]"
+                ],
+                [
+                  "패턴",
+                  "지휘자 판별 <code>graph.ts:112</code>, 봇 제외 <code>Dashboard.tsx:424-427</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "연 사람 분류 openedBy(agent, agents) → 시아 · 지휘자 · 사람",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/entities/agent/model/openedBy.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S46]] [[S47]] [[S33]]"
+                ],
+                [
+                  "재사용",
+                  "<code>botTeam.ts:10-20</code> 사슬 계산"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "맨 위 배치: 시아 가운데, 프로젝트 틀 둘레, 사람이 연 세션 줄",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/layout.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S34]] [[S39]] [[X21]]"
+                ],
+                [
+                  "재사용",
+                  "프로젝트 묶음 배치 <code>layout.ts:192-203</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/project-graph/model/layout.test.ts</code>"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q2]] [[R1-Q3]]"
+                ]
+              ]
+            },
+            {
+              "id": "P2-4",
+              "title": "세션 → 할 일 카드 조회",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/entities/todo/model/cardsBySession.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S40]] [[S48]]"
+                ],
+                [
+                  "패턴",
+                  "<code>todo-board/model/sessions.ts:13-21</code> 의 반대 방향"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun run test</code> — graph · layout · openedBy 테스트 통과",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 화면 틀: 사이드 메뉴 → 맨 위 막대",
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "맨 위 막대 위젯: 화면 탭 · 경로 · 토큰/사용량 · + 열기 · 퀵 메뉴 · 시아 버튼 · ⋯ 설정",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/top-bar/</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S31]] [[S42]] [[S49]] [[S54]]"
+                ],
+                [
+                  "재사용",
+                  "<code>TokenTotal</code>, <code>UsageMeter</code>, <code>QuickMenuButton</code>, <code>ImportProject</code>, <code>AppStatusPanel</code>, 색 설정 패널 (<code>ProjectSidebar.tsx:156-260</code>)"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q1]]"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "대시보드에서 사이드 메뉴 · 폭 조절 · ⌘B 접기 걷어내기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/views/dashboard/ui/Dashboard.tsx</code>, <code>src/client/views/dashboard/model/useSidebarCollapsed.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "프로젝트 메뉴(새 창 · 포커스 · 워크플로 · 빼기)를 캔버스 틀 우클릭으로",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/canvasMenuItems.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "<code>ProjectMenu.tsx:60-94</code> 항목"
+                ]
+              ]
+            },
+            {
+              "id": "P3-4",
+              "title": "첫 화면을 맨 위 캔버스로",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/entities/workspace/model/useWorkspacePrefs.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: 브라우저에서 사이드 메뉴 없이 탭으로 네 화면을 오가고, 새 창으로 연 화면도 그대로 열림",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 맨 위 캔버스",
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "시아 노드와 요약, 잠듦 상태",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SiaNode.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S32]] [[S33]] [[X16]] [[X17]] [[X19]]"
+                ],
+                [
+                  "패턴",
+                  "<code>NodeBox.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "프로젝트 틀과 '들어가기', 세션 없는 틀, 프로젝트 밖 틀",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/Frames.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S34]] [[X18]] [[X21]]"
+                ]
+              ]
+            },
+            {
+              "id": "P4-3",
+              "title": "노드의 워크트리 칩 · 할 일 칩",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S35]] [[S40]]"
+                ]
+              ]
+            },
+            {
+              "id": "P4-4",
+              "title": "시아 선 · 터미널 점선과 범례",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/GraphEdges.tsx</code>, <code>Legend.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S36]] [[S38]]"
+                ],
+                [
+                  "재사용",
+                  "<code>EDGE_STYLE</code> (<code>GraphEdges.tsx:6-13</code>)"
+                ]
+              ]
+            },
+            {
+              "id": "P4-5",
+              "title": "사람이 연 세션 줄",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/PeopleRows.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S39]]"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q3]]"
+                ]
+              ]
+            },
+            {
+              "id": "P4-6",
+              "title": "차례 · 단계 보기 전환 유지",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>Dashboard.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S41]]"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: 브라우저에서 시아가 연 지휘자 · 세션 · 터미널이 주황 선으로, 사람이 연 세션이 선 없이 자기 틀에 보임 (라이트 · 다크)",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 프로젝트 안 캔버스",
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "시아 자리표와 선",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S43]] [[X22]]"
+                ],
+                [
+                  "패턴",
+                  "바깥 지휘자 점선 상자 (<code>graph.ts:118-121</code>)"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "노드의 연 사람 한 줄, 터미널 노드",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>NodeBox.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S45]] [[S46]]"
+                ]
+              ]
+            },
+            {
+              "id": "P5-3",
+              "title": "패널의 연 사람 사슬 · 이어진 할 일",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SidePanel.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S47]] [[S48]]"
+                ]
+              ]
+            },
+            {
+              "id": "P5-4",
+              "title": "경로와 워크트리 머리글 동작",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>Frames.tsx</code>, <code>Dashboard.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S42]] [[S44]]"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q4]]"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: 브라우저에서 프로젝트에 들어가 시아 자리표 · 연 사람 표시 · 패널 사슬 확인",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P6",
+          "title": "Phase 6 · 시아 채팅 패널",
+          "items": [
+            {
+              "id": "P6-1",
+              "title": "시아 화면의 대화 탭을 패널에서도 쓰는 조각으로 떼기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/BotChat.tsx</code>, <code>BotPage.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S50]] [[S52]] [[S53]] [[X23]]"
+                ],
+                [
+                  "재사용",
+                  "<code>AgentCardView</code>의 <code>surface=\"flush\"</code> (<code>AgentCardView.tsx:40-48</code>)"
+                ]
+              ]
+            },
+            {
+              "id": "P6-2",
+              "title": "어디서나 여는 열림 상태와 ⌘J",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/model/siaPanelStore.ts</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S49]]"
+                ],
+                [
+                  "패턴",
+                  "<code>paletteStore.ts:7-19</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-3",
+              "title": "캔버스 오른쪽 패널과 캔버스 밖 화면에 패널 붙이기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>ProjectCanvas.tsx</code>, <code>Dashboard.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S50]] [[X24]]"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q5]]"
+                ]
+              ]
+            },
+            {
+              "id": "P6-4",
+              "title": "시아 노드 클릭 · 전체 화면 버튼 연결",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>SiaNode.tsx</code>, <code>BotChat.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S32]] [[S51]]"
+                ]
+              ]
+            },
+            {
+              "id": "P6-V",
+              "title": "검증: 할 일 · 캔버스 · 지난 세션 화면에서 ⌘J로 패널을 열어 시아에게 말하고, 전체 화면으로 옮김",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · 터미널 · 세션 여는 곳",
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "퀵 메뉴에 터미널 열기 · 열린 터미널 · 새 세션 묶음",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/command-palette/ui/CommandPalette.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S55]] [[S56]] [[S57]]"
+                ],
+                [
+                  "테스트",
+                  "<code>CommandPalette.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "title": "맨 위 막대 '+ 열기' 메뉴",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/top-bar/ui/OpenMenu.tsx</code>"
+                ],
+                [
+                  "SOT",
+                  "[[S54]] [[S58]] [[X25]]"
+                ],
+                [
+                  "재사용",
+                  "<code>LaunchAgent</code>, <code>ConductorLauncher</code>, <code>postAction({type: \"open-terminal\"})</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-3",
+              "title": "연 직후 캔버스에서 그 노드를 골라 패널에 띄우기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "<code>pendingLaunchStore.ts:24</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: 퀵 메뉴와 '+ 열기'로 터미널을 열면 캔버스에 노드가 생기고 패널에 뜸",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P8",
+          "title": "Phase 8 · 마무리",
+          "items": [
+            {
+              "id": "P8-1",
+              "title": "타입 검사 · 린트 · 테스트",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "—"
+                ]
+              ]
+            },
+            {
+              "id": "P8-V",
+              "title": "검증: <code>bunx tsc --noEmit</code> · <code>bun run lint</code> · <code>bun run test</code> 통과, 데몬 재시작과 <code>bun run desktop</code> 뒤 앱에서 확인(시점은 사람이 정함)",
+              "done": false,
+              "rows": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "base": "64a6928",
+  "intent": [
+    {
+      "text": "시아가 모든 세션의 맨 위에 있고, 시아가 무엇을 열어 무엇을 지휘 중인지 한 화면에서 보이게 한다.",
+      "state": "confirmed",
+      "basis": "12/02 사람과 정함 · 문제 1, 2"
+    },
+    {
+      "text": "누가 열었든(시아 · 지휘자 · 사람) 세션과 터미널은 모두 자기 프로젝트 안에 놓여서, 어느 프로젝트를 건드리는지 잃지 않는다.",
+      "state": "confirmed",
+      "basis": "12/02 사람과 정함 · 맨 위 캔버스"
+    },
+    {
+      "text": "캔버스 · 할 일 · 시아 채팅 · 터미널 같은 핵심 동작에 퀵 메뉴를 거치지 않고 한 번에 닿는다.",
+      "state": "confirmed",
+      "basis": "12/02 사람과 정함 · 문제 3"
+    }
+  ]
+}

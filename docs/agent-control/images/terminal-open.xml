@@ -1,0 +1,8 @@
+<frame id="terminal-open" name="터미널 여는 곳 초안" x="0" y="0" width="1440" height="900">
+  <node id="open-button" name="open-button" x="1194" y="13" width="56" height="26"/>
+  <node id="open-menu" name="open-menu" x="1014" y="50" width="230" height="182"/>
+  <node id="palette" name="palette" x="300" y="110" width="640" height="470"/>
+  <node id="pal-terminal" name="pal-terminal" x="300" y="166" width="640" height="188"/>
+  <node id="pal-running" name="pal-running" x="300" y="354" width="640" height="113"/>
+  <node id="pal-pages" name="pal-pages" x="300" y="467" width="640" height="113"/>
+</frame>

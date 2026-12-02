@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>시아 캔버스 · 맨 위 초안</title>
+<link rel="stylesheet" href="sia-canvas.mock.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand">Agent Control</span>
+  <nav class="tabs" data-node="topbar-tabs">
+    <span class="tab on">캔버스</span>
+    <span class="tab">할 일 <span class="n">3</span></span>
+    <span class="tab">지난 세션</span>
+    <span class="tab">변경</span>
+  </nav>
+  <span class="crumb"><b>시아 캔버스</b></span>
+  <div class="right" data-node="topbar-right">
+    <span class="meter">토큰 <b>1.2M</b> · 5시간 <b>38%</b></span>
+    <span class="tbtn">+ 열기</span>
+    <span class="tbtn">퀵 메뉴 <kbd>⌘K</kbd></span>
+    <span class="tbtn sia"><span class="dot"></span>시아 <kbd>⌘J</kbd></span>
+  </div>
+</header>
+
+<div class="canvas"></div>
+
+<div class="ctools" style="left:24px;top:66px" data-node="view-toggle">
+  <span class="tool on">캔버스</span><span class="tool">차례</span><span class="tool">단계</span>
+</div>
+<div class="ctools" style="right:24px;top:66px">
+  <span class="tool">포커스 ▾</span><span class="tool">자동 정리</span>
+</div>
+
+<!-- Project frame 1 -->
+<div class="frame" style="left:40px;top:110px;width:480px;height:450px">
+  <div class="fh" data-node="frame-head"><span class="name">compose-app</span><span class="cnt">세션 4 · <span class="t-ask">내 차례 1</span></span><span class="go">들어가기 →</span></div>
+</div>
+<div class="node coord now" style="left:272px;top:174px" data-node="conductor">
+  <div class="k">지휘자 <span class="t">작업 중 · 3분</span></div>
+  <div class="ttl">APP-512 결제 실패 안내</div>
+  <div class="msg">워커 2명에게 나눠 맡겼어요</div>
+  <div class="chips"><span class="chip wt" data-node="wt-chip">feat/APP-512</span><span class="chip todo" data-node="todo-chip">▢ APP-512 · 진행 중</span></div>
+</div>
+<div class="node now" style="left:64px;top:350px">
+  <div class="k">세션 <span class="t">작업 중</span></div>
+  <div class="ttl">실패 모달 문구 반영</div>
+  <div class="msg">PaymentFailModal.tsx 고치는 중</div>
+  <div class="chips"><span class="chip wt">feat/APP-512</span></div>
+</div>
+<div class="node ask" style="left:290px;top:350px">
+  <div class="k">세션 <span class="t">내 차례</span></div>
+  <div class="ttl">결제 재시도 테스트</div>
+  <div class="msg">질문: 실패 횟수 기준을 몇 번으로?</div>
+  <div class="chips"><span class="chip wt">feat/APP-512</span></div>
+</div>
+<div class="people" style="left:64px;top:470px;width:432px" data-node="people">
+  <h4>사람이 연 세션 2</h4>
+  <div class="prow"><span class="dot d-now"></span><span class="kind">세션</span>주문서 API 타입 정리<span class="wt">main</span></div>
+  <div class="prow"><span class="dot d-rest"></span><span class="kind">터미널</span>yarn ios<span class="wt">main</span></div>
+</div>
+
+<!-- Project frame 2 -->
+<div class="frame" style="left:920px;top:110px;width:480px;height:450px">
+  <div class="fh"><span class="name">multi-agentic-dashboard</span><span class="cnt">세션 3 · 터미널 2</span><span class="go">들어가기 →</span></div>
+</div>
+<div class="node now" style="left:944px;top:174px" data-node="sia-session">
+  <div class="k">세션 <span class="t">작업 중</span></div>
+  <div class="ttl">캔버스 시안 리뷰</div>
+  <div class="msg">docs/agent-control 읽는 중</div>
+  <div class="chips"><span class="chip wt">feat/sia-canvas</span><span class="chip todo">▢ 시아 캔버스 개편</span></div>
+</div>
+<div class="node shell" style="left:944px;top:330px" data-node="sia-terminal">
+  <div class="k">터미널 <span class="t">실행 중</span></div>
+  <div class="term">$ bun run dev<br>▲ ready · :3100</div>
+  <div class="chips"><span class="chip wt">feat/sia-canvas</span></div>
+</div>
+<div class="people" style="left:1170px;top:174px;width:206px">
+  <h4>사람이 연 세션 2</h4>
+  <div class="prow"><span class="dot d-ask"></span><span class="kind">세션</span>flow 계획<span class="wt">main</span></div>
+  <div class="prow"><span class="dot d-rest"></span><span class="kind">터미널</span>rebase<span class="wt">main</span></div>
+</div>
+
+<!-- Project frame 3 -->
+<div class="frame" style="left:420px;top:620px;width:600px;height:210px">
+  <div class="fh"><span class="name">second-brain</span><span class="cnt">세션 2</span><span class="go">들어가기 →</span></div>
+</div>
+<div class="node coord rest" style="left:444px;top:684px">
+  <div class="k">지휘자 <span class="t">쉬는 중</span></div>
+  <div class="ttl">업무일지 정리</div>
+  <div class="msg">오늘 한 일 4건 써넣음</div>
+  <div class="chips"><span class="chip wt">main</span></div>
+</div>
+<div class="people" style="left:700px;top:684px;width:296px">
+  <h4>사람이 연 세션 1</h4>
+  <div class="prow"><span class="dot d-rest"></span><span class="kind">세션</span>회고 메모 다듬기<span class="wt">main</span></div>
+</div>
+
+<!-- Sia -->
+<div class="sia-node" style="left:604px;top:290px" data-node="sia-node">
+  <div class="face">S</div>
+  <div class="nm">시아</div>
+  <div class="st">● 작업 중 · ctx 42%</div>
+  <div class="sum" data-node="sia-summary"><span>지휘 2</span><span>세션 1</span><span>터미널 1</span></div>
+  <div class="now">APP-512 워커 보고 기다리는 중</div>
+</div>
+
+<svg class="edges">
+  <path class="e-sia" d="M604,380 C552,380 552,236 500,236"/>
+  <path class="e-delegate" d="M330,306 C330,330 164,326 164,350"/>
+  <path class="e-delegate" d="M430,306 L390,350"/>
+  <path class="e-sia" d="M836,360 C890,360 890,224 944,224"/>
+  <path class="e-term" d="M836,420 C890,420 890,380 944,380"/>
+  <path class="e-sia" d="M720,478 C720,600 558,600 558,684"/>
+</svg>
+<span class="pill sia" style="left:552px;top:308px" data-node="edge-sia">맡김</span>
+<span class="pill sia" style="left:890px;top:292px">맡김</span>
+<span class="pill sia" style="left:890px;top:400px">터미널</span>
+<span class="pill sia" style="left:640px;top:590px">맡김</span>
+
+<div class="legend" style="left:24px;top:852px" data-node="legend">
+  <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" class="e-sia"/></svg>시아가 맡김</span>
+  <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" class="e-term"/></svg>시아가 연 터미널</span>
+  <span><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" class="e-delegate"/></svg>지휘자가 맡김</span>
+  <span>선 없음 = 사람이 연 세션</span>
+</div>
+<div class="zoom" style="right:24px;top:788px"><span>+</span><span>−</span><span>⤢</span></div>
+</body>
+</html>
