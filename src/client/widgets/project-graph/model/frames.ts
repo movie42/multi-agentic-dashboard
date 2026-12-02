@@ -72,12 +72,14 @@ export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, 
               return point ? [nodeRect(point, sizeOf(id))] : [];
             }),
           ];
-          const rect = projectRect(inside) ?? { ...anchorOf(projectKey(project.repo)), ...EMPTY_PROJECT };
+          const key = projectKey(project.repo);
+          const headWidth = headWidths[key] ?? 0;
+          const rect = projectRect(inside, headWidth) ?? { ...anchorOf(key), ...EMPTY_PROJECT, w: Math.max(EMPTY_PROJECT.w, headWidth) };
           return { repo: project.repo, rect, clusters: own, conductorIds: project.conductorIds };
         })
       : [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => {
           const own = graph.clusters.filter((cluster) => cluster.worktree.repo === repo);
-          const rect = projectRect(own.flatMap((cluster) => clusters.get(cluster.id) ?? []));
+          const rect = projectRect(own.flatMap((cluster) => clusters.get(cluster.id) ?? []), headWidths[projectKey(repo)] ?? 0);
           return rect ? [{ repo, rect, clusters: own, conductorIds: NO_CONDUCTORS }] : [];
         });
   return { areas: areaRects, clusters, projects };

@@ -237,6 +237,12 @@ describe("autoLayout", () => {
     expect(anchors.get(clusterId("/p/shop-b"))!.x).toBeGreaterThanOrEqual(anchors.get(clusterId("/p/shop-a"))!.x + 720);
   });
 
+  it("leaves room for a wide project header before the next project", () => {
+    const graph = buildGraph([], [], [], [], [], { repos: ["webview", "canceler"], hideEmptyWorktrees: true });
+    const { anchors } = autoLayout(graph, { byProject: true, headWidths: { [projectKey("webview")]: 720 } });
+    expect(anchors.get(projectKey("canceler"))!.x).toBeGreaterThanOrEqual(anchors.get(projectKey("webview"))!.x + 720);
+  });
+
   it("never draws a resized worktree frame smaller than it was resized to", () => {
     const anchor = { x: 10, y: 20 };
     const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: 70 }]]), anchor, { "wt:a": { w: 900, h: 500 } });

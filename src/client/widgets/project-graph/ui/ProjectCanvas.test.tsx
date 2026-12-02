@@ -299,6 +299,66 @@ describe("ProjectCanvas", () => {
     expect(onOpenProject).toHaveBeenCalledWith("web");
   });
 
+  it("widens a project frame to its header so the button is not cut off, and moves the next frame out of the way", () => {
+    const observed = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly report: () => void) {}
+        observe() {
+          observed();
+          this.report();
+        }
+        disconnect() {}
+      },
+    );
+    const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    // Only webview's header reads as wide: its name and summary need 600px, its button 90px.
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.textContent?.startsWith("PROJECTwebview")) return 600;
+        return this.textContent === "들어가기 →" ? 90 : 0;
+      },
+    });
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          repos={["webview", "canceler"]}
+          worktrees={[]}
+          agents={[]}
+          everyAgent={[]}
+          onOpenElsewhere={() => {}}
+          onOpenProject={() => {}}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    const frame = (repo: string) => {
+      const rect = document.querySelector(`[data-project="${repo}"]`)!;
+      return { x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")), w: Number(rect.getAttribute("width")), h: Number(rect.getAttribute("height")) };
+    };
+    expect(observed).toHaveBeenCalled();
+    // Both halves plus the header's side padding (20 each) and the gap between them (10).
+    expect(frame("webview").w).toBe(600 + 90 + 50);
+    const webview = frame("webview");
+    const canceler = frame("canceler");
+    const apart = Math.max(canceler.x - (webview.x + webview.w), webview.x - (canceler.x + canceler.w), canceler.y - (webview.y + webview.h), webview.y - (canceler.y + canceler.h));
+    expect(apart).toBeGreaterThanOrEqual(72);
+    expect(JSON.parse(localStorage.getItem("agent-control:canvas::all")!).headWidths["project:webview"]).toBe(740);
+    if (offsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidth);
+    vi.unstubAllGlobals();
+    localStorage.removeItem("agent-control:canvas::all");
+  });
+
   it("opens a folded side panel when a box is double-clicked", () => {
     localStorage.setItem("agent-control:canvas-panel", JSON.stringify(["collapsed"]));
     renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);

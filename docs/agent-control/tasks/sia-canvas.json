@@ -991,6 +991,15 @@
         "src/client/widgets/agent-card/ui/AskWaitingNotice.tsx"
       ],
       "sha": "9d4cf19"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 PROJECT 틀도 머리글 실제 폭 이상으로(Frames.tsx 측정 → headWidths[projectKey] → layout · frames). 틀끼리는 겹칠 때뿐 아니라 층 간격(워크트리 56 · 프로젝트 72)보다 가까워도 가장 가까운 빈 자리로 비킨다(placement.separate). 상자끼리(지휘자 · 시아)는 그대로 겹칠 때만",
+      "files": [
+        "src/client/widgets/project-graph/ui/Frames.tsx",
+        "src/client/widgets/project-graph/model/placement.ts"
+      ],
+      "sha": "ae5bc1d"
     }
   ]
 }

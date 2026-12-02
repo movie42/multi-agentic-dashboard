@@ -3,7 +3,7 @@ import type { WorktreeSummary } from "@/common/board/types";
 import { agentCard } from "../../../../../test/fixtures";
 import { buildGraph, clusterId, projectKey, type ProjectGraph } from "./graph";
 import { frameRects } from "./frames";
-import { autoLayout, intersects, type Point, type Rect } from "./layout";
+import { autoLayout, intersects, PROJECT_GAP, type HeadWidths, type Point, type Rect } from "./layout";
 import { missingPins, settleLayout, type SettleFocus } from "./settle";
 
 function worktree(path: string, repo = "shop"): WorktreeSummary {
@@ -46,15 +46,27 @@ function allCanvas(): Canvas {
   return { graph, projectFrames: true };
 }
 
-function settle({ graph, projectFrames }: Canvas, saved: Record<string, Point>, focus?: SettleFocus) {
-  const auto = autoLayout(graph, { byProject: projectFrames });
-  const settled = settleLayout({ graph, auto, saved, inArea: new Set(), sizes: {}, areas: [], projectFrames, ...(focus ? { focus } : {}) });
-  const frames = frameRects({ graph, positions: settled.positions, anchorOf: (id) => settled.anchors.get(id) ?? { x: 0, y: 0 }, sizes: {}, areas: [], projectFrames });
+/** Two projects with nothing open in them: each frame is its header alone. */
+function emptyProjects(): Canvas {
+  return { graph: buildGraph([], [], [], [], [], { repos: ["webview", "canceler"], hideEmptyWorktrees: true }), projectFrames: true };
+}
+
+function settle({ graph, projectFrames }: Canvas, saved: Record<string, Point>, focus?: SettleFocus, headWidths: HeadWidths = {}) {
+  const auto = autoLayout(graph, { byProject: projectFrames, headWidths });
+  const settled = settleLayout({ graph, auto, saved, inArea: new Set(), sizes: {}, areas: [], projectFrames, headWidths, ...(focus ? { focus } : {}) });
+  const frames = frameRects({ graph, positions: settled.positions, anchorOf: (id) => settled.anchors.get(id) ?? { x: 0, y: 0 }, sizes: {}, areas: [], projectFrames, headWidths });
   return { auto, settled, frames };
 }
 
 const shift = (point: Point, dx: number, dy: number): Point => ({ x: point.x + dx, y: point.y + dy });
 const overlap = (a: Rect | undefined, b: Rect | undefined) => (a && b ? intersects(a, b) : false);
+/** How far apart two rects are along the axis they are separated on; negative when they overlap. */
+const spacing = (a: Rect, b: Rect) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
+const projectRectOf = (frames: ReturnType<typeof settle>["frames"], repo: string) => {
+  const rect = frames.projects.find((project) => project.repo === repo)?.rect;
+  if (!rect) throw new Error(`no frame for ${repo}`);
+  return rect;
+};
 
 describe("settleLayout", () => {
   it("leaves an auto layout as it is", () => {
@@ -137,6 +149,44 @@ describe("settleLayout", () => {
     expect(overlap(rectOf("shop"), rectOf("web"))).toBe(false);
     expect(rectOf("shop")).toEqual(shopRect);
     expect(shop).toBe("project:shop");
+  });
+
+  it("moves a project frame saved closer than the gap to another away from it, and keeps the other in place", () => {
+    // The spots a person saved: canceler 5px under webview's 84px-tall frame.
+    const webview = { x: 984, y: 1185 };
+    const saved = { [projectKey("webview")]: webview, [projectKey("canceler")]: { x: 995, y: 1274 } };
+    const { frames, settled } = settle(emptyProjects(), saved);
+    expect(projectRectOf(frames, "webview")).toMatchObject(webview);
+    expect(spacing(projectRectOf(frames, "webview"), projectRectOf(frames, "canceler"))).toBeGreaterThanOrEqual(PROJECT_GAP);
+    expect(settled.changed.has(projectKey("canceler"))).toBe(true);
+  });
+
+  it("draws a project frame as wide as its header and moves its neighbour out of the way", () => {
+    const webview = projectKey("webview");
+    const canceler = projectKey("canceler");
+    const first = settle(emptyProjects(), {});
+    const saved = Object.fromEntries(missingPins({}, first.settled.positions, first.settled.anchors, new Set()));
+    const { frames } = settle(emptyProjects(), saved, { lead: [webview] }, { [webview]: 900 });
+    expect(projectRectOf(frames, "webview")).toMatchObject({ ...first.settled.anchors.get(webview), w: 900 });
+    expect(spacing(projectRectOf(frames, "webview"), projectRectOf(frames, "canceler"))).toBeGreaterThanOrEqual(PROJECT_GAP);
+    expect(canceler).toBe("project:canceler");
+  });
+
+  it("leaves conductors side by side in the auto layout although they sit closer than the frame gap", () => {
+    const lead = (id: string) =>
+      agentCard({
+        id,
+        worktreeId: "/p/shop",
+        orchestration: {
+          conductor: { scope: { kind: "project", root: "/p/shop", paths: [], projects: ["/p/shop"] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: null },
+          parentId: null,
+          links: [],
+        },
+      });
+    const graph = buildGraph([lead("c1"), lead("c2"), session("a1", "/p/shop-a")], [worktree("/p/shop"), worktree("/p/shop-a")], []);
+    expect(graph.conductors).toHaveLength(2);
+    const { auto, settled } = settle({ graph, projectFrames: false }, {});
+    expect(settled.positions).toEqual(auto.positions);
   });
 });
 
