@@ -3,7 +3,12 @@
   "title": "시아 중심 캔버스로 대시보드 개편",
   "type": "기능 개발",
   "branch": "feat/sia-canvas",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #23",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/23"
+    }
+  ],
   "stages": {
     "plan": {
       "status": "done",
@@ -1317,11 +1322,11 @@
       ]
     },
     "done": {
-      "status": "ask",
-      "summary": "리뷰 반영 · PR 여부 확인",
+      "status": "done",
+      "summary": "PR #23",
       "conclusion": [
         "리뷰 지적 중 중요 2건을 고쳤고, 남긴 3건은 D3에 적었어요.",
-        "PR을 열지 사람이 정해요."
+        "PR #23을 열었어요. 데몬 재시작과 <code>bun run desktop</code> 뒤 앱 확인은 사람이 시점을 정해요."
       ],
       "blocks": [
         {
@@ -1399,7 +1404,13 @@
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "<a href=\"https://github.com/movie42/multi-agentic-dashboard/pull/23\">PR #23</a>을 main 대상으로 열었어요. 구현 화면 표는 비워 뒀어요."
+                ]
+              ]
             }
           ]
         },
