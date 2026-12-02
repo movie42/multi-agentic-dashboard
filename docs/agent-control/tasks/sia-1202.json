@@ -1,0 +1,489 @@
+{
+  "id": "sia-1202",
+  "title": "12/02 시아 요청 모음 — 패널 닫기 · 캔버스 틀 · 지휘자 카드 · 채팅 주제 · 브리핑",
+  "type": "기능 개발",
+  "branch": "main",
+  "links": [],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "요청 9건 + 목록 밖 8건 모두 main에 있음",
+      "conclusion": [
+        "오늘 요청 9건이 모두 main에 들어갔어요. 6건은 앞서 커밋돼 있었고, 남았던 3건(캔버스 틀을 앱이 옮기지 않기, 지휘자 카드 오른쪽 메뉴로 닫기, 지휘자에 세션 추가)은 이번에 구현했어요.",
+        "Sia Canvas에서 이미 놓인 틀 · 상자는 이제 앱이 옮기지 않아요. 겹침을 피해 자리를 찾는 것은 새로 생긴 틀과 사람이 방금 끌어 놓은 틀뿐이에요. 그래서 세션이 늘어 틀이 커지면 이웃 틀과 겹칠 수 있고, 그때는 사람이 옮겨요.",
+        "지휘자 카드의 ‘지휘하는 세션’ 목록에서 세션을 오른쪽 클릭하면 열기 · 세션 닫기 메뉴가 나오고, 목록 머리의 ‘추가’(새 세션 아이콘)는 지휘자의 워크트리에 새 세션을 열어 지휘자에게 맡겨요. 시아 카드에는 ‘추가’가 없어요.",
+        "할 일 브리핑 동기화 버튼과 시아 지시문 변경(후속 턴도 set_topic)은 데몬을 다시 켜야 동작해요. 화면 변경은 bun run desktop으로 앱을 다시 만들어야 Dock 앱에 보여요."
+      ],
+      "blocks": [
+        {
+          "type": "table",
+          "title": "요청별 상태",
+          "sub": "12/02 사람이 한 요청 9건. ‘이번에 구현’은 이 작업에서 만든 것",
+          "columns": [
+            "요청",
+            "상태",
+            "커밋"
+          ],
+          "rows": [
+            [
+              "1. ⌘W로 열린 패널부터 하나씩 닫기",
+              "완료",
+              "<code>941becc</code> (#24)"
+            ],
+            [
+              "2. PROJECT 틀 겹침 · 머리글 잘림",
+              "완료",
+              "<code>f70db06</code> (#25)"
+            ],
+            [
+              "3. 놓인 틀 · 상자는 앱이 옮기지 않기",
+              "이번에 구현",
+              "<code>00e6003</code>"
+            ],
+            [
+              "4. 지휘자 카드 안 세션을 오른쪽 클릭 메뉴로 닫기",
+              "이번에 구현",
+              "<code>10b19e1</code>"
+            ],
+            [
+              "5. 지휘자에 ‘추가’로 지휘할 세션 추가(새 세션 아이콘)",
+              "이번에 구현",
+              "<code>10b19e1</code>"
+            ],
+            [
+              "6. 주제 태그마다 다른 배경색, 상단 칩도 같은 색",
+              "완료",
+              "<code>479aa73</code>"
+            ],
+            [
+              "7. 맥락 끊긴 턴은 ‘기타’로",
+              "완료",
+              "<code>479aa73</code>"
+            ],
+            [
+              "8. 할 일 브리핑 동기화 버튼(근거는 붙은 세션의 진행)",
+              "완료 · 데몬 재시작 뒤 동작",
+              "<code>479aa73</code>"
+            ],
+            [
+              "9. 꼬리질문 목록으로 모아 보기",
+              "완료",
+              "<code>479aa73</code>"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "title": "목록 밖 오늘 시아 요청",
+          "sub": "git log와 flow 후속 기록에서 찾은 12/02 시아 · Sia Canvas 요청. 브랜치 커밋은 PR을 합칠 때 하나로 묶여 main에는 PR 커밋으로 있어요",
+          "columns": [
+            "요청",
+            "상태",
+            "커밋"
+          ],
+          "rows": [
+            [
+              "시아 중심 캔버스로 대시보드 개편 — 떠 있는 시아 버튼, Sia Canvas, 어디서나 여는 시아 패널, 터미널 · 세션 열기",
+              "완료 · main에 있음",
+              "<code>b15377d</code> (#23)"
+            ],
+            [
+              "캔버스 이름 ‘시아 캔버스’ → ‘Sia Canvas’",
+              "완료 · main에 있음",
+              "<code>7c86b39</code> → #23 <code>b15377d</code>에 합쳐짐"
+            ],
+            [
+              "프로젝트 틀 · 워크트리 묶음 겹침 방지",
+              "완료 · main에 있음",
+              "<code>20c23bd</code> → #23에 합쳐짐"
+            ],
+            [
+              "그려진 상자 · 틀 자리를 저장해 고정",
+              "완료 · main에 있음",
+              "<code>c81fbfe</code> → #23에 합쳐짐"
+            ],
+            [
+              "워크트리 틀을 머리글 실제 폭 이상으로",
+              "완료 · main에 있음",
+              "<code>0855a83</code> → #23에 합쳐짐"
+            ],
+            [
+              "터미널 출처선 · 제목 — 세션에서 연 터미널에 선과 세션 제목",
+              "완료 · main에 있음",
+              "<code>f30edbc</code> → #23에 합쳐짐"
+            ],
+            [
+              "답 기다리는 질문 알림 ‘답할 질문 N개’ — 누를 때마다 다음 질문으로 이동 · 강조",
+              "완료 · main에 있음",
+              "<code>9d4cf19</code> → #23에 합쳐짐"
+            ],
+            [
+              "PROJECT 틀 머리글 폭 · 층 간격 — 요청 2와 같은 일",
+              "완료 · main에 있음",
+              "<code>ae5bc1d</code> → #25 <code>f70db06</code>에 합쳐짐"
+            ]
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 앞서 main에 들어간 요청",
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "요청 1 · ⌘W가 앱 창 대신 열린 패널을 최근에 연 것부터 하나씩 닫고, 열린 게 없을 때만 창을 닫음 — <code>941becc</code> (#24)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "대상: 시아 패널 · 캔버스 세션/문서 탭 · 퀵 메뉴 · 시아 메뉴 · 파일 찾기 · 대화상자"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "요청 2 · PROJECT 틀을 머리글이 잘리지 않는 폭으로 넓히고, 틀끼리 겹치지 않게 — <code>f70db06</code> (#25)",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.ts</code> · <code>src/client/widgets/project-graph/ui/Frames.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "#25가 붙어 있는 틀까지 열 때마다 밀어내던 부분은 요청 3에서 되돌렸어요([[P2-1]])."
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "요청 6 · 주제 키워드마다 색을 정해(같은 키워드는 늘 같은 색) 상단 칩과 주제별 묶음 상자에 씀 — <code>479aa73</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/model/topicTone.ts</code> · <code>src/client/widgets/bot-page/ui/topicToneClass.ts</code> · <code>src/client/widgets/bot-page/ui/TopicChips.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-4",
+              "title": "요청 7 · set_topic이 없는 턴은 앞 턴의 주제를 이어받지 않고 ‘기타’로 묶음 — <code>479aa73</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/model/topics.ts</code> · <code>daemon/bots/botHome.ts</code>"
+                ],
+                [
+                  "결정",
+                  "시아 지시문에 ‘후속 턴도 set_topic, 비슷한 주제는 기존 키워드, 상관없는 질문은 새 키워드’를 적었어요. 지시문은 데몬을 다시 켠 뒤 새 시아 세션부터 쓰여요."
+                ]
+              ]
+            },
+            {
+              "id": "P1-5",
+              "title": "요청 8 · 할 일 브리핑의 동기화 버튼 — 카드에 붙은 세션의 마지막 답, 워크트리 커밋 · 변경, PR 상태로 브리핑을 새로 만듦 — <code>479aa73</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/progressBriefing.ts</code> · <code>daemon/server.ts</code> · <code>src/client/widgets/todo-board/ui/Briefing.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "판단 근거는 카드 칸이 아니라 붙은 세션의 구현 진행이에요. 데몬 경로 <code>POST /bots/:id/briefings/sync</code>는 데몬을 다시 켠 뒤 동작해요."
+                ]
+              ]
+            },
+            {
+              "id": "P1-6",
+              "title": "요청 9 · 채팅 위 ‘꼬리질문’ 버튼에서 물어보기로 단 질문을 모아 보고, 누르면 그 질문이 달린 답으로 이동 — <code>479aa73</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/ui/AskIndex.tsx</code> · <code>src/client/widgets/bot-page/ui/BotChat.tsx</code>"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 요청 3 — 놓인 틀 · 상자는 앱이 옮기지 않기",
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "그릴 때마다 겹치거나 간격보다 가까운 틀을 밀어내던 것을, 새로 생긴 틀과 방금 끌어 놓은 틀만 비키게 바꿈 — <code>00e6003</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/placement.ts</code> · <code>src/client/widgets/project-graph/model/settle.ts</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.test.ts</code> · <code>src/client/widgets/project-graph/model/placement.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "원인: #25 뒤 <code>settleLayout</code>(캔버스 자리 계산 함수)이 화면을 그릴 때마다, 저장된 자리에 있는 틀이라도 이웃과 겹치거나 간격(워크트리 56 · 프로젝트 72)보다 가까우면 빈 자리로 옮기고 그 자리를 저장했어요. 세션이 늘어 틀이 커질 때와 머리글 폭이 바뀔 때도 이웃을 밀었어요."
+                ],
+                [
+                  "결정",
+                  "자리가 저장된 틀(사람이나 앞선 그리기가 놓은 것)은 겹쳐도 그대로 둬요. 자리를 찾는 것은 저장된 자리가 없는 새 틀, 새 세션 상자, 사람이 방금 끌어 놓은 틀뿐이에요."
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "새 틀의 머리글 폭을 처음 잴 때는 이웃 대신 그 틀이 스스로 비킴 — <code>00e6003</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "처음 재는 것은 아직 놓는 중이라고 봐요. 그 뒤 머리글이 넓어지면(이름 변경 등) 틀은 넓어지기만 하고 아무것도 움직이지 않아요."
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun run test</code> 1462건 · <code>tsc --noEmit</code> · <code>bun run lint</code> 오류 0",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "테스트를 먼저 바꿔 실패를 본 뒤(요청 3: 5건, 요청 4 · 5: 6건) 구현해 통과시켰어요. 실패 테스트만 따로 커밋하지는 않았어요."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 요청 4 · 5 — 지휘자 카드",
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "요청 4 · 지휘자 카드의 ‘지휘하는 세션’ 목록에서 세션을 오른쪽 클릭하면 열기 · 세션 닫기 메뉴 — <code>10b19e1</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/features/conduct-sessions/ui/ConductedSessions.tsx</code> · <code>src/client/features/conduct-sessions/ui/OrchestrationPanel.tsx</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/conduct-sessions/ui/ConductedSessions.test.tsx</code> · <code>src/client/features/conduct-sessions/ui/OrchestrationPanel.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "‘닫기’는 그 세션의 터미널을 닫는 기존 동작(<code>close-terminal</code>)이에요. 한 단계 안쪽(지휘자가 연 지휘자의 일꾼) 세션에도 같은 메뉴가 떠요. 터미널이 없는 세션은 ‘세션 닫기’가 꺼져 있어요."
+                ],
+                [
+                  "결정",
+                  "대상은 Sia Canvas 오른쪽 패널과 세션 카드가 함께 쓰는 지휘자 카드 목록이에요. 워크트리 화면 세션 탭 아래의 하위 세션 탭 줄은 이미 × 닫기가 있어 그대로 뒀어요."
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "요청 5 · 목록 머리의 ‘추가’ 버튼이 지휘자의 워크트리에 새 세션을 열어 지휘자에게 맡김 — <code>10b19e1</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/features/conduct-sessions/ui/ConductedSessions.tsx</code> · <code>src/client/features/conduct-sessions/ui/OrchestrationPanel.tsx</code> · <code>src/client/widgets/agent-card/ui/AgentCardView.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "재사용: 아이콘은 시아 버튼 메뉴 · 퀵 메뉴의 ‘새 세션’과 같은 <code>ACTION_ICONS.session</code>, 열기는 캔버스 유령 상자와 같은 <code>launch-agent</code> + <code>link: delegate</code>"
+                ],
+                [
+                  "결정",
+                  "새 세션은 빈 요청으로 열리고, 지휘자 → 새 세션 ‘맡김’ 선이 붙어 지휘하는 세션 목록에 들어가요. 아직 지휘하는 세션이 없어도 목록 머리와 ‘추가’가 보여요. 시아 카드에는 ‘추가’를 두지 않았어요(시아 폴더는 일할 곳이 아니라서)."
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun run test</code> 1462건 · <code>tsc --noEmit</code> · <code>bun run lint</code> 오류 0",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "테스트를 먼저 바꿔 실패를 본 뒤(요청 3: 5건, 요청 4 · 5: 6건) 구현해 통과시켰어요. 실패 테스트만 따로 커밋하지는 않았어요."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 목록 밖 오늘 시아 요청(git log · flow 후속 기록에서 찾음)",
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "시아 중심 캔버스로 대시보드 개편 — 떠 있는 시아 버튼, Sia Canvas, 어디서나 여는 시아 패널, 터미널 · 세션 열기 — <code>b15377d</code> (#23)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "작업: [[sia-canvas]]"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "캔버스 이름 ‘시아 캔버스’ → ‘Sia Canvas’ — <code>7c86b39</code> → #23 <code>b15377d</code>에 합쳐짐",
+              "done": true
+            },
+            {
+              "id": "P4-3",
+              "title": "프로젝트 틀 · 워크트리 묶음 겹침 방지 — <code>20c23bd</code> → #23에 합쳐짐",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "‘커진 틀의 이웃은 비킨다’ 부분은 요청 3으로 되돌렸어요([[P2-1]])."
+                ]
+              ]
+            },
+            {
+              "id": "P4-4",
+              "title": "그려진 상자 · 틀 자리를 저장해 고정 — <code>c81fbfe</code> → #23에 합쳐짐",
+              "done": true
+            },
+            {
+              "id": "P4-5",
+              "title": "워크트리 틀을 머리글 실제 폭 이상으로 — <code>0855a83</code> → #23에 합쳐짐",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "‘넓어진 틀의 이웃은 비킨다’ 부분은 요청 3으로 되돌렸어요([[P2-2]])."
+                ]
+              ]
+            },
+            {
+              "id": "P4-6",
+              "title": "터미널 출처선 · 제목 — 세션에서 연 터미널에 선과 세션 제목 — <code>f30edbc</code> → #23에 합쳐짐",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "데몬 재시작과 앱 재빌드 뒤 반영돼요."
+                ]
+              ]
+            },
+            {
+              "id": "P4-7",
+              "title": "답 기다리는 질문 알림 ‘답할 질문 N개’ — 누를 때마다 다음 질문으로 이동 · 강조 — <code>9d4cf19</code> → #23에 합쳐짐",
+              "done": true
+            },
+            {
+              "id": "P4-8",
+              "title": "PROJECT 틀 머리글 폭 · 층 간격 — 요청 2와 같은 일 — <code>ae5bc1d</code> → #25 <code>f70db06</code>에 합쳐짐",
+              "done": true
+            }
+          ]
+        }
+      ]
+    },
+    "done": {
+      "status": "done",
+      "summary": "리뷰 · 재검사 끝, PR 없음(main 직접)",
+      "conclusion": [
+        "/code-review low에서 지적이 없었고, 테스트 1462건 · 타입 체크 · 린트를 다시 통과했어요.",
+        "main에 바로 커밋했어요. PR은 만들지 않았어요.",
+        "데몬 재시작이 필요해요: 할 일 브리핑 동기화(요청 8)와 시아 지시문(요청 7)이 그 뒤부터 동작해요. 요청 3 · 4 · 5는 화면만 바뀌어서 bun run desktop으로 앱을 다시 만들면 보여요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "화면 SOT 맵을 쓰지 않는 작업이라 바꿀 근거가 없어요."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "/code-review low — 지적 없음"
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "title": "서버 · 기획에 요청할 것",
+          "html": "없어요"
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "개인 도구 저장소(Agent Control)라 볼트에 기록하지 않음"
+          }
+        }
+      }
+    }
+  },
+  "base": "479aa73",
+  "intent": [
+    {
+      "text": "12/02 하루 동안 사람이 시아 · Sia Canvas에 요청한 일을 한곳에서 빠짐없이 보고, 각각 끝났는지와 어느 커밋에 들어갔는지 확인해요.",
+      "state": "confirmed",
+      "basis": "사람 요청 12/02 — ‘내가 요구한 sia 관련된 건 전부 flow로 문서 생성해서 단 한 개도 빠지지 않게 정리, main에서 전부 통합’"
+    }
+  ],
+  "skipped": [
+    {
+      "stage": "tasks",
+      "stop": "계획 승인",
+      "why": "지휘자 브리프가 할 일(요청 3 · 4 · 5 구현)을 정해서 넘겼고, 승인 멈춤 없이 구현까지 이어 가요(사람이 정한 진행 방식)"
+    }
+  ],
+  "pruned": "2026-12-02"
+}

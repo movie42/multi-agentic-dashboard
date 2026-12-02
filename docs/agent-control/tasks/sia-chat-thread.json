@@ -1376,6 +1376,14 @@
         "src/client/widgets/agent-card/ui/AgentCardView.tsx"
       ],
       "sha": "38177ec"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "채팅 위 꼬리질문 버튼으로 단 질문 모아 보기, 누르면 그 답으로 이동(AskIndex.tsx · BotChat.tsx). 기록: sia-1202",
+      "files": [
+        "src/client/widgets/bot-page/ui/AskIndex.tsx"
+      ],
+      "sha": "479aa73"
     }
   ]
 }

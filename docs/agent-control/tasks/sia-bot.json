@@ -1932,6 +1932,28 @@
               "done": false
             }
           ]
+        },
+        {
+          "type": "checklist",
+          "id": "P9",
+          "title": "Phase 9 · 할 일 브리핑 동기화",
+          "items": [
+            {
+              "id": "P9-1",
+              "title": "할 일 브리핑에 동기화 버튼 — 카드에 붙은 세션의 마지막 답, 워크트리 커밋 · 변경, PR 상태로 브리핑을 새로 만듦 — <code>479aa73</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/progressBriefing.ts</code> · <code>daemon/server.ts</code> · <code>src/client/widgets/todo-board/ui/Briefing.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "판단 근거는 카드 칸이 아니라 붙은 세션의 구현 진행이에요(사람 요청 12/02). 데몬 경로 <code>POST /bots/:id/briefings/sync</code>는 데몬을 다시 켠 뒤 동작해요. 12/02 요청 모음은 [[sia-1202]]에 있어요."
+                ]
+              ]
+            }
+          ]
         }
       ]
     }

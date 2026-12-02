@@ -1000,6 +1000,14 @@
         "src/client/widgets/project-graph/model/placement.ts"
       ],
       "sha": "ae5bc1d"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "놓인 틀·상자는 앱이 옮기지 않음 — 겹침·간격 피하기는 새 틀·방금 끌어 놓은 틀만, 처음 머리글 폭을 잰 틀은 스스로 비킴(settle.ts · placement.ts · ProjectCanvas). 앞선 '이웃은 비킨다' 후속을 되돌림. 기록: sia-1202",
+      "files": [
+        "src/client/widgets/project-graph/model/settle.ts"
+      ],
+      "sha": "00e6003"
     }
   ]
 }

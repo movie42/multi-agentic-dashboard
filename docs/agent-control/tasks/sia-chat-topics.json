@@ -322,6 +322,14 @@
         "src/client/widgets/bot-page/model/topics.ts"
       ],
       "sha": "20a6b8d"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "주제 키워드마다 색(topicTone.ts) · set_topic 없는 턴은 기타로(topics.ts), 시아 지시문에 후속 턴 set_topic. 데몬 재시작 후 지시문 반영. 기록: sia-1202",
+      "files": [
+        "src/client/widgets/bot-page/model/topics.ts"
+      ],
+      "sha": "479aa73"
     }
   ]
 }
