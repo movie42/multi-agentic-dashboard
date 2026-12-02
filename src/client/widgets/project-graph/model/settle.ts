@@ -153,3 +153,16 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
   ]);
   return { positions, anchors, changed };
 }
+
+/**
+ * Every box and frame drawn at a spot that is not saved yet. Saving them pins the canvas: the next
+ * draw puts them back exactly there, however the auto layout shifts when items come or go. Boxes in
+ * an area and area headers stay out — their area lays them out.
+ */
+export function missingPins(saved: Record<string, Point>, positions: ReadonlyMap<string, Point>, anchors: ReadonlyMap<string, Point>, inArea: ReadonlySet<string>): Map<string, Point> {
+  const unsaved = ([id, point]: [string, Point]) => saved[id]?.x !== point.x || saved[id]?.y !== point.y;
+  return new Map([
+    ...[...positions].filter(([id]) => !inArea.has(id)).filter(unsaved),
+    ...[...anchors].filter(([id]) => !id.startsWith(areaKey(""))).filter(unsaved),
+  ]);
+}

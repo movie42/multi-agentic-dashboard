@@ -4,7 +4,7 @@ import { agentCard } from "../../../../../test/fixtures";
 import { buildGraph, clusterId, projectKey, type ProjectGraph } from "./graph";
 import { frameRects } from "./frames";
 import { autoLayout, intersects, type Point, type Rect } from "./layout";
-import { settleLayout, type SettleFocus } from "./settle";
+import { missingPins, settleLayout, type SettleFocus } from "./settle";
 
 function worktree(path: string, repo = "shop"): WorktreeSummary {
   return {
@@ -137,5 +137,52 @@ describe("settleLayout", () => {
     expect(overlap(rectOf("shop"), rectOf("web"))).toBe(false);
     expect(rectOf("shop")).toEqual(shopRect);
     expect(shop).toBe("project:shop");
+  });
+});
+
+describe("missingPins", () => {
+  it("lists every box and frame drawn without a saved spot, but not area headers or boxes in an area", () => {
+    const positions = new Map([
+      ["a1", { x: 0, y: 0 }],
+      ["a2", { x: 300, y: 0 }],
+      ["in-area", { x: 0, y: 200 }],
+    ]);
+    const anchors = new Map([
+      ["wt:a", { x: -20, y: -40 }],
+      ["area:x", { x: 0, y: 160 }],
+    ]);
+    const pins = missingPins({ a1: { x: 0, y: 0 } }, positions, anchors, new Set(["in-area"]));
+    expect(Object.fromEntries(pins)).toEqual({ a2: { x: 300, y: 0 }, "wt:a": { x: -20, y: -40 } });
+  });
+
+  it("lists nothing once every spot is saved, so saving stops", () => {
+    const positions = new Map([["a1", { x: 0, y: 0 }]]);
+    const anchors = new Map([["wt:a", { x: -20, y: -40 }]]);
+    expect(missingPins({ a1: { x: 0, y: 0 }, "wt:a": { x: -20, y: -40 } }, positions, anchors, new Set()).size).toBe(0);
+  });
+
+  it("keeps boxes where they were pinned when a session joins, and moves nothing when one closes", () => {
+    const before = projectCanvas();
+    const first = settle(before, {}).settled;
+    const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
+    // b is the right-hand worktree: a session joining it grows it into empty space.
+    const joined = { graph: buildGraph([session("a1", "/p/shop-a"), session("b1", "/p/shop-b"), session("b2", "/p/shop-b")], [worktree("/p/shop-a"), worktree("/p/shop-b")], []), projectFrames: false };
+    const grown = settle(joined, saved).settled;
+    expect(grown.positions.get("a1")).toEqual(first.positions.get("a1"));
+    expect(grown.positions.get("b1")).toEqual(first.positions.get("b1"));
+    expect(grown.changed.size).toBe(0);
+    const pinnedAgain = { ...saved, ...Object.fromEntries(missingPins(saved, grown.positions, grown.anchors, new Set())) };
+    const closed = settle(before, pinnedAgain).settled;
+    expect(closed.positions.get("a1")).toEqual(first.positions.get("a1"));
+    expect(closed.positions.get("b1")).toEqual(first.positions.get("b1"));
+  });
+
+  it("moves only the neighbour when sessions joining a pinned worktree grow it over that neighbour", () => {
+    const first = settle(projectCanvas(), {}).settled;
+    const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
+    const grown = settle(projectCanvas(["a2", "a3"]), saved);
+    expect(grown.settled.positions.get("a1")).toEqual(first.positions.get("a1"));
+    expect(grown.settled.positions.get("b1")).not.toEqual(first.positions.get("b1"));
+    expect(overlap(grown.frames.clusters.get(clusterId("/p/shop-a")), grown.frames.clusters.get(clusterId("/p/shop-b")))).toBe(false);
   });
 });

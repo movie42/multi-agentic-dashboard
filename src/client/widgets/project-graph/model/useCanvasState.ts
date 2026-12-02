@@ -41,9 +41,13 @@ const useCanvasStore = create<CanvasStore>()((set) => ({
   },
 }));
 
-/** Where a person put boxes, their sizes, groups and the last view, per canvas, on this machine. */
-export function useCanvasState(key: string): [CanvasState, (change: (current: CanvasState) => CanvasState) => void] {
-  const state = useCanvasStore((store) => store.states[key]) ?? EMPTY_CANVAS;
+/**
+ * Where every box and frame sits, their sizes, groups and the last view, per canvas, on this machine.
+ * `ready` turns true once the saved state is read, so nothing is saved over it before then.
+ */
+export function useCanvasState(key: string): [CanvasState, (change: (current: CanvasState) => CanvasState) => void, boolean] {
+  const loaded = useCanvasStore((store) => store.states[key]);
+  const state = loaded ?? EMPTY_CANVAS;
   useEffect(() => {
     useCanvasStore.getState().load(key);
   }, [key]);
@@ -52,5 +56,5 @@ export function useCanvasState(key: string): [CanvasState, (change: (current: Ca
     const store = useCanvasStore.getState();
     store.write(key, change(store.states[key] ?? EMPTY_CANVAS));
   };
-  return [state, update];
+  return [state, update, loaded !== undefined];
 }

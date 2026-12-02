@@ -10,8 +10,8 @@ import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
 import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, type CanvasState } from "../model/canvasState";
-import { settleLayout, type SettleFocus } from "../model/settle";
-import { buildGraph, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
+import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
+import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
 import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
@@ -160,7 +160,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     ...(onOpenCard ? { onOpenCard } : {}),
   });
   const graph = showWorktreeLines ? built : { ...built, edges: built.edges.filter((edge) => edge.kind !== "fork" && edge.kind !== "overlap") };
-  const [canvas, updateCanvas] = useCanvasState(canvasKey(scope));
+  const [canvas, updateCanvas, canvasReady] = useCanvasState(canvasKey(scope));
   const sketch = useSketch(canvasKey(scope));
   const worktreeAreas = useWorktreeAreas(worktrees.map((worktree) => worktree.worktreeId));
   const canvasAreas: CanvasArea[] = graph.clusters.flatMap((cluster) =>
@@ -184,6 +184,18 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       ...(focus ? { focus } : {}),
     });
   const { positions, anchors } = settle(canvas);
+  // Everything drawn keeps its spot from then on: new boxes and frames are saved where they first land.
+  const pins = canvasReady ? missingPins(canvas.positions, positions, anchors, inArea) : new Map<string, Point>();
+  const pinSignature = [...pins].map(([id, point]) => `${id}:${point.x},${point.y}`).join("\u0000");
+  useEffect(() => {
+    if (!pinSignature) return;
+    updateCanvas((current) => {
+      const settled = settle(current);
+      return movePositions(current, missingPins(current.positions, settled.positions, settled.anchors, inArea));
+    });
+    // Runs when something is drawn at a spot not saved yet; settle changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinSignature]);
   /** After a drop or a resize: frames pushed off each other keep their new spots. */
   const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
@@ -214,7 +226,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (!openInPanel(target)) void onAction({ type: "open-artifact", target });
   };
 
+  // Sessions hidden by a filter or another focus still live, so their spots stay saved.
   const liveIds = new Set([
+    ...everyAgent.flatMap((agent) => [agent.id, clusterId(agent.worktreeId), projectKey(agent.repo)]),
     ...graph.nodes.keys(),
     ...graph.reserved.keys(),
     ...graph.clusters.map((cluster) => cluster.id),
