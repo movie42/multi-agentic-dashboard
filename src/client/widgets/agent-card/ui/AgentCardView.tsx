@@ -182,6 +182,8 @@ interface AgentCardViewProps {
    * conversations, so the title and actions of the conversation it is on now stay out of it.
    */
   minimalHeader?: boolean;
+  /** With minimalHeader: shown just before the chat / terminal switch. */
+  headerAside?: React.ReactNode;
 }
 
 export function AgentCardView({
@@ -196,6 +198,7 @@ export function AgentCardView({
   onAction,
   chatLead = null,
   minimalHeader = false,
+  headerAside = null,
 }: AgentCardViewProps) {
   const terminalHandle = agent.terminalHandle;
   const cardRef = useRef<HTMLElement>(null);
@@ -245,7 +248,7 @@ export function AgentCardView({
                   aria-selected={view === tab.key}
                   disabled={tab.key === "terminal" && !terminalHandle}
                   onClick={() => pick(tab.key)}
-                  className={`rounded-full px-3 py-1 leading-none font-semibold disabled:opacity-40 ${
+                  className={`rounded-full py-1 leading-none font-semibold disabled:opacity-40 ${minimalHeader ? "px-2.5 text-[12px]" : "px-3"} ${
                     view === tab.key ? "bg-bg text-fg shadow-[0_0_0_1px_var(--hair)]" : "text-muted hover:text-fg"
                   }`}
                 >
@@ -290,13 +293,16 @@ export function AgentCardView({
         }`}
       >
         {minimalHeader ? (
-          <div className="flex items-center gap-2.5">
+          <div className="relative flex items-center gap-2.5">
             <StateBadge agent={agent} />
             <span className="text-[12px] text-muted">
               {formatElapsed(agent.stateSince, now)}
               {agent.state === "working" ? " 경과" : " 전"}
             </span>
-            <div className="ml-auto">{viewTabs}</div>
+            <div className="ml-auto flex items-center gap-1.5">
+              {headerAside}
+              {viewTabs}
+            </div>
           </div>
         ) : (
           <>

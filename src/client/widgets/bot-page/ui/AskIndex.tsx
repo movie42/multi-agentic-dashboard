@@ -17,14 +17,17 @@ interface AskIndexProps {
   onPick: (focus: ThreadFocus) => void;
 }
 
-/** Every side question (꼬리질문) asked on the chat, newest first; picking one goes to the message it hangs under. */
+/**
+ * Every side question (꼬리질문) asked on the chat, newest first; picking one goes to the message it hangs under.
+ * The list opens under the nearest positioned row it sits in, right-aligned and no wider than that row.
+ */
 export function AskIndex({ threads, onPick }: AskIndexProps) {
   const [open, setOpen] = useState(false);
   if (threads.length === 0) return null;
   const newest = [...threads].sort((a, b) => b.createdAt - a.createdAt);
 
   return (
-    <div className="relative shrink-0" onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => event.key === "Escape" && setOpen(false)}>
+    <div className="shrink-0" onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => event.key === "Escape" && setOpen(false)}>
       <button
         type="button"
         aria-expanded={open}
@@ -36,7 +39,7 @@ export function AskIndex({ threads, onPick }: AskIndexProps) {
       {open && (
         <ul
           aria-label="꼬리질문 목록"
-          className="absolute top-full right-0 z-30 mt-1.5 flex max-h-[60vh] w-[min(32rem,80vw)] flex-col gap-0.5 overflow-y-auto rounded-[12px] bg-bg p-1.5 shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]"
+          className="absolute top-full right-0 z-30 mt-1.5 flex max-h-[60vh] w-[min(32rem,100%)] flex-col gap-0.5 overflow-y-auto rounded-[12px] bg-bg p-1.5 shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]"
         >
           {newest.map((thread) => (
             <li key={thread.id}>

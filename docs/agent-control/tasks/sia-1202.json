@@ -485,5 +485,15 @@
       "why": "지휘자 브리프가 할 일(요청 3 · 4 · 5 구현)을 정해서 넘겼고, 승인 멈춤 없이 구현까지 이어 가요(사람이 정한 진행 방식)"
     }
   ],
-  "pruned": "2026-12-02"
+  "pruned": "2026-12-02",
+  "followUps": [
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 TopicChips·AskIndex·BotChat·AgentCardView: 주제 칩 줄 스크롤바를 칩 아래 4px 막대로, 꼬리질문 버튼을 카드 머리줄(채팅/터미널 옆)로, 시아 채팅의 채팅/터미널 전환을 12px로",
+      "files": [
+        "src/client/widgets/bot-page/ui/TopicChips.tsx"
+      ],
+      "sha": "6804de0"
+    }
+  ]
 }

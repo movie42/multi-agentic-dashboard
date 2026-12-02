@@ -77,17 +77,19 @@ export function BotChat({ session, worktrees, now, renderSession, renderSteps, i
     requestAnimationFrame(() => markMessage(target.messageId));
   };
 
+  const askIndex = <AskIndex threads={asks} onPick={goTo} />;
+
   const chat = (
     <div className={`flex flex-1 flex-col [--tabs-h:3rem] ${inPanel ? "min-h-0 overflow-y-auto" : ""}`} data-scroll={inPanel ? "" : undefined}>
       <div className={`sticky top-0 z-20 flex h-(--tabs-h) items-center gap-3 bg-bg ${inPanel ? "shrink-0 px-4" : ""}`}>
         <ThreadSearch botId={SIA_BOT_ID} botName={name} now={now} query={query} onQuery={setQuery} label="대화 찾기" accept={() => true} onPick={goTo} overlay />
         <TopicBar topics={todayTopics.topics} generalTurns={todayTopics.generalTurns} active={activeTopic} onPick={setActiveTopic} />
-        <AskIndex threads={asks} onPick={goTo} />
+        {!session && askIndex}
       </div>
       <ChatTurnLens.Provider value={(steps) => topicView(steps, turnTopics(steps, sources, todayTopics.vocabulary), activeTopic, setActiveTopic)}>
         <AskLayer botId={SIA_BOT_ID} liveSegmentId={liveId} fillsWindow={session !== null}>
           {session ? (
-            renderSession(session, { chatLead: lead, minimalHeader: true })
+            renderSession(session, { chatLead: lead, minimalHeader: true, headerAside: askIndex })
           ) : (
             <div className={inPanel ? "flex flex-col gap-6 px-4 pb-4" : "contents"}>
               {lead}
