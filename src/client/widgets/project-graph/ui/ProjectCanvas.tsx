@@ -348,6 +348,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (dockPending === null || !dockReady) return;
     useSessionDockStore.getState().docked(dockPending);
     showLead();
+    if (siaTab?.open) siaTab.onClose();
     if (!sessionTabs.includes(dockPending)) writeTabs([...sessionTabs, dockPending]);
     if (panelCollapsed) writePanelPref([]);
     // Runs when a request arrives or the graph comes to hold its session; the helpers change every render.

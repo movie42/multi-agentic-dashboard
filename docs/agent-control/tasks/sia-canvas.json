@@ -1199,7 +1199,7 @@
             {
               "id": "P7-1",
               "title": "퀵 메뉴에 터미널 열기 · 열린 터미널 · 새 세션 묶음",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -1212,13 +1212,17 @@
                 [
                   "테스트",
                   "<code>CommandPalette.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "열린 터미널은 '에이전트' 줄에서 빼고 '터미널' 줄로 따로 보여요. '터미널 열기' · '새 세션'은 검색어를 쳤을 때만 워크트리마다 나와요(목록이 너무 길어져서예요)."
                 ]
               ]
             },
             {
               "id": "P7-2",
               "title": "버튼 메뉴의 열기 묶음(새 세션 · 터미널 · 지휘자)",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -1231,13 +1235,21 @@
                 [
                   "재사용",
                   "<code>LaunchAgent</code>, <code>ConductorLauncher</code>, <code>postAction({type: \"open-terminal\"})</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/sia-launcher/ui/OpenSection.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "프로젝트 캔버스에서는 그 프로젝트 워크트리만 고르기에 나오고, 워크트리가 하나뿐이면 바로 열어요. 지휘자는 메뉴를 닫고 화면 가운데 <code>ConductorLauncher</code>를 띄워요."
                 ]
               ]
             },
             {
               "id": "P7-3",
               "title": "연 직후 캔버스에서 그 노드를 골라 패널에 띄우기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
@@ -1246,14 +1258,27 @@
                 [
                   "패턴",
                   "<code>pendingLaunchStore.ts:24</code>"
+                ],
+                [
+                  "결정",
+                  "열기 액션은 새 세션 id를 돌려주지 않아서, 연 순간 그 워크트리의 세션 id를 적어 두고 보드에 새 것이 나타나면 <code>requestDock</code>으로 패널 탭에 띄워요(<code>arrivalStore</code>, 90초가 지나면 잊음). 맨 위 캔버스가 아니면 그 프로젝트 캔버스로 옮겨요."
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/entities/agent/model/arrivalStore.test.ts</code>"
                 ]
               ]
             },
             {
               "id": "P7-V",
               "title": "검증: 퀵 메뉴와 버튼 메뉴로 터미널을 열면 캔버스에 노드가 생기고 패널에 뜸",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "브라우저에서 퀵 메뉴로 sia-canvas 워크트리에 터미널을 열자 3초 안에 캔버스에 노드가 생기고 골라진 채로 오른쪽 패널에 '터미널' 탭이 떴어요. 확인 뒤 그 터미널은 닫았어요. 할 일 화면의 버튼 메뉴 '지휘자'는 워크트리 고르기를 먼저 띄웠어요."
+                ]
+              ]
             }
           ]
         },

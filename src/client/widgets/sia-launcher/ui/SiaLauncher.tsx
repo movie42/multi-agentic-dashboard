@@ -38,8 +38,8 @@ interface SiaLauncherProps {
   talking: boolean;
   /** The quick menu (⌘K). */
   onQuickMenu: () => void;
-  /** New session, terminal and conductor for the screen in view. */
-  openSection?: React.ReactNode;
+  /** New session, terminal and conductor for the screen in view; given the menu's close. */
+  openSection?: (close: () => void) => React.ReactNode;
   /** A right panel takes the right edge; a button in a right corner steps to its left edge. */
   rightInset?: "canvas" | "doc" | null;
   /** When the board last came in, and why the last refresh failed. */
@@ -173,7 +173,7 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
               </button>
             ))}
           </div>
-          {openSection && <div onClick={() => setOpen(false)}>{openSection}</div>}
+          {openSection?.(() => setOpen(false))}
           <button type="button" role="menuitem" onClick={pick(onQuickMenu)} className={ROW}>
             <span className="text-muted">{ACTION_ICONS.menu}</span>
             퀵 메뉴

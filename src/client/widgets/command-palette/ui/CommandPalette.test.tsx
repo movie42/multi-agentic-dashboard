@@ -2,6 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardSnapshot } from "@/common/board/types";
+import { agentCard, worktreeSummary } from "../../../../../test/fixtures";
 import { closePalette } from "../model/paletteStore";
 import { CommandPalette, type PalettePage } from "./CommandPalette";
 import { QuickMenuButton } from "./QuickMenuButton";
@@ -49,5 +50,42 @@ describe("quick menu", () => {
     expect(within(sia).getByText("3", { selector: "[data-working]" })).toBeTruthy();
     await userEvent.click(sia);
     expect(run).toHaveBeenCalledWith("bot");
+  });
+});
+
+describe("quick menu: terminals and sessions", () => {
+  const main = worktreeSummary({ worktreeId: "main", name: "main", path: "/p/main", repo: "shop" });
+  const feat = worktreeSummary({ worktreeId: "feat", name: "feat-a", path: "/p/feat", repo: "shop" });
+  const conductor = agentCard({ id: "c", title: "지휘자", worktreeId: "main" });
+  const terminal = agentCard({ id: "t", agentType: "shell", title: "pnpm dev", worktreeId: "feat", worktreeName: "feat-a", repo: "shop", parentId: "c" });
+  const withShells: BoardSnapshot = { ...board, worktrees: [main, feat], agents: [conductor, terminal] };
+  const actions = { onOpenTerminal: vi.fn(), onNewSession: vi.fn(), onFocusSession: vi.fn() };
+
+  it("lists 터미널 열기 per worktree, the one in view first, and opens it there", async () => {
+    render(<CommandPalette board={withShells} pages={pages(vi.fn())} onSelectRepo={vi.fn()} onSelectWorktree={vi.fn()} currentWorktreeId="feat" {...actions} />);
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    await userEvent.keyboard("터미널 열기");
+    const rows = screen.getAllByRole("button").filter((row) => row.textContent?.includes("터미널 열기"));
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("feat-a"), expect.stringContaining("main")]);
+    await userEvent.click(rows[0]!);
+    expect(actions.onOpenTerminal).toHaveBeenCalledWith(feat);
+  });
+
+  it("goes straight to an open terminal and says who opened it", async () => {
+    render(<CommandPalette board={withShells} pages={pages(vi.fn())} onSelectRepo={vi.fn()} onSelectWorktree={vi.fn()} currentWorktreeId={null} {...actions} />);
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    await userEvent.keyboard("pnpm");
+    const row = screen.getByRole("button", { name: /pnpm dev/ });
+    expect(row.textContent).toContain("지휘자가 열었어요");
+    await userEvent.click(row);
+    expect(actions.onFocusSession).toHaveBeenCalledWith(terminal);
+  });
+
+  it("opens a new session in a worktree", async () => {
+    render(<CommandPalette board={withShells} pages={pages(vi.fn())} onSelectRepo={vi.fn()} onSelectWorktree={vi.fn()} currentWorktreeId={null} {...actions} />);
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    await userEvent.keyboard("main 새 세션");
+    await userEvent.click(screen.getByRole("button", { name: /main · 새 세션/ }));
+    expect(actions.onNewSession).toHaveBeenCalledWith(main);
   });
 });

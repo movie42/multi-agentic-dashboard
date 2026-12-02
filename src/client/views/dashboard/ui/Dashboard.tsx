@@ -17,7 +17,7 @@ import { postAction } from "@/client/shared/api/actions";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { toastError } from "@/client/shared/model/toastStore";
 import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
-import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, type FoldedAgents } from "@/client/entities/agent";
+import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, expectArrival, requestDock, settleArrivals, type FoldedAgents } from "@/client/entities/agent";
 import { SIA_BOT_ID } from "@/common/bots/types";
 import { InputAlerts } from "@/client/widgets/input-alerts";
 import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/command-palette";
@@ -29,7 +29,8 @@ import { usePendingLaunchStore } from "@/client/features/launch-agent";
 import { boardKeys } from "@/client/entities/board";
 import { tokenKeys } from "@/client/entities/tokens";
 import { requestTodoCard } from "@/client/entities/todo";
-import { SiaLauncher, type LauncherPage } from "@/client/widgets/sia-launcher";
+import { OpenSection, SiaLauncher, type LauncherPage } from "@/client/widgets/sia-launcher";
+import { ConductorLauncher } from "@/client/features/conduct-sessions";
 import { AgentList } from "@/client/widgets/agent-list";
 import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
@@ -288,6 +289,12 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   useKeyboardNav();
   const siaOpen = useSiaPanelOpen();
   useSiaPanelShortcut(() => prefs.showingBot);
+  const [conductorIn, setConductorIn] = useState<WorktreeSummary | null>(null);
+  const arrivingAgents = board?.agents ?? null;
+  useEffect(() => {
+    if (!arrivingAgents) return;
+    for (const id of settleArrivals(arrivingAgents)) requestDock(id);
+  }, [arrivingAgents]);
 
   if (!board) {
     if (!error) return <DashboardLoading />;
@@ -448,6 +455,37 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     { key: "sessions", label: "지난 세션", active: prefs.showingSessions, run: prefs.openSessions },
     { key: "diff", label: "변경", active: prefs.showingDiff, run: prefs.openDiff },
   ];
+  // What the quick menu and the 시아 button open lands on a canvas: the one in view, or its project's.
+  const showOnCanvas = (repo: string) => {
+    if (!onAllCanvas) prefs.selectRepo(repo);
+  };
+  const openTerminalIn = (worktree: WorktreeSummary) => {
+    expectArrival(worktree.path, "shell", board.agents);
+    showOnCanvas(worktree.repo);
+    void runAction({ type: "open-terminal", worktreePath: worktree.path });
+  };
+  const newSessionIn = (worktree: WorktreeSummary) => {
+    expectArrival(worktree.path, "session", board.agents);
+    showOnCanvas(worktree.repo);
+    void runAction({ type: "launch-agent", worktreePath: worktree.path, prompt: "" });
+  };
+  const focusSession = (agent: AgentCard) => {
+    showOnCanvas(agent.repo);
+    requestDock(agent.id);
+  };
+  const viewedWorktree = board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId) ?? null;
+  const viewedRepoWorktrees = selectedRepo !== null && !onPage ? board.worktrees.filter((worktree) => worktree.repo === selectedRepo) : null;
+  const openTarget = !onPage ? (viewedWorktree ?? (viewedRepoWorktrees?.length === 1 ? viewedRepoWorktrees[0]! : null)) : null;
+  const openSection = (close: () => void) => (
+    <OpenSection
+      worktrees={viewedRepoWorktrees ?? focusedWorktrees}
+      target={openTarget}
+      onNewSession={newSessionIn}
+      onOpenTerminal={openTerminalIn}
+      onConductor={setConductorIn}
+      onDone={close}
+    />
+  );
   const openCard = (cardId: string) => {
     requestTodoCard(cardId);
     prefs.openTodo();
@@ -479,7 +517,32 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
       {!onCanvas && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />
-      <CommandPalette board={board} pages={pages} onSelectRepo={prefs.selectRepo} onSelectWorktree={prefs.selectWorktree} />
+      <CommandPalette
+        board={board}
+        pages={pages}
+        onSelectRepo={prefs.selectRepo}
+        onSelectWorktree={prefs.selectWorktree}
+        currentWorktreeId={prefs.selectedWorktreeId}
+        onOpenTerminal={openTerminalIn}
+        onNewSession={newSessionIn}
+        onFocusSession={focusSession}
+      />
+      {conductorIn && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-fg/20 px-4 pt-[12vh]" onMouseDown={() => setConductorIn(null)}>
+          <div className="w-full max-w-lg rounded-[14px] bg-bg p-4 shadow-[0_24px_64px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]" onMouseDown={(event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation()}>
+            <ConductorLauncher
+              worktreePath={conductorIn.path}
+              scope="worktree"
+              scopeName={`${conductorIn.repo} · ${conductorIn.name}`}
+              onClose={() => setConductorIn(null)}
+              onLaunched={() => {
+                showOnCanvas(conductorIn.repo);
+                setConductorIn(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
       <ProjectCommandHost />
       <RemoveWorktreeHost />
       <PromptColorSync />
@@ -493,6 +556,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           onTalk={() => (prefs.showingBot ? undefined : toggleSiaPanel())}
           talking={prefs.showingBot || siaOpen}
           onQuickMenu={openPalette}
+          openSection={openSection}
           fetchedAt={board.fetchedAt}
           error={error}
           rightInset={onCanvas || siaFloating ? "canvas" : floatingDocOpen ? "doc" : null}
