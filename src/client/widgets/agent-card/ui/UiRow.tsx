@@ -50,7 +50,7 @@ export function UiRow({ step, waiting = false }: UiRowProps) {
     <li
       data-ui-card
       data-waiting-ask={asks ? "" : undefined}
-      className={`flex flex-col gap-2.5 ${asks ? "my-1 scroll-my-24 rounded-[10px] bg-ask/10 p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]" : "py-2"}`}
+      className={`flex flex-col gap-2.5 ${asks ? "my-1 scroll-my-24 rounded-[10px] bg-ask/10 p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)] transition-shadow data-[jumped]:shadow-[inset_0_0_0_3px_var(--st-ask)]" : "py-2"}`}
     >
       <p className={`group/label flex items-baseline gap-1.5 text-[12px] ${asks ? "text-ask" : "text-muted"}`}>
         {asks ? (
