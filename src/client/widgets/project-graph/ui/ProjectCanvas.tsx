@@ -9,7 +9,8 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
-import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, resolveLayout, setEdgeEnd } from "../model/canvasState";
+import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, type CanvasState } from "../model/canvasState";
+import { settleLayout, type SettleFocus } from "../model/settle";
 import { buildGraph, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
 import type { NodeExtras } from "./NodeBox";
@@ -170,8 +171,21 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     })),
   );
   const inArea = new Set(canvasAreas.flatMap((entry) => entry.memberIds));
-  const auto = autoLayout(graph, { sizes: canvas.sizes, byProject: scope.kind === "all", areasOf: worktreeAreas.areasOf });
-  const { positions, anchors } = resolveLayout(auto, canvas.positions, inArea);
+  const projectFrames = scope.kind === "all";
+  const settle = (state: CanvasState, focus?: SettleFocus) =>
+    settleLayout({
+      graph,
+      auto: autoLayout(graph, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf }),
+      saved: state.positions,
+      inArea,
+      sizes: state.sizes,
+      areas: canvasAreas,
+      projectFrames,
+      ...(focus ? { focus } : {}),
+    });
+  const { positions, anchors } = settle(canvas);
+  /** After a drop or a resize: frames pushed off each other keep their new spots. */
+  const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
 
   const rest = useRestOverrides();
@@ -304,7 +318,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const endsInArea = (id: string) =>
       dropArea === undefined ? inArea.has(id) : dropArea !== null && worktreeOfSession(id) === target;
     const kept = new Map([...moved].filter(([id]) => !id.startsWith(areaKey("")) && !endsInArea(id)));
-    save((current) => movePositions(current, kept));
+    // A dropped frame makes room; boxes dropped inside a frame keep it in place and push its neighbours.
+    const frame = [...moved.keys()].find((id) => id.startsWith(projectKey(""))) ?? [...moved.keys()].find((id) => graph.clusters.some((cluster) => cluster.id === id));
+    save((current) => settleAfter(frame ? { yielding: [frame] } : { lead: sessions })(movePositions(current, kept)));
   };
 
   // A session put in an area from the session tabs forgets its dragged spot here too, the next time this canvas is open.
@@ -576,7 +592,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           areas={canvasAreas}
           renamingAreaId={renamingAreaId}
           sizes={canvas.sizes}
-          projectFrames={scope.kind === "all"}
+          projectFrames={projectFrames}
           extrasOf={extrasOf}
           selectedIds={new Set(liveSelected)}
           selectedEdgeId={edgeId}
@@ -636,7 +652,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             setEdgeId(edge.id);
           }}
           onMove={moveBoxes}
-          onResize={(id, size, at) => save((current) => resizeBox(current, id, size, at))}
+          onResize={(id, size, at) => save((current) => settleAfter({ lead: [id] })(resizeBox(current, id, size, at)))}
           onResetSize={(id) => save((current) => resetSize(current, id))}
           onOpenProject={onOpenProject}
           onConnect={connect}

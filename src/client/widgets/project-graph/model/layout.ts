@@ -15,10 +15,10 @@ export interface Rect {
 
 export const NODE_W = 264;
 export const NODE_H = 112;
-const NODE_GAP = 28;
+export const NODE_GAP = 28;
 export const CLUSTER_PAD = 20;
 export const CLUSTER_HEAD = 40;
-const CLUSTER_GAP = 56;
+export const CLUSTER_GAP = 56;
 const CONDUCTOR_GAP = 120;
 const EMPTY_H = 56;
 const GRID_COLUMNS = 2;
@@ -29,7 +29,7 @@ const AREA_GAP = 20;
 const AREA_MIN_W = NODE_W + AREA_PAD * 2;
 export const PROJECT_PAD = 28;
 export const PROJECT_HEAD = 48;
-const PROJECT_GAP = 72;
+export const PROJECT_GAP = 72;
 const PROJECT_COLUMNS = 3;
 const SIA_GAP = 96;
 /** A project frame with nothing open in it: its header and a short empty line. */

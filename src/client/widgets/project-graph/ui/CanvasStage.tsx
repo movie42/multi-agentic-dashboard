@@ -7,9 +7,7 @@ import type { SessionArea } from "@/client/entities/session-area";
 import { clampZoom, type Viewport } from "../model/canvasState";
 import { projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
 import {
-  clusterRect,
   areaKey,
-  areaRect,
   type EdgeEnds,
   intersects,
   MAX_NODE,
@@ -17,18 +15,15 @@ import {
   nearestSide,
   nodeRect,
   NODE_SIZE,
-  nodeSize,
   portRects as placePorts,
   type Point,
-  projectRect,
   type Rect,
   type Side,
   type Size,
   type Sizes,
-  siaSize,
-  EMPTY_PROJECT,
   unionRect,
 } from "../model/layout";
+import { boxSizeOf, frameRects } from "../model/frames";
 import { EdgeMarkers, GraphEdges } from "./GraphEdges";
 import { AreaFrame, ClusterFrame, ProjectFrame, ResizeCorner } from "./Frames";
 import { NodeBox, type NodeExtras } from "./NodeBox";
@@ -253,26 +248,13 @@ export function CanvasStage(props: CanvasStageProps) {
 
   const sizes: Sizes = resizing ? { ...savedSizes, [resizing.id]: { w: resizing.rect.w, h: resizing.rect.h } } : savedSizes;
   const sia = graph.sia;
-  const sizeOf = (id: string) => (sia && id === sia.id ? siaSize(sia.ghost) : nodeSize(sizes, id));
+  const sizeOf = boxSizeOf(graph, sizes);
   const shown = new Map(
     [...positions].map(([id, point]) => [id, shifted(point, drag, id)]),
   );
   const shownAnchor = (id: string) =>
     resizing?.id === id ? { x: resizing.rect.x, y: resizing.rect.y } : shifted(anchors.get(id) ?? { x: 0, y: 0 }, drag, id);
-  const areaRects = areas.map((entry) => ({ ...entry, rect: areaRect(entry.memberIds, shown, shownAnchor(areaKey(entry.area.id)), sizes) }));
-  const clusterRects = new Map(
-    graph.clusters.map((cluster) => [
-      cluster.id,
-      clusterRect(
-        cluster.id,
-        cluster.nodeIds,
-        shown,
-        shownAnchor(cluster.id),
-        sizes,
-        areaRects.filter((entry) => entry.clusterId === cluster.id).map((entry) => entry.rect),
-      ),
-    ]),
-  );
+  const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames });
   /** A cluster drag carries its area headers along, so an empty or folded one moves with the frame. */
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
   const rectOf = (id: string): Rect | null => {
@@ -280,28 +262,6 @@ export function CanvasStage(props: CanvasStageProps) {
     return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? null);
   };
   const portRects = placePorts(graph.ports, shown, sizes);
-  const emptyIds: string[] = [];
-  // A frame wraps its worktrees and, once projects are listed, the conductors that work in it; an empty one stays at its anchor.
-  const projectRects = !projectFrames
-    ? []
-    : graph.projects.length > 0
-      ? graph.projects.map((project) => {
-          const clusters = graph.clusters.filter((cluster) => cluster.worktree.repo === project.repo);
-          const inside = [
-            ...clusters.flatMap((cluster) => clusterRects.get(cluster.id) ?? []),
-            ...project.conductorIds.flatMap((id) => {
-              const point = shown.get(id);
-              return point ? [nodeRect(point, sizeOf(id))] : [];
-            }),
-          ];
-          const rect = projectRect(inside) ?? { ...shownAnchor(projectKey(project.repo)), ...EMPTY_PROJECT };
-          return { repo: project.repo, rect, clusters, conductorIds: project.conductorIds };
-        })
-      : [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => {
-          const clusters = graph.clusters.filter((cluster) => cluster.worktree.repo === repo);
-          const rect = projectRect(clusters.flatMap((cluster) => clusterRects.get(cluster.id) ?? []));
-          return rect ? [{ repo, rect, clusters, conductorIds: emptyIds }] : [];
-        });
 
   const toWorld = (clientX: number, clientY: number): Point => {
     const box = svgRef.current?.getBoundingClientRect();

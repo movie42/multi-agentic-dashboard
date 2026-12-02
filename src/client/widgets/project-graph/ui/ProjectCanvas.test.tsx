@@ -201,6 +201,31 @@ describe("ProjectCanvas", () => {
     expect(screen.queryByRole("tab", { name: "터미널" })).toBeNull();
   });
 
+  it("moves a worktree frame dropped on another to the nearest clear spot and saves it there", () => {
+    renderCanvas([
+      agentCard({ id: "s0", worktreeId: "/p/shop", worktreeName: "shop", title: "메인" }),
+      agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" }),
+    ]);
+    const spot = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")) };
+    };
+    const before = spot("s1");
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!;
+    const dx = spot("s0").x + 40 - before.x;
+    fireEvent.pointerDown(header, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 1, clientX: dx, clientY: 0 });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 1, clientX: dx, clientY: 0 });
+    // One session each: a frame is its box plus the frame padding, so frames clear means boxes at least a padding apart.
+    const frame = (id: string) => ({ ...spot(id), w: 264 + 40, h: 112 + 60 });
+    const a = frame("s0");
+    const b = frame("s1");
+    expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
+    expect(spot("s1")).not.toEqual({ x: before.x + dx, y: before.y });
+    expect(JSON.parse(localStorage.getItem("agent-control:canvas:shop")!).positions.s1).toEqual(spot("s1"));
+    localStorage.removeItem("agent-control:canvas:shop");
+  });
+
   it("resizes a session box from its corner and keeps the size", () => {
     renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);
     const corner = document.querySelector('[data-resize="s1"]')!;
