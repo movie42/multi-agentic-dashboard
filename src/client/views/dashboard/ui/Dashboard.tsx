@@ -430,8 +430,9 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     { key: "bot", label: "sia", active: prefs.showingBot, counts: botCounts, run: prefs.openBot },
     { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
-  const floatingDocOpen = docOpen && !onCanvas;
   const siaFloating = siaOpen && !onCanvas && !prefs.showingBot;
+  // Off the canvas both panels take the right edge; 시아 covers the document until she is closed.
+  const floatingDocOpen = docOpen && !onCanvas && !siaFloating;
   const openSiaFull = () => {
     closeSiaPanel();
     prefs.openBot();
@@ -514,7 +515,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           {siaChat}
         </aside>
       )}
-      {!onCanvas && <DocPanel agents={board.agents} />}
+      {!onCanvas && !siaFloating && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />
       <CommandPalette
@@ -528,7 +529,16 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
         onFocusSession={focusSession}
       />
       {conductorIn && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-fg/20 px-4 pt-[12vh]" onMouseDown={() => setConductorIn(null)}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="지휘자 열기"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-fg/20 px-4 pt-[12vh]"
+          onMouseDown={() => setConductorIn(null)}
+          onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
+            if (event.key === "Escape") setConductorIn(null);
+          }}
+        >
           <div className="w-full max-w-lg rounded-[14px] bg-bg p-4 shadow-[0_24px_64px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]" onMouseDown={(event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation()}>
             <ConductorLauncher
               worktreePath={conductorIn.path}

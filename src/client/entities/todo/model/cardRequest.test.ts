@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { requestTodoCard, takeTodoCardRequest } from "./cardRequest";
+import { clearTodoCardRequest, peekTodoCardRequest, requestTodoCard } from "./cardRequest";
 
 describe("todo card request", () => {
-  it("hands the requested card to the board once", () => {
+  it("keeps the requested card until the board clears it", () => {
     requestTodoCard("card-1");
-    expect(takeTodoCardRequest()).toBe("card-1");
-    expect(takeTodoCardRequest()).toBeNull();
+    expect(peekTodoCardRequest()).toBe("card-1");
+    expect(peekTodoCardRequest()).toBe("card-1");
+    clearTodoCardRequest();
+    expect(peekTodoCardRequest()).toBeNull();
   });
 });

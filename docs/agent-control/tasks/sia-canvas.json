@@ -441,14 +441,13 @@
       ]
     },
     "tasks": {
-      "status": "now",
-      "summary": "Phase 8개 · 질문 반영 끝 · 승인 대기",
+      "status": "done",
+      "summary": "Phase 8개 구현 끝",
       "conclusion": [
-        "데몬 먼저 바꿔요: 시아의 start_session(한도에 셈), 새 start_terminal(한도에 안 셈), 터미널 되살리기, 규칙 문구 [[P1]].",
-        "그다음 그래프 모델에 시아 · 터미널 노드와 연 사람 분류를 더하고 [[P2]], 사이드 메뉴를 귀퉁이에 붙는 떠 있는 시아 버튼으로 바꿔요 [[P3]].",
-        "화면은 맨 위 캔버스 [[P4]] → 프로젝트 안 캔버스 [[P5]] → 시아 채팅 패널 [[P6]] → 터미널 여는 곳 [[P7]] 순서예요.",
-        "질문 [[R1]] 답을 모두 항목의 결정 줄로 옮겼고, 막힌 항목은 없어요.",
-        "공유 컴포넌트(src/client/shared)는 바꾸지 않아요. 버튼 · 패널은 새 위젯으로 만들어요."
+        "데몬: 시아가 세션(한도에 셈)과 터미널(한도에 안 셈)을 직접 열고, 터미널은 데몬 재시작 뒤 같은 id로 되살아나요 [[P1]].",
+        "화면: 사이드 메뉴 대신 귀퉁이에 붙는 시아 버튼 [[P3]], 시아가 가운데 있는 맨 위 캔버스 [[P4]], 시아 자리표와 연 사람 표시가 있는 프로젝트 캔버스 [[P5]], 어디서나 여는 시아 채팅 패널 [[P6]], 퀵 메뉴 · 버튼 메뉴의 터미널 · 세션 열기 [[P7]].",
+        "데몬 재시작과 <code>bun run desktop</code> 뒤 앱 확인은 사람이 시점을 정해요 [[P8]].",
+        "공유 컴포넌트(src/client/shared)는 바꾸지 않았어요."
       ],
       "blocks": [
         {
@@ -474,7 +473,7 @@
                   "<code>openFolder</code> (<code>conductorMcp.ts:288-293</code>), <code>attach</code> (:281-287), 지휘자 링크 연결 (:318-319)"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>daemon/orchestration/conductorServer.test.ts</code>"
                 ],
                 [
@@ -543,7 +542,7 @@
                   "[[X20]]"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>daemon/session/restore.test.ts</code>"
                 ]
               ]
@@ -558,7 +557,7 @@
                   "<code>daemon/bots/botHome.ts</code>, <code>daemon/orchestration/conductorMcp.ts</code>"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>daemon/bots/botHome.test.ts</code>"
                 ]
               ]
@@ -622,7 +621,7 @@
                   "시아에게서 나가는 선은 맡김(<code>delegate</code>)만 그려요. 시아가 연 상자마다 되돌아오는 보고 선은 맡김 선과 같은 말이라 뺐어요."
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/project-graph/model/layout.test.ts</code>"
                 ]
               ]
@@ -645,7 +644,7 @@
                   "<code>botTeam.ts:10-20</code> 사슬 계산"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/entities/agent/model/openedBy.test.ts</code>"
                 ]
               ]
@@ -668,7 +667,7 @@
                   "프로젝트 묶음 배치 <code>layout.ts:192-203</code>"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/project-graph/model/layout.test.ts</code>"
                 ],
                 [
@@ -703,7 +702,7 @@
                   "<code>todo-board/model/sessions.ts:13-21</code> 의 반대 방향"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/entities/todo/model/cardsBySession.test.ts</code>"
                 ],
                 [
@@ -752,7 +751,7 @@
                   "맨 위 막대 없이 떠 있는 버튼 하나로, 네 귀퉁이에만 붙어요. 메뉴 항목은 사이드 메뉴 · 막대에 있던 것을 옮긴 추정 [[R1-Q1]]"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/sia-launcher/model/corner.test.ts</code>, <code>src/client/widgets/sia-launcher/ui/SiaLauncher.test.tsx</code>"
                 ],
                 [
@@ -846,7 +845,7 @@
                   "<code>NodeBox.tsx</code>"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/project-graph/ui/SiaNode.test.tsx</code>"
                 ]
               ]
@@ -888,7 +887,7 @@
                   "할 일 칩을 누르면 <code>requestTodoCard</code>로 카드를 넘기고 할 일 화면으로 가서 그 카드 상세가 열려요."
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/entities/todo/model/cardRequest.test.ts</code>"
                 ]
               ]
@@ -1032,7 +1031,7 @@
                   "[[S47]] [[S48]]"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/project-graph/ui/PanelOrigin.test.tsx</code>"
                 ],
                 [
@@ -1104,7 +1103,7 @@
                   "<code>BotChat</code>이 검색 · 주제 칩 · 대화 · 깨우기 상자를 갖고, <code>BotPage</code>의 대화 탭은 그것을 그대로 써요. 패널에서는 'sia · 전체 화면 · 닫기' 머리줄을 스크롤 밖에 고정해요."
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "기존 <code>src/client/widgets/bot-page/ui/BotPage.test.tsx</code>가 떼어낸 뒤에도 그대로 통과"
                 ]
               ]
@@ -1127,7 +1126,7 @@
                   "<code>paletteStore.ts:7-19</code>"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/bot-page/model/siaPanelStore.test.tsx</code>"
                 ]
               ]
@@ -1210,7 +1209,7 @@
                   "[[S55]] [[S56]] [[S57]]"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>CommandPalette.test.tsx</code>"
                 ],
                 [
@@ -1237,7 +1236,7 @@
                   "<code>LaunchAgent</code>, <code>ConductorLauncher</code>, <code>postAction({type: \"open-terminal\"})</code>"
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/widgets/sia-launcher/ui/OpenSection.test.tsx</code>"
                 ],
                 [
@@ -1264,7 +1263,7 @@
                   "열기 액션은 새 세션 id를 돌려주지 않아서, 연 순간 그 워크트리의 세션 id를 적어 두고 보드에 새 것이 나타나면 <code>requestDock</code>으로 패널 탭에 띄워요(<code>arrivalStore</code>, 90초가 지나면 잊음). 맨 위 캔버스가 아니면 그 프로젝트 캔버스로 옮겨요."
                 ],
                 [
-                  "테스트",
+                  "테스트 파일",
                   "<code>src/client/entities/agent/model/arrivalStore.test.ts</code>"
                 ]
               ]
@@ -1290,23 +1289,134 @@
             {
               "id": "P8-1",
               "title": "타입 검사 · 린트 · 테스트",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
                   "—"
+                ],
+                [
+                  "결과",
+                  "<code>bunx tsc --noEmit</code> 오류 0 · <code>bun run lint</code> 오류 0 · <code>bun run test</code> 231파일 1366개 통과"
                 ]
               ]
             },
             {
               "id": "P8-V",
               "title": "검증: <code>bunx tsc --noEmit</code> · <code>bun run lint</code> · <code>bun run test</code> 통과, 데몬 재시작과 <code>bun run desktop</code> 뒤 앱에서 확인(시점은 사람이 정함)",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "명령 셋은 통과. 데몬 재시작과 <code>bun run desktop</code> 뒤 앱 확인은 사람이 시점을 정해요 — 이 세션도 데몬 아래에서 돌아서 재시작하면 끊겨요."
+                ]
+              ]
             }
           ]
         }
       ]
+    },
+    "done": {
+      "status": "ask",
+      "summary": "리뷰 반영 · PR 여부 확인",
+      "conclusion": [
+        "리뷰 지적 중 중요 2건을 고쳤고, 남긴 3건은 D3에 적었어요.",
+        "PR을 열지 사람이 정해요."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "이 작업이 인용한 S31–S60 · X16–X26 41행의 근거를 실제 <code>file:line</code>으로 바꾸고 <code>base</code>를 지금 SHA로 올렸어요."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "남은 계산 행 없음. 서버 · 기획 요청 없음."
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "<code>/code-review medium</code> 지적 9건 — 중요 2건과 쉽게 고칠 수 있는 4건을 고쳤어요."
+                ],
+                [
+                  "고침",
+                  "시아 버튼이 키보드(Enter · Space)로 안 열리던 것 → 누름이 끌기가 아니었을 때 <code>onClick</code>에서 메뉴를 열어요(테스트 추가, 고치기 전 실패 확인)."
+                ],
+                [
+                  "고침",
+                  "캔버스 밖에서 시아 패널과 문서 패널이 오른쪽에 겹치던 것 → 시아 패널이 열려 있는 동안 문서 패널을 숨기고, 닫으면 다시 보여요."
+                ],
+                [
+                  "고침",
+                  "버튼 · 메뉴 그림자의 고정 검정색을 <code>var(--faint)</code> 토큰으로, 지휘자 열기 창에 Esc 닫기와 <code>role=\"dialog\"</code>, 할 일 카드 요청은 첫 렌더에서 읽고 마운트 뒤 지우게, '프로젝트 밖' 틀 메뉴에서 색 바꾸기를 뺐어요."
+                ],
+                [
+                  "남김",
+                  "열기 직후 새 노드 짝짓기는 그 워크트리에 처음 나타난 세션을 잡아서, 90초 안에 다른 길로 연 세션을 잡을 수 있어요. 액션이 새 id를 돌려주기 전까지는 이 방식이에요."
+                ],
+                [
+                  "남김",
+                  "캔버스에서 오른쪽 패널을 접어도 시아 버튼은 패널 폭만큼 비켜 있어요. 패널 접힘 상태가 캔버스 안에만 있어서예요."
+                ],
+                [
+                  "남김",
+                  "사이드 메뉴에 있던 워크트리 순서 바꾸기와, 워크트리 메뉴 열기 요청(<code>requestWorktreeMenu</code>)은 호출하는 곳이 없어졌어요."
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결과",
+                  "고친 뒤 <code>bunx tsc --noEmit</code> 0 · <code>bun run lint</code> 오류 0 · <code>bun run test</code> 231파일 1367개 통과."
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "title": "서버 · 기획에 요청할 것",
+          "html": "없어요"
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "개인 도구 저장소(Agent Control)라 볼트에 기록하지 않음"
+          }
+        }
+      }
     }
   },
   "base": "64a6928",

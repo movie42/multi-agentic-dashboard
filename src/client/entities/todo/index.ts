@@ -1,5 +1,5 @@
 export { cardLabel, cardsOfAgent, type CardLabel } from "./model/cardsBySession";
-export { requestTodoCard, takeTodoCardRequest } from "./model/cardRequest";
+export { clearTodoCardRequest, peekTodoCardRequest, requestTodoCard } from "./model/cardRequest";
 export {
   postTodoOp,
   sendTodoAgentMessage,

@@ -354,7 +354,7 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
           ? [{ label: "프로젝트 목록에서 빼기", danger: true, confirm: `${repo} 프로젝트를 목록에서 뺄까요? 폴더와 워크트리, 세션은 그대로 남아요.`, run: () => project.remove(repo) }]
           : [],
       }),
-      colors: colorsOf([{ scope: "project", id: repo }], title, context),
+      ...(repo ? { colors: colorsOf([{ scope: "project", id: repo }], title, context) } : {}),
     };
   }
 

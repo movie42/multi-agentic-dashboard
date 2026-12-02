@@ -7,9 +7,12 @@ export function requestTodoCard(cardId: string): void {
   useCardRequest.setState({ cardId });
 }
 
-/** Read once by the to-do board when it opens; the request is cleared so it does not open again later. */
-export function takeTodoCardRequest(): string | null {
-  const { cardId } = useCardRequest.getState();
-  if (cardId) useCardRequest.setState({ cardId: null });
-  return cardId;
+/** Read by the to-do board when it opens. */
+export function peekTodoCardRequest(): string | null {
+  return useCardRequest.getState().cardId;
+}
+
+/** Cleared once the board has mounted with it, so it does not open again later. */
+export function clearTodoCardRequest(): void {
+  useCardRequest.setState({ cardId: null });
 }

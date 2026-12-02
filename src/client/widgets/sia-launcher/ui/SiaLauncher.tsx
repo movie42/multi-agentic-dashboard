@@ -96,6 +96,8 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
+  /** The press that just ended was a drag, so the click that follows it does not open the menu. */
+  const dragged = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const corner = dragCorner ?? parseCorner(stored[0]);
   const waiting = counts.needsInput + counts.needsMe;
@@ -136,9 +138,14 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
     const start = press.current;
     press.current = null;
     if (!start) return;
-    if (start.dragging) {
-      writeStored([cornerAt(event)]);
-      setDragCorner(null);
+    if (!start.dragging) return;
+    dragged.current = true;
+    writeStored([cornerAt(event)]);
+    setDragCorner(null);
+  };
+  const onClick = () => {
+    if (dragged.current) {
+      dragged.current = false;
       return;
     }
     setOpen((value) => !value);
@@ -152,7 +159,7 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
   return (
     <div ref={root} data-sia-launcher={corner} className={`fixed z-50 transition-[top,right,bottom,left] duration-200 ${cornerClass(corner, rightInset)}`}>
       {open && (
-        <div role="menu" aria-label="시아 메뉴" className={`absolute flex max-h-[80vh] w-80 flex-col overflow-y-auto rounded-[14px] bg-bg p-1.5 shadow-[0_12px_40px_rgb(0_0_0/0.35),inset_0_0_0_1px_var(--hair)] ${MENU_SIDE[corner]}`}>
+        <div role="menu" aria-label="시아 메뉴" className={`absolute flex max-h-[80vh] w-80 flex-col overflow-y-auto rounded-[14px] bg-bg p-1.5 shadow-[0_24px_64px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)] ${MENU_SIDE[corner]}`}>
           <button type="button" role="menuitem" onClick={pick(onTalk)} className={`${ROW} font-bold ${talking ? "bg-accent/15 text-accent" : "text-accent"}`}>
             시아와 대화
             <kbd className="ml-auto font-sans text-[11px] font-normal text-faint">⌘J</kbd>
@@ -225,11 +232,12 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onClick={onClick}
         onPointerCancel={() => {
           press.current = null;
           setDragCorner(null);
         }}
-        className={`relative flex size-14 touch-none items-center justify-center rounded-full bg-accent text-[22px] font-bold text-accent-ink shadow-[0_6px_24px_rgb(0_0_0/0.35)] select-none ${
+        className={`relative flex size-14 touch-none items-center justify-center rounded-full bg-accent text-[22px] font-bold text-accent-ink shadow-[0_8px_24px_-6px_var(--faint)] select-none ${
           dragCorner ? "cursor-grabbing ring-4 ring-accent/30" : "cursor-pointer hover:brightness-110"
         } ${talking ? "ring-2 ring-fg ring-offset-2 ring-offset-bg" : ""}`}
       >

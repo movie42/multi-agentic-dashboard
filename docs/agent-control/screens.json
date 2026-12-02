@@ -1,6 +1,6 @@
 {
   "api": "Orca CLI <code>orca worktree ps --json</code> · <code>orca terminal read --screen --json</code> → <code>/api/board</code> · <code>/api/terminal</code>",
-  "base": "app 78d1862",
+  "base": "app b32d8d2",
   "flows": [
     {
       "title": "지금: 선택지에 답하는 흐름",
@@ -535,7 +535,7 @@
           "title": "떠 있는 시아 버튼",
           "field": "—",
           "rule": "사이드 메뉴와 맨 위 막대 없이, 화면 위에 둥근 시아 버튼 하나가 떠 있어요. 끌어 옮기면 가까운 네 귀퉁이 중 하나에 붙고, 귀퉁이 말고는 머물지 않아요. 고른 귀퉁이는 기억해요. 누르면 버튼 메뉴 [[S54]]가 펼쳐져요. 내 차례 수를 배지로, 시아가 일하는 중이면 파란 점을 붙여요.",
-          "note": "[[sia-canvas#R1-Q1]]. 아이콘 모양은 sia 리브랜딩 때 바꿔요",
+          "note": "<code>SiaLauncher.tsx:93</code> <code>corner.ts:8</code>",
           "side": "left"
         },
         {
@@ -546,7 +546,7 @@
           "title": "시아 노드",
           "field": "<code>orchestration.conductor.bot === \"sia\"</code>",
           "rule": "캔버스 가운데에 고정돼요. 누르면 시아 채팅 패널이 열려요.",
-          "note": "지금 전체 캔버스는 봇 지휘자를 뺌(<code>Dashboard.tsx:424-427</code>)",
+          "note": "<code>SiaNode.tsx:47</code> <code>ProjectCanvas.tsx:221</code>",
           "side": "top"
         },
         {
@@ -557,7 +557,7 @@
           "title": "시아 요약",
           "field": "<code>parentId</code> 사슬",
           "rule": "시아가 바로 연 지휘자 · 세션 · 터미널 수를 세요. 지휘자가 연 워커는 세지 않아요.",
-          "note": "<code>botTeam.ts:10-20</code>의 사슬 계산 재사용",
+          "note": "<code>SiaNode.tsx:13</code>",
           "side": "left"
         },
         {
@@ -568,7 +568,7 @@
           "title": "프로젝트 틀",
           "field": "<code>projects[].repo</code>",
           "rule": "프로젝트마다 틀 하나. 시아가 연 것과 사람이 연 것이 모두 자기 프로젝트 틀 안에 놓이고, '들어가기'를 누르면 프로젝트 안 캔버스로 가요.",
-          "note": "틀 안 배치로 정함 [[sia-canvas#R1-Q2]]"
+          "note": "<code>CanvasStage.tsx:284</code> <code>Frames.tsx:264</code>"
         },
         {
           "id": "S35",
@@ -578,7 +578,7 @@
           "title": "워크트리 칩",
           "field": "<code>cwd</code> → <code>worktrees[].branch</code>",
           "rule": "노드마다 어느 워크트리(브랜치)에서 일하는지 보여요. 프로젝트 이름은 틀 머리글에 있어요.",
-          "note": "cwd가 어느 프로젝트에도 없으면 '프로젝트 밖' 틀로([[X21]])",
+          "note": "<code>ProjectCanvas.tsx:157</code> <code>NodeBox.tsx:136</code>",
           "side": "top"
         },
         {
@@ -589,7 +589,7 @@
           "title": "시아 선",
           "field": "<code>orchestration.links</code> 중 <code>delegate</code>",
           "rule": "시아가 연 지휘자 · 세션 · 터미널에 주황 선을 그어요. 지휘자가 연 워커는 지금처럼 흰 선이에요.",
-          "note": "<code>Orchestration.ts:204-206</code> <code>parentOf</code>",
+          "note": "<code>graph.ts:204</code> <code>GraphEdges.tsx:132</code>",
           "side": "right"
         },
         {
@@ -600,7 +600,7 @@
           "title": "시아가 바로 연 세션",
           "field": "<code>parentId</code> = 시아 세션 id",
           "rule": "시아가 지휘자 없이 바로 연 세션이에요.",
-          "note": "지금 시아는 <code>start_session</code>을 못 씀(<code>conductorMcp.ts:193</code>, <code>:311</code>). 데몬 변경 [[sia-canvas#P1-1]]",
+          "note": "<code>conductorMcp.ts:204</code> <code>conductorMcp.ts:308</code>",
           "side": "top"
         },
         {
@@ -611,7 +611,7 @@
           "title": "시아가 연 터미널",
           "field": "<code>kind: \"shell\"</code> · <code>shell.running</code> · <code>shell.ports</code>",
           "rule": "시아나 지휘자가 연 터미널은 점선으로 이어지고, 실행 중인 명령과 포트를 보여요.",
-          "note": "지금 셸은 누가 열었는지 기록이 없음(<code>app/api/actions/route.ts:126-127</code>). 데몬 변경 [[sia-canvas#P1-2]]",
+          "note": "<code>conductorMcp.ts:74</code> <code>GraphEdges.tsx:18</code>",
           "side": "right"
         },
         {
@@ -622,7 +622,7 @@
           "title": "사람이 연 세션",
           "field": "<code>delegate</code> 링크 없는 세션",
           "rule": "시아가 연 것과 같은 크기 상자로 자기 프로젝트 틀 안에 놓여요. 시아와 잇는 선만 없어요.",
-          "note": "큰 상자로 정함 [[sia-canvas#R1-Q3]]",
+          "note": "<code>openedBy.ts:13</code>",
           "side": "right"
         },
         {
@@ -633,7 +633,7 @@
           "title": "할 일 칩",
           "field": "<code>TodoCard.sessionIds</code> · <code>Conductor.cardId</code>",
           "rule": "노드에 이어진 할 일 카드의 키와 상태를 보여요. 누르면 할 일 화면에서 그 카드 상세가 열려요.",
-          "note": "<code>cardId</code>는 지금 zod 스키마에서 빠짐(<code>src/common/runner/schema.ts</code>)",
+          "note": "<code>schema.ts:19</code> <code>cardsBySession.ts:9</code> <code>NodeBox.tsx:141</code> <code>Dashboard.tsx:491</code>",
           "side": "bottom"
         },
         {
@@ -644,7 +644,7 @@
           "title": "보기 전환",
           "field": "<code>agent-control:overview-view</code>",
           "rule": "맨 위 캔버스에서 지금의 '차례' · '단계' 목록 보기로 바꿀 수 있어요.",
-          "note": "<code>Dashboard.tsx:110-141</code> <code>ViewToggle</code> 재사용",
+          "note": "<code>Dashboard.tsx:622</code>",
           "side": "bottom"
         },
         {
@@ -655,7 +655,7 @@
           "title": "전체 세션 집계",
           "field": "<code>agents[].state</code>",
           "rule": "캔버스 왼쪽 위에 세션 · 내 차례 · 작업 중 · 터미널 수를 지금 캔버스 머리글과 같은 방식으로 보여요.",
-          "note": "지금과 똑같이 하기로 함 [[sia-canvas#R1-Q3]]",
+          "note": "<code>ProjectCanvas.tsx:670</code>",
           "side": "right"
         }
       ],
@@ -664,37 +664,43 @@
           "id": "X16",
           "state": "시아 잠듦",
           "when": "시아 세션이 없을 때",
-          "shows": "시아 노드가 회색 '잠듦'으로 가운데 남고, 누르면 패널에 깨우기 상자가 나와요"
+          "shows": "시아 노드가 회색 '잠듦'으로 가운데 남고, 누르면 패널에 깨우기 상자가 나와요",
+          "note": "<code>SiaNode.tsx:30</code>"
         },
         {
           "id": "X17",
           "state": "시아가 연 것 없음",
           "when": "시아 아래 자식이 하나도 없을 때",
-          "shows": "선 없이 시아 노드와 둘레의 프로젝트 틀만"
+          "shows": "선 없이 시아 노드와 둘레의 프로젝트 틀만",
+          "note": "<code>SiaNode.tsx:95</code>"
         },
         {
           "id": "X18",
           "state": "열린 세션 없는 프로젝트",
           "when": "프로젝트에 살아 있는 세션이 없을 때",
-          "shows": "틀 머리글만 작게, '세션 없음'"
+          "shows": "틀 머리글만 작게, '세션 없음'",
+          "note": "<code>Frames.tsx:252</code>"
         },
         {
           "id": "X19",
           "state": "시아 교체",
           "when": "시아가 새 세션으로 바뀔 때",
-          "shows": "선이 새 시아로 옮겨져 끊기지 않아요(<code>Orchestration.ts:427-438</code> <code>handover</code>)"
+          "shows": "선이 새 시아로 옮겨져 끊기지 않아요(<code>Orchestration.ts:427-438</code> <code>handover</code>)",
+          "note": "<code>graph.ts:205</code>"
         },
         {
           "id": "X20",
           "state": "데몬 재시작 뒤 터미널",
           "when": "데몬이 다시 켜졌을 때",
-          "shows": "터미널이 같은 id로 다시 열려 시아 선이 남아요. 지금은 새 id라 선이 지워져요(<code>daemon/session/restore.ts:50-51</code>)"
+          "shows": "터미널이 같은 id로 다시 열려 시아 선이 남아요. 지금은 새 id라 선이 지워져요(<code>daemon/session/restore.ts:50-51</code>)",
+          "note": "<code>restore.ts:51</code> <code>SessionRegistry.ts:177</code>"
         },
         {
           "id": "X21",
           "state": "프로젝트 밖 노드",
           "when": "앱 지휘자처럼 cwd가 어느 프로젝트에도 없을 때",
-          "shows": "'프로젝트 밖' 틀에 모아요"
+          "shows": "'프로젝트 밖' 틀에 모아요",
+          "note": "<code>Frames.tsx:250</code> <code>graph.ts:256</code>"
         }
       ],
       "offscreenIntro": "초안 이미지에 없는 상태들"
@@ -720,7 +726,7 @@
           "title": "경로",
           "field": "—",
           "rule": "캔버스 왼쪽 위에 '시아 캔버스 › 프로젝트'. 앞부분을 누르면 맨 위 캔버스로 돌아가요.",
-          "note": "사이드 메뉴의 프로젝트 줄을 대신해요",
+          "note": "<code>Dashboard.tsx:910</code>",
           "side": "bottom"
         },
         {
@@ -731,7 +737,7 @@
           "title": "시아 자리표",
           "field": "이 프로젝트 안의 시아 자식 수",
           "rule": "프로젝트 안에서도 시아를 점선 상자로 맨 위에 두고, 시아가 이 프로젝트에 연 것과 선으로 이어요. 누르면 시아 채팅 패널이 열려요.",
-          "note": "다른 프로젝트 지휘자를 점선 상자로 그리는 방식과 같아요(<code>graph.ts:118-121</code>)",
+          "note": "<code>layout.ts:39</code> <code>SiaNode.tsx:53</code> <code>Dashboard.tsx:943</code>",
           "side": "right"
         },
         {
@@ -742,7 +748,7 @@
           "title": "워크트리 묶음",
           "field": "<code>worktrees[]</code>",
           "rule": "워크트리마다 묶음. 세션과 터미널이 그 안에 놓여요. 머리글을 누르면 캔버스에서 그 묶음을 고르고, 머리글 끝의 '목록으로'를 누르면 지금의 워크트리 목록 화면으로 가요.",
-          "note": "목록 화면을 남기기로 함 [[sia-canvas#R1-Q4]]",
+          "note": "<code>Frames.tsx:113</code>",
           "side": "left"
         },
         {
@@ -753,7 +759,7 @@
           "title": "터미널 노드",
           "field": "<code>agentType: \"shell\"</code>",
           "rule": "터미널도 세션처럼 자기 워크트리 묶음 안에 놓이고, 실행 중인 명령을 보여요.",
-          "note": "<code>boardCards.ts:104</code>",
+          "note": "<code>NodeBox.tsx:111</code>",
           "side": "right"
         },
         {
@@ -764,7 +770,7 @@
           "title": "연 사람 한 줄",
           "field": "<code>parentId</code>와 부모의 <code>conductor.bot</code>",
           "rule": "노드 아래에 '시아가 열었어요' · '지휘자가 열었어요' · '내가 열었어요' 중 하나를 보여요.",
-          "note": "템플릿 실행 · 워크트리 마법사로 연 세션도 '내가 열었어요'",
+          "note": "<code>ProjectCanvas.tsx:157</code> <code>NodeBox.tsx:133</code>",
           "side": "right"
         },
         {
@@ -775,7 +781,7 @@
           "title": "연 사람 사슬",
           "field": "<code>parentId</code>를 위로 따라감",
           "rule": "시아 → 지휘자 → 이 세션처럼 연 사람 사슬을 보여요. 이름을 누르면 그 세션 탭이 열려요.",
-          "note": "—",
+          "note": "<code>PanelOrigin.tsx:21</code> <code>SidePanel.tsx:202</code>",
           "side": "left"
         },
         {
@@ -786,7 +792,7 @@
           "title": "이어진 할 일",
           "field": "<code>TodoCard.sessionIds</code>",
           "rule": "패널에 이어진 할 일 카드를 보여요. 누르면 할 일 화면의 카드 상세로 가요.",
-          "note": "<code>TodoCardDetail.tsx:375-400</code>와 반대 방향",
+          "note": "<code>PanelOrigin.tsx:48</code>",
           "side": "left"
         }
       ],
@@ -795,13 +801,15 @@
           "id": "X22",
           "state": "시아가 이 프로젝트에 연 것 없음",
           "when": "이 프로젝트 cwd 아래 시아 자식이 없을 때",
-          "shows": "시아 자리표를 흐리게, 선 없이"
+          "shows": "시아 자리표를 흐리게, 선 없이",
+          "note": "<code>SiaNode.tsx:57</code>"
         },
         {
           "id": "X26",
           "state": "오른쪽 패널이 열려 있을 때",
           "when": "버튼이 오른쪽 귀퉁이에 붙어 있고 패널을 열었을 때",
-          "shows": "버튼이 패널 왼쪽 가장자리로 비켜 패널 입력창을 가리지 않아요"
+          "shows": "버튼이 패널 왼쪽 가장자리로 비켜 패널 입력창을 가리지 않아요",
+          "note": "<code>SiaLauncher.tsx:68</code> <code>Dashboard.tsx:572</code>"
         }
       ]
     },
@@ -826,7 +834,7 @@
           "title": "패널을 여는 길",
           "field": "<code>botTeam(...).bot.state</code>",
           "rule": "버튼 메뉴의 '시아와 대화'나 ⌘J로 어느 화면에서나 패널을 열고 닫아요. 패널이 열리면 오른쪽 귀퉁이에 붙은 버튼은 패널 왼쪽 가장자리로 비켜요.",
-          "note": "⌘J는 추정: 지금 앱에 같은 단축키가 없어요(<code>CommandPalette.tsx:71-81</code>)",
+          "note": "<code>siaPanelStore.ts:24</code> <code>Dashboard.tsx:566</code>",
           "side": "top"
         },
         {
@@ -837,7 +845,7 @@
           "title": "시아 채팅 패널",
           "field": "<code>BotPage</code> 대화 탭",
           "rule": "지금 시아 화면의 대화 탭을 패널 크기로 보여요. 주제 칩 · 검색 · 보고 묶음이 그대로 들어가요. 캔버스에서는 오른쪽 패널 맨 앞의 고정 '시아' 탭이고, 캔버스 밖 화면에서는 같은 자리 · 같은 폭의 패널 하나예요.",
-          "note": "[[sia-canvas#R1-Q5]]. <code>BotPage</code>는 화면 크기를 전제로 짜여 있어요(<code>BotPage.tsx:105</code>, <code>AgentCardView.tsx:60-67</code>)",
+          "note": "<code>BotChat.tsx:43</code> <code>ProjectCanvas.tsx:504</code> <code>Dashboard.tsx:514</code>",
           "side": "left"
         },
         {
@@ -848,7 +856,7 @@
           "title": "전체 화면",
           "field": "<code>prefs.openBot()</code>",
           "rule": "누르면 지금의 시아 화면(대화 · 지난 세션 · 설정 탭)으로 가고 패널은 닫혀요.",
-          "note": "<code>useWorkspacePrefs.ts:22-39</code>",
+          "note": "<code>Dashboard.tsx:436</code>",
           "side": "bottom"
         },
         {
@@ -859,7 +867,7 @@
           "title": "주제 칩",
           "field": "<code>useChatTopics</code>",
           "rule": "시아 채팅 주제 칩과 검색을 그대로 써요.",
-          "note": "<code>TopicChips.tsx</code> · <code>ThreadSearch.tsx</code>",
+          "note": "<code>BotChat.tsx:82</code>",
           "side": "left"
         },
         {
@@ -870,7 +878,7 @@
           "title": "입력창",
           "field": "—",
           "rule": "패널에서 바로 시아에게 말해요.",
-          "note": "잠들어 있을 때는 [[X23]]",
+          "note": "<code>BotChat.tsx:87</code>",
           "side": "left"
         }
       ],
@@ -879,13 +887,15 @@
           "id": "X23",
           "state": "시아 잠듦",
           "when": "패널을 열었는데 시아 세션이 없을 때",
-          "shows": "입력창 자리에 지금의 깨우기 상자(<code>WakeBox</code>)"
+          "shows": "입력창 자리에 지금의 깨우기 상자(<code>WakeBox</code>)",
+          "note": "<code>BotChat.tsx:91</code>"
         },
         {
           "id": "X24",
           "state": "전체 화면을 보는 중",
           "when": "시아 화면이 이미 열려 있을 때",
-          "shows": "패널은 열리지 않고 시아 버튼이 켜진 모양으로만 보여요"
+          "shows": "패널은 열리지 않고 시아 버튼이 켜진 모양으로만 보여요",
+          "note": "<code>Dashboard.tsx:566</code> <code>siaPanelStore.ts:29</code>"
         }
       ]
     },
@@ -910,7 +920,7 @@
           "title": "버튼 메뉴",
           "field": "—",
           "rule": "버튼 위로 펼쳐져요: 시아와 대화(⌘J) · 화면(캔버스 · 할 일 · 지난 세션 · 변경) · 열기(새 세션 · 터미널 · 지휘자) · 퀵 메뉴(⌘K) · 설정(프로젝트 가져오기 · 앱 상태 · 색) · 토큰/사용량. 버튼이 붙은 귀퉁이 쪽으로 펼쳐져요.",
-          "note": "메뉴에 넣는 항목은 사이드 메뉴 · 맨 위 막대에 있던 것을 옮긴 추정 [[sia-canvas#R1-Q1]]",
+          "note": "<code>SiaLauncher.tsx:162</code>",
           "side": "left"
         },
         {
@@ -921,7 +931,7 @@
           "title": "터미널 열기",
           "field": "<code>open-terminal</code> 액션",
           "rule": "'터미널'을 치면 워크트리마다 '터미널 열기'가 나와요. 지금 보는 워크트리가 맨 위예요. 고르면 터미널을 열고 캔버스에서 그 노드를 골라 패널에 띄워요.",
-          "note": "지금 퀵 메뉴에는 터미널 · 새 세션 항목이 없어요(<code>CommandPalette.tsx:99-155</code>)",
+          "note": "<code>CommandPalette.tsx:52</code>",
           "side": "left"
         },
         {
@@ -932,7 +942,7 @@
           "title": "열려 있는 터미널",
           "field": "<code>agentType: \"shell\"</code>",
           "rule": "이미 열린 터미널로 바로 가요. 누가 열었는지도 같이 보여요.",
-          "note": "—",
+          "note": "<code>CommandPalette.tsx:120</code>",
           "side": "left"
         },
         {
@@ -943,7 +953,7 @@
           "title": "화면 이동",
           "field": "—",
           "rule": "지금처럼 화면 이동도 퀵 메뉴에 남겨요.",
-          "note": "<code>Dashboard.tsx:441-454</code>",
+          "note": "<code>CommandPalette.tsx:110</code>",
           "side": "left"
         },
         {
@@ -954,7 +964,7 @@
           "title": "열기 묶음",
           "field": "—",
           "rule": "새 세션(N) · 터미널(T) · 지휘자(C). 지금 보는 프로젝트 · 워크트리가 대상이고, 맨 위 캔버스에서는 워크트리 고르기가 먼저 나와요.",
-          "note": "—",
+          "note": "<code>OpenSection.tsx:32</code> <code>arrivalStore.ts:29</code>",
           "side": "left"
         },
         {
@@ -965,7 +975,7 @@
           "title": "화면 이동",
           "field": "<code>useWorkspacePrefs</code>",
           "rule": "버튼 메뉴 안의 화면 줄. 지금 화면이 칠해져 있고, 누르면 그 화면으로 가요.",
-          "note": "[[sia-canvas#R1-Q1]]",
+          "note": "<code>SiaLauncher.tsx:173</code> <code>Dashboard.tsx:453</code>",
           "side": "left"
         }
       ],
@@ -974,7 +984,8 @@
           "id": "X25",
           "state": "워크트리를 고르지 않은 화면",
           "when": "할 일 · 지난 세션 화면이나 맨 위 캔버스에서 열 때",
-          "shows": "대상 워크트리를 먼저 고르는 목록"
+          "shows": "대상 워크트리를 먼저 고르는 목록",
+          "note": "<code>OpenSection.tsx:85</code>"
         }
       ]
     }

@@ -49,15 +49,23 @@ describe("SiaLauncher", () => {
     const props = launcher();
     fireEvent.pointerDown(button(), { button: 0, clientX: 1000, clientY: 700 });
     fireEvent.pointerUp(button(), { clientX: 1000, clientY: 700 });
+    fireEvent.click(button());
     fireEvent.click(screen.getByRole("menuitemradio", { name: /할 일/ }));
     expect(props.pages[1]?.run).toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens from the keyboard, where Enter fires a click with no press before it", () => {
+    launcher();
+    fireEvent.click(button());
+    expect(screen.getByRole("menu")).toBeTruthy();
   });
 
   it("talks to 시아 from the menu", () => {
     const props = launcher();
     fireEvent.pointerDown(button(), { button: 0, clientX: 1000, clientY: 700 });
     fireEvent.pointerUp(button(), { clientX: 1000, clientY: 700 });
+    fireEvent.click(button());
     fireEvent.click(screen.getByRole("menuitem", { name: /시아와 대화/ }));
     expect(props.onTalk).toHaveBeenCalled();
   });
@@ -69,6 +77,7 @@ describe("SiaLauncher", () => {
     fireEvent.pointerDown(button(), { button: 0, clientX: 1000, clientY: 700 });
     fireEvent.pointerMove(button(), { clientX: 40, clientY: 30 });
     fireEvent.pointerUp(button(), { clientX: 40, clientY: 30 });
+    fireEvent.click(button());
     expect(root()).toBe("top-left");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(JSON.parse(localStorage.getItem("agent-control:sia-button-corner") ?? "[]")).toEqual(["top-left"]);
