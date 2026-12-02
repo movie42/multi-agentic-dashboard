@@ -1,7 +1,7 @@
 import { resolveLayout } from "./canvasState";
 import { boxSizeOf, frameRects, type AreaMembers, type ProjectFrameRect } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
-import { areaKey, CLUSTER_GAP, NODE_GAP, nodeRect, PROJECT_GAP, type AutoLayout, type Point, type Rect, type Sizes } from "./layout";
+import { areaKey, CLUSTER_GAP, NODE_GAP, nodeRect, PROJECT_GAP, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
 import { freeSpot, separate } from "./placement";
 
 /** What just changed: `lead` keeps its frame where it is, `yielding` is the frame that makes room. */
@@ -18,6 +18,7 @@ export interface SettleInput<A extends AreaMembers> {
   sizes: Sizes;
   areas: ReadonlyArray<A>;
   projectFrames: boolean;
+  headWidths?: HeadWidths;
   focus?: SettleFocus;
 }
 
@@ -50,7 +51,7 @@ const MAKES_ROOM = 3;
  * to the nearest clear spot, carrying everything in it. Who stays: a frame that grew or was just
  * changed, then frames a person or an earlier draw placed, then new ones; a dropped frame makes room.
  */
-export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea, sizes, areas, projectFrames, focus = {} }: SettleInput<A>): Settled {
+export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
   const resolved = resolveLayout(auto, saved, inArea);
   const positions = new Map(resolved.positions);
   const anchors = new Map(resolved.anchors);
@@ -61,7 +62,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
   const loose = (cluster: GraphCluster) => cluster.nodeIds.filter((id) => !inArea.has(id) && positions.has(id));
   const areaKeysOf = (id: string) => areas.filter((entry) => entry.clusterId === id).map((entry) => areaKey(entry.area.id));
   const boxRect = (id: string) => nodeRect(positions.get(id) ?? { x: 0, y: 0 }, sizeOf(id));
-  const geometry = () => frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames });
+  const geometry = () => frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths });
   const moveBy = (ids: string[], dx: number, dy: number) =>
     ids.forEach((id) => {
       const point = positions.get(id);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import { flowDocsOf } from "@/common/workflow/steps";
@@ -33,13 +33,31 @@ interface ClusterFrameProps {
   empty: boolean;
   onOpen: () => void;
   onOpenDoc: (target: string) => void;
+  /** How wide the header is with nothing cut off, whenever that changes. */
+  onMeasureHead?: (width: number) => void;
 }
+
+/** The header's side padding (px-4) on both sides and the gap (gap-2) between its two halves. */
+const HEAD_SPARE = 16 * 2 + 8;
 
 const stopPropagation = (event: React.SyntheticEvent) => event.stopPropagation();
 
 /** A worktree as a dashed frame; dragging its header moves every session in it. */
-export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, empty, onOpen, onOpenDoc }: ClusterFrameProps) {
+export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, empty, onOpen, onOpenDoc, onMeasureHead }: ClusterFrameProps) {
   const [flowMenu, setFlowMenu] = useState<MenuPoint | null>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  const reportHead = useEffectEvent((width: number) => onMeasureHead?.(width));
+  // Both halves never shrink, so their widths are what the header needs whatever the frame's width is now.
+  useEffect(() => {
+    const left = leftRef.current;
+    const right = rightRef.current;
+    if (!left || !right || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => reportHead(Math.ceil(left.offsetWidth + right.offsetWidth + HEAD_SPARE)));
+    observer.observe(left);
+    observer.observe(right);
+    return () => observer.disconnect();
+  }, []);
   const current = steps?.findIndex((step) => step.status === "now" || step.status === "ask") ?? -1;
   const pr = worktree.pullRequest.kind === "found" ? worktree.pullRequest : null;
   const flowDocs = flowDocsOf(worktree.flowTasks[0]);
@@ -72,61 +90,65 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
       <rect data-cluster={id} x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={14} strokeDasharray="6 5" strokeWidth={1.3} className="fill-canvas-worktree-fill stroke-canvas-worktree-line" />
       <foreignObject x={rect.x} y={rect.y} width={rect.w} height={CLUSTER_HEAD}>
         <div data-drag="cluster" data-id={id} className="flex h-full cursor-grab items-center gap-2 px-4 text-[12px] leading-none text-canvas-worktree-ink select-none active:cursor-grabbing">
-          <button
-            type="button"
-            onClick={() => window.open(gitGraphHref(worktree.path), "_blank", "noopener")}
-            title="깃 그래프에서 커밋 흐름 보기"
-            className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
-          >
-            {worktree.isMain ? "MAIN" : "WORKTREE"}
-          </button>
-          <span className="truncate font-bold">{worktree.name}</span>
-          {flowDocs.length > 0 ? (
+          <div ref={leftRef} className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={openFlow}
-              title={flowDocs.length === 1 ? "연결된 flow 문서 열기" : "연결된 flow 문서 고르기"}
-              className="flex shrink-0 items-center gap-2 underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              onClick={() => window.open(gitGraphHref(worktree.path), "_blank", "noopener")}
+              title="깃 그래프에서 커밋 흐름 보기"
+              className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
             >
-              {flowStatus}
+              {worktree.isMain ? "MAIN" : "WORKTREE"}
             </button>
-          ) : (
-            flowStatus
-          )}
-          {pr && (
+            <span className="font-bold whitespace-nowrap">{worktree.name}</span>
+            {flowDocs.length > 0 ? (
+              <button
+                type="button"
+                onClick={openFlow}
+                title={flowDocs.length === 1 ? "연결된 flow 문서 열기" : "연결된 flow 문서 고르기"}
+                className="flex shrink-0 items-center gap-2 underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              >
+                {flowStatus}
+              </button>
+            ) : (
+              flowStatus
+            )}
+            {pr && (
+              <button
+                type="button"
+                onClick={() => onOpenDoc(pr.url)}
+                title="PR 열기"
+                className="shrink-0 font-semibold text-pr underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              >
+                PR #{pr.number}
+              </button>
+            )}
+          </div>
+          <div ref={rightRef} className="ml-auto flex shrink-0 items-center gap-2">
+            <span className="shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
             <button
               type="button"
-              onClick={() => onOpenDoc(pr.url)}
-              title="PR 열기"
-              className="shrink-0 font-semibold text-pr underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              onClick={onOpen}
+              title="이 워크트리를 목록 화면으로 열어요"
+              className="shrink-0 font-semibold text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
             >
-              PR #{pr.number}
+              목록으로
             </button>
-          )}
-          <span className="ml-auto shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
-          <button
-            type="button"
-            onClick={onOpen}
-            title="이 워크트리를 목록 화면으로 열어요"
-            className="shrink-0 font-semibold text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
-          >
-            목록으로
-          </button>
-          <DevPortBadges worktreePath={worktree.path} />
-          <WorktreeCommandButtons worktree={worktree} />
-          {roundDoc && (
-            <button
-              type="button"
-              onClick={() => onOpenDoc(roundDoc)}
-              title="답을 기다리는 질문 라운드의 문서를 열어요"
-              className="shrink-0 font-semibold text-ask underline decoration-faint underline-offset-[3px] hover:decoration-current"
-            >
-              문서 열기
+            <DevPortBadges worktreePath={worktree.path} />
+            <WorktreeCommandButtons worktree={worktree} />
+            {roundDoc && (
+              <button
+                type="button"
+                onClick={() => onOpenDoc(roundDoc)}
+                title="답을 기다리는 질문 라운드의 문서를 열어요"
+                className="shrink-0 font-semibold text-ask underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              >
+                문서 열기
+              </button>
+            )}
+            <button type="button" onClick={onOpen} className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current">
+              워크트리 열기
             </button>
-          )}
-          <button type="button" onClick={onOpen} className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current">
-            워크트리 열기
-          </button>
+          </div>
         </div>
       </foreignObject>
       {empty && (

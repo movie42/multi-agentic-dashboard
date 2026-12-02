@@ -9,6 +9,7 @@ import { projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from ".
 import {
   areaKey,
   type EdgeEnds,
+  type HeadWidths,
   intersects,
   MAX_NODE,
   MIN_NODE,
@@ -101,6 +102,10 @@ interface CanvasStageProps {
   renamingAreaId: string | null;
   /** Boxes and frames a person resized. */
   sizes: Sizes;
+  /** Worktree frame headers' widths, by cluster id; a frame is never narrower than its header. */
+  headWidths: HeadWidths;
+  /** A worktree frame's header was measured at this width. */
+  onMeasureHead: (clusterId: string, width: number) => void;
   /** Draw a frame around each project's worktrees, for the canvas that shows every project. */
   projectFrames?: boolean;
   /** Chips and lines a box shows beyond the session itself. */
@@ -211,6 +216,7 @@ export function CanvasStage(props: CanvasStageProps) {
     areas,
     renamingAreaId,
     sizes: savedSizes,
+    headWidths,
     projectFrames = false,
     extrasOf,
     selectedIds,
@@ -254,7 +260,7 @@ export function CanvasStage(props: CanvasStageProps) {
   );
   const shownAnchor = (id: string) =>
     resizing?.id === id ? { x: resizing.rect.x, y: resizing.rect.y } : shifted(anchors.get(id) ?? { x: 0, y: 0 }, drag, id);
-  const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames });
+  const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
   /** A cluster drag carries its area headers along, so an empty or folded one moves with the frame. */
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
   const rectOf = (id: string): Rect | null => {
@@ -744,6 +750,7 @@ export function CanvasStage(props: CanvasStageProps) {
                   empty={cluster.nodeIds.length === 0}
                   onOpen={() => props.onOpenWorktree(cluster.worktree.worktreeId)}
                   onOpenDoc={props.onOpenDoc}
+                  onMeasureHead={(width) => props.onMeasureHead(cluster.id, width)}
                 />
                 <ResizeCorner id={cluster.id} rect={rect} label="워크트리 크기 조절" />
               </g>

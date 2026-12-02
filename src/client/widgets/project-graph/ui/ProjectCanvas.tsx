@@ -175,12 +175,13 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const settle = (state: CanvasState, focus?: SettleFocus) =>
     settleLayout({
       graph,
-      auto: autoLayout(graph, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf }),
+      auto: autoLayout(graph, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
       saved: state.positions,
       inArea,
       sizes: state.sizes,
       areas: canvasAreas,
       projectFrames,
+      headWidths: state.headWidths,
       ...(focus ? { focus } : {}),
     });
   const { positions, anchors } = settle(canvas);
@@ -606,6 +607,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           areas={canvasAreas}
           renamingAreaId={renamingAreaId}
           sizes={canvas.sizes}
+          headWidths={canvas.headWidths}
+          onMeasureHead={(id, width) => {
+            // A header that got wider widens its frame, which keeps its spot and moves its neighbours.
+            if (canvas.headWidths[id] !== width) save((current) => (current.headWidths[id] === width ? current : settleAfter({ lead: [id] })({ ...current, headWidths: { ...current.headWidths, [id]: width } })));
+          }}
           projectFrames={projectFrames}
           extrasOf={extrasOf}
           selectedIds={new Set(liveSelected)}

@@ -55,12 +55,16 @@ export type Sizes = Readonly<Record<string, Size>>;
 
 export const nodeSize = (sizes: Sizes, id: string): Size => sizes[id] ?? NODE_SIZE;
 
+/** How wide each worktree frame's header is drawn, by cluster id, so the frame never cuts it off. */
+export type HeadWidths = Readonly<Record<string, number>>;
+
 export interface LayoutOptions {
   sizes?: Sizes;
   /** Every project as its own block of worktrees, for the canvas that shows all projects. */
   byProject?: boolean;
   /** A worktree's named areas; its sessions are laid out area by area below the ones in no area. */
   areasOf?: (worktreeId: string) => SessionArea[];
+  headWidths?: HeadWidths;
 }
 
 /** Where an area's header sits in the layout's anchors, beside the cluster ids. */
@@ -168,7 +172,7 @@ function areaBlock(cluster: GraphCluster, area: SessionArea, ids: string[], grap
   };
 }
 
-function clusterBlock(cluster: GraphCluster, graph: ProjectGraph, sizes: Sizes, layout: AutoLayout, areas: SessionArea[]): Block {
+function clusterBlock(cluster: GraphCluster, graph: ProjectGraph, sizes: Sizes, layout: AutoLayout, areas: SessionArea[], headWidth: number): Block {
   const split = splitByArea(cluster.nodeIds.map((id) => ({ id })), areas);
   const loose = columnsBlock(cluster, split.unassigned.map((item) => item.id), graph, sizes, layout);
   const parts = [
@@ -184,7 +188,7 @@ function clusterBlock(cluster: GraphCluster, graph: ProjectGraph, sizes: Sizes, 
         };
   const saved = sizes[cluster.id];
   return {
-    w: Math.max(content.w, saved?.w ?? 0),
+    w: Math.max(content.w, saved?.w ?? 0, headWidth),
     h: Math.max(content.h, saved?.h ?? 0),
     place: (origin) => {
       layout.anchors.set(cluster.id, origin);
@@ -292,9 +296,9 @@ function siaBlock(graph: ProjectGraph, layout: AutoLayout): Block | null {
  * frame holds its own conductors and the frames sit around her; on a project canvas her spot sits
  * over the conductors. Resized boxes keep their size.
  */
-export function autoLayout(graph: ProjectGraph, { sizes = {}, byProject = false, areasOf = () => [] }: LayoutOptions = {}): AutoLayout {
+export function autoLayout(graph: ProjectGraph, { sizes = {}, byProject = false, areasOf = () => [], headWidths = {} }: LayoutOptions = {}): AutoLayout {
   const layout: AutoLayout = { positions: new Map(), anchors: new Map(), owners: new Map() };
-  const clusters = graph.clusters.map((cluster) => clusterBlock(cluster, graph, sizes, layout, areasOf(cluster.worktree.worktreeId)));
+  const clusters = graph.clusters.map((cluster) => clusterBlock(cluster, graph, sizes, layout, areasOf(cluster.worktree.worktreeId), headWidths[cluster.id] ?? 0));
   const sia = siaBlock(graph, layout);
 
   if (byProject && graph.projects.length > 0) {
@@ -358,13 +362,15 @@ function bounds(ids: string[], positions: ReadonlyMap<string, Point>, sizes: Siz
 /**
  * A worktree cluster follows its sessions wherever they were dragged; an empty one stays at its
  * anchor. One a person resized also covers its anchor at that size, so it never shrinks below it.
+ * Either way it is at least as wide as its header.
  */
-export function clusterRect(id: string, nodeIds: string[], positions: ReadonlyMap<string, Point>, anchor: Point, sizes: Sizes = {}, areas: Rect[] = []): Rect {
+export function clusterRect(id: string, nodeIds: string[], positions: ReadonlyMap<string, Point>, anchor: Point, sizes: Sizes = {}, areas: Rect[] = [], headWidth = 0): Rect {
   const nodes = bounds(nodeIds, positions, sizes);
   const box = unionRect(nodes ? [nodes, ...areas] : areas);
-  const content = box
+  const wrapped = box
     ? { x: box.x - CLUSTER_PAD, y: box.y - CLUSTER_HEAD, w: box.w + CLUSTER_PAD * 2, h: box.h + CLUSTER_HEAD + CLUSTER_PAD }
     : { ...anchor, ...EMPTY_CLUSTER };
+  const content = { ...wrapped, w: Math.max(wrapped.w, headWidth) };
   const saved = sizes[id];
   return saved ? unionRect([content, { ...anchor, ...saved }])! : content;
 }

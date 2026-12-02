@@ -1,5 +1,5 @@
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
-import { areaKey, areaRect, clusterRect, EMPTY_PROJECT, nodeRect, nodeSize, projectRect, siaSize, type Point, type Rect, type Size, type Sizes } from "./layout";
+import { areaKey, areaRect, clusterRect, EMPTY_PROJECT, nodeRect, nodeSize, projectRect, siaSize, type HeadWidths, type Point, type Rect, type Size, type Sizes } from "./layout";
 
 /** An area of a worktree and the sessions shown in it. */
 export interface AreaMembers {
@@ -29,6 +29,7 @@ export interface FrameInput<A extends AreaMembers> {
   areas: ReadonlyArray<A>;
   /** The all-projects canvas, where every project is drawn as a frame. */
   projectFrames: boolean;
+  headWidths?: HeadWidths;
 }
 
 /** A box's size: 시아 has her own, every other box its saved or default size. */
@@ -42,7 +43,7 @@ const NO_CONDUCTORS: string[] = [];
  * and a project frame wraps its worktrees and the conductors that work in it. An empty frame stays
  * at its anchor.
  */
-export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, sizes, areas, projectFrames }: FrameInput<A>): FrameRects<A> {
+export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, sizes, areas, projectFrames, headWidths = {} }: FrameInput<A>): FrameRects<A> {
   const sizeOf = boxSizeOf(graph, sizes);
   const areaRects = areas.map((entry) => ({ ...entry, rect: areaRect(entry.memberIds, positions, anchorOf(areaKey(entry.area.id)), sizes) }));
   const clusters = new Map(
@@ -55,6 +56,7 @@ export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, 
         anchorOf(cluster.id),
         sizes,
         areaRects.filter((entry) => entry.clusterId === cluster.id).map((entry) => entry.rect),
+        headWidths[cluster.id] ?? 0,
       ),
     ]),
   );

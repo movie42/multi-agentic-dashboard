@@ -224,6 +224,19 @@ describe("autoLayout", () => {
     expect(positions.get("s2")!.x).toBeGreaterThanOrEqual(s1.x + 400);
   });
 
+  it("draws a worktree frame at least as wide as its header", () => {
+    const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: 70 }]]), { x: 20, y: 30 }, {}, [], 720);
+    expect(rect.w).toBe(720);
+    expect(rect.x).toBe(20);
+    expect(clusterRect("wt:a", [], new Map(), { x: 0, y: 0 }, {}, [], 720).w).toBe(720);
+  });
+
+  it("leaves room for a wide worktree header before the next worktree", () => {
+    const graph = buildGraph([agentCard({ id: "a1", worktreeId: "/p/shop-a" }), agentCard({ id: "b1", worktreeId: "/p/shop-b" })], [worktree("/p/shop-a"), worktree("/p/shop-b")], []);
+    const { anchors } = autoLayout(graph, { headWidths: { [clusterId("/p/shop-a")]: 720 } });
+    expect(anchors.get(clusterId("/p/shop-b"))!.x).toBeGreaterThanOrEqual(anchors.get(clusterId("/p/shop-a"))!.x + 720);
+  });
+
   it("never draws a resized worktree frame smaller than it was resized to", () => {
     const anchor = { x: 10, y: 20 };
     const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: 70 }]]), anchor, { "wt:a": { w: 900, h: 500 } });
@@ -267,12 +280,13 @@ describe("canvas state", () => {
 
   it("reads back only well-formed saved data", () => {
     expect(parseCanvasState("not json")).toEqual(EMPTY_CANVAS);
-    expect(parseCanvasState(JSON.stringify({ positions: { a: { x: 1, y: 2 }, b: "x" }, groups: [{ id: 1 }], viewport: { x: 0, y: 0, zoom: 9 }, sizes: { a: { w: 300, h: 140 }, b: { w: -1, h: 2 } } }))).toEqual({
+    expect(parseCanvasState(JSON.stringify({ positions: { a: { x: 1, y: 2 }, b: "x" }, groups: [{ id: 1 }], viewport: { x: 0, y: 0, zoom: 9 }, sizes: { a: { w: 300, h: 140 }, b: { w: -1, h: 2 } }, headWidths: { "wt:a": 640, "wt:b": "x", "wt:c": 0 } }))).toEqual({
       positions: { a: { x: 1, y: 2 } },
       groups: [],
       viewport: { x: 0, y: 0, zoom: 2 },
       ends: {},
       sizes: { a: { w: 300, h: 140 } },
+      headWidths: { "wt:a": 640 },
     });
   });
 });
