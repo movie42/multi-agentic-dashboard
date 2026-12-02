@@ -28,7 +28,7 @@ export function checkPrompt(bot: BotDefinition, kind: CheckKind, now: number): s
     "4. For each project with lines from (c), save_briefing with kind 'digest', the project folder, and the lines as a markdown list.",
     ...(kind === "briefing"
       ? [
-          "5. Write the morning briefing with save_briefing kind 'briefing': what came in overnight, cards waiting on the person, cards under way, and open pull requests for the watched projects (gh pr list is fine to read). Give diary_markdown too: the same briefing without the pull request list.",
+          "5. Write the morning briefing with save_briefing kind 'briefing': what came in overnight, cards waiting on the person, cards under way, and open pull requests for the watched projects (gh pr list is fine to read). Judge how far a card got from its sessions, not from the column it sits in: their last answers (read_result), the worktree's git log and status, and its pull request. Give diary_markdown too: the same briefing without the pull request list.",
         ]
       : []),
     `${kind === "briefing" ? 6 : 5}. Update ${SEEN_FILE}. Do not start conductors for anything; that waits for the person's approval on the card.`,

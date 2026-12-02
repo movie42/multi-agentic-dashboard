@@ -28,7 +28,7 @@ interface WorkTopic extends Topic {
   keyword: string | null;
 }
 
-/** One turn of the chat (a message and what answered it), the work it belongs to, and the short keywords the chat groups it under; none means 일반. */
+/** One turn of the chat (a message and what answered it), the work it belongs to, and the short keywords the chat groups it under; none means 기타. */
 export interface TurnTopics {
   leadId: string;
   stepIds: string[];
@@ -113,11 +113,6 @@ function wordsIn(turn: Turn): string {
     .join("\n");
 }
 
-/** A turn the person's next words go on from: one they opened, or a worker's report; not an hourly check or a handoff. */
-function continues(turn: ResolvedTurn): boolean {
-  return turn.typed || turn.reporter !== null;
-}
-
 interface ResolvedTurn {
   leadId: string;
   stepIds: string[];
@@ -130,13 +125,12 @@ interface ResolvedTurn {
   set: string[];
   /** What the person said to open the turn; empty when the daemon opened it. */
   said: string;
-  typed: boolean;
 }
 
 /**
  * The topics of each turn of one conversation. A topic the bot set with set_topic wins; otherwise the cards and
  * sessions its tool calls named, the worker a report came from, and issue keys or card titles in the words that
- * opened it. A turn the person opened with nothing to go on carries the turn before it when that one continues.
+ * opened it. A turn with nothing of its own has no topic: the person may have changed the subject.
  */
 function resolveTurns(steps: readonly ActivityStep[], sources: TopicSources): ResolvedTurn[] {
   const resolve = topicResolver(sources);
@@ -153,19 +147,16 @@ function resolveTurns(steps: readonly ActivityStep[], sources: TopicSources): Re
     const found = unique(labelled.length > 0 ? explicit : inferred);
     const set = labelled.flatMap((each) => (each.keyword ? [each.keyword] : []));
     const typed = typedByPerson(turn.lead);
-    const previous = done.at(-1);
-    const carry = found.length === 0 && set.length === 0 && typed && previous !== undefined && continues(previous);
     return [
       ...done,
       {
         leadId: turn.lead?.id ?? turn.steps[0]?.id ?? "",
         stepIds: turn.steps.map((step) => step.id),
-        topics: carry ? previous.topics : found,
-        labelled: carry ? previous.labelled : labelled.length > 0,
-        reporter: carry ? previous.reporter : reporter,
-        set: carry ? previous.set : set,
+        topics: found,
+        labelled: labelled.length > 0,
+        reporter,
+        set,
         said: typed && turn.lead ? (messageIn(turn.lead.text) ?? "") : "",
-        typed,
       },
     ];
   }, []);
@@ -255,22 +246,17 @@ function keywordTopics(words: string[], vocabulary: KeywordVocabulary): Topic[] 
 
 /**
  * The topics and keywords of each turn of one conversation. The keyword sia set wins; otherwise each topic's
- * keyword, or one of sia's keywords in what the person said. A follow-up of the person's that finds none keeps
- * the keywords of the turn before when that one continues.
+ * keyword, or one of sia's keywords in what the person said. A turn that finds none goes under 기타, never under
+ * the keyword of the turn before it.
  */
 export function turnTopics(steps: readonly ActivityStep[], sources: TopicSources, vocabulary: KeywordVocabulary = NO_VOCABULARY): TurnTopics[] {
-  const resolved = resolveTurns(steps, sources);
-  return resolved.reduce<TurnTopics[]>((done, turn, index) => {
+  return resolveTurns(steps, sources).map((turn) => {
     const own =
       turn.set.length > 0
         ? turn.set
         : turn.topics.length > 0
           ? inferredKeywords(turn, vocabulary)
           : vocabulary.words.filter((word) => mentions(turn.said, word));
-    const previous = done.at(-1);
-    const before = resolved[index - 1];
-    const carry = own.length === 0 && turn.typed && previous !== undefined && before !== undefined && continues(before);
-    const keywords = carry ? previous.keywords : keywordTopics(own, vocabulary);
-    return [...done, { leadId: turn.leadId, stepIds: turn.stepIds, topics: turn.topics, keywords }];
-  }, []);
+    return { leadId: turn.leadId, stepIds: turn.stepIds, topics: turn.topics, keywords: keywordTopics(own, vocabulary) };
+  });
 }

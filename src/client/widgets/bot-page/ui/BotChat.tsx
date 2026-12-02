@@ -3,20 +3,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
-import type { ThreadSearchHit } from "@/common/bots/thread";
 import type { ActivityStep } from "@/common/sessions/types";
 import { SIA_BOT_ID } from "@/common/bots/types";
-import { botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, wakeBot } from "@/client/entities/runner";
+import { botAsksQueryOptions, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, wakeBot } from "@/client/entities/runner";
 import { ChatTurnLens, type ChatTurnView } from "@/client/shared/lib/chatTurnLens";
 import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { PendingButton } from "@/client/shared/ui/PendingButton";
+import { AskIndex } from "./AskIndex";
 import { AskLayer } from "./AskLayer";
 import { pastOf, type ThreadSlots } from "./BotPage";
 import { ThreadLead, type RenderSteps, type ThreadFocus } from "./ThreadLead";
 import { ThreadSearch } from "./ThreadSearch";
 import { GENERAL_TOPIC, TopicBar, TurnChips, TurnHead } from "./TopicChips";
 import { turnTopics, type Topic, type TurnTopics } from "../model/topics";
+import { topicUnitClass } from "./topicToneClass";
 import { todaysPast, useTodayTopics, useTopicSources } from "../model/useChatTopics";
 
 interface BotChatProps {
@@ -44,6 +45,7 @@ export function BotChat({ session, worktrees, now, renderSession, renderSteps, i
   const botsQuery = useQuery(botsQueryOptions());
   const thread = useQuery(botThreadQueryOptions(SIA_BOT_ID));
   const workers = useQuery(botWorkersQueryOptions(SIA_BOT_ID)).data ?? [];
+  const asks = useQuery(botAsksQueryOptions(SIA_BOT_ID)).data ?? [];
   const labelOf = (sessionId: string) => workers.find((worker) => worker.sessionId === sessionId)?.label ?? null;
   const liveId = session?.session?.id ?? null;
   const { past, liveStartedAt } = pastOf(thread.data ?? [], liveId);
@@ -65,14 +67,14 @@ export function BotChat({ session, worktrees, now, renderSession, renderSteps, i
       renderSteps={renderSteps}
     />
   );
-  const goTo = (hit: ThreadSearchHit) => {
+  const goTo = (target: ThreadFocus) => {
     setQuery("");
     setActiveTopic(null);
-    if (hit.segmentId !== liveId) {
-      setFocus({ segmentId: hit.segmentId, messageId: hit.messageId });
+    if (target.segmentId !== liveId) {
+      setFocus({ segmentId: target.segmentId, messageId: target.messageId });
       return;
     }
-    requestAnimationFrame(() => markMessage(hit.messageId));
+    requestAnimationFrame(() => markMessage(target.messageId));
   };
 
   const chat = (
@@ -80,6 +82,7 @@ export function BotChat({ session, worktrees, now, renderSession, renderSteps, i
       <div className={`sticky top-0 z-20 flex h-(--tabs-h) items-center gap-3 bg-bg ${inPanel ? "shrink-0 px-4" : ""}`}>
         <ThreadSearch botId={SIA_BOT_ID} botName={name} now={now} query={query} onQuery={setQuery} label="대화 찾기" accept={() => true} onPick={goTo} overlay />
         <TopicBar topics={todayTopics.topics} generalTurns={todayTopics.generalTurns} active={activeTopic} onPick={setActiveTopic} />
+        <AskIndex threads={asks} onPick={goTo} />
       </div>
       <ChatTurnLens.Provider value={(steps) => topicView(steps, turnTopics(steps, sources, todayTopics.vocabulary), activeTopic, setActiveTopic)}>
         <AskLayer botId={SIA_BOT_ID} liveSegmentId={liveId} fillsWindow={session !== null}>
@@ -129,10 +132,21 @@ function sameKeys(a: Topic[] | undefined, b: Topic[]): boolean {
   return a !== undefined && a.length === b.length && a.every((topic, index) => topic.key === b[index]?.key);
 }
 
+/** Each run of turns in a row under the same keywords, keyed by the first turn's lead; turns under 기타 stay out. */
+function keywordRuns(turns: TurnTopics[]): { leadId: string; turns: TurnTopics[] }[] {
+  return turns.reduce<{ leadId: string; turns: TurnTopics[] }[]>((runs, turn, index) => {
+    if (turn.keywords.length === 0) return runs;
+    const last = runs.at(-1);
+    const joins = last !== undefined && turns[index - 1] === last.turns.at(-1) && sameKeys(last.turns.at(-1)?.keywords, turn.keywords);
+    return joins ? [...runs.slice(0, -1), { ...last, turns: [...last.turns, turn] }] : [...runs, { leadId: turn.leadId, turns: [turn] }];
+  }, []);
+}
+
 /**
- * One conversation seen through the keyword filter. With every keyword shown, chips mark where the keyword
- * changes; with one picked, only its turns stay, each drawn as one unit of a message and its answer, headed by the
- * work it was about. The bot's set_topic calls only label turns, so their rows stay out of the chat.
+ * One conversation seen through the keyword filter. With every keyword shown, each run of turns under one keyword
+ * is boxed in its keyword's colour with its chips on top, and turns under 기타 stay loose; with one picked, only its
+ * turns stay, each drawn as one unit of a message and its answer, headed by the work it was about. The bot's
+ * set_topic calls only label turns, so their rows stay out of the chat.
  */
 function topicView(steps: ActivityStep[], turns: TurnTopics[], active: string | null, onPick: (key: string) => void): ChatTurnView {
   const labels = new Set(steps.flatMap((step) => (step.kind === "tool" && (step.refs?.topic || step.refs?.keyword) ? [step.id] : [])));
@@ -142,16 +156,14 @@ function topicView(steps: ActivityStep[], turns: TurnTopics[], active: string | 
   if (active !== null) {
     const heads = new Map(shown.flatMap((turn) => (turn.topics.length > 0 ? [[turn.leadId, <TurnHead key={turn.leadId} topics={turn.topics} />] as const] : [])));
     const unitOf = new Map(shown.flatMap((turn) => turn.stepIds.map((id) => [id, turn.leadId] as const)));
-    return { keep, heads, unitOf };
+    const unitClass = active === GENERAL_TOPIC ? undefined : new Map(shown.map((turn) => [turn.leadId, topicUnitClass(active)] as const));
+    return { keep, heads, unitOf, unitClass };
   }
-  const heads = new Map(
-    turns.flatMap((turn, index) =>
-      turn.keywords.length > 0 && !sameKeys(turns[index - 1]?.keywords, turn.keywords)
-        ? [[turn.leadId, <TurnChips key={turn.leadId} topics={turn.keywords} active={active} onPick={onPick} />] as const]
-        : [],
-    ),
-  );
-  return { keep, heads };
+  const runs = keywordRuns(turns);
+  const heads = new Map(runs.map((run) => [run.leadId, <TurnChips key={run.leadId} topics={run.turns[0]?.keywords ?? []} active={active} onPick={onPick} />] as const));
+  const unitOf = new Map(runs.flatMap((run) => run.turns.flatMap((turn) => turn.stepIds.map((id) => [id, run.leadId] as const))));
+  const unitClass = new Map(runs.flatMap((run) => (run.turns[0]?.keywords[0] ? [[run.leadId, topicUnitClass(run.turns[0].keywords[0].key)] as const] : [])));
+  return { keep, heads, unitOf, unitClass };
 }
 
 /** Scrolls the live chat to a message a search found and marks it for a moment. */

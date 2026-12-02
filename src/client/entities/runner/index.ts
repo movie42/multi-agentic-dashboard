@@ -12,7 +12,7 @@ export {
   followUpAsk,
   sendAskConclusion,
 } from "./api/botApi";
-export { botKeys, botsQueryOptions, botThreadQueryOptions, botThreadSearchQueryOptions, botTodayQueryOptions, checkBotNow, fetchBots, saveBot, wakeBot, type BotToday } from "./api/botApi";
+export { botKeys, botsQueryOptions, botThreadQueryOptions, botThreadSearchQueryOptions, botTodayQueryOptions, checkBotNow, fetchBots, saveBot, syncBriefing, wakeBot, type BotToday } from "./api/botApi";
 export {
   controlRun,
   draftTemplateFromText,

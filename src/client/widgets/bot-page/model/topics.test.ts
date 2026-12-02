@@ -48,11 +48,11 @@ describe("turnTopics", () => {
     expect(labels([said("p1", "COMP-671 어떻게 됐어?"), answer("a1", "진행 중이에요"), said("p2", "채팅 스크롤 버그도 봐 줘")])).toEqual([["U+ VIP 쿠폰 문서"], ["채팅 스크롤 버그"]]);
   });
 
-  it("lets the person's follow-up inherit the turn before, but not a turn the daemon opened", () => {
+  it("leaves a follow-up with nothing of its own without a topic instead of handing it the turn before", () => {
     const check = said("k1", "[Agent Control] Time for your hourly check (x).");
     expect(labels([said("p1", "쿠폰 봐 줘"), tool("t1", "read_card", { cardIds: ["c-vip"] }), said("p2", "문서로 정리해 줄래?"), check, answer("a1", "점검 끝")])).toEqual([
       ["U+ VIP 쿠폰 문서"],
-      ["U+ VIP 쿠폰 문서"],
+      [],
       [],
     ]);
   });
@@ -158,13 +158,18 @@ describe("turn keywords", () => {
     expect(keywords([said("p", "bun으로 돌리면 안 돼?"), answer("a", "들어온 것에 COMP-763 카드가 있어요. bun은 돼요.")])).toEqual([[]]);
   });
 
-  it("lets a follow-up that sweeps over the board keep the keyword of the person's turn before", () => {
+  it("does not hand the keyword of the person's turn before to a follow-up that sweeps over the board", () => {
     const sweep = [said("q", "문서로 정리해 줄래?"), ...["c-628", "c-605", "c-webp"].map((card, index) => tool(`q-t${index}`, "read_card", { cardIds: [card] }))];
-    expect(keywords([said("p", "토스 버튼 봐 줘"), tool("t", "read_card", { cardIds: ["c-toss"] }), ...sweep])).toEqual([["토스"], ["토스"]]);
+    expect(keywords([said("p", "토스 버튼 봐 줘"), tool("t", "read_card", { cardIds: ["c-toss"] }), ...sweep])).toEqual([["토스"], []]);
   });
 
-  it("lets the person's follow-up keep the keyword of the turn before", () => {
+  it("files a turn sia gave no keyword under none, not under the keyword of the turn before", () => {
     const steps = [said("p", "a"), tool("t0", "set_topic", { keyword: "U+", topic: "쿠폰" }), answer("a", "답"), said("q", "그럼 문서로 정리해 줘"), answer("b", "정리했어요")];
-    expect(keywords(steps)).toEqual([["U+"], ["U+"]]);
+    expect(keywords(steps)).toEqual([["U+"], []]);
+  });
+
+  it("keeps an unrelated question out of the work talked about just before", () => {
+    const steps = [said("p", "Maestro 로그인 테스트 어때?"), tool("t0", "set_topic", { keyword: "Maestro", topic: "로그인 테스트" }), answer("a", "통과했어요"), said("q", "vossian이 뭐야?"), answer("b", "확률 분포 이름이에요")];
+    expect(keywords(steps)).toEqual([["Maestro"], []]);
   });
 });

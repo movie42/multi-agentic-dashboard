@@ -161,7 +161,7 @@ const BOT_TOOLS: ToolDefinition[] = [
   {
     name: "set_topic",
     description:
-      "Name the piece of work this turn is about, before you answer. The person's chat groups your turns under the keyword, so they can read one piece of work alone: keep it to one short word the person would say (U+, MIS, 토스, webp, 대시보드) and reuse the same keyword for every turn about the same work, even across cards. Add a short Korean title, and the card_id or the conductor's session_id when the turn is about one.",
+      "Name the subject this turn is about, before you answer; call it on every such turn, follow-ups included, since a turn without it is filed under 기타. The person's chat groups your turns under the keyword, so they can read one subject alone: keep it to one short word the person would say (U+, MIS, 토스, webp, 대시보드), reuse a keyword you already gave for the same or a close subject (팝업, not a new 팝업비율), and give an unrelated question its own new keyword even with no card behind it. Add a short Korean title, and the card_id or the conductor's session_id when the turn is about one.",
     inputSchema: {
       type: "object",
       properties: {

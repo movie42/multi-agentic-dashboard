@@ -177,5 +177,16 @@ describe("ChatSteps", () => {
     expect(within(first).queryByText("스크롤 답")).toBeNull();
     expect(within(units[1] as HTMLElement).getByText("스크롤 답")).toBeTruthy();
   });
+
+  it("adds the class a lens gives a unit to that unit's box", () => {
+    const steps = [prompt("p1", "쿠폰"), { kind: "text" as const, id: "a1", at: null, text: "쿠폰 답" }];
+    const unitOf = new Map([["p1", "p1"], ["a1", "p1"]]);
+    render(
+      <ChatTurnLens.Provider value={() => ({ keep: null, heads: new Map(), unitOf, unitClass: new Map([["p1", "bg-swatch-teal/10"]]) })}>
+        <ChatSteps steps={steps} working={false} />
+      </ChatTurnLens.Provider>,
+    );
+    expect(document.querySelector("[data-chat-unit]")?.className).toContain("bg-swatch-teal/10");
+  });
 });
 

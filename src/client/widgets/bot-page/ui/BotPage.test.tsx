@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { Fragment, useContext } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentCard } from "@/common/board/types";
+import type { AskThread } from "@/common/bots/ask";
 import type { BotSegment, ThreadSearchHit } from "@/common/bots/thread";
 import { defaultSia } from "@/common/bots/types";
 import type { ActivityStep } from "@/common/sessions/types";
@@ -46,7 +47,9 @@ function LensSteps({ steps }: { steps: ActivityStep[] }) {
         .map((step) => (
           <Fragment key={step.id}>
             {view?.heads.get(step.id)}
-            <li data-unit={view?.unitOf?.get(step.id)}>{"text" in step ? step.text : step.kind}</li>
+            <li data-unit={view?.unitOf?.get(step.id)} data-unit-class={view?.unitClass?.get(view.unitOf?.get(step.id) ?? "")}>
+              {"text" in step ? step.text : step.kind}
+            </li>
           </Fragment>
         ))}
     </ul>
@@ -59,8 +62,15 @@ const CARDS = [
   { id: "c-scroll", title: "채팅 스크롤 버그", jira: [{ key: "AC-9", url: "" }], sessionIds: [] },
 ];
 
-function renderPage(session: AgentCard | null, segments: BotSegment[] = [], chats: Record<string, ActivityStep[]> = {}, searches: Record<string, ThreadSearchHit[]> = {}) {
+function renderPage(
+  session: AgentCard | null,
+  segments: BotSegment[] = [],
+  chats: Record<string, ActivityStep[]> = {},
+  searches: Record<string, ThreadSearchHit[]> = {},
+  asks: AskThread[] = [],
+) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  client.setQueryData(botKeys.asks("sia"), asks);
   client.setQueryData(botKeys.all, [defaultSia(1)]);
   client.setQueryData(botKeys.thread("sia"), segments);
   client.setQueryData(todoKeys.board(), { cards: CARDS });
@@ -173,7 +183,49 @@ describe("BotPage", () => {
     });
     const chips = [...document.querySelectorAll("[data-turn-topics]")].map((row) => row.textContent);
     expect(chips).toEqual(["U+", "채팅"]);
-    expect(document.querySelector("[data-unit]")).toBeNull();
+  });
+
+  it("boxes the run of turns under one keyword in that keyword's colour in 전체, and leaves a turn with no keyword loose", () => {
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], {
+      before: [...said("vip", "COMP-671 봐 줘"), ...said("fe", "COMP-672 봐 줘"), ...said("misc", "vossian이 뭐야?"), ...said("scroll", "AC-9 봐 줘")],
+    });
+    const unitOf = (text: string) => screen.getByText(text).getAttribute("data-unit");
+    expect(unitOf("COMP-671 봐 줘")).toBe(unitOf("COMP-672 봐 줘에 대한 답"));
+    expect(unitOf("AC-9 봐 줘")).not.toBe(unitOf("COMP-671 봐 줘"));
+    expect(unitOf("vossian이 뭐야?")).toBeNull();
+
+    const bar = screen.getByRole("group", { name: "주제" });
+    const tone = within(bar).getByRole("button", { name: /U\+/ }).getAttribute("data-topic-tone");
+    expect(tone).toBeTruthy();
+    expect(screen.getByText("COMP-671 봐 줘").getAttribute("data-unit-class")).toContain(`swatch-${tone}`);
+  });
+
+  it("files turns no keyword was found for under 기타", async () => {
+    renderPage(liveSia("now"), [segment("before", 10), segment("now", 14)], { before: [...said("vip", "COMP-671 봐 줘"), ...said("misc", "vossian이 뭐야?")] });
+    const bar = screen.getByRole("group", { name: "주제" });
+    expect(within(bar).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["전체", "U+1", "기타1"]);
+    await userEvent.click(within(bar).getByRole("button", { name: /기타/ }));
+    expect(screen.getByText("vossian이 뭐야?에 대한 답")).toBeTruthy();
+    expect(screen.queryByText("COMP-671 봐 줘에 대한 답")).toBeNull();
+  });
+
+  it("lists the side questions above the chat and brings in the older conversation one was asked in", async () => {
+    const ask: AskThread = {
+      id: "ask-1",
+      segmentId: "old",
+      messageId: "old-a",
+      quote: "PR 세 건",
+      turns: [{ question: "세 건 다 머지됐어?", answer: "네", error: null, askedAt: 1, answeredAt: 2 }],
+      conclusion: null,
+      sentAt: null,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    renderPage(liveSia("now"), [segment("old", 9), segment("before", 10), segment("now", 14)], { old: said("old", "PR 세 건 봐 줘"), before: said("before", "아까 그거") }, {}, [ask]);
+    expect(screen.queryByText("PR 세 건 봐 줘에 대한 답")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "꼬리질문 1" }));
+    await userEvent.click(within(screen.getByRole("list", { name: "꼬리질문 목록" })).getByRole("button", { name: /세 건 다 머지됐어/ }));
+    expect(screen.getByText("PR 세 건 봐 줘에 대한 답")).toBeTruthy();
   });
 
   it("searches the whole chat from above it and brings an older conversation's message in", async () => {

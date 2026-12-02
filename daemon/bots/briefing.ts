@@ -111,6 +111,11 @@ export class BotBriefings {
     return this.#diary(botId, BRIEFING_HEADING, diaryMarkdown ?? markdown, now);
   }
 
+  /** A briefing rebuilt on request replaces the day's briefing; the diary keeps the morning one. */
+  async saveSyncedBriefing(botId: string, markdown: string, now: number): Promise<BriefingDay> {
+    return this.#store(botId).update(now, (day) => ({ ...day, briefing: { markdown, at: now } }));
+  }
+
   async saveDigest(botId: string, project: string, markdown: string, now: number): Promise<void> {
     await this.#store(botId).update(now, (day) => addDigest(day, project, markdown, now));
   }

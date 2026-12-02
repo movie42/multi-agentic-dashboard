@@ -56,3 +56,38 @@ describe("BotChecks", () => {
     expect(calls).toEqual(["rotate:check:check prompt", "wake:with prompt"]);
   });
 });
+
+describe("BotChecks briefing sync", () => {
+  it("writes today's briefing from the cards' sessions, git and pull requests, whatever the time", async () => {
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const { FakeTodos } = await import("./fakeTodos.ts");
+    const folder = await mkdtemp(path.join(tmpdir(), "sync-"));
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "결제 화면", worktreePath: "/wt/pay" }, "user");
+    const briefings = new BotBriefings({ bot: async () => sia, botsFolder: folder });
+    const waker: Pick<BotWaker, "rotate" | "wake"> = { rotate: async () => null, wake: async () => same };
+    const checks = new BotChecks({
+      waker,
+      briefings,
+      todos,
+      sessions: () => [],
+      now: () => new Date(2026, 11, 2, 15).getTime(),
+      progress: {
+        session: () => null,
+        answer: async () => null,
+        git: async () => ({ branch: "feat/pay", changed: 0, ahead: 1, lastCommit: "feat: 결제" }),
+        pr: async () => ({ kind: "found", number: 7, state: "OPEN", isDraft: true, url: "u" }),
+      },
+    });
+    const day = await checks.syncBriefing(sia);
+    expect(day.briefing?.markdown).toBe(["### PR 리뷰 중", "- 결제 화면 — PR #7 초안 · 커밋 1개"].join("\n"));
+    expect((await briefings.day(sia.id, "2026-12-02")).briefing?.markdown).toBe(day.briefing?.markdown);
+  });
+
+  it("refuses when the to-do board is not connected", async () => {
+    const { checks } = checksWith(null);
+    await expect(checks.syncBriefing(sia)).rejects.toThrow("할일 보드");
+  });
+});

@@ -108,6 +108,12 @@ export function botTodayQueryOptions(id: string) {
   return queryOptions({ queryKey: botKeys.today(id), queryFn: () => fetchBotToday(id), retry: false, refetchInterval: 60_000 });
 }
 
+/** Rebuilds today's briefing now from how far each card's sessions got, and returns the day with it. */
+export async function syncBriefing(id: string): Promise<BriefingDay> {
+  const body = await call(`/bots/${encodeURIComponent(id)}/briefings/sync`, { method: "POST" });
+  return briefingDayOf(typeof body === "object" && body !== null && "day" in body ? body.day : null, localDate(Date.now()));
+}
+
 /** Runs a check now: the bot reads its watch list and sorts what changed onto the board. */
 export async function checkBotNow(id: string): Promise<void> {
   await call(`/bots/${encodeURIComponent(id)}/check`, { method: "POST" });

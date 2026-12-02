@@ -590,7 +590,7 @@ export function ChatSteps({ steps, working, terminalHandle = null }: ChatStepsPr
           ));
           if (unit.id === null) return <Fragment key={unit.key}>{rows}</Fragment>;
           return (
-            <li key={unit.key} data-chat-unit className="my-1.5 list-none rounded-[14px] px-4 pt-1 pb-2 shadow-[0_0_0_1px_var(--hair)]">
+            <li key={unit.key} data-chat-unit className={`my-1.5 list-none rounded-[14px] px-4 pt-1 pb-2 shadow-[0_0_0_1px_var(--hair)] ${view?.unitClass?.get(unit.id) ?? ""}`}>
               <ol className="flex flex-col gap-1">{rows}</ol>
             </li>
           );

@@ -9,6 +9,8 @@ export interface ChatTurnView {
   heads: ReadonlyMap<string, ReactNode>;
   /** The unit each row belongs to by its id: one message and its answer, drawn together in one box. Absent draws rows loose. */
   unitOf?: ReadonlyMap<string, string>;
+  /** Classes added to a unit's box by the unit's id, such as the colour of the topic its turns are about. */
+  unitClass?: ReadonlyMap<string, string>;
 }
 
 /**

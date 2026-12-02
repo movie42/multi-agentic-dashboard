@@ -1,6 +1,8 @@
 "use client";
 
+import { topicTone } from "../model/topicTone";
 import type { Topic } from "../model/topics";
+import { topicChipClass } from "./topicToneClass";
 
 /** The filter key that keeps the turns no topic was found for. */
 export const GENERAL_TOPIC = "general";
@@ -15,7 +17,7 @@ export interface TopicCount {
 
 interface TopicBarProps {
   topics: TopicCount[];
-  /** Turns with no topic, shown as 일반. */
+  /** Turns with no topic, shown as 기타. */
   generalTurns: number;
   active: string | null;
   onPick: (key: string | null) => void;
@@ -23,13 +25,14 @@ interface TopicBarProps {
 
 /** Every keyword of today's chat with how many turns it has; picking one keeps only its turns, 전체 shows them all again. */
 export function TopicBar({ topics, generalTurns, active, onPick }: TopicBarProps) {
-  const chip = (key: string | null, label: string, turns: number | null) => (
+  const chip = (key: string | null, label: string, turns: number | null, toned = false) => (
     <button
       key={key ?? "all"}
       type="button"
       aria-pressed={active === key}
+      data-topic-tone={toned && key ? topicTone(key) : undefined}
       onClick={() => onPick(active === key ? null : key)}
-      className={`${CHIP} ${active === key ? CHIP_TONE.on : CHIP_TONE.off}`}
+      className={`${CHIP} ${toned && key ? topicChipClass(key, active === key) : active === key ? CHIP_TONE.on : CHIP_TONE.off}`}
     >
       {label}
       {turns !== null && <span className="ml-1 font-normal opacity-70">{turns}</span>}
@@ -38,8 +41,8 @@ export function TopicBar({ topics, generalTurns, active, onPick }: TopicBarProps
   return (
     <div role="group" aria-label="주제" className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
       {chip(null, "전체", null)}
-      {topics.map(({ topic, turns }) => chip(topic.key, topic.label, turns))}
-      {generalTurns > 0 && chip(GENERAL_TOPIC, "일반", generalTurns)}
+      {topics.map(({ topic, turns }) => chip(topic.key, topic.label, turns, true))}
+      {generalTurns > 0 && chip(GENERAL_TOPIC, "기타", generalTurns)}
     </div>
   );
 }
@@ -61,8 +64,9 @@ export function TurnChips({ topics, active, onPick }: TurnChipsProps) {
         <button
           key={topic.key}
           type="button"
+          data-topic-tone={topicTone(topic.key)}
           onClick={() => onPick(topic.key)}
-          className={`rounded-full px-2 py-0.5 text-[11px] leading-none font-semibold ${active === topic.key ? CHIP_TONE.on : CHIP_TONE.off}`}
+          className={`rounded-full px-2 py-0.5 text-[11px] leading-none font-semibold ${topicChipClass(topic.key, active === topic.key)}`}
         >
           {topic.label}
         </button>
