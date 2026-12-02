@@ -975,6 +975,14 @@
         "src/client/widgets/project-graph/ui/Frames.tsx"
       ],
       "sha": "0855a83"
+    },
+    {
+      "date": "2026-12-02",
+      "text": "2026-12-02 터미널 출처선·제목: open-terminal openedFrom → 세션→터미널 delegate 링크 + 세션 제목, start_terminal title(없으면 command), 데몬 RunnerSession.title 저장·복원, 보드 제목은 별칭 우선. 반영엔 데몬 재시작과 앱 재빌드 필요",
+      "files": [
+        "src/server/terminals/openTerminal.ts"
+      ],
+      "sha": "f30edbc"
     }
   ]
 }
