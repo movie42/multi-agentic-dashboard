@@ -9,6 +9,9 @@ export type RotateReason = (typeof ROTATE_REASONS)[number];
 /** A turn that ends with the context this full moves the bot into a fresh conversation. */
 export const CONTEXT_LIMIT_PERCENT = 60;
 
+/** The fence language that marks a Slack draft in an answer: the chat draws it as a box with its own copy button. */
+export const SLACK_DRAFT_FENCE = "slack";
+
 export const SEGMENT_CAUSES = ["person", "check", "report", "card", "context", "bot", "other"] as const;
 
 /** What started one conversation of the bot's chat. */
