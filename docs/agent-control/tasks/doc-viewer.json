@@ -333,5 +333,17 @@
     }
   ],
   "pruned": "2026-11-12",
-  "pulledAt": 1794450107252
+  "pulledAt": 1794450107252,
+  "followUps": [
+    {
+      "date": "2026-12-04",
+      "text": "워크트리 밖이라도 홈 폴더 안 docs/ 아래 파일은 문서 뷰어가 열어 줌 (~/flow-preview 미리보기 칩이 403으로 안 열리던 문제)",
+      "files": [
+        "src/server/docs/docPath.ts",
+        "src/server/docs/DocServer.ts",
+        "src/server/container.ts"
+      ],
+      "sha": "3bc152b"
+    }
+  ]
 }
