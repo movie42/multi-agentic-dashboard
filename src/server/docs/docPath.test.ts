@@ -34,4 +34,33 @@ describe("resolveDocPath", () => {
     const realpath = async (target: string) => (target === "/repo/wt-a/docs/link.html" ? "/etc/passwd.html" : target);
     await expect(resolveDocPath("/repo/wt-a/docs/link.html", roots, realpath)).resolves.toEqual({ ok: false, reason: "outside" });
   });
+
+  describe("outside every worktree", () => {
+    const home = "/Users/me";
+
+    it("serves a page under a docs folder in the home folder", async () => {
+      await expect(resolveDocPath("/Users/me/flow-preview/sia/docs/a/01-plan.html", roots, identity, { home })).resolves.toEqual({
+        ok: true,
+        file: "/Users/me/flow-preview/sia/docs/a/01-plan.html",
+        contentType: "text/html; charset=utf-8",
+      });
+    });
+
+    it("refuses a home file that is not under a docs folder", async () => {
+      await expect(resolveDocPath("/Users/me/notes/a.html", roots, identity, { home })).resolves.toEqual({ ok: false, reason: "outside" });
+    });
+
+    it("refuses a file named like docs but not inside such a folder", async () => {
+      await expect(resolveDocPath("/Users/me/docs.html", roots, identity, { home })).resolves.toEqual({ ok: false, reason: "outside" });
+    });
+
+    it("refuses a docs folder outside the home folder", async () => {
+      await expect(resolveDocPath("/tmp/x/docs/a.html", roots, identity, { home })).resolves.toEqual({ ok: false, reason: "outside" });
+    });
+
+    it("judges a home docs symlink by where it points", async () => {
+      const realpath = async (target: string) => (target === "/Users/me/p/docs/link.html" ? "/Users/me/.ssh/id.html" : target);
+      await expect(resolveDocPath("/Users/me/p/docs/link.html", roots, realpath, { home })).resolves.toEqual({ ok: false, reason: "outside" });
+    });
+  });
 });

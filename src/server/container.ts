@@ -1,6 +1,7 @@
 import "server-only";
 import { readRunningSubagents } from "@/server/sessions/subagents";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import type { AskRunner } from "./intentDiff/AskRunner";
 import type { AskStore } from "./intentDiff/AskStore";
 import { createIntentDiffServices } from "./intentDiff/createServices";
@@ -192,7 +193,7 @@ function createServices(): Services {
     fs: nodeFileSystem,
     warn,
   });
-  const docs = new DocServer({ worktreePaths: (options) => board.worktreePaths(options) });
+  const docs = new DocServer({ worktreePaths: (options) => board.worktreePaths(options), home: homedir() });
   return {
     conductors: new ConductorActions({
       worktrees: async () => (await board.load()).worktrees,

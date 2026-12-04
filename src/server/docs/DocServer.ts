@@ -10,6 +10,8 @@ export type DocFile =
 
 interface DocServerOptions {
   worktreePaths: (options?: { fresh?: boolean }) => Promise<string[]>;
+  /** Pages under a `docs/` folder in here open even outside every worktree. */
+  home?: string;
 }
 
 export class DocServer {
@@ -38,8 +40,9 @@ export class DocServer {
 
   // A worktree created after the last board load is not in the cached list yet.
   private async resolve(requested: string) {
-    const cached = await resolveDocPath(requested, await this.options.worktreePaths(), realpath);
+    const { home } = this.options;
+    const cached = await resolveDocPath(requested, await this.options.worktreePaths(), realpath, { home });
     if (cached.ok || cached.reason === "type") return cached;
-    return resolveDocPath(requested, await this.options.worktreePaths({ fresh: true }), realpath);
+    return resolveDocPath(requested, await this.options.worktreePaths({ fresh: true }), realpath, { home });
   }
 }
