@@ -16,6 +16,7 @@ import { waitingCardIds } from "../model/waitingAsk";
 import { withoutLiveQuestion } from "../lib/chatSteps";
 import { AT_END_PX, chatMark, distanceFromEnd, followMove, scrollerOf, scrollToEnd, type ChatMark } from "../lib/followEnd";
 import { SlackCopyButton } from "./SlackCopyButton";
+import { answerPlainText, SlackDraftMarkdown } from "./SlackDraftMarkdown";
 import { UiActionTarget, UiRow } from "./UiRow";
 
 const STATUS_DOT: Record<ToolStatus, string> = {
@@ -426,9 +427,9 @@ function TextRow({ stepId, text, copyable }: TextRowProps) {
   return (
     <li data-step={stepId} data-step-kind="text" className="flex flex-col gap-1.5 py-1">
       <div ref={bodyRef}>
-        <Markdown text={text} />
+        <SlackDraftMarkdown text={text} />
       </div>
-      {copyable && <SlackCopyButton source={bodyRef} plainText={text} />}
+      {copyable && <SlackCopyButton source={bodyRef} plainText={answerPlainText(text)} label="답 전체 복사" />}
       {addon?.(stepId)}
     </li>
   );

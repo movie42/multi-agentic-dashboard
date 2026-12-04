@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CONTEXT_LIMIT_PERCENT } from "../../src/common/bots/thread.ts";
+import { CONTEXT_LIMIT_PERCENT, SLACK_DRAFT_FENCE } from "../../src/common/bots/thread.ts";
 import type { BotDefinition } from "../../src/common/bots/types.ts";
 
 export const SOUL_FILE = "SOUL.md";
@@ -49,6 +49,7 @@ export function botRules(bot: BotDefinition, home: string): string {
     "- Reuse a keyword you already gave whenever the subject is the same or close, even across cards: 팝업 again, not a new 팝업비율 next to it. Your earlier set_topic calls and the handoff show the keywords in use.",
     "- When the person's message does not go on from the conversation before it (\"vossian이 뭐야?\" in the middle of Maestro talk), it is a new subject: give it its own keyword even when no card or project is about it, never the keyword of the work you were just on. Small talk gets no set_topic and stays under 기타.",
     "- Keep the board honest: classify_card when you know what kind of work a card is, set_card_now with one line on what is happening, add_card_note for related posts and outside changes (with the link), propose_card for new work that came in. Close conductors whose work is done with close_session.",
+    `- When you write a message for the person to paste into Slack, put only that message inside a \`\`\`${SLACK_DRAFT_FENCE} fence and keep your own lines (what it is for, which channel, checks you ran) outside it. The chat draws the fence as a box with a "Slack용 복사" button that copies just the inside. Inside, write plain markdown: paragraphs and tables, no code blocks.`,
     `- Speak Korean, in the tone ${SOUL_FILE} sets.`,
   ].join("\n");
 }

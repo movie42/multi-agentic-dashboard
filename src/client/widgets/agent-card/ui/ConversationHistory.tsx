@@ -6,8 +6,8 @@ import type { ConversationTurn } from "@/common/sessions/types";
 import { conversationQueryOptions } from "@/client/entities/session";
 import { formatClock } from "@/client/shared/lib/format";
 import { StatusLine } from "@/client/shared/ui/StatusLine";
-import { Markdown } from "@/client/shared/ui/Markdown";
 import { SlackCopyButton } from "./SlackCopyButton";
+import { answerPlainText, SlackDraftMarkdown } from "./SlackDraftMarkdown";
 
 interface TurnRowProps {
   turn: ConversationTurn;
@@ -29,9 +29,9 @@ function TurnRow({ turn }: TurnRowProps) {
           {turn.answer ? (
             <>
               <div ref={answerRef}>
-                <Markdown text={turn.answer} />
+                <SlackDraftMarkdown text={turn.answer} />
               </div>
-              <SlackCopyButton source={answerRef} plainText={turn.answer} />
+              <SlackCopyButton source={answerRef} plainText={answerPlainText(turn.answer)} label="답 전체 복사" />
             </>
           ) : (
             <p className="text-[12px] text-muted">답변 없이 끝났어요</p>

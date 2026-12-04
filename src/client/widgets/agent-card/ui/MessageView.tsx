@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { parseMessage } from "@/client/shared/lib/message";
 import { Markdown } from "@/client/shared/ui/Markdown";
 import { SlackCopyButton } from "./SlackCopyButton";
+import { answerPlainText, SlackDraftMarkdown } from "./SlackDraftMarkdown";
 
 interface MessageViewProps {
   message: string | null;
@@ -25,12 +26,12 @@ export function MessageView({ message }: MessageViewProps) {
               <span className="hidden group-open:inline">접기 ▴</span>
             </summary>
             <div className="mt-2 max-h-[28rem] overflow-y-auto pl-3">
-              <Markdown text={parsed.rest} />
+              <SlackDraftMarkdown text={parsed.rest} />
             </div>
           </details>
         )}
       </div>
-      <SlackCopyButton source={bodyRef} plainText={[parsed.lead, parsed.rest].filter(Boolean).join("\n\n")} />
+      <SlackCopyButton source={bodyRef} plainText={answerPlainText([parsed.lead, parsed.rest].filter(Boolean).join("\n\n"))} label="답 전체 복사" />
     </div>
   );
 }

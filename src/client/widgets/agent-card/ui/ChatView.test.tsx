@@ -192,3 +192,71 @@ describe("ChatSteps", () => {
   });
 });
 
+
+describe("Slack drafts in an answer", () => {
+  const answer = [
+    "백엔드에 보낼 Slack 초안입니다.",
+    "",
+    "```slack",
+    "MIS 화면을 확인했습니다.",
+    "",
+    "| 항목 | 요청 |",
+    "|---|---|",
+    "| page | 1부터 |",
+    "```",
+    "",
+    "초안은 검사를 통과했습니다.",
+  ].join("\n");
+  const text = (id: string, body: string): ActivityStep => ({ kind: "text", id, at: null, text: body });
+
+  function stubClipboard() {
+    const written: Record<string, Blob>[] = [];
+    class FakeClipboardItem {
+      constructor(readonly items: Record<string, Blob>) {}
+    }
+    Object.defineProperty(globalThis, "ClipboardItem", { value: FakeClipboardItem, configurable: true });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { write: async (items: FakeClipboardItem[]) => void written.push(...items.map((item) => item.items)) },
+      configurable: true,
+    });
+    return written;
+  }
+
+  it("draws the fenced draft as one box holding only the draft, with its own copy button", () => {
+    render(<ChatSteps steps={[text("a", answer)]} working={false} />);
+    const box = screen.getByRole("group", { name: "Slack 초안" });
+    expect(within(box).getByText("MIS 화면을 확인했습니다.")).toBeTruthy();
+    expect(within(box).getByRole("table")).toBeTruthy();
+    expect(within(box).queryByText("백엔드에 보낼 Slack 초안입니다.")).toBeNull();
+    expect(within(box).getByRole("button", { name: /Slack용 복사/ })).toBeTruthy();
+    expect(screen.getByText("초안은 검사를 통과했습니다.")).toBeTruthy();
+  });
+
+  it("copies only the draft, as HTML with the table kept and as its markdown text, then says it copied", async () => {
+    const written = stubClipboard();
+    render(<ChatSteps steps={[text("a", answer)]} working={false} />);
+    const box = screen.getByRole("group", { name: "Slack 초안" });
+    await userEvent.click(within(box).getByRole("button", { name: /Slack용 복사/ }));
+
+    const [copied] = written;
+    const html = await copied!["text/html"]!.text();
+    const plain = await copied!["text/plain"]!.text();
+    expect(html).toContain("<table>");
+    expect(html).toContain("MIS 화면을 확인했습니다.");
+    expect(html).not.toContain("백엔드에 보낼");
+    expect(html).not.toContain("Slack용 복사");
+    expect(plain).toBe("MIS 화면을 확인했습니다.\n\n| 항목 | 요청 |\n|---|---|\n| page | 1부터 |");
+    expect(within(box).getByRole("button", { name: /복사됨/ })).toBeTruthy();
+  });
+
+  it("keeps the whole-answer copy on the last answer under a label that does not read as the draft's", () => {
+    render(<ChatSteps steps={[text("a", answer)]} working={false} />);
+    expect(screen.getByRole("button", { name: /답 전체 복사/ })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Slack용 복사/ })).toHaveLength(1);
+  });
+
+  it("draws a draft box on an earlier answer too, not only on the last one", () => {
+    render(<ChatSteps steps={[text("a", answer), prompt("p", "다음"), text("b", "그 다음 답")]} working={false} />);
+    expect(screen.getByRole("group", { name: "Slack 초안" })).toBeTruthy();
+  });
+});
