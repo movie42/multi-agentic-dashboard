@@ -502,9 +502,15 @@ function ChatRow({ step, copyable, waiting = false }: ChatRowProps) {
   }
   if (step.kind === "thinking") {
     return (
-      <li className="flex gap-2 py-1 text-[13px] leading-relaxed text-muted">
-        <span className="shrink-0 font-semibold text-faint">생각</span>
-        <p className="min-w-0 whitespace-pre-wrap">{step.text}</p>
+      <li>
+        <details className="group/thinking">
+          <summary className={FOLD_LINE}>
+            <span aria-hidden className={`${FOLD_MARK} group-open/thinking:rotate-90`}>›</span>
+            <span className="shrink-0 font-semibold text-faint">생각</span>
+            <span className="min-w-0 flex-1 truncate group-open/thinking:hidden">{step.text.split("\n", 1)[0]}</span>
+          </summary>
+          <p className="mb-1 ml-4 text-[13px] leading-relaxed whitespace-pre-wrap text-muted">{step.text}</p>
+        </details>
       </li>
     );
   }

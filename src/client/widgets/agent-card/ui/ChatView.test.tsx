@@ -81,11 +81,13 @@ describe("ChatSteps", () => {
     expect(line).toContain("환불 버튼 테스트 3개 추가하고 통과");
   });
 
-  it("shows what Claude thought in the open, labelled as a thought", () => {
+  it("folds what Claude thought under a closed line labelled as a thought", () => {
     render(<ChatSteps steps={[{ kind: "thinking", id: "k", at: null, text: "I need to remember the cat's name" }]} working={false} />);
-    const thought = screen.getByText("I need to remember the cat's name");
-    expect(thought.closest("details")).toBeNull();
-    expect(within(thought.closest("li")!).getByText("생각")).toBeTruthy();
+    const thought = screen.getByText("I need to remember the cat's name", { selector: "p" });
+    const fold = thought.closest("details");
+    expect(fold).not.toBeNull();
+    expect(fold!.open).toBe(false);
+    expect(within(fold!.querySelector("summary")!).getByText("생각")).toBeTruthy();
   });
 
   it("fades a turn nobody typed, such as a scheduled check, and keeps the person's turns as they are", () => {
