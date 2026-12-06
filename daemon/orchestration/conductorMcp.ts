@@ -2,7 +2,6 @@ import { basename, isAbsolute } from "node:path";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { CARD_TOOLS, callCardTool, isCardTool } from "../bots/cardTools.ts";
 import type { TodoAccess } from "../bots/todoClient.ts";
-import type { BotBriefings } from "../bots/briefing.ts";
 import type { BotWorker } from "../bots/BotDb.ts";
 import { READONLY_TOOLS } from "../bots/readOnly.ts";
 import { isWithin, type Orchestration } from "./Orchestration.ts";
@@ -25,7 +24,6 @@ export interface ConductorToolDeps {
   log?: (id: string, lines: number) => Promise<string | null>;
   /** How many workers a bot keeps open at once. */
   workerLimit?: (botId: string) => Promise<number>;
-  briefings?: BotBriefings;
   now?: () => number;
   /** Starts a card at once when its kind's assignment allows starting without approval; returns what happened, or null. */
   autoStart?: (botId: string, cardId: string) => Promise<string | null>;
@@ -143,21 +141,6 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
 
 const BOT_TOOLS: ToolDefinition[] = [
   ...CARD_TOOLS,
-  {
-    name: "save_briefing",
-    description:
-      "Save what you wrote for today. kind 'briefing': the morning briefing (also copied into today's diary note; give diary_markdown for the diary's version). kind 'digest': good-to-know lines for one project, added to that project's digest for the day.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        kind: { type: "string", enum: ["briefing", "digest"] },
-        markdown: str("Korean markdown"),
-        diary_markdown: str("For 'briefing': the diary's version, without the pull request list (optional)"),
-        project: str("For 'digest': the project folder"),
-      },
-      required: ["kind", "markdown"],
-    },
-  },
   {
     name: "set_topic",
     description:
@@ -454,21 +437,6 @@ export async function callConductorTool(conductorId: string, name: string, args:
       if (!(await deps.isDirectory(project))) return fail(`${project} does not exist.`);
       orchestration.requestProject(conductorId, { path: project, reason });
       return ok("Asked the person on the dashboard. You will get a message when they confirm or decline.");
-    }
-    case "save_briefing": {
-      if (!conductor.bot || !deps.briefings) return fail(`Unknown tool ${name}.`);
-      const markdown = typeof args.markdown === "string" ? args.markdown.trim() : "";
-      if (!markdown) return fail("markdown is required.");
-      const now = deps.now?.() ?? Date.now();
-      if (arg(args, "kind") === "briefing") {
-        const diary = typeof args.diary_markdown === "string" && args.diary_markdown.trim() ? args.diary_markdown.trim() : null;
-        return ok(await deps.briefings.saveBriefing(conductor.bot, markdown, diary, now));
-      }
-      if (arg(args, "kind") !== "digest") return fail("kind must be 'briefing' or 'digest'.");
-      const project = arg(args, "project");
-      if (!project) return fail("project is required for a digest.");
-      await deps.briefings.saveDigest(conductor.bot, project, markdown, now);
-      return ok("Added to today's digest.");
     }
     case "start_new_session": {
       if (!conductor.bot || !deps.requestRotation) return fail(`Unknown tool ${name}.`);

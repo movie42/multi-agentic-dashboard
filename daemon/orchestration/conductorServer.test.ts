@@ -287,21 +287,6 @@ describe("bots over the runner server", () => {
     expect((await call(sia, "start_new_session", { handoff: "PR 정리 끝, 리뷰 답은 내일" })).text).toContain("after this turn");
   });
 
-  it("saves 시아's digest for the day and starts a check-now request in a fresh conversation while she is idle", async () => {
-    const { runner, post, call, commands, registry } = setup();
-    await listen(runner);
-    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
-    expect((await call(sia, "save_briefing", { kind: "digest", project: "/p/shop", markdown: "- [결제 정책 공지](https://x.slack.com/archives/C/p1)" })).text).toBe("Added to today's digest.");
-    const base = `http://127.0.0.1:${PORT}`;
-    const day = await (await fetch(`${base}/bots/sia/briefings/today`)).json();
-    expect(day.day.digests).toEqual([expect.objectContaining({ project: "/p/shop", markdown: "- [결제 정책 공지](https://x.slack.com/archives/C/p1)" })]);
-    registry.signal(sia, { event: "Stop" });
-    expect((await post("/bots/sia/check", {})).status).toBe(200);
-    expect(commands.at(-1)?.prompt).toContain("(reason: check)");
-    expect(commands.at(-1)?.prompt).toContain("Time for your check, as the person asked");
-    expect(registry.get(sia)).toBeNull();
-  });
-
   it("starts an approved card by its kind: a conductor under sia whose workers only read, or the flow template", async () => {
     const todos = new FakeTodos();
     await todos.apply({ type: "card-create", title: "결제 로그 조사", worktreePath: folder }, "user");

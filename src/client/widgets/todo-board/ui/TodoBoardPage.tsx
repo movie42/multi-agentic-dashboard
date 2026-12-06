@@ -24,7 +24,6 @@ import { Segmented } from "./Segmented";
 import { sessionLookup } from "../model/sessions";
 import { usePinnedHeight } from "../model/usePinnedHeight";
 import type { ColumnMenuActions } from "./ColumnMenu";
-import { Briefing } from "./Briefing";
 import { TodoArchive } from "./TodoArchive";
 import { TodoCard as TodoCardView } from "./TodoCard";
 import { TodoCardDetail } from "./TodoCardDetail";
@@ -217,8 +216,6 @@ export function TodoBoardPage({ repos, agents, worktrees, now, modeOf, onAction,
           {importResult && ` · ${importResult}`}
         </p>
       </header>
-
-      <Briefing repoOf={(projectPath) => worktrees.find((worktree) => worktree.projectPath === projectPath)?.repo ?? projectPath.split("/").at(-1) ?? projectPath} />
 
       <div ref={rootRef}>
         <div ref={pinnedRef} className="sticky top-0 z-20 -mx-5 flex flex-col gap-3 bg-bg px-5 pt-6 pb-3 md:-mx-12 md:px-12">

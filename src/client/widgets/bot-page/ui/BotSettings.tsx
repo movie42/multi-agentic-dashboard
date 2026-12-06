@@ -23,7 +23,6 @@ function wholeNumber(text: string): number | null {
 
 export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
   const [workerLimit, setWorkerLimit] = useState(String(bot.workerLimit));
-  const [diaryFolder, setDiaryFolder] = useState(bot.diaryFolder ?? "");
   const [watch, setWatch] = useState(bot.watch);
   const [assignments, setAssignments] = useState(bot.assignments);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +36,6 @@ export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
       await onSave({
         ...bot,
         workerLimit: limit,
-        diaryFolder: diaryFolder.trim() || null,
         watch,
         assignments,
       });
@@ -62,15 +60,6 @@ export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
           />
         </label>
       </div>
-      <label className="flex flex-col gap-1">
-        <span className={FIELD_LABEL}>업무일지 폴더</span>
-        <input
-          value={diaryFolder}
-          placeholder="비워 두면 업무일지에 쓰지 않아요"
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setDiaryFolder(event.target.value)}
-          className={INPUT}
-        />
-      </label>
       <WatchList watch={watch} projects={projects} onChange={setWatch} />
       <AssignmentEditor assignments={assignments} onChange={setAssignments} />
       <div className="flex items-center gap-3">

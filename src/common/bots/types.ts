@@ -16,8 +16,6 @@ export interface BotDefinition {
   name: string;
   /** How many workers it keeps open at once. */
   workerLimit: number;
-  /** The Obsidian folder the daily notes live in; `~` stands for the home folder. Null leaves the diary alone. */
-  diaryFolder: string | null;
   watch: BotWatch[];
   assignments: AssignmentTable;
   createdAt: number;
@@ -28,14 +26,11 @@ export type BotsResponse = { ok: true; bots: BotDefinition[] } | { ok: false; er
 
 export type BotResponse = { ok: true; bot: BotDefinition } | { ok: false; error: string };
 
-export const DEFAULT_DIARY_FOLDER = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/second-brain/50 Journal";
-
 export function defaultSia(now: number): BotDefinition {
   return {
     id: SIA_BOT_ID,
     name: "sia",
     workerLimit: 3,
-    diaryFolder: DEFAULT_DIARY_FOLDER,
     watch: [],
     assignments: DEFAULT_ASSIGNMENTS,
     createdAt: now,
@@ -82,16 +77,14 @@ function assignmentsOf(value: unknown): AssignmentTable {
 export function botOf(value: unknown): BotDefinition | null {
   const raw = record(value);
   if (!raw) return null;
-  const { id, name, workerLimit, diaryFolder, createdAt, updatedAt } = raw;
+  const { id, name, workerLimit, createdAt, updatedAt } = raw;
   if (typeof id !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(id)) return null;
   if (typeof name !== "string" || !name.trim() || name.length > 20) return null;
   if (!wholeIn(workerLimit, 1, 10)) return null;
-  if (diaryFolder !== null && (typeof diaryFolder !== "string" || !/^(~\/|\/)/.test(diaryFolder))) return null;
   return {
     id,
     name: name.trim(),
     workerLimit,
-    diaryFolder,
     watch: watchOf(raw.watch),
     assignments: assignmentsOf(raw.assignments),
     createdAt: typeof createdAt === "number" ? createdAt : 0,
@@ -102,51 +95,4 @@ export function botOf(value: unknown): BotDefinition | null {
 export function botsOf(value: unknown): BotDefinition[] {
   const list = record(value)?.bots;
   return Array.isArray(list) ? list.flatMap((item) => botOf(item) ?? []) : [];
-}
-
-export interface BriefingEntry {
-  markdown: string;
-  at: number;
-}
-
-export interface ProjectDigest extends BriefingEntry {
-  project: string;
-}
-
-/** One day of what a bot wrote: the morning briefing, a digest per project, the wrap-up. */
-export interface BriefingDay {
-  date: string;
-  briefing: BriefingEntry | null;
-  digests: ProjectDigest[];
-  wrapup: BriefingEntry | null;
-}
-
-export type BriefingResponse = { ok: true; day: BriefingDay } | { ok: false; error: string };
-
-export function emptyDay(date: string): BriefingDay {
-  return { date, briefing: null, digests: [], wrapup: null };
-}
-
-function entryOf(value: unknown): BriefingEntry | null {
-  const raw = record(value);
-  return raw && typeof raw.markdown === "string" && typeof raw.at === "number" ? { markdown: raw.markdown, at: raw.at } : null;
-}
-
-export function briefingDayOf(value: unknown, date: string): BriefingDay {
-  const raw = record(value);
-  if (!raw) return emptyDay(date);
-  const digests = Array.isArray(raw.digests)
-    ? raw.digests.flatMap((item): ProjectDigest[] => {
-        const entry = entryOf(item);
-        const project = record(item)?.project;
-        return entry && typeof project === "string" ? [{ ...entry, project }] : [];
-      })
-    : [];
-  return { date, briefing: entryOf(raw.briefing), digests, wrapup: entryOf(raw.wrapup) };
-}
-
-/** `YYYY-MM-DD` in local time, the day a briefing belongs to and the diary file's date. */
-export function localDate(at: number): string {
-  const day = new Date(at);
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 }

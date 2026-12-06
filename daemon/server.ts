@@ -22,8 +22,6 @@ import { templateOf } from "../src/common/templates/types.ts";
 import type { TemplateRuns } from "./templates/TemplateRuns.ts";
 import type { TemplateStore } from "./templates/TemplateStore.ts";
 import type { BotStore } from "./bots/BotStore.ts";
-import { BotBriefings } from "./bots/briefing.ts";
-import { BotChecks } from "./bots/BotChecks.ts";
 import { BotWaker } from "./bots/BotWaker.ts";
 import type { BotThreads } from "./bots/BotThreads.ts";
 import { AskError, BotAsks, type AskRun } from "./bots/BotAsks.ts";
@@ -31,7 +29,6 @@ import type { BotWorker } from "./bots/BotDb.ts";
 import { botHomeOf } from "./bots/botHome.ts";
 import { CardFacts } from "./bots/cardFacts.ts";
 import { DispatchError, Dispatcher } from "./bots/dispatch.ts";
-import { localDate } from "../src/common/bots/types.ts";
 import type { TodoAccess } from "./bots/todoClient.ts";
 import { DICTATION_HANDLE, type Dictation } from "./session/Dictation.ts";
 import { answerOf, permissionInputOf } from "./session/permissions.ts";
@@ -64,7 +61,6 @@ export interface RunnerServerOptions {
 export interface RunnerServer {
   server: http.Server;
   broadcast(message: SessionsMessage): void;
-  checks: BotChecks;
   dispatcher: Dispatcher | null;
 }
 
@@ -90,10 +86,7 @@ const TEMPLATE_PATH = /^\/templates\/([^/]+)$/;
 const RUN_PATH = /^\/runs\/([^/]+)$/;
 const RUN_ACTION_PATH = /^\/runs\/([^/]+)\/(start|continue|retry|stop)$/;
 const BOT_WAKE_PATH = /^\/bots\/([^/]+)\/wake$/;
-const BOT_CHECK_PATH = /^\/bots\/([^/]+)\/check$/;
 const BOT_DISPATCH_PATH = /^\/bots\/([^/]+)\/dispatch$/;
-const BOT_BRIEFING_PATH = /^\/bots\/([^/]+)\/briefings\/(\d{4}-\d{2}-\d{2}|today)$/;
-const BOT_BRIEFING_SYNC_PATH = /^\/bots\/([^/]+)\/briefings\/sync$/;
 const BOT_THREAD_PATH = /^\/bots\/([^/]+)\/thread$/;
 const BOT_ASKS_PATH = /^\/bots\/([^/]+)\/asks$/;
 const BOT_WORKERS_PATH = /^\/bots\/([^/]+)\/workers$/;
@@ -237,9 +230,6 @@ export function createRunnerServer({
     bot: (id) => bots.get(id),
     ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
   });
-  const briefings = new BotBriefings({ bot: (id) => bots.get(id), botsFolder });
-  const checks = new BotChecks({ waker, briefings, ...(todos ? { todos } : {}), sessions: () => registry.list() });
-  toolDeps.briefings = briefings;
   toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
   const recordWorker = threads ? (worker: BotWorker) => threads.db.saveWorker(worker) : undefined;
   if (recordWorker) toolDeps.recordWorker = recordWorker;
@@ -524,34 +514,6 @@ export function createRunnerServer({
         return;
       }
 
-      const botCheck = BOT_CHECK_PATH.exec(url.pathname);
-      if (botCheck && request.method === "POST") {
-        const bot = await bots.get(decodeURIComponent(botCheck[1] ?? ""));
-        if (!bot) {
-          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
-          return;
-        }
-        const session = await checks.run(bot);
-        respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
-        return;
-      }
-
-      const botBriefingSync = BOT_BRIEFING_SYNC_PATH.exec(url.pathname);
-      if (botBriefingSync && request.method === "POST") {
-        const bot = await bots.get(decodeURIComponent(botBriefingSync[1] ?? ""));
-        if (!bot) {
-          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
-          return;
-        }
-        try {
-          respond(response, origin, 200, { ok: true, day: await checks.syncBriefing(bot) });
-        } catch (error) {
-          console.error("[bots] briefing sync failed", bot.id, error);
-          respond(response, origin, todos ? 500 : 409, { ok: false, error: error instanceof Error ? error.message : String(error) });
-        }
-        return;
-      }
-
       const botDispatch = BOT_DISPATCH_PATH.exec(url.pathname);
       if (botDispatch && request.method === "POST") {
         const bot = await bots.get(decodeURIComponent(botDispatch[1] ?? ""));
@@ -634,14 +596,6 @@ export function createRunnerServer({
           return;
         }
         respond(response, origin, 200, { ok: true, segments: await threads.segments(bot.id) });
-        return;
-      }
-
-      const botBriefing = BOT_BRIEFING_PATH.exec(url.pathname);
-      if (botBriefing && request.method === "GET") {
-        const botId = decodeURIComponent(botBriefing[1] ?? "");
-        const date = botBriefing[2] === "today" ? localDate(Date.now()) : (botBriefing[2] ?? "");
-        respond(response, origin, 200, { ok: true, day: await briefings.day(botId, date) });
         return;
       }
 
@@ -843,7 +797,6 @@ export function createRunnerServer({
   return {
     server,
     broadcast: (message) => watchers.forEach((ws) => send(ws, message)),
-    checks,
     dispatcher,
   };
 }

@@ -1,13 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
 import { askThreadsOf, isAsking, type AskThread } from "@/common/bots/ask";
 import { searchHitsOf, segmentsOf, workerNamesOf, type BotSegment, type ThreadSearchHit, type WorkerName } from "@/common/bots/thread";
-import { botOf, botsOf, briefingDayOf, localDate, type BotDefinition, type BriefingDay } from "@/common/bots/types";
+import { botOf, botsOf, type BotDefinition } from "@/common/bots/types";
 import { errorField } from "@/client/shared/api/json";
 import { RUNNER_HTTP } from "./runnerApi";
 
 export const botKeys = {
   all: ["bots"] as const,
-  today: (id: string) => ["bots", id, "today"] as const,
   thread: (id: string) => ["bots", id, "thread"] as const,
   search: (id: string, query: string) => ["bots", id, "thread", "search", query] as const,
   asks: (id: string) => ["bots", id, "asks"] as const,
@@ -86,31 +85,6 @@ export function botThreadQueryOptions(id: string) {
     refetchOnWindowFocus: false,
     retry: false,
   });
-}
-
-export interface BotToday {
-  day: BriefingDay;
-}
-
-export async function fetchBotToday(id: string): Promise<BotToday> {
-  const body = await call(`/bots/${encodeURIComponent(id)}/briefings/today`);
-  const record = typeof body === "object" && body !== null ? body : {};
-  return { day: briefingDayOf("day" in record ? record.day : null, localDate(Date.now())) };
-}
-
-export function botTodayQueryOptions(id: string) {
-  return queryOptions({ queryKey: botKeys.today(id), queryFn: () => fetchBotToday(id), retry: false, refetchInterval: 60_000 });
-}
-
-/** Rebuilds today's briefing now from how far each card's sessions got, and returns the day with it. */
-export async function syncBriefing(id: string): Promise<BriefingDay> {
-  const body = await call(`/bots/${encodeURIComponent(id)}/briefings/sync`, { method: "POST" });
-  return briefingDayOf(typeof body === "object" && body !== null && "day" in body ? body.day : null, localDate(Date.now()));
-}
-
-/** Runs a check now: the bot reads its watch list and sorts what changed onto the board. */
-export async function checkBotNow(id: string): Promise<void> {
-  await call(`/bots/${encodeURIComponent(id)}/check`, { method: "POST" });
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
