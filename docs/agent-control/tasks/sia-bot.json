@@ -1954,6 +1954,28 @@
               ]
             }
           ]
+        },
+        {
+          "type": "checklist",
+          "id": "P10",
+          "title": "Phase 10 · 시간마다 자동 확인 없애기",
+          "items": [
+            {
+              "id": "P10-1",
+              "title": "시간마다 슬랙 · 지라 · 노션을 읽던 자동 확인(아침 브리핑 · 하루 정리 포함)과 설정의 요일 · 시간 · 간격, '다음 확인' 표시를 없앰. 수동 '지금 확인'만 남음 — <code>bc35ab9</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/Schedule.ts</code>(삭제) · <code>daemon/main.ts</code> · <code>daemon/bots/BotChecks.ts</code> · <code>daemon/bots/checkPrompt.ts</code> · <code>src/client/widgets/bot-page/ui/BotSettings.tsx</code>"
+                ],
+                [
+                  "주의",
+                  "데몬을 다시 켜야 자동 확인이 멈춰요."
+                ]
+              ]
+            }
+          ]
         }
       ]
     }
