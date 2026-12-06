@@ -1974,6 +1974,21 @@
                   "데몬을 다시 켜야 자동 확인이 멈춰요."
                 ]
               ]
+            },
+            {
+              "id": "P10-2",
+              "title": "할 일 화면의 sia 브리핑 칸을 지움. 지금 확인 · 동기화 버튼, 브리핑 · 요약 저장(<code>save_briefing</code>), 업무일지 쓰기와 설정의 업무일지 폴더도 함께 지움 — <code>f4fc142</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>Briefing.tsx</code> · <code>BotChecks.ts</code> · <code>checkPrompt.ts</code> · <code>progressBriefing.ts</code> · <code>briefing.ts</code> · <code>diary.ts</code>(삭제) · <code>daemon/server.ts</code> · <code>conductorMcp.ts</code> · <code>BotSettings.tsx</code>"
+                ],
+                [
+                  "주의",
+                  "설정의 지켜볼 목록(슬랙 채널 · 지라 · 노션 · 피그마)은 이제 프로젝트 폴더만 쓰여요."
+                ]
+              ]
             }
           ]
         }
