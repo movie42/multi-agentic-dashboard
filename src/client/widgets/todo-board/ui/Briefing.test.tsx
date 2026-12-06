@@ -10,7 +10,7 @@ const today = localDate(Date.now());
 
 function renderBriefing(day: BriefingDay = emptyDay(today)) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(botKeys.today("sia"), { day, nextCheck: null });
+  client.setQueryData(botKeys.today("sia"), { day });
   return render(
     <QueryClientProvider client={client}>
       <Briefing repoOf={(path) => path} />

@@ -298,7 +298,7 @@ describe("bots over the runner server", () => {
     registry.signal(sia, { event: "Stop" });
     expect((await post("/bots/sia/check", {})).status).toBe(200);
     expect(commands.at(-1)?.prompt).toContain("(reason: check)");
-    expect(commands.at(-1)?.prompt).toContain("Time for your hourly check");
+    expect(commands.at(-1)?.prompt).toContain("Time for your check, as the person asked");
     expect(registry.get(sia)).toBeNull();
   });
 

@@ -90,18 +90,12 @@ export function botThreadQueryOptions(id: string) {
 
 export interface BotToday {
   day: BriefingDay;
-  nextCheck: { at: number; kind: string } | null;
-}
-
-function nextCheckOf(value: unknown): BotToday["nextCheck"] {
-  if (typeof value !== "object" || value === null || !("at" in value) || !("kind" in value)) return null;
-  return typeof value.at === "number" && typeof value.kind === "string" ? { at: value.at, kind: value.kind } : null;
 }
 
 export async function fetchBotToday(id: string): Promise<BotToday> {
   const body = await call(`/bots/${encodeURIComponent(id)}/briefings/today`);
   const record = typeof body === "object" && body !== null ? body : {};
-  return { day: briefingDayOf("day" in record ? record.day : null, localDate(Date.now())), nextCheck: nextCheckOf("nextCheck" in record ? record.nextCheck : null) };
+  return { day: briefingDayOf("day" in record ? record.day : null, localDate(Date.now())) };
 }
 
 export function botTodayQueryOptions(id: string) {

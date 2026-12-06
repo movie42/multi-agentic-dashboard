@@ -31,7 +31,7 @@ function checksWith(rotated: RunnerSession | null) {
   const calls: string[] = [];
   const waker: Pick<BotWaker, "rotate" | "wake"> = {
     rotate: async (_bot, reason, extra) => {
-      calls.push(`rotate:${reason}:${extra.prompt?.startsWith("[Agent Control] Time for your hourly check") ? "check prompt" : "?"}`);
+      calls.push(`rotate:${reason}:${extra.prompt?.startsWith("[Agent Control] Time for your check") ? "check prompt" : "?"}`);
       return rotated;
     },
     wake: async (_bot, request) => {
@@ -46,13 +46,13 @@ function checksWith(rotated: RunnerSession | null) {
 describe("BotChecks", () => {
   it("starts a check in a fresh conversation when the bot is idle", async () => {
     const { checks, calls } = checksWith(fresh);
-    expect(await checks.run(sia, "check")).toBe(fresh);
+    expect(await checks.run(sia)).toBe(fresh);
     expect(calls).toEqual(["rotate:check:check prompt"]);
   });
 
   it("hands the check to the bot as it is when it is busy or asleep", async () => {
     const { checks, calls } = checksWith(null);
-    expect(await checks.run(sia, "check")).toBe(same);
+    expect(await checks.run(sia)).toBe(same);
     expect(calls).toEqual(["rotate:check:check prompt", "wake:with prompt"]);
   });
 });

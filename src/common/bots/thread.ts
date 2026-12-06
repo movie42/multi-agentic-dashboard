@@ -19,7 +19,7 @@ export type SegmentCause = (typeof SEGMENT_CAUSES)[number];
 
 export const SEGMENT_CAUSE_LABEL: Record<SegmentCause, string> = {
   person: "사람",
-  check: "예약 확인",
+  check: "확인 요청",
   report: "보고",
   card: "카드 승인",
   context: "길어져서 정리",

@@ -148,7 +148,7 @@ describe("BotPage", () => {
     });
     await userEvent.click(screen.getByRole("tab", { name: "지난 세션" }));
     const rows = screen.getAllByRole("button", { name: /오전/ });
-    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("예약 확인"), expect.stringContaining("PR 정리")]);
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("확인 요청"), expect.stringContaining("PR 정리")]);
     expect(screen.queryByText("now 첫 말")).toBeNull();
 
     await userEvent.click(rows[1]!);

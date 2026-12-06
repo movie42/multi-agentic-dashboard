@@ -39,9 +39,9 @@ describe("BotStore", () => {
 
   it("saves new settings but keeps the creation time and refuses bad ones", async () => {
     const { store } = memory(JSON.stringify({ bots: [{ ...defaultSia(1) }] }));
-    const saved = await store.save({ ...defaultSia(99), workerLimit: 2, schedule: { weekdays: [1, 3], startHour: 9, endHour: 18, intervalMinutes: 30 } });
-    expect(saved).toMatchObject({ workerLimit: 2, createdAt: 1, updatedAt: 7, schedule: { weekdays: [1, 3], startHour: 9 } });
-    expect(await store.save({ ...defaultSia(1), schedule: { weekdays: [1], startHour: 18, endHour: 9, intervalMinutes: 60 } })).toBeNull();
+    const saved = await store.save({ ...defaultSia(99), workerLimit: 2 });
+    expect(saved).toMatchObject({ workerLimit: 2, createdAt: 1, updatedAt: 7 });
+    expect(await store.save({ ...defaultSia(1), workerLimit: 11 })).toBeNull();
     expect(await store.save({ ...defaultSia(1), id: "ghost" })).toBeNull();
   });
 });

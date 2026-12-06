@@ -31,7 +31,6 @@ import type { BotWorker } from "./bots/BotDb.ts";
 import { botHomeOf } from "./bots/botHome.ts";
 import { CardFacts } from "./bots/cardFacts.ts";
 import { DispatchError, Dispatcher } from "./bots/dispatch.ts";
-import type { ScheduledRun } from "./bots/Schedule.ts";
 import { localDate } from "../src/common/bots/types.ts";
 import type { TodoAccess } from "./bots/todoClient.ts";
 import { DICTATION_HANDLE, type Dictation } from "./session/Dictation.ts";
@@ -54,8 +53,6 @@ export interface RunnerServerOptions {
   botsFolder: string;
   /** The to-do board on the app server; bots read and write cards through it. */
   todos?: TodoAccess;
-  /** The bot's next scheduled check, shown next to its briefing. */
-  nextCheck?: (botId: string) => ScheduledRun | null;
   /** Bots' conversations in the database, filled from their transcripts; the daemon is its only reader and writer. */
   threads?: BotThreads;
   /** Runs the one-off read-only Claude that answers side questions about a bot's chat. */
@@ -211,7 +208,6 @@ export function createRunnerServer({
   bots,
   botsFolder,
   todos,
-  nextCheck,
   threads,
   askRun,
   info,
@@ -535,7 +531,7 @@ export function createRunnerServer({
           respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
           return;
         }
-        const session = await checks.run(bot, "check");
+        const session = await checks.run(bot);
         respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
         return;
       }
@@ -645,7 +641,7 @@ export function createRunnerServer({
       if (botBriefing && request.method === "GET") {
         const botId = decodeURIComponent(botBriefing[1] ?? "");
         const date = botBriefing[2] === "today" ? localDate(Date.now()) : (botBriefing[2] ?? "");
-        respond(response, origin, 200, { ok: true, day: await briefings.day(botId, date), nextCheck: nextCheck?.(botId) ?? null });
+        respond(response, origin, 200, { ok: true, day: await briefings.day(botId, date) });
         return;
       }
 

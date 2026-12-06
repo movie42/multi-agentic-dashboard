@@ -36,7 +36,6 @@ export function Briefing({ repoOf }: BriefingProps) {
   const [error, setError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const day = today.data?.day;
-  const nextCheck = today.data?.nextCheck ?? null;
   const written = day ? (day.briefing ? 1 : 0) + day.digests.length + (day.wrapup ? 1 : 0) : 0;
 
   const checkNow = async () => {
@@ -54,7 +53,7 @@ export function Briefing({ repoOf }: BriefingProps) {
     setSyncError(null);
     try {
       const synced = await syncBriefing(SIA_BOT_ID);
-      queryClient.setQueryData(botKeys.today(SIA_BOT_ID), (current: BotToday | undefined) => ({ day: synced, nextCheck: current?.nextCheck ?? null }));
+      queryClient.setQueryData(botKeys.today(SIA_BOT_ID), (): BotToday => ({ day: synced }));
       setOpen(true);
     } catch (failure) {
       setSyncError(errorMessage(failure));
@@ -70,7 +69,6 @@ export function Briefing({ repoOf }: BriefingProps) {
         <button type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)} className="text-[14px] font-bold">
           {`sia 브리핑 ${open ? "▾" : "▸"}`}
         </button>
-        {nextCheck && <span className="text-[12px] text-muted">{`다음 확인 ${clock(nextCheck.at)}`}</span>}
         <PendingButton
           onRun={sync}
           title="카드에 붙은 세션의 마지막 답, 워크트리의 커밋과 변경, PR 상태로 브리핑을 새로 만들어요"

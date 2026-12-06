@@ -4,14 +4,6 @@ export const BOTS_FILE = "bots.json";
 export const BOT_HOME_FOLDER = "bots";
 export const SIA_BOT_ID = "sia";
 
-export interface BotSchedule {
-  /** 0 is Sunday, as `Date.getDay()` counts. */
-  weekdays: number[];
-  startHour: number;
-  endHour: number;
-  intervalMinutes: number;
-}
-
 export const WATCH_SOURCES = ["slackChannels", "jiraProjects", "notionPages", "figmaFiles"] as const;
 
 export type WatchSource = (typeof WATCH_SOURCES)[number];
@@ -22,7 +14,6 @@ export type BotWatch = { project: string } & Record<WatchSource, string[]>;
 export interface BotDefinition {
   id: string;
   name: string;
-  schedule: BotSchedule;
   /** How many workers it keeps open at once. */
   workerLimit: number;
   /** The Obsidian folder the daily notes live in; `~` stands for the home folder. Null leaves the diary alone. */
@@ -43,7 +34,6 @@ export function defaultSia(now: number): BotDefinition {
   return {
     id: SIA_BOT_ID,
     name: "sia",
-    schedule: { weekdays: [1, 2, 3, 4, 5], startHour: 8, endHour: 17, intervalMinutes: 60 },
     workerLimit: 3,
     diaryFolder: DEFAULT_DIARY_FOLDER,
     watch: [],
@@ -58,16 +48,6 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 const wholeIn = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
-
-function scheduleOf(value: unknown): BotSchedule | null {
-  const raw = record(value);
-  if (!raw || !Array.isArray(raw.weekdays)) return null;
-  const weekdays = [...new Set(raw.weekdays.filter((day): day is number => wholeIn(day, 0, 6)))].sort((a, b) => a - b);
-  const { startHour, endHour, intervalMinutes } = raw;
-  if (!wholeIn(startHour, 0, 23) || !wholeIn(endHour, 0, 23) || startHour > endHour) return null;
-  if (!wholeIn(intervalMinutes, 15, 24 * 60)) return null;
-  return { weekdays, startHour, endHour, intervalMinutes };
-}
 
 const WATCH_ENTRY_LIMIT = 50;
 
@@ -103,15 +83,13 @@ export function botOf(value: unknown): BotDefinition | null {
   const raw = record(value);
   if (!raw) return null;
   const { id, name, workerLimit, diaryFolder, createdAt, updatedAt } = raw;
-  const schedule = scheduleOf(raw.schedule);
   if (typeof id !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(id)) return null;
   if (typeof name !== "string" || !name.trim() || name.length > 20) return null;
-  if (!schedule || !wholeIn(workerLimit, 1, 10)) return null;
+  if (!wholeIn(workerLimit, 1, 10)) return null;
   if (diaryFolder !== null && (typeof diaryFolder !== "string" || !/^(~\/|\/)/.test(diaryFolder))) return null;
   return {
     id,
     name: name.trim(),
-    schedule,
     workerLimit,
     diaryFolder,
     watch: watchOf(raw.watch),
@@ -143,7 +121,7 @@ export interface BriefingDay {
   wrapup: BriefingEntry | null;
 }
 
-export type BriefingResponse = { ok: true; day: BriefingDay; nextCheck: { at: number; kind: string } | null } | { ok: false; error: string };
+export type BriefingResponse = { ok: true; day: BriefingDay } | { ok: false; error: string };
 
 export function emptyDay(date: string): BriefingDay {
   return { date, briefing: null, digests: [], wrapup: null };

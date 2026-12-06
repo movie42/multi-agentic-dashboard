@@ -29,7 +29,7 @@ describe("ChatSteps", () => {
   it("folds a daemon message into one line naming what it was, with the full text inside", () => {
     const check = "[Agent Control] Time for your hourly check (x).\n\nWhat to read…";
     render(<ChatSteps steps={[prompt("c", check)]} working={false} />);
-    expect(screen.getByText("예약 확인")).toBeTruthy();
+    expect(screen.getByText("확인 요청")).toBeTruthy();
     expect(screen.getByText(/What to read…/).closest("details")).toBeTruthy();
   });
 
