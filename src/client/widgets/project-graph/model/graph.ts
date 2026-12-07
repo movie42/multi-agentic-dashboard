@@ -96,8 +96,6 @@ export interface GraphOptions {
   sia?: { agent: AgentCard | null; ghost?: boolean };
   /** The projects shown, in order, for a canvas of project frames. */
   repos?: string[];
-  /** Leave worktrees with nothing in them off the canvas. */
-  hideEmptyWorktrees?: boolean;
 }
 
 export interface ProjectGraph {
@@ -246,8 +244,7 @@ export function buildGraph(
       });
     }
   }
-  const shownClusters = options.hideEmptyWorktrees ? clusters.filter((cluster) => cluster.nodeIds.length > 0) : clusters;
-  return { conductors, conducted, ports: [...ports.values()], clusters: shownClusters, nodes, reserved, runs: shownRuns, edges, sia, projects: projectsOf(options.repos, conductors) };
+  return { conductors, conducted, ports: [...ports.values()], clusters, nodes, reserved, runs: shownRuns, edges, sia, projects: projectsOf(options.repos, conductors) };
 }
 
 const isLoose = (kind: NodeKind | undefined) => kind === "session" || kind === "shell";

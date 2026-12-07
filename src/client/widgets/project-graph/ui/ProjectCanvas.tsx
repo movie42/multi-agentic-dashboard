@@ -149,7 +149,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const overlaps = useQuery(fileOverlapsQueryOptions(overlapPaths)).data ?? [];
   const runner = useRunnerSessions();
   const runs = runner.state === "online" ? runner.runs : [];
-  const built = buildGraph(agents, worktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(repos ? { repos } : {}), hideEmptyWorktrees: scope.kind === "all" });
+  const built = buildGraph(agents, worktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(repos ? { repos } : {}) });
   const todoBoard = useQuery(todoBoardQueryOptions()).data ?? null;
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
   const openers = everyAgent;

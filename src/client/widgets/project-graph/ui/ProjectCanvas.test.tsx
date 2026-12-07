@@ -299,6 +299,30 @@ describe("ProjectCanvas", () => {
     expect(onOpenProject).toHaveBeenCalledWith("web");
   });
 
+  it("keeps a worktree frame on the all-projects canvas after its last session and terminal are gone", () => {
+    const client = new QueryClient();
+    const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" })];
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          worktrees={[worktree("/p/shop-a"), worktree("/p/shop-b")]}
+          agents={agents}
+          everyAgent={agents}
+          onOpenElsewhere={() => {}}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    expect([...document.querySelectorAll('[data-drag="cluster"]')].map((frame) => frame.getAttribute("data-id"))).toEqual(["wt:/p/shop-a", "wt:/p/shop-b"]);
+  });
+
   it("widens a project frame to its header so the button is not cut off, and keeps it clear of the next frame", () => {
     const observed = vi.fn();
     vi.stubGlobal(

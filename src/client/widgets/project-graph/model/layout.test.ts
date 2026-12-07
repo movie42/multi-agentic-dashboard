@@ -122,13 +122,13 @@ describe("buildGraph with 시아", () => {
 
   it("lists every project with the conductors that belong in it, a project with no live session included, and app conductors outside", () => {
     const app = agentCard({ id: "app", repo: "", worktreeId: "", orchestration: orchestration({ conductor: { ...conductor, scope: { kind: "app" as const, root: "/c", paths: [], projects: [] } } }) });
-    const graph = buildGraph([opened, mine, app], [worktree("/p/shop"), worktree("/p/shop-a"), worktree("/p/web", { repo: "web" })], [], [], [opened, mine, app], { repos: ["shop", "web"], hideEmptyWorktrees: true });
+    const graph = buildGraph([opened, mine, app], [worktree("/p/shop"), worktree("/p/shop-a"), worktree("/p/web", { repo: "web" })], [], [], [opened, mine, app], { repos: ["shop", "web"] });
     expect(graph.projects).toEqual([
       { repo: "shop", conductorIds: ["c"] },
       { repo: "web", conductorIds: [] },
       { repo: "", conductorIds: ["app"] },
     ]);
-    expect(graph.clusters.map((cluster) => cluster.id)).toEqual([clusterId("/p/shop-a")]);
+    expect(graph.clusters.map((cluster) => cluster.id)).toEqual([clusterId("/p/shop"), clusterId("/p/shop-a"), clusterId("/p/web")]);
   });
 });
 
@@ -140,7 +140,7 @@ describe("autoLayout with 시아", () => {
   const worktrees = [worktree("/p/shop"), worktree("/p/shop-a"), worktree("/p/web", { repo: "web" }), worktree("/p/docs", { repo: "docs" })];
 
   it("puts a project's conductors inside its block, above its worktrees", () => {
-    const graph = buildGraph([opened, shop], worktrees, [], [], [opened, shop], { repos: ["shop"], hideEmptyWorktrees: true, sia: { agent: null } });
+    const graph = buildGraph([opened, shop], worktrees, [], [], [opened, shop], { repos: ["shop"], sia: { agent: null } });
     const { positions, anchors, owners } = autoLayout(graph, { byProject: true });
     const block = anchors.get(projectKey("shop"))!;
     expect(positions.get("c")!.y).toBeGreaterThan(block.y);
@@ -149,13 +149,13 @@ describe("autoLayout with 시아", () => {
   });
 
   it("sets 시아 between the projects: beside two, between the rows of three or more", () => {
-    const two = buildGraph([shop, web], worktrees, [], [], [shop, web], { repos: ["shop", "web"], hideEmptyWorktrees: true, sia: { agent: null } });
+    const two = buildGraph([shop, web], worktrees, [], [], [shop, web], { repos: ["shop", "web"], sia: { agent: null } });
     const beside = autoLayout(two, { byProject: true });
     const siaAt = beside.positions.get(SIA_SPOT_ID)!;
     expect(siaAt.x).toBeGreaterThan(beside.anchors.get(projectKey("shop"))!.x);
     expect(siaAt.x + siaSize(false).w).toBeLessThan(beside.anchors.get(projectKey("web"))!.x);
 
-    const three = buildGraph([shop, web, docs], worktrees, [], [], [shop, web, docs], { repos: ["shop", "web", "docs"], hideEmptyWorktrees: true, sia: { agent: null } });
+    const three = buildGraph([shop, web, docs], worktrees, [], [], [shop, web, docs], { repos: ["shop", "web", "docs"], sia: { agent: null } });
     const rows = autoLayout(three, { byProject: true });
     const centre = rows.positions.get(SIA_SPOT_ID)!;
     expect(centre.y).toBeGreaterThan(rows.anchors.get(projectKey("shop"))!.y);
@@ -238,7 +238,7 @@ describe("autoLayout", () => {
   });
 
   it("leaves room for a wide project header before the next project", () => {
-    const graph = buildGraph([], [], [], [], [], { repos: ["webview", "canceler"], hideEmptyWorktrees: true });
+    const graph = buildGraph([], [], [], [], [], { repos: ["webview", "canceler"] });
     const { anchors } = autoLayout(graph, { byProject: true, headWidths: { [projectKey("webview")]: 720 } });
     expect(anchors.get(projectKey("canceler"))!.x).toBeGreaterThanOrEqual(anchors.get(projectKey("webview"))!.x + 720);
   });

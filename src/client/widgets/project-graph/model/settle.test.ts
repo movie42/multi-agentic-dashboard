@@ -42,13 +42,13 @@ function projectCanvas(extra: string[] = []): Canvas {
 /** Two projects, each a frame, on the all-projects canvas. */
 function allCanvas(): Canvas {
   const agents = [session("s1", "/p/shop-a"), session("w1", "/p/web-a", "web")];
-  const graph = buildGraph(agents, [worktree("/p/shop-a"), worktree("/p/web-a", "web")], [], [], agents, { repos: ["shop", "web"], hideEmptyWorktrees: true });
+  const graph = buildGraph(agents, [worktree("/p/shop-a"), worktree("/p/web-a", "web")], [], [], agents, { repos: ["shop", "web"] });
   return { graph, projectFrames: true };
 }
 
 /** Two projects with nothing open in them: each frame is its header alone. */
 function emptyProjects(): Canvas {
-  return { graph: buildGraph([], [], [], [], [], { repos: ["webview", "canceler"], hideEmptyWorktrees: true }), projectFrames: true };
+  return { graph: buildGraph([], [], [], [], [], { repos: ["webview", "canceler"] }), projectFrames: true };
 }
 
 function settle({ graph, projectFrames }: Canvas, saved: Record<string, Point>, focus?: SettleFocus, headWidths: HeadWidths = {}) {
