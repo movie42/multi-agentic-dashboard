@@ -118,7 +118,7 @@ export function buildAgentCard({ session, worktree, prompt, lastMessage, session
     artifacts,
     parentId: session.orchestration?.parentId ?? null,
     model: session.model,
-    contextPercent: session.contextPercent,
+    context: session.context,
     effort: session.effort,
     permissionMode: session.permissionMode,
     permission: session.permission,

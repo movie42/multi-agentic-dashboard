@@ -116,7 +116,7 @@ export class BotWaker {
     const session = this.#deps.list().find((each) => each.id === sessionId);
     if (!botId || !session) return;
     this.#deps.copyThread(botId);
-    if (!this.#pending.has(sessionId) && (session.contextPercent ?? 0) >= CONTEXT_LIMIT_PERCENT) this.#pending.set(sessionId, { reason: "context", note: null });
+    if (!this.#pending.has(sessionId) && (session.context?.percent ?? 0) >= CONTEXT_LIMIT_PERCENT) this.#pending.set(sessionId, { reason: "context", note: null });
     const pending = this.#pending.get(sessionId);
     if (!pending) return;
     this.#deps.setTimer(async () => {

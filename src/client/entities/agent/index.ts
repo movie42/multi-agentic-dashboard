@@ -4,6 +4,7 @@ export { openedBy, openedByLabel, type OpenedBy, type OpenerKind } from "./model
 export type { BoardGroups, DisplayState, FoldedAgents } from "./model/classify";
 export { UNSEEN_TURN_DOT, useUnseenTurns, type UnseenTurns } from "./model/useUnseenTurns";
 export { useRestOverrides, type RestKind, type RestOf, type RestOverrides } from "./model/useRestOverrides";
+export { contextLabel } from "./model/contextLabel";
 export { permissionModeLabel } from "./model/permissionMode";
 export { shellStatusLabel, shellStatusOf, type ShellStatus } from "./model/shellStatus";
 export { PermissionModeBadge } from "./ui/PermissionModeBadge";

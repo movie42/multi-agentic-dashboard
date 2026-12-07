@@ -100,7 +100,7 @@ describe("runner server", () => {
       method: "POST",
       body: JSON.stringify({ model: { display_name: "Opus 5.5" }, context_window: { used_percentage: 12 } }),
     });
-    expect(registry.get("s1")).toMatchObject({ model: "Opus 5.5", contextPercent: 12 });
+    expect(registry.get("s1")).toMatchObject({ model: "Opus 5.5", context: { percent: 12, tokens: null, windowSize: null } });
   });
 
   it("refuses an answer to a request that is not held", async () => {

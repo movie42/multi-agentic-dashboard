@@ -1,5 +1,5 @@
 import type { SessionOrchestration } from "@/common/orchestration/types";
-import type { RunnerPermission, ShellState } from "@/common/runner/types";
+import type { RunnerPermission, SessionContext, ShellState } from "@/common/runner/types";
 import type { SessionRef } from "@/common/sessions/types";
 import type { FeatureSummary, FlowTaskSummary, JiraIssueInfo, PullRequestInfo, WorkflowMode } from "@/common/workflow/types";
 
@@ -38,7 +38,7 @@ export interface AgentCard {
   artifacts: Artifact[];
   parentId: string | null;
   model: string | null;
-  contextPercent: number | null;
+  context: SessionContext | null;
   effort: string | null;
   permissionMode: string | null;
   permission: RunnerPermission | null;

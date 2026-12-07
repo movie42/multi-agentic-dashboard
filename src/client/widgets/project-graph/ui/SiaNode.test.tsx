@@ -4,7 +4,7 @@ import { agentCard } from "../../../../../test/fixtures";
 import type { GraphNode } from "../model/graph";
 import { SiaNode, siaChildren } from "./SiaNode";
 
-const sia = agentCard({ id: "sia", state: "working", contextPercent: 42 });
+const sia = agentCard({ id: "sia", state: "working", context: { percent: 42, tokens: 175943, windowSize: 1000000 } });
 const node = (id: string, kind: GraphNode["kind"], parentId: string | null): GraphNode => ({ id, kind, agent: agentCard({ id, parentId }) });
 
 describe("SiaNode", () => {

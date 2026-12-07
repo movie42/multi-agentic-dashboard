@@ -218,7 +218,7 @@ export class SessionRegistry {
         updatedAt: now,
         exitCode: null,
         model: running?.session.model ?? null,
-        contextPercent: null,
+        context: null,
         effort: running?.session.effort ?? null,
         permissionMode: claude ? "bypassPermissions" : null,
         conversationId: null,
@@ -334,10 +334,12 @@ export class SessionRegistry {
     if (!entry) return false;
     if (report.usage) this.#options.onUsage?.({ ...report.usage, receivedAt: this.#options.now() });
     const model = report.model ?? entry.session.model;
-    const contextPercent = report.contextPercent ?? entry.session.contextPercent;
+    const { context } = report;
     const effort = report.model !== null ? report.effort : entry.session.effort;
-    if (model === entry.session.model && contextPercent === entry.session.contextPercent && effort === entry.session.effort) return true;
-    entry.session = { ...entry.session, model, contextPercent, effort };
+    const old = entry.session.context;
+    const sameContext = context?.percent === old?.percent && context?.tokens === old?.tokens && context?.windowSize === old?.windowSize;
+    if (model === entry.session.model && sameContext && effort === entry.session.effort) return true;
+    entry.session = { ...entry.session, model, context, effort };
     this.#changed();
     return true;
   }

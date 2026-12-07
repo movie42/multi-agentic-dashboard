@@ -30,7 +30,7 @@ export function prepareFixtures(): void {
   writeFileSync(
     path.join(RUNNER_DIR, "sessions.json"),
     line([
-      { id: SESSION_ID, cwd: worktree, kind: "claude", status: "waiting", prompted: true, startedAt: now - 120_000, updatedAt: now - 60_000, exitCode: null, model: "Opus 5.5", contextPercent: 34, permission: { id: "p1", receivedAt: now - 30_000, toolName: "Bash", toolInput: { command: "rm -rf dist" }, suggestions: [] } },
+      { id: SESSION_ID, cwd: worktree, kind: "claude", status: "waiting", prompted: true, startedAt: now - 120_000, updatedAt: now - 60_000, exitCode: null, model: "Opus 5.5", context: { percent: 34, tokens: 136000, windowSize: 1000000 }, permission: { id: "p1", receivedAt: now - 30_000, toolName: "Bash", toolInput: { command: "rm -rf dist" }, suggestions: [] } },
       {
         id: SIA_SESSION_ID,
         cwd: sia,
@@ -41,7 +41,7 @@ export function prepareFixtures(): void {
         updatedAt: now - 60_000,
         exitCode: null,
         model: "Opus 5.5",
-        contextPercent: 18,
+        context: { percent: 18, tokens: 72000, windowSize: 1000000 },
         orchestration: {
           conductor: { scope: { kind: "app", root: sia, paths: [worktree], projects: [worktree] }, worktreeRequest: null, knownProjects: [], projectRequest: null, bot: "sia" },
           parentId: null,

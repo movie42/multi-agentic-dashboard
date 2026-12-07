@@ -9,6 +9,17 @@ export type RunnerStatus = "idle" | "working" | "waiting" | "exited";
 
 export type RunnerSessionKind = "claude" | "shell";
 
+/**
+ * Claude Code's `used_percentage` is measured against the window it compacts at, which is smaller than the
+ * model's window; `windowSize` is the model's window, the one a terminal status line divides by.
+ */
+export interface SessionContext {
+  percent: number;
+  /** Input tokens of the last answer, cache included; null when Claude Code sent only the share. */
+  tokens: number | null;
+  windowSize: number | null;
+}
+
 export interface RunnerSession {
   id: string;
   cwd: string;
@@ -21,7 +32,8 @@ export interface RunnerSession {
   updatedAt: number;
   exitCode: number | null;
   model: string | null;
-  contextPercent: number | null;
+  /** How full the conversation is, from Claude Code's status line input; null before the first answer and after /clear. */
+  context: SessionContext | null;
   /** Effort level from Claude Code's status line input; null before the first report or on a model without effort. */
   effort: string | null;
   /**

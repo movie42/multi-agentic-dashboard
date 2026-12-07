@@ -2,6 +2,7 @@
 
 import type { AgentCard } from "@/common/board/types";
 import {
+  contextLabel,
   displayStateOf,
   permissionModeLabel,
   shellStatusLabel,
@@ -90,7 +91,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
   const state = stateOf(agent, restOf);
   const unseen = useUnseenTurns().isUnseen(agent);
   const conductor = agent.orchestration?.conductor ?? null;
-  const hasMeta = Boolean(agent.model || agent.effort || agent.permissionMode || agent.contextPercent !== null);
+  const hasMeta = Boolean(agent.model || agent.effort || agent.permissionMode || agent.context !== null);
   return (
     <div
       data-color-key={colorKey({ scope: "card", id: agent.id })}
@@ -149,8 +150,8 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         </p>
       )}
       {hasMeta && (
-        <p data-node-meta className="mt-auto truncate text-[11px] leading-none font-medium text-focus tabular-nums">
-          {[agent.model, agent.effort, permissionModeLabel(agent.permissionMode), agent.contextPercent !== null ? `컨텍스트 ${agent.contextPercent}%` : null]
+        <p data-node-meta title={agent.context ? contextLabel(agent.context).title : undefined} className="mt-auto truncate text-[11px] leading-none font-medium text-focus tabular-nums">
+          {[agent.model, agent.effort, permissionModeLabel(agent.permissionMode), agent.context ? `컨텍스트 ${contextLabel(agent.context).text}` : null]
             .filter(Boolean)
             .join(" · ")}
         </p>

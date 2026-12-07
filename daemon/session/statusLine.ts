@@ -1,8 +1,8 @@
-import type { RunnerUsage, RunnerUsageWindow } from "../../src/common/runner/types.ts";
+import type { RunnerUsage, RunnerUsageWindow, SessionContext } from "../../src/common/runner/types.ts";
 
 export interface StatusLineReport {
   model: string | null;
-  contextPercent: number | null;
+  context: SessionContext | null;
   effort: string | null;
   usage: Omit<RunnerUsage, "receivedAt"> | null;
 }
@@ -41,18 +41,17 @@ function effortOf(value: unknown): string | null {
   return typeof level === "string" && level.trim() ? level : null;
 }
 
-function contextOf(value: unknown): number | null {
+function contextOf(value: unknown): SessionContext | null {
   const raw = record(value);
   if (!raw) return null;
-  const used = finite(raw.used_percentage);
-  if (used !== null) return Math.round(used);
-  const size = finite(raw.context_window_size);
+  const windowSize = finite(raw.context_window_size) || null;
   const current = record(raw.current_usage);
-  if (!size || !current) return null;
-  const tokens = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
-    .map((key) => finite(current[key]) ?? 0)
-    .reduce((total, part) => total + part, 0);
-  return Math.round((tokens / size) * 100);
+  const tokens = current
+    ? ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].map((key) => finite(current[key]) ?? 0).reduce((total, part) => total + part, 0)
+    : null;
+  const used = finite(raw.used_percentage);
+  const percent = used !== null ? Math.round(used) : tokens !== null && windowSize ? Math.round((tokens / windowSize) * 100) : null;
+  return percent === null ? null : { percent, tokens, windowSize };
 }
 
 export function parseStatusLine(body: unknown): StatusLineReport | null {
@@ -63,7 +62,7 @@ export function parseStatusLine(body: unknown): StatusLineReport | null {
   const weekly = windowOf(limits?.seven_day);
   return {
     model: modelOf(raw.model),
-    contextPercent: contextOf(raw.context_window),
+    context: contextOf(raw.context_window),
     effort: effortOf(raw.effort),
     usage: session || weekly ? { session, weekly } : null,
   };

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard } from "@/common/board/types";
-import { openSessionWindow, restChoices, StateBadge, useRestOverrides } from "@/client/entities/agent";
+import { contextLabel, openSessionWindow, restChoices, StateBadge, useRestOverrides } from "@/client/entities/agent";
 import { requestTerminal, useTerminalRequest } from "@/client/entities/runner";
 import { formatElapsed } from "@/client/shared/lib/format";
 import { parseMessage } from "@/client/shared/lib/message";
@@ -246,9 +246,9 @@ function AgentRow({
             </span>
           )}
           {files > 0 && <span className="text-[12px] text-muted">산출물 {files}</span>}
-          {(agent.model || agent.effort || agent.contextPercent !== null) && (
-            <span data-row-meta className="shrink-0 text-[12px] text-muted tabular-nums" title="모델 · effort · 컨텍스트 사용률">
-              {[agent.model, agent.effort, agent.contextPercent !== null ? `컨텍스트 ${agent.contextPercent}%` : null]
+          {(agent.model || agent.effort || agent.context !== null) && (
+            <span data-row-meta className="shrink-0 text-[12px] text-muted tabular-nums" title={agent.context ? contextLabel(agent.context).title : "모델 · effort"}>
+              {[agent.model, agent.effort, agent.context ? `컨텍스트 ${contextLabel(agent.context).text}` : null]
                 .filter(Boolean)
                 .join(" · ")}
             </span>

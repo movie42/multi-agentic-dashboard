@@ -45,7 +45,7 @@ export const runnerSessionSchema = z.object({
   updatedAt: z.number(),
   exitCode: z.number().nullable(),
   model: z.string().nullable().catch(null),
-  contextPercent: z.number().nullable().catch(null),
+  context: z.object({ percent: z.number(), tokens: z.number().nullable(), windowSize: z.number().nullable() }).nullable().catch(null),
   effort: z.string().nullable().catch(null),
   permissionMode: z.string().nullable().catch(null),
   conversationId: z.string().nullable().catch(null),

@@ -27,7 +27,7 @@ import { BookmarkMemo, BookmarkStar, bookmarkTarget } from "@/client/features/bo
 import { QuickReply } from "@/client/features/quick-reply";
 import { SessionTitle } from "@/client/features/rename-session";
 import { Stepper } from "@/client/entities/workflow";
-import { PermissionModeBadge, restChoices, StateBadge, type RestKind } from "@/client/entities/agent";
+import { contextLabel, PermissionModeBadge, restChoices, StateBadge, type RestKind } from "@/client/entities/agent";
 import { ContextMenu, MenuItem, type MenuPoint } from "@/client/shared/ui/ContextMenu";
 import { RunnerTerminal, TerminalTail, useTerminalRequest } from "@/client/entities/runner";
 
@@ -396,9 +396,7 @@ export function AgentCardView({
               <>
                 {agent.model && <span title="이 세션이 쓰는 모델"> · {agent.model}</span>}
                 {agent.effort && <span title="이 세션이 생각을 얼마나 깊게 하는지 (effort)"> · {agent.effort}</span>}
-                {agent.contextPercent !== null && (
-                  <span title="지금 대화가 모델의 컨텍스트 창을 얼마나 채웠는지예요"> · 컨텍스트 {agent.contextPercent}%</span>
-                )}
+                {agent.context && <span title={contextLabel(agent.context).title}> · 컨텍스트 {contextLabel(agent.context).text}</span>}
               </>
             )}
             {agent.toolName && agent.state === "working" ? ` · ${agent.toolName}` : ""}
@@ -528,13 +526,9 @@ export function AgentCardView({
               <EffortPicker terminalHandle={terminalHandle} effort={agent.effort} />
             </span>
             <PermissionModeBadge mode={agent.permissionMode} />
-            {agent.contextPercent !== null && (
-              <span
-                data-context-percent
-                className="text-[12px] text-muted tabular-nums"
-                title="지금 대화가 모델의 컨텍스트 창을 얼마나 채웠는지예요"
-              >
-                컨텍스트 {agent.contextPercent}%
+            {agent.context && (
+              <span data-context-percent className="text-[12px] text-muted tabular-nums" title={contextLabel(agent.context).title}>
+                컨텍스트 {contextLabel(agent.context).text}
               </span>
             )}
           </div>

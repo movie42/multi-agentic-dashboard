@@ -1,5 +1,6 @@
 "use client";
 
+import { contextLabel } from "@/client/entities/agent";
 import { plainMessage } from "@/client/shared/lib/format";
 import type { GraphNode, SiaSpot } from "../model/graph";
 
@@ -80,7 +81,11 @@ export function SiaNode({ spot, opened: children, selected }: SiaNodeProps) {
       <span className="flex items-center gap-1.5 text-[12px] text-canvas-card-soft">
         <span className={`size-1.5 rounded-full ${state.dot}`} />
         {state.label}
-        {spot.agent?.contextPercent != null && <span className="tabular-nums">· ctx {spot.agent.contextPercent}%</span>}
+        {spot.agent?.context && (
+          <span className="tabular-nums" title={contextLabel(spot.agent.context).title}>
+            · ctx {contextLabel(spot.agent.context).text}
+          </span>
+        )}
       </span>
       {counts.length > 0 && (
         <span className="flex flex-wrap justify-center gap-1 text-[11px] font-semibold">

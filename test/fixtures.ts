@@ -27,7 +27,7 @@ export function agentCard(overrides: Partial<AgentCard> = {}): AgentCard {
     artifacts: [],
     parentId: null,
     model: null,
-    contextPercent: null,
+    context: null,
     effort: null,
     permissionMode: null,
     permission: null,

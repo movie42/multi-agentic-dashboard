@@ -21,7 +21,7 @@ function session(id: string, overrides: Partial<RunnerSession> = {}): RunnerSess
     updatedAt: 1,
     exitCode: null,
     model: null,
-    contextPercent: null,
+    context: null,
     effort: null,
     permissionMode: null,
     conversationId: null,
@@ -138,7 +138,7 @@ describe("BotWaker", () => {
     context.waker.turnEnded(old.id);
     expect(context.timers).toHaveLength(0);
 
-    context.set(old.id, { contextPercent: CONTEXT_LIMIT_PERCENT });
+    context.set(old.id, { context: { percent: CONTEXT_LIMIT_PERCENT, tokens: null, windowSize: null } });
     context.waker.turnEnded(old.id);
     context.set(old.id, { status: "working" });
     await context.timers[0]?.work();
@@ -153,7 +153,7 @@ describe("BotWaker", () => {
 
   it("ignores turns of sessions that are not a bot", () => {
     const context = setup();
-    context.sessions.set("w", session("w", { contextPercent: 99 }));
+    context.sessions.set("w", session("w", { context: { percent: 99, tokens: null, windowSize: null } }));
     context.waker.turnEnded("w");
     expect(context.timers).toHaveLength(0);
     expect(context.copied).toEqual([]);

@@ -14,7 +14,7 @@ function session(id: string, overrides: Partial<RunnerSession> = {}): RunnerSess
     updatedAt: 1,
     exitCode: null,
     model: null,
-    contextPercent: null,
+    context: null,
     effort: null,
     permissionMode: null,
     conversationId: null,
