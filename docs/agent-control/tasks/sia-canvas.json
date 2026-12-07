@@ -1008,6 +1008,15 @@
         "src/client/widgets/project-graph/model/settle.ts"
       ],
       "sha": "00e6003"
+    },
+    {
+      "date": "2026-12-07",
+      "text": "2026-12-07 시아 캔버스가 빈 워크트리를 빼던 hideEmptyWorktrees 옵션을 지움. 세션·터미널이 없어도 워크트리 틀이 남음",
+      "files": [
+        "src/client/widgets/project-graph/model/graph.ts",
+        "src/client/widgets/project-graph/ui/ProjectCanvas.tsx"
+      ],
+      "sha": "30004b5"
     }
   ]
 }
