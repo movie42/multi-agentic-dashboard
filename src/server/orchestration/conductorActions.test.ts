@@ -143,6 +143,13 @@ describe("answerProjectRequest", () => {
     expect(runner.settleProjectRequest).toHaveBeenCalledWith("c", "p1", { error: "폴더가 없어요: /missing" });
   });
 
+  it("does not settle the request a second time when handing the folder over fails", async () => {
+    const { deps, runner } = setup([conductorSession(null, { id: "p1", path: "/p/web" })]);
+    runner.settleProjectRequest.mockRejectedValueOnce(new Error("daemon down"));
+    await expect(answerProjectRequest(deps, "c", "p1", true)).rejects.toThrow("daemon down");
+    expect(runner.settleProjectRequest).toHaveBeenCalledTimes(1);
+  });
+
   it("settles without a folder when the person declines", async () => {
     const { deps, runner, addProject } = setup([conductorSession(null, { id: "p1", path: "/elsewhere" })]);
     await answerProjectRequest(deps, "c", "p1", false);

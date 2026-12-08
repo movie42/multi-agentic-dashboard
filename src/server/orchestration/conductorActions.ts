@@ -97,14 +97,16 @@ export async function answerProjectRequest(deps: ConductorActionDeps, conductorI
     await deps.runner.settleProjectRequest(conductorId, requestId, {});
     return;
   }
-  try {
-    const project = projectOfFolder(await deps.worktrees(), request.path) ?? (await deps.addProject(request.path)).path;
-    await deps.runner.settleProjectRequest(conductorId, requestId, { path: project });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await deps.runner.settleProjectRequest(conductorId, requestId, { error: message });
-    throw error;
-  }
+  const project = await (async () => {
+    try {
+      return projectOfFolder(await deps.worktrees(), request.path) ?? (await deps.addProject(request.path)).path;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await deps.runner.settleProjectRequest(conductorId, requestId, { error: message });
+      throw error;
+    }
+  })();
+  await deps.runner.settleProjectRequest(conductorId, requestId, { path: project });
 }
 
 export class ConductorActions {
