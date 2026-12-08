@@ -29,12 +29,17 @@ function setup(sessions: RunnerSession[] = []) {
     settleProjectRequest: vi.fn(async () => {}),
   };
   const createWorktree = vi.fn(async () => ({ path: "/p/app-split", name: "split" }));
+  const addProject = vi.fn(async (folder: string) => {
+    if (folder === "/missing") throw new Error("폴더가 없어요: /missing");
+    return { path: folder.replace(/\/+$/, ""), name: "new", kind: "git" as const };
+  });
   const deps = {
     worktrees: async () => [worktree("/p/app"), worktree("/p/app-a"), worktree("/p/app-a1", "/p/app-a"), worktree("/p/web", null, "/p/web")],
     runner,
     createWorktree,
+    addProject,
   } as unknown as ConductorActionDeps;
-  return { deps, runner, createWorktree };
+  return { deps, runner, createWorktree, addProject };
 }
 
 type PendingWorktree = { id: string; branch: string; base: string | null; project?: string | null };
@@ -125,15 +130,30 @@ describe("answerProjectRequest", () => {
     expect(runner.settleProjectRequest).toHaveBeenCalledWith("c", "p1", { path: "/p/web" });
   });
 
-  it("refuses a folder that is not a project on the board", async () => {
-    const { deps, runner } = setup([conductorSession(null, { id: "p1", path: "/elsewhere" })]);
-    await expect(answerProjectRequest(deps, "c", "p1", true)).rejects.toThrow("등록된 프로젝트");
-    expect(runner.settleProjectRequest).toHaveBeenCalledWith("c", "p1", { error: expect.stringContaining("등록된 프로젝트") });
+  it("registers a folder that is not a project on the board yet and hands it over", async () => {
+    const { deps, runner, addProject } = setup([conductorSession(null, { id: "p1", path: "/elsewhere/" })]);
+    await answerProjectRequest(deps, "c", "p1", true);
+    expect(addProject).toHaveBeenCalledWith("/elsewhere/");
+    expect(runner.settleProjectRequest).toHaveBeenCalledWith("c", "p1", { path: "/elsewhere" });
+  });
+
+  it("tells the conductor when the folder does not exist", async () => {
+    const { deps, runner } = setup([conductorSession(null, { id: "p1", path: "/missing" })]);
+    await expect(answerProjectRequest(deps, "c", "p1", true)).rejects.toThrow("폴더가 없어요: /missing");
+    expect(runner.settleProjectRequest).toHaveBeenCalledWith("c", "p1", { error: "폴더가 없어요: /missing" });
+  });
+
+  it("does not settle the request a second time when handing the folder over fails", async () => {
+    const { deps, runner } = setup([conductorSession(null, { id: "p1", path: "/p/web" })]);
+    runner.settleProjectRequest.mockRejectedValueOnce(new Error("daemon down"));
+    await expect(answerProjectRequest(deps, "c", "p1", true)).rejects.toThrow("daemon down");
+    expect(runner.settleProjectRequest).toHaveBeenCalledTimes(1);
   });
 
   it("settles without a folder when the person declines", async () => {
-    const { deps, runner } = setup([conductorSession(null, { id: "p1", path: "/p/web" })]);
+    const { deps, runner, addProject } = setup([conductorSession(null, { id: "p1", path: "/elsewhere" })]);
     await answerProjectRequest(deps, "c", "p1", false);
     expect(runner.settleProjectRequest).toHaveBeenCalledWith("c", "p1", {});
+    expect(addProject).not.toHaveBeenCalled();
   });
 });

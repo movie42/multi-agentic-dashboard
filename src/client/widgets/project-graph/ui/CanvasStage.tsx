@@ -772,6 +772,12 @@ export function CanvasStage(props: CanvasStageProps) {
           <GraphEdges
             edges={graph.edges}
             rectOf={rectOf}
+            obstacles={[
+              ...[...shown].map(([id, point]) => nodeRect(point, sizeOf(id))),
+              ...clusterRects.values(),
+              ...projectRects.map((entry) => entry.rect),
+              ...portRects.values(),
+            ]}
             ends={ends}
             endDrag={endDrag}
             selectedId={selectedEdgeId}

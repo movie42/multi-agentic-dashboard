@@ -199,6 +199,7 @@ function createServices(): Services {
       worktrees: async () => (await board.load()).worktrees,
       runner,
       createWorktree: (input) => worktrees.create(input),
+      addProject: (folder) => projects.add(folder),
     }),
     errorLog,
     sessionIndex,
