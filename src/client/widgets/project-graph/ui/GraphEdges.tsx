@@ -1,6 +1,7 @@
 "use client";
 
 import type { EdgeKind, GraphEdge } from "../model/graph";
+import { routeCables } from "../model/cables";
 import { edgeGeometry, sharedLanes, type EdgeEnds, type EdgeGeometry, type Point, type Rect } from "../model/layout";
 
 export const EDGE_STYLE: Record<EdgeKind, { label: string; stroke: string; dash?: string; marker: boolean; pill: string }> = {
@@ -50,6 +51,8 @@ function edgeLabel(edge: GraphEdge): string {
 interface GraphEdgesProps {
   edges: GraphEdge[];
   rectOf: (id: string) => Rect | null;
+  /** Every box and frame on the canvas; lines run in the gaps between them. */
+  obstacles: Rect[];
   /** Sides a person pinned, by link id. */
   ends: Record<string, EdgeEnds>;
   /** The line end being dragged, drawn to the pointer until it lands. */
@@ -81,12 +84,12 @@ function endsOf(lane: Lane, edge: GraphEdge): { start: Point; end: Point } {
  * of a line running against the lead sits at the curve's start. Lines first, then their
  * labels, so a label is never covered by another line.
  */
-export function GraphEdges({ edges, rectOf, ends, endDrag, selectedId, focusClusters, onSelect }: GraphEdgesProps) {
+export function GraphEdges({ edges, rectOf, obstacles, ends, endDrag, selectedId, focusClusters, onSelect }: GraphEdgesProps) {
   const isFaint = (edge: GraphEdge) => edge.kind === "overlap" && !focusClusters.has(edge.from) && !focusClusters.has(edge.to);
   const pinsOf = (edge: GraphEdge): EdgeEnds => (edge.linkId && ends[edge.linkId]) || {};
   const dragged = endDrag ? edges.find((edge) => edge.id === endDrag.edgeId) : undefined;
   const groups = sharedLanes(edges.filter((edge) => edge !== dragged));
-  const lanes: Lane[] = groups.flatMap((group) => {
+  const routed = groups.flatMap((group) => {
     const lead = group.find((edge) => !isFaint(edge)) ?? group[0];
     if (!lead) return [];
     const from = rectOf(lead.from);
@@ -98,7 +101,15 @@ export function GraphEdges({ edges, rectOf, ends, endDrag, selectedId, focusClus
     };
     const selected = group.find((edge) => edge.id === selectedId);
     const pinned = [selected, lead, ...group].reduceRight<EdgeEnds>((acc, edge) => (edge ? { ...acc, ...stripUnset(inLeadDirection(edge)) } : acc), {});
-    return [{ edges: group, lead, geometry: edgeGeometry(from, to, pinned), faint: group.every(isFaint) }];
+    return [{ group, lead, request: { id: lead.id, group: lead.from, from, to, ends: pinned } }];
+  });
+  const cables = routeCables(
+    routed.map((entry) => entry.request),
+    obstacles,
+  );
+  const lanes: Lane[] = routed.flatMap(({ group, lead }) => {
+    const geometry = cables.get(lead.id);
+    return geometry ? [{ edges: group, lead, geometry, faint: group.every(isFaint) }] : [];
   });
   if (dragged && endDrag) {
     const from = rectOf(dragged.from);
