@@ -3,10 +3,14 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardSnapshot } from "@/common/board/types";
 import { BOARD_POLL_MS } from "@/client/entities/board";
+import { useShellGroupStore } from "@/client/features/shell-multiplexer";
 import { useBoard } from "./useBoard";
 
 const runner = vi.hoisted(() => ({ connection: { state: "connecting" } as { state: "connecting" } | { state: "online"; sessions: never[] } }));
-vi.mock("@/client/entities/runner", () => ({ useRunnerSessions: () => runner.connection }));
+vi.mock("@/client/entities/runner", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/client/entities/runner")>()),
+  useRunnerSessions: () => runner.connection,
+}));
 
 const snapshot = (fetchedAt: number): BoardSnapshot => ({ fetchedAt, projects: [], worktrees: [], agents: [], features: [] });
 
@@ -22,6 +26,7 @@ function wrapper() {
 }
 
 afterEach(() => {
+  useShellGroupStore.setState({ groups: [] });
   runner.connection = { state: "connecting" };
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -63,5 +68,16 @@ describe("useBoard", () => {
     await act(() => vi.advanceTimersByTimeAsync(BOARD_POLL_MS));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(BOARD_POLL_MS).toBe(3000);
+  });
+
+  it("leaves out shells that live inside another shell's tabs or panes", () => {
+    const shell = (id: string) => ({ id, agentType: "shell" }) as unknown as BoardSnapshot["agents"][number];
+    useShellGroupStore.setState({
+      groups: [{ tabs: [{ tree: { kind: "leaf", sessionId: "a" }, focusId: "a", zoomedId: null }, { tree: { kind: "leaf", sessionId: "b" }, focusId: "b", zoomedId: null }], active: 0 }],
+    });
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    const board = { ...snapshot(1), agents: [shell("a"), shell("b"), shell("c")] };
+    const { result } = renderHook(() => useBoard(board), { wrapper: wrapper() });
+    expect(result.current.data?.agents.map((agent) => agent.id)).toEqual(["a", "c"]);
   });
 });

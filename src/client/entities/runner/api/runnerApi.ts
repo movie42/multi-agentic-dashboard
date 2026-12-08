@@ -33,6 +33,16 @@ export async function launchSession(cwd: string): Promise<RunnerSession> {
   return sessionOf(body);
 }
 
+/** `cwd` may be "~": the daemon opens the shell in the home folder. */
+export async function launchShell(cwd: string): Promise<RunnerSession> {
+  const body = await call("/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cwd, kind: "shell" }),
+  });
+  return sessionOf(body);
+}
+
 export async function closeSession(id: string): Promise<void> {
   await call(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

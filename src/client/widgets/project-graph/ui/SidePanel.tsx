@@ -239,6 +239,14 @@ export function SidePanel({ graph, view, renderCard, onAction, onOpenWorktree, o
             {ACTION_ICONS.terminal}
             셸 터미널
           </button>
+          <button
+            type="button"
+            onClick={() => void onAction({ type: "launch-agent", worktreePath: agent.worktreePath, prompt: "" })}
+            className={FOOT_BUTTON}
+          >
+            {ACTION_ICONS.session}
+            새 세션
+          </button>
         </div>
       )}
     </div>

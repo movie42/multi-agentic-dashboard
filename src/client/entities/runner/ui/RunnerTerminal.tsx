@@ -7,6 +7,7 @@ import type { TerminalClientMessage, TerminalServerMessage } from "@/common/runn
 import { terminalSocketUrl } from "../api/runnerApi";
 import { findTerminalLinks, resolveTerminalPath, targetOfUri } from "../lib/terminalLinks";
 import { macTerminalSequence } from "../lib/terminalKeys";
+import { terminalShortcutOf } from "../lib/terminalShortcuts";
 
 const TERMINAL_FONT = "Jetendard";
 const TERMINAL_FONT_SIZE = 13;
@@ -17,6 +18,8 @@ interface RunnerTerminalProps {
   cwd: string | null;
   /** Receives an absolute file path or an http(s) URL Cmd+clicked in the terminal. */
   onOpenLink: (target: string) => void;
+  /** Takes keyboard focus when it connects and whenever this turns true; a split pane passes false while another pane has focus. */
+  focused?: boolean;
 }
 
 function isServerMessage(value: unknown): value is TerminalServerMessage {
@@ -92,11 +95,12 @@ function linkProvider(terminal: XTerm, open: (text: string, kind: "url" | "path"
   };
 }
 
-export function RunnerTerminal({ sessionId, cwd, onOpenLink }: RunnerTerminalProps) {
+export function RunnerTerminal({ sessionId, cwd, onOpenLink, focused = true }: RunnerTerminalProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const linkRef = useRef({ cwd, onOpenLink });
+  const terminalRef = useRef<XTerm | null>(null);
+  const linkRef = useRef({ cwd, onOpenLink, focused });
   useEffect(() => {
-    linkRef.current = { cwd, onOpenLink };
+    linkRef.current = { cwd, onOpenLink, focused };
   });
 
   useEffect(() => {
@@ -137,6 +141,7 @@ export function RunnerTerminal({ sessionId, cwd, onOpenLink }: RunnerTerminalPro
       const fit = new FitAddon();
       terminal.loadAddon(fit);
       terminal.open(host);
+      terminalRef.current = terminal;
       const links = terminal.registerLinkProvider(
         linkProvider(terminal, (text, kind) => {
           const target = kind === "url" ? text : resolveTerminalPath(text, linkRef.current.cwd);
@@ -155,7 +160,7 @@ export function RunnerTerminal({ sessionId, cwd, onOpenLink }: RunnerTerminalPro
 
       socket.onopen = () => {
         syncSize();
-        terminal.focus();
+        if (linkRef.current.focused) terminal.focus();
       };
       socket.onmessage = (event: MessageEvent<string>) => {
         try {
@@ -172,6 +177,8 @@ export function RunnerTerminal({ sessionId, cwd, onOpenLink }: RunnerTerminalPro
       };
 
       terminal.attachCustomKeyEventHandler((event) => {
+        // Split, new tab and close belong to the pane around the terminal: xterm must not type them into the shell.
+        if (terminalShortcutOf(event)) return false;
         const sequence = macTerminalSequence(event);
         if (sequence === null) return true;
         event.preventDefault();
@@ -206,6 +213,7 @@ export function RunnerTerminal({ sessionId, cwd, onOpenLink }: RunnerTerminalPro
         input.dispose();
         links.dispose();
         socket.close();
+        terminalRef.current = null;
         terminal.dispose();
       };
     })().catch((error: unknown) => console.error("[runner] terminal failed to start", error));
@@ -215,6 +223,10 @@ export function RunnerTerminal({ sessionId, cwd, onOpenLink }: RunnerTerminalPro
       life.cleanup();
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    if (focused) terminalRef.current?.focus();
+  }, [focused]);
 
   return <div ref={hostRef} className="h-full min-h-0 w-full overflow-hidden rounded-[10px] bg-term-bg p-2" />;
 }
