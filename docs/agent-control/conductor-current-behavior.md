@@ -202,7 +202,7 @@ sequenceDiagram
 | 지휘자가 범위 밖 세션에 `send_to_session`/`read_result`/`answer_permission` | "No such session in your scope" | `:163-166`, `199`, `207` |
 | 지휘자가 자기 터미널에서 범위 밖 파일을 고치거나 명령 실행 | 막지 않는다 (`bypassPermissions`) | `command.ts:64` |
 | 일꾼이 자기 워크트리 밖 파일을 `Edit` | 일반 권한 요청. `edit` 묶음이면 지휘자가 허락할 수 있다 (경로 검사 없음) | `grants.ts:29` |
-| 범위 밖 다른 프로젝트 | `request_project` → 사람이 지휘자 세션 카드에서 승인 → 보드에 등록된 프로젝트면 `projects`에 추가 | `conductorActions.ts:90-105`, `Orchestration.ts:282-294` |
+| 범위 밖 다른 프로젝트 | `request_project` → 사람이 지휘자 세션 카드에서 승인 → 보드에 없는 폴더면 먼저 프로젝트로 등록하고(폴더가 없으면 실패) `projects`에 추가. 승인 카드는 보드에 없는 폴더에 "승인하면 새로 등록됩니다"를 보여 준다 | `conductorActions.ts:90-105`, `Orchestration.ts:282-294` |
 | 새 워크트리 | `request_worktree` → 사람 승인 → 앱 서버가 만들고 `paths`에 추가, `prompt`가 있으면 일꾼 자동 실행 | `conductorActions.ts:51-88`, `daemon/server.ts:411-428` |
 
 ## 4. 상태 저장과 사라지는 것

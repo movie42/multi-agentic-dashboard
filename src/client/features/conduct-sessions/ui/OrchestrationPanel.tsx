@@ -1,10 +1,10 @@
 "use client";
 
 import { startTransition, useActionState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { Conductor, OrchestrationLink, ProjectRequest, SessionOrchestration, WorktreeRequest } from "@/common/orchestration/types";
-import { boardQueryOptions } from "@/client/entities/board";
+import { boardKeys, boardQueryOptions } from "@/client/entities/board";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { ConductedSessions } from "./ConductedSessions";
@@ -27,10 +27,11 @@ function reachOf(conductor: Conductor): string {
 
 type ActionResult = { kind: "idle" } | { kind: "done" } | { kind: "error" };
 
-function useAction() {
+function useAction(onDone?: () => void) {
   const [result, dispatch, pending] = useActionState<ActionResult, ActionRequest>(async (_previous, action) => {
     try {
       await postAction(action);
+      onDone?.();
       return { kind: "done" };
     } catch (error) {
       toastError("orchestration", error);
@@ -77,7 +78,12 @@ interface ProjectRequestRowProps {
 }
 
 function ProjectRequestRow({ terminalHandle, request }: ProjectRequestRowProps) {
-  const { result, pending, run } = useAction();
+  const queryClient = useQueryClient();
+  // An approval may register the folder as a new project; refetch so it shows up before the next poll.
+  const { result, pending, run } = useAction(() => void queryClient.invalidateQueries({ queryKey: boardKeys.all }));
+  const { data: board } = useQuery({ ...boardQueryOptions(), refetchInterval: false });
+  const folder = request.path.replace(/\/+$/, "");
+  const unregistered = board !== undefined && !board.worktrees.some((worktree) => worktree.projectPath === folder || worktree.path === folder);
   const answer = (approve: boolean) => run({ type: "answer-project-request", terminalHandle, requestId: request.id, approve });
   const locked = pending || result.kind === "done";
   return (
@@ -86,6 +92,7 @@ function ProjectRequestRow({ terminalHandle, request }: ProjectRequestRowProps) 
       <p className="text-[13px]">
         <span className="font-semibold">{folderName(request.path)}</span> <code className="font-mono text-[12px] text-muted">{request.path}</code> — {request.reason}
       </p>
+      {unregistered && <p className="text-[12px] text-muted">대시보드에 없는 프로젝트라 승인하면 새로 등록됩니다</p>}
       <div className="flex gap-2">
         <button type="button" disabled={locked} onClick={() => answer(true)} className={PRIMARY}>
           {pending ? "맡기는 중" : "맡기기"}

@@ -2,6 +2,7 @@ import "server-only";
 import type { WorktreeSummary } from "@/common/board/types";
 import type { ConductorScopeKind } from "@/common/orchestration/types";
 import type { RunnerLaunchRequest, RunnerSession } from "@/common/runner/types";
+import type { Project } from "@/server/projects/ProjectRegistry";
 import type { CreatedWorktree, CreateWorktreeInput } from "@/server/projects/WorktreeActions";
 import { boardProjects, conductorScope, projectOfFolder, worktreeNameFor } from "./conductorScope";
 
@@ -16,6 +17,8 @@ export interface ConductorActionDeps {
     settleProjectRequest(conductorId: string, requestId: string, result: SettleResult): Promise<void>;
   };
   createWorktree: (input: CreateWorktreeInput) => Promise<CreatedWorktree>;
+  /** Registers a folder as a dashboard project; throws when the folder is missing. */
+  addProject: (folder: string) => Promise<Project>;
 }
 
 export interface LaunchConductorInput {
@@ -94,13 +97,14 @@ export async function answerProjectRequest(deps: ConductorActionDeps, conductorI
     await deps.runner.settleProjectRequest(conductorId, requestId, {});
     return;
   }
-  const project = projectOfFolder(await deps.worktrees(), request.path);
-  if (!project) {
-    const message = "대시보드에 등록된 프로젝트가 아니에요. 먼저 프로젝트를 추가해 주세요";
+  try {
+    const project = projectOfFolder(await deps.worktrees(), request.path) ?? (await deps.addProject(request.path)).path;
+    await deps.runner.settleProjectRequest(conductorId, requestId, { path: project });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     await deps.runner.settleProjectRequest(conductorId, requestId, { error: message });
-    throw new Error(message);
+    throw error;
   }
-  await deps.runner.settleProjectRequest(conductorId, requestId, { path: project });
 }
 
 export class ConductorActions {

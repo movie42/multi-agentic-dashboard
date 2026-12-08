@@ -2,10 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentCard } from "@/common/board/types";
+import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { SessionOrchestration } from "@/common/orchestration/types";
 import { boardKeys } from "@/client/entities/board";
-import { agentCard } from "../../../../../test/fixtures";
+import { agentCard, worktreeSummary } from "../../../../../test/fixtures";
 import { OrchestrationPanel } from "./OrchestrationPanel";
 
 const postAction = vi.hoisted(() => vi.fn(async () => {}));
@@ -29,15 +29,23 @@ const conductor: SessionOrchestration = {
   links: [],
 };
 
-function renderPanel(agents: AgentCard[], orchestration = sia, agentId = "sia-1") {
+function renderPanel(agents: AgentCard[], orchestration = sia, agentId = "sia-1", worktrees: WorktreeSummary[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(boardKeys.all, { fetchedAt: 0, projects: [], worktrees: [], agents, features: [] });
-  return render(
+  client.setQueryData(boardKeys.all, { fetchedAt: 0, projects: [], worktrees, agents, features: [] });
+  const view = render(
     <QueryClientProvider client={client}>
       <OrchestrationPanel agentId={agentId} terminalHandle="term-sia" worktreePath="/repo/web" orchestration={orchestration} />
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
+
+const asking = (path: string): SessionOrchestration => ({
+  ...conductor,
+  conductor: { ...conductor.conductor!, projectRequest: { id: "p1", path, reason: "API 확인", requestedAt: 1 } },
+});
+
+const UNREGISTERED = "대시보드에 없는 프로젝트라 승인하면 새로 등록됩니다";
 
 describe("OrchestrationPanel", () => {
   beforeEach(() => postAction.mockClear());
@@ -72,5 +80,21 @@ describe("OrchestrationPanel", () => {
   it("offers no 추가 button on sia, whose own folder is no place to work", () => {
     renderPanel([agentCard({ id: "sia-1", parentId: null })]);
     expect(screen.queryByRole("button", { name: "지휘할 세션 추가" })).toBeNull();
+  });
+
+  it("says a requested folder that is not a dashboard project gets registered on approval", () => {
+    renderPanel([], asking("/repo/api"), "c1", [worktreeSummary({ path: "/repo/web", projectPath: "/repo/web" })]);
+    expect(screen.getByText(UNREGISTERED)).toBeTruthy();
+  });
+
+  it("says nothing about registering a folder already on the dashboard", () => {
+    renderPanel([], asking("/repo/web"), "c1", [worktreeSummary({ path: "/repo/web", projectPath: "/repo/web" })]);
+    expect(screen.queryByText(UNREGISTERED)).toBeNull();
+  });
+
+  it("refreshes the board after a project request is approved, so a newly registered project shows up", async () => {
+    const { client } = renderPanel([], asking("/repo/api"), "c1");
+    await userEvent.click(screen.getByRole("button", { name: "맡기기" }));
+    await waitFor(() => expect(client.getQueryState(boardKeys.all)?.isInvalidated).toBe(true));
   });
 });
