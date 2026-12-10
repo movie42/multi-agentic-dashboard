@@ -1140,7 +1140,7 @@
             {
               "id": "P3-1",
               "title": "규칙 문장을 시아 정의에서 만들기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1159,7 +1159,7 @@
             {
               "id": "P3-2",
               "title": "공용 기억 파일 읽기와 MEMORY.md 나누는 안",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1172,14 +1172,23 @@
                 [
                   "결정",
                   "[[R1-Q3]] 공용 USER.md를 시아별 MEMORY.md 앞에 붙여요"
+                ],
+                [
+                  "패턴",
+                  "앱은 USER.md가 있으면 읽기만 해요. 지금 MEMORY.md를 USER.md와 나누는 안은 기본 시아에게 시켜 만들고 사람이 확인해요"
                 ]
               ]
             },
             {
               "id": "P3-V",
               "title": "검증: <code>bun test daemon/bots/botHome.test.ts</code> 통과",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1607 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -1496,6 +1505,24 @@
                 "files": [
                   "daemon/orchestration/conductorServer.test.ts",
                   "daemon/bots/BotStore.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-10 15:08:51",
+                "ts": 1796882931.77935,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:09:11",
+                "ts": 1796882951.02309,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts"
                 ]
               }
             }

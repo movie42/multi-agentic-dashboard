@@ -41,4 +41,26 @@ describe("bot home", () => {
     expect(role).toContain("start_session");
     expect(role).toContain("start_terminal");
   });
+
+  it("builds the rules from this sia's role, scope and the other sias, without sitting above every conductor", async () => {
+    const home = path.join(await mkdtemp(path.join(tmpdir(), "bot-")), "compose");
+    const compose = { ...defaultSia(0), id: "compose", name: "컴포즈", isDefault: false, role: "컴포즈 구현 카드를 맡아요", scopeProjects: ["/code/compose"] };
+    const dashboard = { ...defaultSia(0), id: "dash", name: "대시보드", isDefault: false, role: "대시보드 기능을 맡아요", scopeProjects: ["/code/dash"] };
+    const role = await botRole(compose, home, [defaultSia(0), dashboard]);
+    expect(role).not.toContain("You sit above every conductor");
+    expect(role).toContain("컴포즈 구현 카드를 맡아요");
+    expect(role).toContain("/code/compose");
+    expect(role).toContain("대시보드 (id \"dash\"): 대시보드 기능을 맡아요");
+    expect(role).toContain("hand_off");
+    expect(role).not.toContain("You are the default sia");
+    expect(await botRole(defaultSia(0), path.join(path.dirname(home), "sia"), [compose])).toContain("You are the default sia");
+  });
+
+  it("puts the shared USER.md in front of this sia's own MEMORY.md", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "bot-"));
+    await writeFile(path.join(root, "USER.md"), "- 커밋 메시지는 한국어\n");
+    const role = await botRole(defaultSia(0), path.join(root, "sia"), []);
+    expect(role).toContain("<USER.md>\n- 커밋 메시지는 한국어\n</USER.md>");
+    expect(role.indexOf("<USER.md>")).toBeLessThan(role.indexOf("<MEMORY.md>"));
+  });
 });

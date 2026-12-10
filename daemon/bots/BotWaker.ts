@@ -18,7 +18,9 @@ export interface BotWakerDeps {
   close: (id: string) => boolean;
   botsFolder: string;
   bot: (id: string) => Promise<BotDefinition | null>;
-  role?: (bot: BotDefinition, home: string) => Promise<string>;
+  role?: (bot: BotDefinition, home: string, others: readonly BotDefinition[]) => Promise<string>;
+  /** Every sia, so each one's rules name the others and their areas. */
+  allBots?: () => Promise<BotDefinition[]>;
   transcripts?: TranscriptSource;
   setTimer?: (work: () => Promise<void>, ms: number) => void;
   /** Asks the app server to copy the bot's transcripts into its database. */
@@ -49,6 +51,7 @@ export class BotWaker {
   constructor(deps: BotWakerDeps) {
     this.#deps = {
       role: botRole,
+      allBots: async () => [],
       transcripts: claudeTranscripts,
       setTimer: (work, ms) => void setTimeout(() => void work().catch((error: unknown) => console.error("[bots] rotation failed", error)), ms),
       copyThread: () => {},
@@ -68,7 +71,7 @@ export class BotWaker {
     }
     const home = botHomeOf(this.#deps.botsFolder, bot.id);
     const carry = this.#excerpt(bot, await this.#deps.transcripts.latest(home));
-    const role = await this.#deps.role(bot, home);
+    const role = await this.#deps.role(bot, home, await this.#deps.allBots());
     // Another wake may have opened the bot while this one read its files; hand the words to that session instead.
     const woken = this.awake(bot.id);
     if (woken) {
@@ -92,7 +95,7 @@ export class BotWaker {
     if (!old || !was || !orchestration.isFree(old.id)) return null;
     const home = botHomeOf(this.#deps.botsFolder, bot.id);
     const carry: HandoffCarry | null = extra.note?.trim() ? { kind: "note", text: extra.note } : this.#excerpt(bot, await this.#deps.transcripts.of(old));
-    const role = await this.#deps.role(bot, home);
+    const role = await this.#deps.role(bot, home, await this.#deps.allBots());
     if (!orchestration.isFree(old.id) || this.awake(bot.id)?.id !== old.id) return null;
     const fresh = this.#launch(bot, handoffText(reason, carry, extra.prompt ?? null), { scope: was.scope, knownProjects: was.knownProjects, bot: bot.id }, role);
     orchestration.handover(old.id, fresh.id);

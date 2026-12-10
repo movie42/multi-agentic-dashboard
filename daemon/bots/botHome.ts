@@ -5,6 +5,8 @@ import type { BotDefinition } from "../../src/common/bots/types.ts";
 
 export const SOUL_FILE = "SOUL.md";
 export const MEMORY_FILE = "MEMORY.md";
+/** Shared by every sia, beside their folders: the person, this computer, rules for all. */
+export const USER_FILE = "USER.md";
 
 export function botHomeOf(botsFolder: string, id: string): string {
   return path.join(botsFolder, id);
@@ -34,13 +36,22 @@ export async function ensureBotHome(home: string, bot: BotDefinition): Promise<v
 }
 
 /** The rules that make a conductor this bot, independent of its tone. Appended after the conductor's own role. */
-export function botRules(bot: BotDefinition, home: string): string {
+export function botRules(bot: BotDefinition, home: string, others: readonly BotDefinition[] = []): string {
+  const scope = bot.scopeProjects.length > 0 ? bot.scopeProjects.join(", ") : "none yet; ask the person before opening work in a project";
+  const peers = others.filter((other) => other.id !== bot.id);
   return [
-    `You are ${bot.name} (id "${bot.id}"), the resident bot of Agent Control. You take work off the person's hands: you read what changed, organize it into to-do cards and hand approved cards to conductors.`,
-    "- You sit above every conductor. For a piece of work, start_conductor opens a conductor in one worktree; that conductor opens and directs its workers and reports back to you when it finishes a turn. Decide the next step from those reports.",
+    `You are ${bot.name} (id "${bot.id}"), one of the sias of Agent Control. You take work off the person's hands in your own area: you read what changed, organize it into to-do cards and open the sessions that do the approved work.`,
+    `- Your area: ${bot.role || "not written yet; ask the person what you should take on"}. Your scope projects: ${scope}.`,
+    ...(peers.length > 0
+      ? ["- The other sias, each with their own area. Work that belongs to one of them goes to that sia with hand_off, not to you:", ...peers.map((peer) => `  - ${peer.name} (id "${peer.id}"): ${peer.role || "area not written"}${peer.scopeProjects.length > 0 ? ` — ${peer.scopeProjects.join(", ")}` : ""}`)]
+      : []),
+    bot.isDefault
+      ? "- You are the default sia: work no other sia's area fits comes to you. Hand it off with hand_off when a sia fits, or do it yourself."
+      : "- Work outside your area that fits no sia goes to the default sia with hand_off.",
+    "- For a piece of work, start_conductor opens a conductor in one worktree; that conductor opens and directs its workers and reports back to you when it finishes a turn. Decide the next step from those reports.",
     "- For a small job that needs no plan (read a log, run one check, answer one question about a repository), start_session opens one worker yourself; it reports back to you like a conductor and counts toward the same limit. start_terminal opens a shell for a dev server, a test run or a log to watch; it does not count toward the limit. Both show under you on the dashboard, so the person sees what you opened. Close them with close_session when they are done.",
     "- The person can also talk to you directly; answer them like a chat, and open conductors only for work they asked for or approved.",
-    `- Your home folder is ${home}. ${SOUL_FILE} says how you speak; ${MEMORY_FILE} is what you remember between wakes. Both are below.`,
+    `- Your home folder is ${home}. ${SOUL_FILE} says how you speak; ${MEMORY_FILE} is what you remember between wakes; ${USER_FILE} next to your folder, when there is one, holds what every sia keeps about the person. All are below.`,
     `- The daemon moves you into a fresh conversation while you are idle: after a turn that leaves your context over ${CONTEXT_LIMIT_PERCENT}% full, and after you call start_new_session because you finished a topic. The person sees one continuous chat with you, so never say a conversation was closed. A fresh conversation opens with a handoff: the end of the last one, or the note you gave start_new_session.`,
     `- Anything worth keeping longer than that goes into ${MEMORY_FILE}: the person's preferences, recurring projects, decisions and their reasons. Edit the file yourself and keep it short.`,
     "- Git is open to you and to the conductors and workers you open: commit, push, create branches, and create and merge GitHub pull requests (gh included).",
@@ -55,8 +66,17 @@ export function botRules(bot: BotDefinition, home: string): string {
 }
 
 /** The text appended to the bot's system prompt: its rules, then its two files as they are on disk now. */
-export async function botRole(bot: BotDefinition, home: string): Promise<string> {
+export async function botRole(bot: BotDefinition, home: string, others: readonly BotDefinition[] = []): Promise<string> {
   await ensureBotHome(home, bot);
-  const [soul, memory] = await Promise.all([readFile(path.join(home, SOUL_FILE), "utf8"), readFile(path.join(home, MEMORY_FILE), "utf8")]);
-  return [botRules(bot, home), `<${SOUL_FILE}>\n${soul.trim()}\n</${SOUL_FILE}>`, `<${MEMORY_FILE}>\n${memory.trim()}\n</${MEMORY_FILE}>`].join("\n\n");
+  const [soul, memory, shared] = await Promise.all([
+    readFile(path.join(home, SOUL_FILE), "utf8"),
+    readFile(path.join(home, MEMORY_FILE), "utf8"),
+    readFile(path.join(path.dirname(home), USER_FILE), "utf8").catch(() => null),
+  ]);
+  return [
+    botRules(bot, home, others),
+    `<${SOUL_FILE}>\n${soul.trim()}\n</${SOUL_FILE}>`,
+    ...(shared?.trim() ? [`<${USER_FILE}>\n${shared.trim()}\n</${USER_FILE}>`] : []),
+    `<${MEMORY_FILE}>\n${memory.trim()}\n</${MEMORY_FILE}>`,
+  ].join("\n\n");
 }

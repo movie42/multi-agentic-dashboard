@@ -178,9 +178,9 @@ runs.load(runsOf(await readSaved(runsFile, "runs")));
 const templates = new TemplateStore({ file: templatesFile, write: writeAtomic });
 const bots = new BotStore({ file: botsFile, write: writeAtomic });
 
-async function roleOf(bot: BotDefinition): Promise<[string, string] | null> {
+async function roleOf(bot: BotDefinition, _index: number, all: readonly BotDefinition[]): Promise<[string, string] | null> {
   try {
-    return [bot.id, await botRole(bot, botHomeOf(botsFolder, bot.id))];
+    return [bot.id, await botRole(bot, botHomeOf(botsFolder, bot.id), all)];
   } catch (error) {
     console.error("[bots] could not read the bot folder", bot.id, error);
     return null;

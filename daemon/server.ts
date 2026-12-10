@@ -250,6 +250,7 @@ export function createRunnerServer({
     close: (id) => registry.close(id),
     botsFolder,
     bot: (id) => bots.get(id),
+    allBots: () => bots.list(),
     ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
   });
   toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
