@@ -22,7 +22,15 @@
                 "text": "지난 기록에 바로 쓰면서 앞으로는 카드 없는 일에도 이름이 붙게 한다.",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]",
+              "answer": {
+                "choice": "c",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q2",
@@ -33,7 +41,15 @@
                 "text": "짧은 이어 말이 일반으로 빠져 거른 화면에서 대화가 끊겨 보이지 않게 한다.",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]",
+              "answer": {
+                "choice": "b",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q3",
@@ -44,7 +60,15 @@
                 "text": "여러 카드를 갱신한 차례가 어느 주제에서도 빠지지 않게 한다.",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             },
             {
               "id": "Q4",
@@ -55,7 +79,15 @@
                 "text": "아침에 시작한 일도 칩에서 빠지지 않게 한다.",
                 "by": "recommended"
               },
-              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]"
+              "appliedTo": "03 구현 계획 [[P2-1]] [[P3-2]]",
+              "answer": {
+                "choice": "b",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": "",
+                "by": "user"
+              }
             }
           ]
         }
@@ -331,5 +363,6 @@
       ],
       "sha": "479aa73"
     }
-  ]
+  ],
+  "pulledAt": 1796110004402
 }
