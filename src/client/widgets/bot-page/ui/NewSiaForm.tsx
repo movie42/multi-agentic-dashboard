@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BOT_PRESETS, type BotPreset } from "@/common/bots/presets";
-import { BOT_ID_PATTERN, DEFAULT_SCHEDULE, defaultSia, type BotDefinition, type BotPresetId } from "@/common/bots/types";
+import { BOT_ID_PATTERN, DEFAULT_SCHEDULE, siaTemplate, type BotDefinition, type BotPresetId } from "@/common/bots/types";
 import { createBot } from "@/client/entities/runner";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { PendingButton } from "@/client/shared/ui/PendingButton";
@@ -42,12 +42,11 @@ export function NewSiaForm({ projects, onCreated, onCancel }: NewSiaFormProps) {
     try {
       onCreated(
         await createBot({
-          ...defaultSia(0),
+          ...siaTemplate(0),
           id,
           name: name.trim(),
           role: role.trim(),
           scopeProjects,
-          isDefault: false,
           presetId,
           trigger: { on: preset?.triggerOn ?? false, schedule: DEFAULT_SCHEDULE },
           ...(preset ? { assignments: preset.assignments } : {}),

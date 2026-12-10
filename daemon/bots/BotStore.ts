@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { botOf, botsOf, defaultSia, SIA_BOT_ID, totalLimitOf, type BotDefinition } from "../../src/common/bots/types.ts";
+import { botOf, botsOf, CENTRAL_SIA_ID, totalLimitOf, type BotDefinition } from "../../src/common/bots/types.ts";
 
 export interface BotStoreDeps {
   file: string;
@@ -9,9 +9,8 @@ export interface BotStoreDeps {
 }
 
 /** The name sia was first saved under; the screen now spells her name in Latin letters. */
-const EARLIER_SIA_NAME = "시아";
 
-const BACKUP_SUFFIX = ".before-multi.bak";
+const BACKUP_SUFFIX = ".before-no-central.bak";
 
 /** One top-level field of a saved file, or null when it is not JSON. */
 function bodyField(raw: string, key: string): unknown {
@@ -28,8 +27,8 @@ function bodyBots(raw: string): unknown {
 }
 
 /**
- * Bots saved in one JSON file in the data folder. sia is written there the first time the list is read;
- * an unreadable file is left alone and sia runs on her defaults until the settings are saved again.
+ * Sias saved in one JSON file in the data folder. Every sia is made by the person ('시아 열기' or the 시아
+ * screen); none is made by reading the list, and an unreadable file is left alone and lists none.
  */
 export class BotStore {
   #deps: Required<BotStoreDeps>;
@@ -41,11 +40,7 @@ export class BotStore {
 
   async list(): Promise<BotDefinition[]> {
     await this.#migrate();
-    const saved = await this.#saved();
-    if (saved && saved.length > 0) return saved;
-    const sia = defaultSia(this.#deps.now());
-    if (saved === null) await this.#update(() => [sia]);
-    return [sia];
+    return (await this.#saved()) ?? [];
   }
 
   async get(id: string): Promise<BotDefinition | null> {
@@ -62,38 +57,35 @@ export class BotStore {
     return saved;
   }
 
-  /** Adds another sia; a taken id is refused, and only the first sia is the default one. */
+  /** Adds a sia; a taken id is refused. */
   async create(value: unknown): Promise<BotDefinition | null> {
     const bot = botOf(value);
     if (!bot || (await this.get(bot.id))) return null;
     const now = this.#deps.now();
-    const made = { ...bot, isDefault: false, createdAt: now, updatedAt: now };
+    const made = { ...bot, createdAt: now, updatedAt: now };
     await this.#update((list) => [...list, made]);
     return made;
   }
 
-  /** Removes a sia; the default one stays, since unplaced work goes to her. */
   async remove(id: string): Promise<boolean> {
-    const bot = await this.get(id);
-    if (!bot || bot.isDefault) return false;
+    if (!(await this.get(id))) return false;
     await this.#update((list) => list.filter((item) => item.id !== id));
     return true;
   }
 
   /**
-   * A file written before there were several sias lacks scopeProjects and isDefault. It is backed up once, then
-   * rewritten: sia becomes the default, and each bot's scope comes from her watch list (botOf fills it).
+   * The old central sia — the one marked default, or the only sia of a file written before there were several —
+   * is removed once. The file is backed up first; her folder with SOUL.md and MEMORY.md stays on disk as it was.
    */
   async #migrate(): Promise<void> {
     const raw = await this.#deps.read(this.#deps.file).catch(() => null);
     if (raw === null) return;
     const list = bodyBots(raw);
-    if (!Array.isArray(list) || list.every((item) => typeof item === "object" && item !== null && "scopeProjects" in item)) return;
+    const central = (item: unknown) =>
+      typeof item === "object" && item !== null && "id" in item && item.id === CENTRAL_SIA_ID && (("isDefault" in item && item.isDefault === true) || !("scopeProjects" in item));
+    if (!Array.isArray(list) || !list.some(central)) return;
     await this.#deps.write(`${this.#deps.file}${BACKUP_SUFFIX}`, raw);
-    await this.#update((bots) => {
-      const hasDefault = bots.some((bot) => bot.isDefault);
-      return bots.map((bot) => (!hasDefault && bot.id === SIA_BOT_ID ? { ...bot, isDefault: true } : bot));
-    });
+    await this.#update((bots) => bots.filter((bot) => bot.id !== CENTRAL_SIA_ID));
   }
 
   /** The app-wide limit on sessions sias open; null while it is off. */
@@ -110,8 +102,7 @@ export class BotStore {
   /** Null when the file does not exist yet, an empty list when it cannot be read. */
   async #saved(): Promise<BotDefinition[] | null> {
     try {
-      const bots = botsOf(JSON.parse(await this.#deps.read(this.#deps.file)));
-      return bots.map((bot) => (bot.id === SIA_BOT_ID && bot.name === EARLIER_SIA_NAME ? { ...bot, name: defaultSia(0).name } : bot));
+      return botsOf(JSON.parse(await this.#deps.read(this.#deps.file)));
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
       console.error("[bots] unreadable", this.#deps.file, error);

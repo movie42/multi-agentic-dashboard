@@ -2,7 +2,8 @@ import { ASSIGNMENT_MODES, DEFAULT_ASSIGNMENTS, type AssignmentTable, type KindA
 
 export const BOTS_FILE = "bots.json";
 export const BOT_HOME_FOLDER = "bots";
-export const SIA_BOT_ID = "sia";
+/** The id of the old central sia, which is removed from bots.json once; no sia is special any more. */
+export const CENTRAL_SIA_ID = "sia";
 
 /** A sia's id: lowercase letters, digits and hyphens, starting with a letter. */
 export const BOT_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
@@ -42,8 +43,6 @@ export interface BotDefinition {
   role: string;
   /** Project folders this sia opens sessions in, kept on her so it does not depend on where she is woken. */
   scopeProjects: string[];
-  /** The one sia that takes work no other sia's scope fits. */
-  isDefault: boolean;
   /** The template she was made from, if any. */
   presetId: BotPresetId | null;
   /** How many sessions she keeps open at once; null while the person has not turned a limit on. */
@@ -61,13 +60,12 @@ export type BotsResponse = { ok: true; bots: BotDefinition[] } | { ok: false; er
 
 export type BotResponse = { ok: true; bot: BotDefinition } | { ok: false; error: string };
 
-export function defaultSia(now: number): BotDefinition {
+export function siaTemplate(now: number): BotDefinition {
   return {
-    id: SIA_BOT_ID,
+    id: CENTRAL_SIA_ID,
     name: "sia",
     role: "",
     scopeProjects: [],
-    isDefault: true,
     presetId: null,
     workerLimit: null,
     watch: [],
@@ -153,7 +151,6 @@ export function botOf(value: unknown): BotDefinition | null {
     name: name.trim(),
     role: typeof raw.role === "string" ? raw.role.trim().slice(0, 2000) : "",
     scopeProjects: scope,
-    isDefault: raw.isDefault === true,
     presetId: BOT_PRESET_IDS.find((preset) => preset === raw.presetId) ?? null,
     workerLimit: wholeIn(workerLimit, 1, BOT_LIMIT_MAX) ? workerLimit : null,
     watch,

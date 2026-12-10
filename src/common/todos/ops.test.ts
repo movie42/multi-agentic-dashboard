@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultBoard } from "./board";
-import { defaultSia } from "../bots/types";
+import { siaTemplate } from "../bots/types";
 import { botForCard } from "../bots/pick";
 import { applyTodoOp, todoOpSchema, type TodoOp } from "./ops";
 import type { TodoBoard } from "./types";
@@ -169,20 +169,20 @@ describe("noteStatusChanges", () => {
 });
 
 describe("botForCard", () => {
-  const sia = defaultSia(0);
-  const compose = { ...defaultSia(0), id: "compose", name: "컴포즈", isDefault: false, scopeProjects: ["/code/compose"] };
+  const sia = siaTemplate(0);
+  const compose = { ...siaTemplate(0), id: "compose", name: "컴포즈", scopeProjects: ["/code/compose"] };
   const bots = [sia, compose];
 
   it("gives a card to the sia named as its assignee", () => {
-    expect(botForCard(bots, { assignee: "compose", worktreePath: null })).toEqual({ ok: true, bot: compose });
+    expect(botForCard(bots, { assignee: "compose" })).toEqual({ ok: true, bot: compose });
   });
 
   it("refuses an assignee sia that does not exist", () => {
-    expect(botForCard(bots, { assignee: "ghost", worktreePath: null })).toEqual({ ok: false, error: "담당 시아 ghost를 찾지 못했어요" });
+    expect(botForCard(bots, { assignee: "ghost" })).toEqual({ ok: false, error: "담당 시아 ghost를 찾지 못했어요" });
   });
 
-  it("picks the sia whose scope holds the card's worktree, else the default sia", () => {
-    expect(botForCard(bots, { assignee: null, worktreePath: "/code/compose-COMP-1" }, (folder) => (folder.startsWith("/code/compose") ? "/code/compose" : null))).toEqual({ ok: true, bot: compose });
-    expect(botForCard(bots, { assignee: "me", worktreePath: "/code/other" }, () => null)).toEqual({ ok: true, bot: sia });
+  it("asks the person to pick a sia when the card names none, even when a sia's scope holds it", () => {
+    expect(botForCard(bots, { assignee: null })).toEqual({ ok: false, error: "맡을 시아를 골라 주세요" });
+    expect(botForCard(bots, { assignee: "me" })).toEqual({ ok: false, error: "맡을 시아를 골라 주세요" });
   });
 });

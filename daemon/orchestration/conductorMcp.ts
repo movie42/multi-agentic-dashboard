@@ -158,7 +158,7 @@ const BOT_TOOLS: ToolDefinition[] = [
   ...CARD_TOOLS,
   {
     name: "list_sias",
-    description: "List every sia: id, name, the area she takes on and her scope projects, and which one is the default sia.",
+    description: "List every sia: id, name, the area she takes on and her scope projects.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -454,7 +454,7 @@ export async function callConductorTool(conductorId: string, name: string, args:
     case "list_sias": {
       if (!conductor.bot || !deps.sias) return fail(`Unknown tool ${name}.`);
       const sias = await deps.sias();
-      return ok(JSON.stringify(sias.map((sia) => ({ id: sia.id, name: sia.name, area: sia.role, scopeProjects: sia.scopeProjects, isDefault: sia.isDefault, you: sia.id === conductor.bot })), null, 2));
+      return ok(JSON.stringify(sias.map((sia) => ({ id: sia.id, name: sia.name, area: sia.role, scopeProjects: sia.scopeProjects, you: sia.id === conductor.bot })), null, 2));
     }
     case "hand_off": {
       if (!conductor.bot || !deps.sias || !deps.handOff) return fail(`Unknown tool ${name}.`);

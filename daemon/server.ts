@@ -557,8 +557,11 @@ export function createRunnerServer({
 
       const botPath = BOT_PATH.exec(url.pathname);
       if (botPath && request.method === "DELETE") {
-        const removed = await bots.remove(botPath[1] ?? "");
-        respond(response, origin, removed ? 200 : 409, removed ? { ok: true } : { ok: false, error: "기본 시아나 없는 시아는 지울 수 없어요." });
+        const id = decodeURIComponent(botPath[1] ?? "");
+        const awake = waker.awake(id);
+        const removed = await bots.remove(id);
+        if (removed && awake) registry.close(awake.id);
+        respond(response, origin, removed ? 200 : 404, removed ? { ok: true } : { ok: false, error: "그런 시아가 없어요." });
         return;
       }
 
@@ -599,8 +602,7 @@ export function createRunnerServer({
           respond(response, origin, 404, { ok: false, error: dispatcher ? "카드를 찾을 수 없어요." : "할일 보드에 연결되지 않았어요." });
           return;
         }
-        const project = card.worktreePath ? ((await worktreesOf(card.worktreePath))[0] ?? null) : null;
-        const picked = botForCard(await bots.list(), card, () => project);
+        const picked = botForCard(await bots.list(), card);
         if (!picked.ok) {
           respond(response, origin, 409, { ok: false, error: picked.error });
           return;

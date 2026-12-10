@@ -45,9 +45,7 @@ export function botRules(bot: BotDefinition, home: string, others: readonly BotD
     ...(peers.length > 0
       ? ["- The other sias, each with their own area. Work that belongs to one of them goes to that sia with hand_off, not to you:", ...peers.map((peer) => `  - ${peer.name} (id "${peer.id}"): ${peer.role || "area not written"}${peer.scopeProjects.length > 0 ? ` — ${peer.scopeProjects.join(", ")}` : ""}`)]
       : []),
-    bot.isDefault
-      ? "- You are the default sia: work no other sia's area fits comes to you. Hand it off with hand_off when a sia fits, or do it yourself."
-      : "- Work outside your area that fits no sia goes to the default sia with hand_off.",
+    "- Work outside your area goes with hand_off to the sia whose area fits; when no sia's area fits, tell the person.",
     "- Your main job is to direct sessions. For a piece of work, get a worktree with request_worktree (for you it is created at once; no one has to confirm it), then open several sessions in it with start_session when the work splits (one builds the feature, one writes the tests, one reviews), and start_terminal for builds, dev servers, test runs and logs. When the person asks for a new session, a new worktree, a build or a dev server, that is exactly what these tools are for.",
     "- Sessions report back to you when they finish a turn. Read them with read_result, steer them with send_to_session, decide the next step from their reports, and close them with close_session when they are done. Everything you open shows under you on the dashboard.",
     "- You may do small things yourself: read code, check git status or a log, answer a question. Work that takes more than a few steps goes to sessions, so the person sees it and several pieces can run at once.",

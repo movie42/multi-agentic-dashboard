@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentCard } from "@/common/board/types";
 import type { AskThread } from "@/common/bots/ask";
 import type { BotSegment, ThreadSearchHit } from "@/common/bots/thread";
-import { defaultSia, type BotDefinition } from "@/common/bots/types";
+import { siaTemplate, type BotDefinition } from "@/common/bots/types";
 import type { ActivityStep } from "@/common/sessions/types";
 import { botKeys } from "@/client/entities/runner";
 import { todoKeys } from "@/client/entities/todo";
@@ -84,7 +84,7 @@ function renderPage(
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   client.setQueryData(botKeys.asks("sia"), asks);
-  client.setQueryData(botKeys.all, extra.bots ?? [defaultSia(1)]);
+  client.setQueryData(botKeys.all, extra.bots ?? [siaTemplate(1)]);
   (extra.bots ?? []).forEach((bot) => {
     client.setQueryData(botKeys.thread(bot.id), bot.id === "sia" ? segments : []);
     client.setQueryData(botKeys.asks(bot.id), []);
@@ -118,11 +118,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const compose: BotDefinition = { ...defaultSia(1), id: "compose", name: "컴포즈", isDefault: false };
+const compose: BotDefinition = { ...siaTemplate(1), id: "compose", name: "컴포즈" };
 
 describe("BotPage with several sias", () => {
   it("lists the sias and shows the chat of the one picked", async () => {
-    renderPage(liveSia("now"), [], {}, {}, [], { bots: [defaultSia(1), compose], sessions: { compose: agentCard({ id: "compose-session" }) } });
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [siaTemplate(1), compose], sessions: { compose: agentCard({ id: "compose-session" }) } });
     expect(screen.getByText("chat of sia-session")).toBeTruthy();
     await userEvent.click(within(screen.getByRole("group", { name: "시아 목록" })).getByRole("button", { name: "컴포즈" }));
     expect(screen.getByRole("heading", { name: "컴포즈" })).toBeTruthy();
@@ -132,21 +132,26 @@ describe("BotPage with several sias", () => {
   it("makes a new sia from a preset, which fills in her area", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, bot: { ...compose, id: "slack", name: "Slack 감시" } }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    renderPage(liveSia("now"), [], {}, {}, [], { bots: [defaultSia(1)] });
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [siaTemplate(1)] });
     await userEvent.click(screen.getByRole("button", { name: "+ 새 시아" }));
     await userEvent.click(screen.getByRole("button", { name: "Slack 감시 · 카드 정리 담당" }));
     expect((screen.getByRole("textbox", { name: "맡은 일" }) as HTMLTextAreaElement).value).toContain("감시 목록");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     const call = fetchMock.mock.calls.find((each) => String((each as unknown as [string])[0]).endsWith("/bots/new")) as unknown as [string, RequestInit] | undefined;
-    expect(JSON.parse(String(call?.[1].body))).toMatchObject({ presetId: "slack-watch", isDefault: false, trigger: { on: true } });
+    expect(JSON.parse(String(call?.[1].body))).toMatchObject({ presetId: "slack-watch", trigger: { on: true } });
   });
 
-  it("offers to remove a sia but never the default one", async () => {
-    renderPage(liveSia("now"), [], {}, {}, [], { bots: [defaultSia(1), compose] });
+  it("offers to remove any sia, the first one too", async () => {
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [siaTemplate(1), compose] });
     await userEvent.click(screen.getByRole("tab", { name: "설정" }));
-    expect(screen.queryByRole("button", { name: "시아 지우기" })).toBeNull();
-    await userEvent.click(within(screen.getByRole("group", { name: "시아 목록" })).getByRole("button", { name: "컴포즈" }));
     expect(screen.getByRole("button", { name: "시아 지우기" })).toBeTruthy();
+  });
+
+  it("points to 시아 열기 when there is no sia yet, and still offers a new one", () => {
+    renderPage(null, [], {}, {}, [], { bots: [] });
+    expect(screen.getByText("아직 시아가 없어요. 왼쪽 메뉴의 시아나 + 새 시아로 만들어요.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "+ 새 시아" })).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
   });
 });
 

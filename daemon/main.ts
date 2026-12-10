@@ -225,6 +225,20 @@ const runner = createRunnerServer({
 const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });
 const lifecycle = { restored: false };
 
+/** A restored session of a sia that no longer exists (the old central sia) is closed instead of left running. */
+async function closeRemovedSias(): Promise<void> {
+  const known = new Set((await bots.list()).map((bot) => bot.id));
+  registry
+    .list()
+    .filter((session) => session.status !== "exited")
+    .forEach((session) => {
+      const botId = orchestration.conductor(session.id)?.bot;
+      if (!botId || known.has(botId)) return;
+      console.log("[bots] closing the session of a removed sia", botId, session.id);
+      registry.close(session.id);
+    });
+}
+
 function persist(sessions: RunnerSession[]): void {
   save(savers.sessions, JSON.stringify({ sessions: savedSessionsOf(sessions) }));
   save(savers.orchestration, JSON.stringify(orchestration.snapshot(sessions)));
@@ -282,6 +296,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   lifecycle.restored = true;
   relay.onChange();
   void scheduler.tick();
+  void closeRemovedSias();
   console.log(`[runner] restored ${restored.length}/${saved.length} sessions from ${sessionsFile}`);
 });
 

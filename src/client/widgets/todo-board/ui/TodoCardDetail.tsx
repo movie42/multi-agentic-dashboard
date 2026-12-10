@@ -9,7 +9,7 @@ import type { TodoOp } from "@/common/todos/ops";
 import { TODO_TITLE_LIMIT } from "@/common/todos/schema";
 import { TODO_CARD_KIND_LABEL, TODO_CARD_KINDS, type TodoBoard, type TodoCard, type TodoJiraStatuses } from "@/common/todos/types";
 import { StateBadge } from "@/client/entities/agent";
-import { AssignToBotButton } from "@/client/features/assign-to-bot";
+import { AssignToBotButton } from "@/client/features/conduct-sessions";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { type CardContext, pullRequestLabel } from "../model/cardContext";
 import { assigneeLabel } from "../model/kinds";
@@ -118,7 +118,7 @@ export function TodoCardDetail({
           }}
           className="min-w-0 flex-1 rounded-md px-1 text-[22px] leading-[1.3] font-bold tracking-[-0.015em] outline-none focus:bg-tint"
         />
-        <AssignToBotButton cardId={card.id} />
+        <AssignToBotButton card={card} />
         <button type="button" aria-label="닫기" onClick={onClose} className="text-[18px] leading-none text-muted hover:text-fg">
           ×
         </button>
@@ -280,7 +280,7 @@ export function TodoCardDetail({
           >
             <option value="">아무도 없음</option>
             <option value="me">{assigneeLabel("me")}</option>
-            {(bots.length > 0 ? bots : [{ id: "sia", name: "시아" }]).map((bot) => (
+            {bots.map((bot) => (
               <option key={bot.id} value={bot.id}>
                 {bot.name}
               </option>

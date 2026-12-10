@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { ActivityStep } from "@/common/sessions/types";
-import { SIA_BOT_ID } from "@/common/bots/types";
 import { botAsksQueryOptions, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, wakeBot } from "@/client/entities/runner";
 import { ChatTurnLens, type ChatTurnView } from "@/client/shared/lib/chatTurnLens";
 import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
@@ -21,8 +20,8 @@ import { topicUnitClass } from "./topicToneClass";
 import { todaysPast, useTodayTopics, useTopicSources } from "../model/useChatTopics";
 
 interface BotChatProps {
-  /** Which sia; the default sia when left out. */
-  botId?: string;
+  /** Which sia. */
+  botId: string;
   /** Her own session; null while she is asleep. */
   session: AgentCard | null;
   worktrees: WorktreeSummary[];
@@ -43,7 +42,7 @@ const HEAD_BUTTON = "rounded-full px-2.5 py-1 text-[12px] font-semibold text-mut
  * 시아's conversation: the earlier conversations, the live one with its box to answer in, the keyword
  * chips and the search. Her full screen shows it as its 대화 tab; the right panel shows it alone.
  */
-export function BotChat({ botId = SIA_BOT_ID, session, worktrees, now, renderSession, renderSteps, inPanel = false, onFullScreen, onClose }: BotChatProps) {
+export function BotChat({ botId, session, worktrees, now, renderSession, renderSteps, inPanel = false, onFullScreen, onClose }: BotChatProps) {
   const botsQuery = useQuery(botsQueryOptions());
   const thread = useQuery(botThreadQueryOptions(botId));
   const workers = useQuery(botWorkersQueryOptions(botId)).data ?? [];

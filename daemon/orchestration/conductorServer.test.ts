@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BotDb } from "../bots/BotDb.ts";
+import { siaTemplate } from "../../src/common/bots/types.ts";
 import { BotStore } from "../bots/BotStore.ts";
 import { BotThreads } from "../bots/BotThreads.ts";
 import type { AskRun } from "../bots/BotAsks.ts";
@@ -19,8 +20,9 @@ import { Dictation } from "../session/Dictation.ts";
 
 let PORT = 39_930;
 
+/** One plain sia named sia, as if the person had made her; no sia is made by the store itself. */
 function memoryBots(): BotStore {
-  const files = new Map<string, string>();
+  const files = new Map<string, string>([["/bots.json", JSON.stringify({ bots: [siaTemplate(0)] })]]);
   return new BotStore({
     file: "/bots.json",
     read: async (file) => {
@@ -365,16 +367,18 @@ describe("bots over the runner server", () => {
     expect((await post("/bots/nobody/check", {})).status).toBe(404);
   });
 
-  it("creates and removes another sia over the daemon, keeping the default one", async () => {
-    const { runner, post } = setup();
+  it("creates and removes any sia over the daemon, closing her open session", async () => {
+    const { runner, post, sessions } = setup();
     await listen(runner);
     const base = `http://127.0.0.1:${PORT}`;
     const sia = (await (await fetch(`${base}/bots`)).json()).bots[0];
     const made = await post("/bots/new", { ...sia, id: "compose", name: "컴포즈" });
     expect(made.status).toBe(200);
     expect((await post("/bots/new", { ...sia, id: "compose", name: "컴포즈" })).status).toBe(409);
-    expect((await fetch(`${base}/bots/sia`, { method: "DELETE" })).status).toBe(409);
-    expect((await fetch(`${base}/bots/compose`, { method: "DELETE" })).status).toBe(200);
+    const awake: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    expect((await fetch(`${base}/bots/sia`, { method: "DELETE" })).status).toBe(200);
+    expect((await sessions()).find((session) => session.id === awake)?.status ?? "exited").toBe("exited");
+    expect((await fetch(`${base}/bots/ghost`, { method: "DELETE" })).status).toBe(404);
   });
 
   it("starts a card with the sia named as its assignee, and refuses a sia that does not exist", async () => {

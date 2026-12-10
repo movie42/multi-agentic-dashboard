@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { botOf, defaultSia, type BotDefinition } from "../../src/common/bots/types.ts";
+import { botOf, siaTemplate, type BotDefinition } from "../../src/common/bots/types.ts";
 import { slackCheckPrompt } from "./slackCheck.ts";
 
 const NOW = Date.parse("2026-12-10T09:00:00+09:00");
 
 function sia(changes: Partial<BotDefinition>): BotDefinition {
-  return { ...defaultSia(0), ...changes };
+  return { ...siaTemplate(0), ...changes };
 }
 
 const watched = [{ project: "/code/shop", slackChannels: ["#shop-dev", "#shop-qa"], jiraProjects: [], notionPages: [], figmaFiles: [] }];
@@ -33,7 +33,7 @@ describe("slackCheckPrompt", () => {
 
 describe("readDms on a bot", () => {
   it("is off unless saved as true", () => {
-    expect(botOf({ ...defaultSia(0) })?.readDms).toBe(false);
-    expect(botOf({ ...defaultSia(0), readDms: true })?.readDms).toBe(true);
+    expect(botOf({ ...siaTemplate(0) })?.readDms).toBe(false);
+    expect(botOf({ ...siaTemplate(0), readDms: true })?.readDms).toBe(true);
   });
 });

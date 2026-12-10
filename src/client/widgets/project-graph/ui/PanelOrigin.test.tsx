@@ -28,7 +28,7 @@ describe("PanelOrigin", () => {
     fireEvent.click(screen.getByRole("button", { name: "지휘자 A" }));
     expect(onOpenSession).toHaveBeenCalledWith("c");
     fireEvent.click(screen.getByRole("button", { name: "시아" }));
-    expect(onOpenSia).toHaveBeenCalled();
+    expect(onOpenSia).toHaveBeenCalledWith("sia");
   });
 
   it("says the person opened it when nobody is above", () => {

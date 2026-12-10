@@ -3,7 +3,7 @@ import type { TodoActor, TodoAssignee, TodoStatusColor } from "@/common/todos/ty
 /** "나" for the person; a sia by her name when known, else her id. */
 export function assigneeLabel(assignee: TodoAssignee, bots: readonly { id: string; name: string }[] = []): string {
   if (assignee === "me") return "나";
-  return bots.find((bot) => bot.id === assignee)?.name ?? (assignee === "sia" ? "시아" : assignee);
+  return bots.find((bot) => bot.id === assignee)?.name ?? assignee;
 }
 
 /** Lines the app writes on its own carry no name. */

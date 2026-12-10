@@ -126,7 +126,7 @@ export async function wakeBot(id: string, request: { prompt: string; projects: s
   });
 }
 
-/** Hands a to-do card to the sia that fits it: its assignee, the sia whose scope holds it, or the default sia. */
+/** Hands a to-do card to the sia named as its assignee. */
 export async function dispatchCard(cardId: string): Promise<string> {
   const body = await call("/cards/dispatch", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
   return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
@@ -138,6 +138,12 @@ export async function checkBotNow(id: string): Promise<void> {
 }
 
 /** Makes another sia; the daemon refuses a taken id. */
+/** Hands a to-do card to the sia the person picked; she becomes its assignee. */
+export async function dispatchCardTo(botId: string, cardId: string): Promise<string> {
+  const body = await call(`/bots/${encodeURIComponent(botId)}/dispatch`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
+  return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
+}
+
 export async function createBot(bot: BotDefinition): Promise<BotDefinition> {
   const body = await call("/bots/new", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(bot) });
   const made = botOf(typeof body === "object" && body !== null && "bot" in body ? body.bot : null);
