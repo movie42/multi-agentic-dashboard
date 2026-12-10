@@ -26,6 +26,12 @@ describe("handOffAnswers", () => {
     expect(handOffAnswers(agents, PAGE)).toMatchObject({ where: "new", action: { type: "launch-agent", worktreePath: "/w/repo" } });
   });
 
+  it("never sends to a session outside the document's worktree that only linked the page, and starts one in the worktree", () => {
+    const conductor = agent("conductor", { ...owns, worktreePath: "/home/.agent-control/conductor", updatedAt: 9 });
+    const sia = agent("sia", { ...owns, worktreePath: "/home/.agent-control/bots/sia", updatedAt: 8 });
+    expect(handOffAnswers([conductor, sia], PAGE)).toMatchObject({ where: "new", action: { type: "launch-agent", worktreePath: "/w/repo" } });
+  });
+
   it("has nowhere to send for pages that are not task pages", () => {
     expect(handOffAnswers([], "/w/repo/docs/auth/index.html")).toBeNull();
   });
