@@ -228,5 +228,11 @@ export function RunnerTerminal({ sessionId, cwd, onOpenLink, focused = true }: R
     if (focused) terminalRef.current?.focus();
   }, [focused]);
 
-  return <div ref={hostRef} className="h-full min-h-0 w-full overflow-hidden rounded-[10px] bg-term-bg p-2" />;
+  // FitAddon sizes the grid from the host's computed height, which under border-box includes padding; the padding
+  // sits on an outer box so the host holds only the grid and its last row is not cut off.
+  return (
+    <div className="h-full min-h-0 w-full overflow-hidden rounded-[10px] bg-term-bg p-2">
+      <div ref={hostRef} className="h-full min-h-0 w-full overflow-hidden" />
+    </div>
+  );
 }
