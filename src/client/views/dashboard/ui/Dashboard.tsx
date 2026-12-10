@@ -408,7 +408,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   // The canvas carries the document tabs in its own right panel, so the floating one stays away.
   const onCanvas = onAllCanvas || (selectedRepo !== null && prefs.selectedWorktreeId === null && !onPage);
   // Sias and other sessions outside every project are drawn whatever the focus or search.
-  const canvasAgents = canvasAgentsOf(visibleAgents, board.agents, siaBots);
+  const canvasAgents = canvasAgentsOf(visibleAgents, board.agents, siaBots, board.worktrees);
   // Every sia is a bot of her own; the ones with a session open are listed in the side menu.
   const siaTeams = siaBots.map((bot) => ({ bot, team: botTeam(board.agents, bot.id) }));
   const siaMembers = [...new Map(siaTeams.flatMap(({ team }) => team.members).map((agent) => [agent.id, agent])).values()];

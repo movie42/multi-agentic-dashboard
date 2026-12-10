@@ -726,7 +726,8 @@ export function CanvasStage(props: CanvasStageProps) {
         <EdgeMarkers />
         <rect width="100%" height="100%" fill="url(#canvas-dots)" />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
-          {projectRects.map(({ repo, rect, clusters, conductorIds }) => (
+          {/* Sessions outside every project (sias) stand on the canvas with no frame of their own. */}
+          {projectRects.filter(({ repo }) => repo !== "").map(({ repo, rect, clusters, conductorIds }) => (
             <ProjectFrame
               key={repo}
               repo={repo}

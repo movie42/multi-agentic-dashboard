@@ -16,6 +16,8 @@ interface NewSiaInput {
   projects: readonly string[];
   takenIds: readonly string[];
   now: number;
+  /** The project folder of the worktree she was opened from. */
+  originProject?: string | null;
 }
 
 function nameFromTask(task: string): string | null {
@@ -33,7 +35,7 @@ function freeId(base: string | null, taken: ReadonlySet<string>): string {
 }
 
 /** A new sia for '시아 열기': named by the person, else by her preset, else from her task; her id never collides. */
-export function newSiaOf({ preset, name, task, projects, takenIds, now }: NewSiaInput): BotDefinition {
+export function newSiaOf({ preset, name, task, projects, takenIds, now, originProject = null }: NewSiaInput): BotDefinition {
   const prefix = preset?.projectPrefix ?? null;
   return {
     ...siaTemplate(now),
@@ -42,6 +44,7 @@ export function newSiaOf({ preset, name, task, projects, takenIds, now }: NewSia
     role: preset?.role ?? "",
     scopeProjects: prefix ? projects.filter((project) => (project.split("/").pop() ?? "").startsWith(prefix)) : [],
     presetId: preset?.id ?? null,
+    originProject,
     trigger: { on: preset?.triggerOn ?? false, schedule: DEFAULT_SCHEDULE },
     ...(preset ? { assignments: preset.assignments } : {}),
   };

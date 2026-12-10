@@ -67,6 +67,10 @@
             {
               "text": "그리고 기존 시아는 왜 시아 목록으로 안가져오는데?",
               "source": "대화 12/10"
+            },
+            {
+              "text": "시아 공간 따로 나누지 말라고 내가 했어 안했어? 워크트리에서 생성한 시아 아니면 그냥 시아라고 표시만 하라고",
+              "source": "대화 12/10"
             }
           ]
         }
@@ -528,6 +532,40 @@
               "rows": []
             }
           ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P13",
+          "title": "Phase 13 · 시아 틀 없애기 · 만든 곳에 놓기",
+          "tests": {
+            "core": "시아는 따로 된 틀 없이 캔버스에 놓이고 '시아'로만 표시되며, 워크트리에서 만든 시아는 그 프로젝트 안에 놓인다",
+            "items": [
+              "상자 머리는 '시아 ·'",
+              "세션 제목 대신 시아 이름"
+            ],
+            "file": "canvasAgents.test.ts · ProjectCanvas.test.tsx · newSia.test.ts"
+          },
+          "items": [
+            {
+              "id": "P13-1",
+              "title": "시아 틀을 그리지 않기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P13-2",
+              "title": "시아가 만들어진 프로젝트를 기억하고 그 안에 놓기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P13-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": []
+            }
+          ]
         }
       ],
       "ext": {
@@ -748,6 +786,28 @@
                 "cmd": "bunx vitest run --project dom src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
                 "files": [
                   "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                ]
+              }
+            },
+            "P13": {
+              "red": {
+                "at": "2026-12-10 18:08:05",
+                "ts": 1796893685.624434,
+                "cmd": "bunx vitest run src/client/views/dashboard/model/canvasAgents.test.ts src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/common/bots/newSia.test.ts",
+                "files": [
+                  "src/client/views/dashboard/model/canvasAgents.test.ts",
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/common/bots/newSia.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 18:08:26",
+                "ts": 1796893706.208353,
+                "cmd": "bunx vitest run src/client/views/dashboard/model/canvasAgents.test.ts src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/common/bots/newSia.test.ts",
+                "files": [
+                  "src/client/views/dashboard/model/canvasAgents.test.ts",
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/common/bots/newSia.test.ts"
                 ]
               }
             }

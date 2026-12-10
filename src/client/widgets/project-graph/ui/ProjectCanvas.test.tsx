@@ -489,7 +489,7 @@ describe("ProjectCanvas", () => {
     expect(onOpenElsewhere).toHaveBeenCalledWith("web", "/p/web");
   });
 
-  it("gathers the sias outside every project in a frame named 시아 on the all-projects canvas", () => {
+  it("draws sias outside every project with no frame of their own, marked only 시아", () => {
     const siaScope = { ...conductor, scope: { kind: "app" as const, root: "/bots/compose", paths: [], projects: [] }, bot: "compose" };
     const sia = agentCard({ id: "s", repo: "", worktreeId: "/bots/compose", title: "모바일오더", orchestration: { conductor: siaScope, parentId: null, links: [] } });
     render(
@@ -512,8 +512,9 @@ describe("ProjectCanvas", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("모바일오더")).toBeTruthy();
+    expect(screen.getByText("시아 ·")).toBeTruthy();
     expect(screen.queryByText("프로젝트 밖")).toBeNull();
-    expect(document.querySelector('[data-project=""]')?.parentElement?.textContent).toContain("시아");
+    expect(document.querySelector('[data-project=""]')).toBeNull();
   });
 
   it("draws a port back to the worktree an outside project conductor runs in", () => {

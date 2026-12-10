@@ -24,6 +24,11 @@ describe("newSiaOf", () => {
     expect(sia.role).toContain("컴포즈");
   });
 
+  it("remembers the project she was made from, or none", () => {
+    expect(newSiaOf({ preset: null, name: "", task: "x", projects: [], takenIds: [], now: 0, originProject: "/code/shop" }).originProject).toBe("/code/shop");
+    expect(newSiaOf({ preset: null, name: "", task: "x", projects: [], takenIds: [], now: 0 }).originProject).toBeNull();
+  });
+
   it("keeps a name the person typed over the preset's", () => {
     expect(newSiaOf({ preset: compose, name: "주문 담당", task: "", projects: [], takenIds: [], now: 0 }).name).toBe("주문 담당");
   });

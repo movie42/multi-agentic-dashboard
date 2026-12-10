@@ -39,7 +39,7 @@ interface ConductorLauncherProps {
  * '시아 열기': makes a new sia — named by the person, by a preset or from the task — and wakes her with the
  * task. For a card the person may give it to an existing sia instead. A sia is a role, not tied to a project.
  */
-export function ConductorLauncher({ scope, scopeName, card, onClose, onLaunched = onClose }: ConductorLauncherProps) {
+export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClose, onLaunched = onClose }: ConductorLauncherProps) {
   const queryClient = useQueryClient();
   const [prompt, setPrompt] = useState("");
   const [name, setName] = useState("");
@@ -47,10 +47,11 @@ export function ConductorLauncher({ scope, scopeName, card, onClose, onLaunched 
   const [target, setTarget] = useState(NEW_SIA);
   const { data: board } = useQuery({ ...boardQueryOptions(), refetchInterval: false });
   const projects = [...new Set((board?.worktrees ?? []).map((worktree) => worktree.projectPath))];
+  const originProject = (board?.worktrees ?? []).find((worktree) => worktree.path === worktreePath)?.projectPath ?? null;
   const bots = useQuery(botsQueryOptions()).data ?? [];
 
   const makeSia = async (task: string): Promise<BotDefinition> => {
-    const made = await createBot(newSiaOf({ preset, name, task, projects, takenIds: bots.map((bot) => bot.id), now: Date.now() }));
+    const made = await createBot(newSiaOf({ preset, name, task, projects, takenIds: bots.map((bot) => bot.id), now: Date.now(), originProject }));
     queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => [...(current ?? []), made]);
     return made;
   };

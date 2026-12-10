@@ -45,6 +45,8 @@ export interface BotDefinition {
   scopeProjects: string[];
   /** The template she was made from, if any. */
   presetId: BotPresetId | null;
+  /** The project folder of the worktree she was made from; the canvas draws her there. Null for none. */
+  originProject: string | null;
   /** How many sessions she keeps open at once; null while the person has not turned a limit on. */
   workerLimit: number | null;
   watch: BotWatch[];
@@ -67,6 +69,7 @@ export function siaTemplate(now: number): BotDefinition {
     role: "",
     scopeProjects: [],
     presetId: null,
+    originProject: null,
     workerLimit: null,
     watch: [],
     readDms: false,
@@ -152,6 +155,7 @@ export function botOf(value: unknown): BotDefinition | null {
     role: typeof raw.role === "string" ? raw.role.trim().slice(0, 2000) : "",
     scopeProjects: scope,
     presetId: BOT_PRESET_IDS.find((preset) => preset === raw.presetId) ?? null,
+    originProject: typeof raw.originProject === "string" && raw.originProject ? raw.originProject : null,
     workerLimit: wholeIn(workerLimit, 1, BOT_LIMIT_MAX) ? workerLimit : null,
     watch,
     readDms: raw.readDms === true,
