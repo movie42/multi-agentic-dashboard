@@ -125,3 +125,9 @@ export async function wakeBot(id: string, request: { prompt: string; projects: s
     body: JSON.stringify({ prompt: request.prompt, projects: request.projects, knownProjects: request.projects }),
   });
 }
+
+/** Hands a to-do card to the bot: started by the assignment table, or given to its session to settle what is missing. */
+export async function dispatchCard(id: string, cardId: string): Promise<string> {
+  const body = await call(`/bots/${encodeURIComponent(id)}/dispatch`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
+  return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
+}

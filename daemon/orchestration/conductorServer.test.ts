@@ -316,9 +316,29 @@ describe("bots over the runner server", () => {
     expect(implement?.sessionIds).toHaveLength(1);
     expect(implement?.activity.some((line) => line.text.includes("flow 흐름"))).toBe(true);
 
-    const refused = await post("/bots/sia/dispatch", { cardId: "card-3" });
-    expect(refused.status).toBe(409);
-    expect((await refused.json()).error).toBe("카드의 종류를 먼저 정해 주세요");
+  });
+
+  it("hands a card sia cannot start by itself to sia's session instead of refusing: no kind, no worktree, or a person's task", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "종류 없음", worktreePath: folder }, "user");
+    await todos.apply({ type: "card-create", title: "워크트리 없음" }, "user");
+    await todos.apply({ type: "card-update", cardId: "card-2", kind: "implement" }, "user");
+    await todos.apply({ type: "card-create", title: "회의 준비", worktreePath: folder }, "user");
+    await todos.apply({ type: "card-update", cardId: "card-3", kind: "human" }, "user");
+    const { runner, post, sent, sessions } = setup(todos);
+    await listen(runner);
+
+    for (const [cardId, missing] of [["card-1", "종류"], ["card-2", "워크트리"], ["card-3", "사람이 할 일"]] as const) {
+      const handed = await post("/bots/sia/dispatch", { cardId });
+      expect(handed.status).toBe(200);
+      const sia = (await sessions()).find((session) => session.orchestration?.conductor?.bot === "sia");
+      const card = todos.board.cards.find((each) => each.id === cardId);
+      expect(card).toMatchObject({ assignee: "sia" });
+      expect(card?.sessionIds).toContain(sia?.id);
+      await post(`/hooks/${sia?.id}/Stop`, { last_assistant_message: "ok" });
+      await until(() => sent.some((message) => message.text.includes(cardId) && message.text.includes(missing)));
+      expect(sent.filter((message) => message.text.includes(cardId)).map((message) => message.id)).toContain(sia?.id);
+    }
   });
 
   it("refuses a bot it does not know", async () => {

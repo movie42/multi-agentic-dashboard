@@ -59,10 +59,9 @@ export class Dispatcher {
     const { todos } = this.#deps;
     const card = (await todos.read()).cards.find((each) => each.id === cardId);
     if (!card) throw new DispatchError("카드를 찾을 수 없어요");
-    if (!card.kind) throw new DispatchError("카드의 종류를 먼저 정해 주세요");
+    const missing = !card.kind ? "종류" : bot.assignments[card.kind].mode === "none" ? TODO_CARD_KIND_LABEL[card.kind] : !card.worktreePath ? "워크트리" : null;
+    if (missing || !card.kind || !card.worktreePath) return this.#handToSia(bot, card, missing ?? "워크트리");
     const assignment = bot.assignments[card.kind];
-    if (assignment.mode === "none") throw new DispatchError(`${TODO_CARD_KIND_LABEL[card.kind]}은 맡기지 않아요`);
-    if (!card.worktreePath) throw new DispatchError("카드에 워크트리를 먼저 골라 주세요");
     const cwd = card.worktreePath;
     await todos.apply({ type: "card-update", cardId, assignee: "sia" }, "sia");
 
@@ -97,6 +96,31 @@ export class Dispatcher {
       null,
     );
     return "지휘자를 열었어요";
+  }
+
+  /**
+   * A card the assignment table cannot start by itself — no kind, no worktree, or a person's task — goes to
+   * sia's own session, attached to the card, which settles what is missing with the person or fills it in.
+   */
+  async #handToSia(bot: BotDefinition, card: TodoCard, missing: string): Promise<string> {
+    const { todos } = this.#deps;
+    const sia = await this.#deps.waker.wake(bot, { prompt: null, projects: card.worktreePath ? [card.worktreePath] : [], knownProjects: [] });
+    if (card.worktreePath) this.#deps.orchestration.addScopePath(sia.id, card.worktreePath);
+    await todos.apply({ type: "card-update", cardId: card.id, assignee: "sia" }, "sia");
+    if (!card.sessionIds.includes(sia.id)) await todos.apply({ type: "session-attach", cardId: card.id, sessionId: sia.id }, "sia");
+    await todos.apply({ type: "card-activity", cardId: card.id, text: `시아에게 넘김 (${missing} 정하기부터)`, sessionId: sia.id }, "sia");
+    const next =
+      missing === "종류"
+        ? "Read the card, choose its kind with classify_card, then start it the way its kind is assigned."
+        : missing === "워크트리"
+          ? "Pick the project and ask for a worktree with request_worktree (or ask the person which one), then start the work there."
+          : "This is the person's own task. Ask the person what they want from you, then help directly or open a session or conductor for it.";
+    this.#deps.orchestration.deliver(
+      sia.id,
+      `[Agent Control] The person handed card ${card.id} ('${card.title}') to you. Missing: ${missing}. ${next}\n\n${cardBrief(card)}`,
+      null,
+    );
+    return "시아에게 넘겼어요";
   }
 
   /** Attaches the sessions a dispatched template run has opened since, so every step shows on its card. */
