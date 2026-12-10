@@ -56,6 +56,7 @@ function setup(overrides: Partial<BoardServiceOptions> = {}) {
       flowDocs: new FlowDocReader(fs, warn),
       featureDocs: new FeatureDocReader({ fs, warn, pullRequestOf: git.getPullRequest }),
     },
+    jiraSite: async () => null,
     sessions,
     fs,
     warn,
@@ -92,6 +93,20 @@ describe("BoardService.load", () => {
     expect(snapshot.worktrees[1]?.jira).toMatchObject({ key: "COMP-7" });
     expect(snapshot.features).toEqual([expect.objectContaining({ id: "f1", repo: null })]);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("opens Jira on the project's own site, else on the default site from settings", async () => {
+    const getIssue = vi.fn(() => ({ kind: "not-applicable" }) as const);
+    const git = { getPullRequest: vi.fn(() => ({ kind: "none" }) as const), detectMode: vi.fn(async () => "personal" as const) };
+    const fs = fakeFileSystem({});
+    const { board } = setup({
+      projects: async () => [{ ...PROJECT, jira: { site: "https://abc.atlassian.net" } }, { path: "/notes", name: "notes", kind: "folder" }],
+      jiraSite: async () => "https://default.atlassian.net",
+      workflow: { git, jira: { getIssue }, flowDocs: new FlowDocReader(fs, vi.fn()), featureDocs: new FeatureDocReader({ fs, warn: vi.fn(), pullRequestOf: git.getPullRequest }) },
+    });
+    await board.load();
+    expect(getIssue).toHaveBeenCalledWith("COMP-7", "https://abc.atlassian.net");
+    expect(getIssue).toHaveBeenCalledWith(null, "https://default.atlassian.net");
   });
 
   it("shows one card per running daemon session inside a worktree, oldest first", async () => {

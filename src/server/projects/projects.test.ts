@@ -45,6 +45,16 @@ describe("ProjectRegistry", () => {
     await expect(registry.setCommands(path.join(dir, "nope"), [])).rejects.toThrow("등록된 프로젝트가 아니에요");
   });
 
+  it("keeps a project's Jira site, written by hand in projects.json, across a full replace", async () => {
+    const dir = await tempDir();
+    const file = path.join(dir, "projects.json");
+    await writeFile(file, JSON.stringify({ projects: [{ path: "/w/app", name: "app", kind: "git", jira: { site: "https://abc.atlassian.net" } }] }));
+    const registry = new ProjectRegistry(file, vi.fn());
+    expect((await registry.list())[0]?.jira).toEqual({ site: "https://abc.atlassian.net" });
+    await registry.replaceAll([{ path: "/w/app", name: "app", kind: "git" }]);
+    expect((await registry.list())[0]?.jira).toEqual({ site: "https://abc.atlassian.net" });
+  });
+
   it("takes a project off the list by name and leaves its folder alone", async () => {
     const dir = await tempDir();
     await mkdir(path.join(dir, "app", ".git"), { recursive: true });

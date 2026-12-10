@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AttentionTally } from "@/client/entities/agent";
+import { settingsWindowHref } from "@/client/entities/settings";
 import { TokenTotal } from "@/client/entities/tokens";
 import { UsageMeter } from "@/client/entities/usage";
 import { AppStatusPanel } from "@/client/features/apply-app";
@@ -10,6 +11,7 @@ import { PromptColorPanel } from "@/client/features/customize-prompt-color";
 import { ImportProject } from "@/client/features/import-project";
 import { useCloseLayer } from "@/client/shared/lib/closeLayers";
 import { formatClock } from "@/client/shared/lib/format";
+import { openWindow } from "@/client/shared/lib/openWindow";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { nearestCorner, parseCorner, type Corner } from "../model/corner";
@@ -17,6 +19,7 @@ import { nearestCorner, parseCorner, type Corner } from "../model/corner";
 const CORNER_PREF = "agent-control:sia-button-corner";
 /** How far the pointer has to travel before a press turns into a drag. */
 const DRAG_START = 6;
+const SETTINGS_WINDOW = { width: 900, height: 720 };
 
 export interface LauncherPage {
   key: string;
@@ -195,6 +198,10 @@ export function SiaLauncher({ counts, siaWorking, pages, onTalk, talking, onQuic
           </button>
           {settings && (
             <div className="flex flex-col px-2.5 pb-2 text-[14px]">
+              <button type="button" onClick={() => openWindow(settingsWindowHref(), SETTINGS_WINDOW, "settings")} className="flex items-center gap-2 py-1.5 text-left font-semibold hover:underline">
+                설정 창 열기
+                <span className="truncate text-[12px] font-normal text-muted">Jira 기본 주소</span>
+              </button>
               <ImportProject />
               <AppStatusPanel />
               <PromptColorPanel />

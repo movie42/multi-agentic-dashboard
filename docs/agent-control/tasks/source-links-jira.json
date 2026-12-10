@@ -1,0 +1,420 @@
+{
+  "id": "source-links-jira",
+  "title": "세션 링크 칩: Jira 주소 설정과 키 칩 합치기",
+  "type": "기능 수정",
+  "branch": "feat/dashboard-integration",
+  "links": [],
+  "stages": {
+    "grill": {
+      "status": "done",
+      "conclusion": [
+        "질문 3개가 모두 정해졌어요. 결정은 03 계획에 반영했어요."
+      ],
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/10",
+          "from": "링크 칩 Jira 주소 설계",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "기본 Jira 주소는 어디서 넣을까요",
+              "said": "",
+              "intent": "넣는 자리에 따라 사람이 기본 주소를 찾고 바꾸는 방법이 정해져요.",
+              "body": "프로젝트별 <code>projects.json</code>에 <code>jira.site</code>가 없을 때 쓸 기본 주소가 필요해요. 값은 새 앱 설정 파일 <code>settings.json</code>에 둬요.",
+              "recommendation": "대시보드에 새 '설정' 창을 만들고 'Jira 기본 주소' 입력칸을 둬요.",
+              "options": [
+                {
+                  "value": "window",
+                  "label": "새 '설정' 창"
+                },
+                {
+                  "value": "file",
+                  "label": "settings.json 직접 편집"
+                },
+                {
+                  "value": "ask",
+                  "label": "칩을 누를 때 묻기"
+                }
+              ],
+              "recommended": "window",
+              "answer": {
+                "choice": "window",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "새 /settings 창에 'Jira 기본 주소' 입력칸을 둬요.",
+                "값은 settings.json에 저장해요."
+              ],
+              "reason": {
+                "text": "앱 설정을 한 창에 모으고, 사람이 파일 위치를 몰라도 된다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P2-1]] [[P2-2]]"
+            },
+            {
+              "id": "Q2",
+              "title": "acli 로그인 사이트를 대체값으로 쓸까요",
+              "said": "",
+              "intent": "acli가 다른 회사 사이트에 로그인돼 있으면 칩이 엉뚱한 Jira로 열려요.",
+              "body": "지금은 <code>acli jira auth status</code>의 사이트로 Jira 주소를 만들어요(<code>JiraInfo.siteUrl</code>).",
+              "recommendation": "빼요. 설정한 주소만 쓰고, 없으면 키만 보여요.",
+              "options": [
+                {
+                  "value": "drop",
+                  "label": "빼기"
+                },
+                {
+                  "value": "keep",
+                  "label": "남기기"
+                }
+              ],
+              "recommended": "drop",
+              "answer": {
+                "choice": "drop",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "워크트리 Jira 주소에 acli 사이트를 쓰지 않아요.",
+                "할 일 보드의 Jira 가져오기는 acli 검색 결과라 acli 사이트를 그대로 써요."
+              ],
+              "reason": {
+                "text": "acli가 다른 회사 사이트에 로그인돼 있어도 엉뚱한 주소로 가지 않는다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P1-2]]"
+            },
+            {
+              "id": "Q3",
+              "title": "프로젝트별 jira 항목에는 무엇을 둘까요",
+              "said": "",
+              "intent": "프로젝트마다 적을 값의 수가 정해져요.",
+              "body": "<code>projects.json</code> 프로젝트마다 Jira 정보를 둘 수 있어요.",
+              "recommendation": "사이트 주소(<code>jira.site</code>)만 둬요. 키는 지금처럼 브랜치 이름에서 읽어요.",
+              "options": [
+                {
+                  "value": "site",
+                  "label": "사이트 주소만"
+                },
+                {
+                  "value": "site-keys",
+                  "label": "사이트 + 키 앞부분"
+                }
+              ],
+              "recommended": "site",
+              "answer": {
+                "choice": "site",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "프로젝트 항목은 jira.site 하나예요."
+              ],
+              "reason": {
+                "text": "설정할 값을 하나로 줄인다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P1-1]]"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "워크트리 Jira 주소를 프로젝트 <code>jira.site</code> → 설정의 기본 주소 → 키만 순서로 정해요. acli 로그인 사이트는 쓰지 않아요 [[P1]].",
+        "새 /settings 창에서 Jira 기본 주소를 저장해요. 대시보드 메뉴 '설정' 칸에서 열어요 [[P2]].",
+        "워크트리 이름이 Jira 키와 같으면 이름 칩 대신 누를 수 있는 Jira 칩 하나만 보여요. 마법사 예시는 ABC-123이에요 [[P3]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · Jira 주소 정하기 (서버)",
+          "tests": {
+            "core": "워크트리 Jira 주소는 프로젝트 jira.site, 없으면 기본 주소, 둘 다 없으면 null",
+            "items": [
+              "acli auth status를 부르지 않는다",
+              "settings.json 기본 주소를 읽고 쓴다",
+              "projects.json을 다시 써도 jira.site가 남는다"
+            ],
+            "file": "src/server/workflow/JiraInfo.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "프로젝트 항목에 jira.site",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "프로젝트마다 다른 회사 Jira로 연다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q3]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/projects/ProjectRegistry.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "워크트리 Jira 주소: 프로젝트 → 기본 → 키만",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "acli 로그인과 상관없이 정한 주소로만 연다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q2]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/workflow/JiraInfo.ts</code> · <code>src/server/board/BoardService.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "앱 설정 파일 settings.json",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "기본 Jira 주소를 앱 설정으로 둔다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q1]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/settings/AppSettings.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "<code>src/server/shared/JsonFile.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: test · tsc 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 설정 창",
+          "tests": {
+            "core": "설정 창에서 Jira 기본 주소를 저장하면 settings API로 보낸다",
+            "items": [
+              "https 주소가 아니면 저장하지 않고 알려 준다",
+              "비우고 저장하면 기본 주소를 지운다"
+            ],
+            "file": "src/client/views/settings/ui/SettingsWindow.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "/settings 창과 settings API",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "앱 설정을 한 창에서 바꾼다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q1]]"
+                ],
+                [
+                  "파일",
+                  "<code>app/settings/page.tsx</code> · <code>app/api/settings/route.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "대시보드에서 설정 창 열기와 데스크톱 앱 창 허용",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 설정 창을 찾아 연다."
+                ],
+                [
+                  "파일",
+                  "<code>desktop/main.mjs</code>"
+                ],
+                [
+                  "결정",
+                  "대시보드 왼쪽 위 메뉴의 '설정' 칸에 '설정 창 열기'를 둬요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/sia-launcher/ui/SiaLauncher.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: test · tsc · lint 통과, dev 서버에서 저장 후 Jira 칩이 열리는지 확인",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 키 칩 합치기와 예시 정리",
+          "tests": {
+            "core": "워크트리 이름이 그 워크트리의 Jira 키와 같으면 이름 칩을 따로 그리지 않는다",
+            "items": [
+              "이름이 다르면 이름 칩이 남는다"
+            ],
+            "file": "src/client/widgets/agent-card/model/headerChips.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "원래 키 칩을 누를 수 있는 Jira 칩으로 합치기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "같은 키가 머리 줄에 두 번 보이지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/model/headerChips.ts</code> · <code>src/client/widgets/agent-card/ui/AgentCardView.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "판단은 <code>showsWorktreeName</code>로 떼어 테스트해요. 워크트리 이름이 그 워크트리의 Jira 키와 같으면 이름 칩을 그리지 않아요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "워크트리 마법사의 회사 예시를 ABC-123으로",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "회사 이슈 키가 코드 예시에 남지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/worktreeWizard/create.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: test · tsc · lint 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-10 12:07:21",
+                "ts": 1796872041.5744362,
+                "cmd": "bunx vitest run --project node src/server/workflow/JiraInfo.test.ts src/server/board/BoardService.test.ts src/server/projects/projects.test.ts src/server/settings/AppSettings.test.ts",
+                "files": [
+                  "src/server/workflow/JiraInfo.test.ts",
+                  "src/server/board/BoardService.test.ts",
+                  "src/server/projects/projects.test.ts",
+                  "src/server/settings/AppSettings.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 12:08:39",
+                "ts": 1796872119.355993,
+                "cmd": "bunx vitest run --project node src/server/workflow/JiraInfo.test.ts src/server/board/BoardService.test.ts src/server/projects/projects.test.ts src/server/settings/AppSettings.test.ts",
+                "files": [
+                  "src/server/workflow/JiraInfo.test.ts",
+                  "src/server/board/BoardService.test.ts",
+                  "src/server/projects/projects.test.ts",
+                  "src/server/settings/AppSettings.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-10 12:09:48",
+                "ts": 1796872188.118888,
+                "cmd": "bunx vitest run --project dom src/client/views/settings/ui/SettingsWindow.test.tsx",
+                "files": [
+                  "src/client/views/settings/ui/SettingsWindow.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 12:10:09",
+                "ts": 1796872209.352792,
+                "cmd": "bunx vitest run --project dom src/client/views/settings/ui/SettingsWindow.test.tsx",
+                "files": [
+                  "src/client/views/settings/ui/SettingsWindow.test.tsx"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-10 12:11:13",
+                "ts": 1796872273.698393,
+                "cmd": "bunx vitest run --project node src/client/widgets/agent-card/model/headerChips.test.ts",
+                "files": [
+                  "src/client/widgets/agent-card/model/headerChips.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 12:11:22",
+                "ts": 1796872282.9125462,
+                "cmd": "bunx vitest run --project node src/client/widgets/agent-card/model/headerChips.test.ts",
+                "files": [
+                  "src/client/widgets/agent-card/model/headerChips.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "intent": [
+    {
+      "text": "세션 머리 줄의 Jira 칩을 누르면 그 프로젝트의 Jira 이슈가 열린다. 주소를 모르는 회사 Jira로 잘못 가지 않는다.",
+      "state": "confirmed",
+      "basis": "대화 12/10 · [[R1-Q1]] [[R1-Q2]] [[R1-Q3]]"
+    }
+  ]
+}

@@ -88,7 +88,6 @@ export class JiraInfo {
   private readonly warn: ReportFn;
   private readonly statuses: LRUCache<string, { status: string | null }>;
   private site: Promise<string | null> | null = null;
-  private resolvedSite: string | null = null;
   private forced = new Set<string>();
 
   constructor(options: JiraInfoOptions) {
@@ -103,14 +102,15 @@ export class JiraInfo {
     });
   }
 
-  /** Synchronous like `GitInfo.getPullRequest`: returns the cached value and refreshes in the background. */
-  getIssue(branch: string | null): JiraIssueInfo {
+  /**
+   * Synchronous like `GitInfo.getPullRequest`: returns the cached value and refreshes in the background.
+   * `site` is the project's or the app's Jira site; without one the issue has no link.
+   */
+  getIssue(branch: string | null, site: string | null): JiraIssueInfo {
     const key = issueKeyOfBranch(branch);
     if (!key) return { kind: "not-applicable" };
-    void this.siteUrl();
     const forceRefresh = this.forced.delete(key);
     this.statuses.fetch(key, { forceRefresh }).catch((error: unknown) => this.warn("jira", error, { key }));
-    const site = this.resolvedSite;
     const url = site ? `${site}/browse/${key}` : null;
     const cached = this.statuses.get(key);
     if (!cached) return { kind: "loading", key, url };
@@ -142,16 +142,13 @@ export class JiraInfo {
 
   /** Cached status for an issue key, refreshing in the background; null while loading or unknown. */
   statusOf(key: string): string | null {
-    const issue = this.getIssue(key);
+    const issue = this.getIssue(key, null);
     return issue.kind === "found" ? issue.status : null;
   }
 
   siteUrl(): Promise<string | null> {
     this.site ??= this.execFile("acli", ["jira", "auth", "status"], { timeout: 10_000 }).then(
-      ({ stdout }) => {
-        this.resolvedSite = siteOfAuthStatus(stdout);
-        return this.resolvedSite;
-      },
+      ({ stdout }) => siteOfAuthStatus(stdout),
       (error: unknown) => {
         this.warn("jira", error, { step: "acli jira auth status" });
         this.site = null;

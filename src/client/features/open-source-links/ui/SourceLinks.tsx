@@ -68,7 +68,7 @@ export function SourceLinks({ agent, worktree, onAction }: SourceLinksProps) {
             {body}
           </button>
         ) : (
-          <span key={`${link.kind}:${link.label}`} data-source-link={link.kind} title="Jira 주소를 몰라 열 수 없어요" className={`${CHIP} text-muted`}>
+          <span key={`${link.kind}:${link.label}`} data-source-link={link.kind} title="Jira 주소를 몰라 열 수 없어요. 설정 창에서 Jira 기본 주소를 넣으면 열려요" className={`${CHIP} text-muted`}>
             {body}
           </span>
         );

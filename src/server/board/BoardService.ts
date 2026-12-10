@@ -35,6 +35,8 @@ export interface BoardServiceOptions {
     git: Pick<GitInfo, "getPullRequest" | "detectMode">;
     jira: Pick<JiraInfo, "getIssue">;
   };
+  /** The default Jira site from the app's settings, for projects that set none of their own. */
+  jiraSite: () => Promise<string | null>;
   sessions: BoardSessionPort;
   fs: FileSystemPort;
   warn: ReportFn;
@@ -64,7 +66,7 @@ export class BoardService {
   async load(): Promise<BoardSnapshot> {
     const { workflow, warn } = this.options;
     await this.options.prepare();
-    const [registered, meta, runnerSessions, bookmarks, aliases] = await Promise.all([
+    const [registered, meta, runnerSessions, bookmarks, aliases, defaultJiraSite] = await Promise.all([
       this.options.projects(),
       this.options.meta(),
       this.options.runnerSessions().catch((error: unknown) => {
@@ -78,6 +80,10 @@ export class BoardService {
       this.options.terminalAliases().catch((error: unknown) => {
         warn("board", error, { step: "terminal aliases" });
         return new Map<string, string>();
+      }),
+      this.options.jiraSite().catch((error: unknown) => {
+        warn("board", error, { step: "jira site" });
+        return null;
       }),
     ]);
 
@@ -115,7 +121,10 @@ export class BoardService {
         livePaths,
         flow,
         pullRequest: workflow.git.getPullRequest(worktree.path, worktree.branch),
-        jira: workflow.jira.getIssue(issueKeyOfBranch(worktree.branch) ? worktree.branch : (worktree.meta.reference ?? null)),
+        jira: workflow.jira.getIssue(
+          issueKeyOfBranch(worktree.branch) ? worktree.branch : (worktree.meta.reference ?? null),
+          worktree.project.jira?.site ?? defaultJiraSite,
+        ),
         lastActivityAt: own.length > 0 ? Math.max(...own.map((session) => session.updatedAt)) : null,
       });
       const agents = await mapSequential(

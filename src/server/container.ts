@@ -10,7 +10,8 @@ type IntentDiffServices = ReturnType<typeof createIntentDiffServices>;
 import { BoardService } from "./board/BoardService";
 import { listWorktrees } from "./projects/gitWorktrees";
 import { OrcaImport } from "./projects/importFromOrca";
-import { ORCA_BIN, PROJECTS_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTREE_META_FILE } from "./projects/paths";
+import { ORCA_BIN, PROJECTS_FILE, SETTINGS_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTREE_META_FILE } from "./projects/paths";
+import { AppSettings } from "./settings/AppSettings";
 import { TokenLedger } from "./tokens/TokenLedger";
 import { createTokenService, type TokenService } from "./tokens/recordCloses";
 import { TerminalAliases } from "./runner/TerminalAliases";
@@ -98,6 +99,7 @@ export interface Services {
     read: (terminalHandle: string) => Promise<{ recording: boolean; transcript: string }>;
   };
   projects: ProjectRegistry;
+  settings: AppSettings;
   worktreeMeta: WorktreeMeta;
   worktrees: WorktreeActions;
   worktreeWizard: WorktreeWizardServices;
@@ -161,6 +163,7 @@ function createServices(): Services {
     type: (handle, text) => runner.input(handle, { text, raw: true }),
   };
   const projects = new ProjectRegistry(PROJECTS_FILE, warn);
+  const settings = new AppSettings(SETTINGS_FILE, warn);
   const worktreeMeta = new WorktreeMeta(WORKTREE_META_FILE, warn);
   const terminalAliases = new TerminalAliases(TERMINAL_ALIAS_FILE, warn);
   const orcaImport = new OrcaImport({ bin: ORCA_BIN, execFile: nodeExecFile, projects, meta: worktreeMeta, warn });
@@ -194,6 +197,7 @@ function createServices(): Services {
       return sessions.map((session) => ({ ...session, conversationId: session.conversationId ?? live.get(session.id) ?? null }));
     },
     workflow,
+    jiraSite: async () => (await settings.read()).jira.site,
     sessions: {
       transcriptOf: (cwd, sessionId) => sessionTranscripts.read(cwd, sessionId),
       sessionRefOf: (file, size) => sessionTitles.refOf(file, size),
@@ -227,6 +231,7 @@ function createServices(): Services {
     runner,
     voice: withDictation(createVoice(voiceTerminal, { mode: () => readVoiceMode(CLAUDE_SETTINGS_FILE) }), () => runner.ensureDictation()),
     projects,
+    settings,
     worktreeMeta,
     worktrees,
     worktreeWizard: createWorktreeWizardServices(),

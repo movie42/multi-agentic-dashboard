@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { projectCommandSchema, type ProjectCommand } from "@/common/appStatus/types";
+import { jiraSiteSchema } from "@/common/settings/schema";
 import type { Report } from "@/server/shared/fallback";
 import { JsonFile } from "@/server/shared/JsonFile";
 import { isMissingPath } from "@/server/shared/ports";
@@ -14,11 +15,19 @@ export interface Project {
   name: string;
   kind: ProjectKind;
   commands?: ProjectCommand[];
+  /** Written by hand in projects.json: the Jira site this project's issue keys open on. */
+  jira?: { site: string };
 }
 
 const projectsFileSchema = z.object({
   projects: z.array(
-    z.object({ path: z.string(), name: z.string(), kind: z.enum(["git", "folder"]), commands: z.array(projectCommandSchema).optional() }),
+    z.object({
+      path: z.string(),
+      name: z.string(),
+      kind: z.enum(["git", "folder"]),
+      commands: z.array(projectCommandSchema).optional(),
+      jira: z.object({ site: jiraSiteSchema }).optional(),
+    }),
   ),
 });
 
@@ -65,8 +74,10 @@ export class ProjectRegistry {
   async replaceAll(projects: Project[]): Promise<void> {
     await this.file.update((current) => ({
       projects: withUniqueNames(projects).map((project) => {
-        const commands = project.commands ?? current.projects.find((saved) => saved.path === project.path)?.commands;
-        return commands ? { ...project, commands } : project;
+        const saved = current.projects.find((entry) => entry.path === project.path);
+        const commands = project.commands ?? saved?.commands;
+        const jira = project.jira ?? saved?.jira;
+        return { ...project, ...(commands ? { commands } : {}), ...(jira ? { jira } : {}) };
       }),
     }));
   }

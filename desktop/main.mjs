@@ -120,6 +120,9 @@ function openHandler({ url }) {
   if (pathname === "/graph") {
     return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, width: 1440, height: 960, title: "깃 그래프" } };
   }
+  if (pathname === "/settings") {
+    return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, width: 900, height: 720, title: "설정" } };
+  }
   if (pathname === "/runner") {
     return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, width: 1440, height: 960, title: "세션 러너" } };
   }

@@ -7,6 +7,7 @@ import type { PullRequestInfo, WorkflowStep } from "@/common/workflow/types";
 import { ASK_USER_QUESTION } from "@/common/runner/questions";
 import { formatElapsed } from "@/client/shared/lib/format";
 import { useCardView, type CardView } from "../model/cardViewStore";
+import { showsWorktreeName } from "../model/headerChips";
 import { consumeJump, useJumpRequest } from "../model/jumpRequestStore";
 import { followJumpTarget } from "../lib/jumpTarget";
 import { TurnList } from "./ConversationHistory";
@@ -231,7 +232,7 @@ export function AgentCardView({
   const openUrl = (target: string) => onAction({ type: "open-artifact", target });
   const pullRequests = collectPullRequests(agent, worktree?.pullRequest ?? null);
   const files = agent.artifacts.filter((artifact) => artifact.kind !== "pr");
-  const showWorktree = agent.worktreeName !== agent.branch;
+  const showWorktree = showsWorktreeName(agent, worktree);
   const look = SURFACE[chatLayout === "page" && surface === "card" ? "page" : surface];
   const hasComposer = Boolean(terminalHandle) && !isShell;
   const fallbackTitle = agent.prompt?.replace(/\s+/g, " ").slice(0, 80) ?? (agent.agentType === "shell" ? "터미널" : "제목 없음");
