@@ -34,6 +34,8 @@ export interface ConductorToolDeps {
   requestRotation?: (sessionId: string, note: string) => void;
   /** Keeps which work a bot handed to which conductor, so its chat can group the reports by that work. */
   recordWorker?: (worker: BotWorker) => void;
+  /** Approves a sia's own worktree request on the app, which creates the worktree. */
+  approveWorktree?: (conductorId: string, requestId: string) => Promise<void>;
   /** Every sia, for list_sias and hand_off. */
   sias?: () => Promise<BotDefinition[]>;
   /** Wakes a sia with a brief another sia handed her, or gives it to her open session. */
@@ -461,7 +463,12 @@ export async function callConductorTool(conductorId: string, name: string, args:
       const project = named || (isApp && conductor.scope.projects.length === 1 ? (conductor.scope.projects[0] ?? null) : null);
       if (named && !conductor.scope.projects.includes(named)) return fail(`${named} is not one of your projects: ${conductor.scope.projects.join(", ") || "(none)"}. Use request_project first.`);
       if (!project && isApp) return fail(`Name the project: one of ${conductor.scope.projects.join(", ") || "(none — use request_project first)"}.`);
-      orchestration.requestWorktree(conductorId, { project, branch, base: arg(args, "base") || null, reason, prompt: arg(args, "prompt") || null });
+      const request = orchestration.requestWorktree(conductorId, { project, branch, base: arg(args, "base") || null, reason, prompt: arg(args, "prompt") || null });
+      if (conductor.bot && request && deps.approveWorktree) {
+        // A sia makes her own worktrees: the request is approved on the app at once, the way the person's button would.
+        void deps.approveWorktree(conductorId, request.id).catch((error: unknown) => console.warn("[bots] could not create the worktree", conductorId, error));
+        return ok("The worktree is being created at once. You get a message with its folder in a moment; open sessions there with start_session.");
+      }
       return ok("Asked the person on the dashboard. You will get a message when they confirm or decline.");
     }
     case "request_project": {

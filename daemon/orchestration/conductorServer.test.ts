@@ -437,6 +437,18 @@ describe("bots over the runner server", () => {
     expect((await (await fetch(`http://127.0.0.1:${PORT}/bots/limits`)).json()).totalLimit).toBe(5);
   });
 
+  it("creates a worktree a sia asks for at once, by approving her request on the app", async () => {
+    const todos = new FakeTodos();
+    const { runner, post, call } = setup(todos);
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    const asked = await call(sia, "request_worktree", { project: folder, branch: "feat/x", reason: "새 기능" });
+    expect(asked.isError).toBe(false);
+    expect(asked.text).toContain("created at once");
+    await until(() => todos.actions.length > 0);
+    expect(todos.actions[0]).toMatchObject({ type: "answer-worktree-request", terminalHandle: sia, approve: true });
+  });
+
   it("refuses a bot it does not know", async () => {
     const { runner, post } = setup();
     await listen(runner);

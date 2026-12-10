@@ -265,6 +265,10 @@ export function createRunnerServer({
   };
   toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
   toolDeps.sias = () => bots.list();
+  if (todos) {
+    const app = todos;
+    toolDeps.approveWorktree = (conductorId, requestId) => app.action({ type: "answer-worktree-request", terminalHandle: conductorId, requestId, approve: true });
+  }
   toolDeps.handoffHops = new Map();
   toolDeps.handOff = async (bot, text) => {
     await waker.wake(bot, { prompt: text, projects: bot.scopeProjects, knownProjects: bot.scopeProjects });

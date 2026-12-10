@@ -42,6 +42,16 @@ describe("bot home", () => {
     expect(role).toContain("start_terminal");
   });
 
+  it("makes directing sessions her main job: a worktree made at once, several sessions in it, terminals for long commands", async () => {
+    const home = path.join(await mkdtemp(path.join(tmpdir(), "bot-")), "sia");
+    const role = await botRole(defaultSia(0), home);
+    expect(role).toContain("Your main job is to direct sessions");
+    expect(role).toContain("request_worktree");
+    expect(role).toContain("created at once");
+    expect(role).toContain("several sessions");
+    expect(role).toContain("You may do small things yourself");
+  });
+
   it("builds the rules from this sia's role, scope and the other sias, without sitting above every conductor", async () => {
     const home = path.join(await mkdtemp(path.join(tmpdir(), "bot-")), "compose");
     const compose = { ...defaultSia(0), id: "compose", name: "컴포즈", isDefault: false, role: "컴포즈 구현 카드를 맡아요", scopeProjects: ["/code/compose"] };
