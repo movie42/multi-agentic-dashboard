@@ -87,7 +87,7 @@ export function GraphToolbar({ scope, worktrees, connecting, showAllLinks, canGr
                 onClick={() => setLaunch(mode)}
                 className="rounded-full px-3 py-1 leading-none text-muted aria-pressed:bg-fg aria-pressed:text-bg"
               >
-                {mode === "session" ? "새 세션" : "지휘자로 시작"}
+                {mode === "session" ? "새 세션" : "시아로 시작"}
               </button>
             ))}
           </div>

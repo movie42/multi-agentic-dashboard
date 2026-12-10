@@ -981,8 +981,8 @@
       ]
     },
     "tasks": {
-      "status": "ask",
-      "summary": "계획 승인 대기 · 8단계",
+      "status": "now",
+      "summary": "구현 중",
       "conclusion": [
         "[[P1]]은 화면 글자만 바꿔서 먼저 따로 머지해요.",
         "[[P2]]와 [[P3]]은 시아 정의 · 이전 · 지시문을 바꿔요. [[P3]]의 기억 나누기는 [[R1-Q3]], 기본 시아 문장은 [[R1-Q2]]로 정해졌어요.",
@@ -1004,13 +1004,13 @@
               "‘지휘자로 시작’ 전환이 ‘시아로 시작’이다",
               "하위 세션 탭의 첫 탭 이름이 시아다"
             ],
-            "file": "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+            "file": "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
           },
           "items": [
             {
               "id": "P1-1",
               "title": "탭 · 버튼 · 카드 문구의 ‘sia’와 ‘지휘자’를 ‘시아’로",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1029,8 +1029,13 @@
             {
               "id": "P1-V",
               "title": "검증: <code>bun run typecheck</code> · <code>bun test</code> 통과, 캔버스에서 문구 확인",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1602 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -1445,7 +1450,34 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-10 15:04:33",
+                "ts": 1796882673.697838,
+                "cmd": "bunx vitest run --project dom src/client/widgets/session-tabs/ui/SessionTabs.test.tsx src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                "files": [
+                  "src/client/widgets/session-tabs/ui/SessionTabs.test.tsx",
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:05:06",
+                "ts": 1796882706.783791,
+                "cmd": "bunx vitest run --project dom src/client/widgets/session-tabs/ui/SessionTabs.test.tsx src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                "files": [
+                  "src/client/widgets/session-tabs/ui/SessionTabs.test.tsx",
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "intent": [

@@ -119,7 +119,7 @@ describe("ProjectCanvas", () => {
       agentCard({ id: "c", worktreeId: "/p/shop", title: "코디네이터", orchestration: { conductor, parentId: null, links: [link("delegate", "c", "w")] } }),
       agentCard({ id: "w", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "일꾼", orchestration: { conductor: null, parentId: "c", links: [link("report", "w", "c")] } }),
     ]);
-    expect(screen.getByText(/지휘자 · 프로젝트/)).toBeTruthy();
+    expect(screen.getByText(/시아 · 프로젝트/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "맡김" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "보고" })).toBeTruthy();
 
@@ -464,7 +464,7 @@ describe("ProjectCanvas", () => {
     );
     fireEvent.contextMenu(document.querySelectorAll("[data-cluster]")[1]!, { clientX: 20, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /^만들기/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "지휘자" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "시아" }));
     expect(screen.getByText(/이 워크트리와 하위 워크트리/)).toBeTruthy();
     expect(onOpenWorktree).not.toHaveBeenCalled();
   });
@@ -482,7 +482,7 @@ describe("ProjectCanvas", () => {
       agentCard({ id: "x", repo: "web", worktreeId: "/p/web", title: "웹 일꾼" }),
     ];
     renderCanvas(here, undefined, { everyAgent, onOpenElsewhere });
-    expect(screen.getByText("앱 지휘자 ·")).toBeTruthy();
+    expect(screen.getByText("앱 시아 ·")).toBeTruthy();
     expect(screen.getByText("앱 코디")).toBeTruthy();
     expect(screen.queryByText("웹 일꾼")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "일꾼 1" }));

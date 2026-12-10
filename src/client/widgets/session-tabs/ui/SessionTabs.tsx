@@ -376,7 +376,7 @@ export function SessionTabs({
             <ul role="tablist" aria-label="하위 세션" className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto">
               <SessionTab
                 agent={selected}
-                label="지휘자"
+                label="시아"
                 selected={selectedWorker === null}
                 needsMe={needsMeIds.has(selected.id)}
                 onSelect={() => selectWorker(null)}

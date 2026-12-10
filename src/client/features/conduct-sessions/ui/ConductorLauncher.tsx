@@ -56,7 +56,7 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] bg-tint p-3">
       <p className="text-[14px] font-bold">
-        지휘자 시작 <span className="font-normal text-muted">· {SCOPE_LABEL[scope]} ({scopeName})</span>
+        시아 시작 <span className="font-normal text-muted">· {SCOPE_LABEL[scope]} ({scopeName})</span>
       </p>
       <div className="flex items-end gap-1.5">
       <textarea
@@ -64,12 +64,12 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
         autoFocus
         value={prompt}
         onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setPrompt(event.target.value)}
-        placeholder="지휘자에게 맡길 일 · 지휘자가 일을 나눠 워크트리 세션들에 맡기고 보고를 받아요"
+        placeholder="시아에게 맡길 일 · 시아가 일을 나눠 워크트리 세션들에 맡기고 보고를 받아요"
         className="field-sizing-content max-h-40 min-h-12 min-w-0 flex-1 resize-none rounded-[8px] bg-bg px-3 py-2 text-[14px] leading-relaxed outline-none placeholder:text-muted"
       />
         <DictationButton onText={(text) => setPrompt((current) => appendDictation(current, text))} className="mb-1" />
       </div>
-      <p className="text-[12px] text-muted">지휘자가 연 세션은 권한 확인 없이 일하고, 턴이 끝날 때마다 지휘자에게 보고해요.</p>
+      <p className="text-[12px] text-muted">시아가 연 세션은 권한 확인 없이 일하고, 턴이 끝날 때마다 시아에게 보고해요.</p>
       {choices.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="mr-1 text-muted">{scope === "app" ? "맡길 프로젝트" : "함께 맡길 프로젝트"}</span>
@@ -85,7 +85,7 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
               {choice.repo}
             </button>
           ))}
-          <span className="text-muted">· 실행 중에 더 필요하면 지휘자가 물어봐요</span>
+          <span className="text-muted">· 실행 중에 더 필요하면 시아가 물어봐요</span>
         </div>
       )}
       <div className="flex gap-2">
@@ -96,7 +96,7 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
           className="inline-flex items-center gap-1.5 rounded-full bg-fg px-3.5 py-1.5 text-[13px] leading-5 font-semibold text-bg hover:opacity-85 disabled:opacity-30"
         >
           {sending && <Spinner />}
-          {sending ? "시작하는 중" : "지휘자 시작"}
+          {sending ? "시작하는 중" : "시아 시작"}
         </button>
         <button
           type="button"

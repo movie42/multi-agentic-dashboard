@@ -53,7 +53,7 @@ function WorktreeRequestRow({ terminalHandle, request }: WorktreeRequestRowProps
   return (
     <div className="flex flex-col gap-2 rounded-[10px] bg-bg p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]">
       <p className="text-[14px] font-bold">
-        지휘자가 새 워크트리를 만들려고 해요{request.project && <span className="font-normal text-muted"> · {folderName(request.project)} 프로젝트</span>}
+        시아가 새 워크트리를 만들려고 해요{request.project && <span className="font-normal text-muted"> · {folderName(request.project)} 프로젝트</span>}
       </p>
       <p className="text-[13px]">
         <code className="font-mono">{request.branch}</code>
@@ -88,7 +88,7 @@ function ProjectRequestRow({ terminalHandle, request }: ProjectRequestRowProps) 
   const locked = pending || result.kind === "done";
   return (
     <div className="flex flex-col gap-2 rounded-[10px] bg-bg p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]">
-      <p className="text-[14px] font-bold">지휘자가 다른 프로젝트에도 세션을 열려고 해요</p>
+      <p className="text-[14px] font-bold">시아가 다른 프로젝트에도 세션을 열려고 해요</p>
       <p className="text-[13px]">
         <span className="font-semibold">{folderName(request.path)}</span> <code className="font-mono text-[12px] text-muted">{request.path}</code> — {request.reason}
       </p>
@@ -166,7 +166,7 @@ export function OrchestrationPanel({ agentId, terminalHandle, worktreePath, orch
     <div className="flex flex-col gap-2">
       {conductor && (
         <p className="text-[12px] text-muted">
-          {conductor.bot ? `최상위 · 지휘자에게 일을 맡겨요 (${reachOf(conductor)})` : `지휘자 · ${SCOPE_LABEL[conductor.scope.kind]} (${reachOf(conductor)})`}
+          {conductor.bot ? `최상위 · 시아에게 일을 맡겨요 (${reachOf(conductor)})` : `시아 · ${SCOPE_LABEL[conductor.scope.kind]} (${reachOf(conductor)})`}
         </p>
       )}
       {conductor && <ConductorWorkers conductorId={agentId} addIn={conductor.bot ? null : worktreePath} />}

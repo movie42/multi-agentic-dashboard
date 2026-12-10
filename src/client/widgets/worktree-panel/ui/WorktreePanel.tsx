@@ -164,7 +164,7 @@ export function WorktreePanel({
     {
       key: "conductor",
       section: "create",
-      label: "지휘자",
+      label: "시아",
       description: "이 워크트리와 하위 워크트리에 일을 나눠 맡기는 세션을 띄워요",
       run: () => setLaunchingConductor(true),
     },

@@ -21,7 +21,7 @@ interface OpenSectionProps {
 const KINDS: { kind: OpenKind; label: string; key: string; code: string; icon: React.ReactNode }[] = [
   { kind: "session", label: "새 세션", key: "N", code: "KeyN", icon: ACTION_ICONS.session },
   { kind: "terminal", label: "터미널", key: "T", code: "KeyT", icon: ACTION_ICONS.terminal },
-  { kind: "conductor", label: "지휘자", key: "C", code: "KeyC", icon: ACTION_ICONS.conductor },
+  { kind: "conductor", label: "시아", key: "C", code: "KeyC", icon: ACTION_ICONS.conductor },
 ];
 
 function isTyping(target: EventTarget | null): boolean {

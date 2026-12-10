@@ -321,7 +321,7 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
         ],
         create: [
           { label: "새 세션", run: () => void onAction({ type: "launch-agent", worktreePath: worktree.path, prompt: "" }) },
-          { label: "지휘자", run: () => context.onLaunchConductor(worktree.worktreeId) },
+          { label: "시아", run: () => context.onLaunchConductor(worktree.worktreeId) },
           { label: "템플릿 펼치기", run: context.onExpandTemplate },
           { label: "여기서 워크트리 만들기", run: () => inPanel("worktree") },
         ],

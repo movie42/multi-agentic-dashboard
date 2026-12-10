@@ -440,7 +440,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
     },
     { key: "sessions", label: "지난 세션", active: prefs.showingSessions, counts: noCounts, run: prefs.openSessions, openWindow: () => openPageWindow("sessions") },
     { key: "todo", label: "할일", active: prefs.showingTodo, counts: noCounts, run: prefs.openTodo, openWindow: () => openPageWindow("todo") },
-    { key: "bot", label: "sia", active: prefs.showingBot, counts: botCounts, run: prefs.openBot },
+    { key: "bot", label: "시아", active: prefs.showingBot, counts: botCounts, run: prefs.openBot },
     { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
   const siaFloating = siaOpen && !onCanvas && !prefs.showingBot;
@@ -545,7 +545,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="지휘자 열기"
+          aria-label="시아 열기"
           className="fixed inset-0 z-50 flex items-start justify-center bg-fg/20 px-4 pt-[12vh]"
           onMouseDown={() => setConductorIn(null)}
           onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
