@@ -2,7 +2,7 @@
   "id": "sia-chat-topics",
   "title": "시아 채팅에 주제 칩 · 주제별 걸러 보기 · 상단 검색",
   "type": "기능 개발",
-  "branch": "feat/sia-bot",
+  "branch": "feat/dashboard-integration",
   "links": [],
   "stages": {
     "grill": {

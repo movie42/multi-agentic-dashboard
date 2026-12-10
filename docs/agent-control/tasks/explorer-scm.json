@@ -2,7 +2,7 @@
   "id": "explorer-scm",
   "title": "워크트리 파일 탐색기와 깃 변경 보기",
   "type": "기능 개발",
-  "branch": "main",
+  "branch": "feat/dashboard-integration",
   "links": [],
   "stages": {
     "grill": {

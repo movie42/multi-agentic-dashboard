@@ -2,7 +2,7 @@
   "id": "sia-bot",
   "title": "봇 시아 — 바깥 변경을 할 일로 가져오고 에이전트에게 나누는 상주 봇",
   "type": "기능 개발",
-  "branch": "main",
+  "branch": "feat/dashboard-integration",
   "links": [
     {
       "label": "Orca Bots 문서",

@@ -2,7 +2,7 @@
   "id": "sia-multi",
   "title": "시아 여러 개 — 봇과 지휘자를 시아 하나로 합치기",
   "type": "기능 개발",
-  "branch": "feat/sia-multi",
+  "branch": "feat/dashboard-integration",
   "links": [
     {
       "label": "지휘자 지금 동작 정리",
