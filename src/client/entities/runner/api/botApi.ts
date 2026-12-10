@@ -131,3 +131,8 @@ export async function dispatchCard(id: string, cardId: string): Promise<string> 
   const body = await call(`/bots/${encodeURIComponent(id)}/dispatch`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
   return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
 }
+
+/** Wakes the bot to read its registered Slack channels now, and the person's DMs while its test switch is on. */
+export async function checkBotNow(id: string): Promise<void> {
+  await call(`/bots/${encodeURIComponent(id)}/check`, { method: "POST", headers: JSON_HEADERS, body: "{}" });
+}

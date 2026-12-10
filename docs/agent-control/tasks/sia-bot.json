@@ -1336,8 +1336,8 @@
       ]
     },
     "tasks": {
-      "status": "ask",
-      "summary": "P7 · P8 자동 검증 끝 · P11 남음",
+      "status": "done",
+      "summary": "구현 완료 · 데몬 재시작 뒤 사람 확인",
       "conclusion": [
         "계획은 2026-11-30 \"구현 진행해줘\"로 승인됐어요.",
         "Phase 1 끝: 상태마다 고른 색이 카드 바탕과 상태 칩에 입혀지고, 카드 왼쪽 띠가 내 차례(주황) · 작업 중(파랑) · 오래 변화 없음(회색)을 보여 줘요. 색을 저장하지 않았던 보드는 처음 회색 · 가운데 파랑 · 끝 초록으로 읽어요.",
@@ -2290,7 +2290,7 @@
             {
               "id": "P11-1",
               "title": "등록 채널을 읽는 ‘지금 확인’과 시험용 DM 읽기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -2301,23 +2301,33 @@
                   "[[R7-Q2]]"
                 ],
                 [
-                  "파일",
-                  "<code>daemon/bots/</code> · 봇 설정의 감시 목록 <code>src/common/bots/types.ts</code>의 <code>watch</code>"
-                ],
-                [
                   "결정",
                   "[[R8-Q2]]"
                 ],
                 [
                   "결정",
                   "시작하면 claude.ai Slack 커넥터가 개인 DM을 읽는지 먼저 확인해요. 못 읽으면 시험용 DM은 빼고 채널만 만들어요"
+                ],
+                [
+                  "파일",
+                  "<code>daemon/bots/slackCheck.ts</code> · <code>daemon/server.ts</code>의 <code>POST /bots/:id/check</code> · <code>BotSettings.tsx</code> · <code>src/common/bots/types.ts</code>의 <code>readDms</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>slackCheck.test.ts</code> · <code>conductorServer.test.ts</code> · <code>BotSettings.test.tsx</code>"
                 ]
               ]
             },
             {
               "id": "P11-V",
               "title": "검증: test · tsc · lint 통과, ‘지금 확인’으로 채널 글이 제안에 들어오고 시험용 DM도 읽히는지 확인",
-              "done": false
+              "done": false,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1602 통과 · tsc · lint 오류 0. claude.ai Slack 커넥터가 개인 DM을 읽는지는 데몬을 다시 켠 뒤 시아 설정에서 스위치를 켜고 지금 확인을 눌러 봐야 알아요"
+                ]
+              ]
             }
           ]
         }
@@ -2341,6 +2351,24 @@
                 "cmd": "bunx vitest run --project dom src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx",
                 "files": [
                   "src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx"
+                ]
+              }
+            },
+            "P11": {
+              "red": {
+                "at": "2026-12-10 15:02:44",
+                "ts": 1796882564.4078221,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotSettings.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotSettings.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:03:14",
+                "ts": 1796882594.488723,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotSettings.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotSettings.test.tsx"
                 ]
               }
             }

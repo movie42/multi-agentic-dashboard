@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { BotDefinition } from "@/common/bots/types";
+import { checkBotNow } from "@/client/entities/runner";
 import { errorMessage } from "@/client/shared/model/errorMessage";
+import { toastError, useToastStore } from "@/client/shared/model/toastStore";
 import { PendingButton } from "@/client/shared/ui/PendingButton";
 import { AssignmentEditor } from "./AssignmentEditor";
 import { WatchList, type WatchProject } from "./WatchList";
@@ -24,6 +26,7 @@ function wholeNumber(text: string): number | null {
 export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
   const [workerLimit, setWorkerLimit] = useState(String(bot.workerLimit));
   const [watch, setWatch] = useState(bot.watch);
+  const [readDms, setReadDms] = useState(bot.readDms);
   const [assignments, setAssignments] = useState(bot.assignments);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -37,12 +40,22 @@ export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
         ...bot,
         workerLimit: limit,
         watch,
+        readDms,
         assignments,
       });
       setSavedAt(Date.now());
     } catch (failure) {
       setError(errorMessage(failure));
       throw failure;
+    }
+  };
+
+  const handleCheckNow = async () => {
+    try {
+      await checkBotNow(bot.id);
+      useToastStore.getState().show(`${bot.name}가 Slack을 읽기 시작했어요`);
+    } catch (failure) {
+      toastError("bot-check", failure, { botId: bot.id });
     }
   };
 
@@ -61,6 +74,16 @@ export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
         </label>
       </div>
       <WatchList watch={watch} projects={projects} onChange={setWatch} />
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={readDms} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setReadDms(event.target.checked)} />
+          내 DM도 읽기 (시험용)
+        </label>
+        <PendingButton onRun={handleCheckNow} pendingLabel="깨우는 중" className="rounded-full bg-tint px-4 py-1.5 text-[13px] leading-none font-semibold hover:opacity-85">
+          지금 확인
+        </PendingButton>
+        <span className="text-[12px] text-muted">감시 목록의 Slack 채널을 지금 읽어요. 저장한 설정으로 읽어요.</span>
+      </div>
       <AssignmentEditor assignments={assignments} onChange={setAssignments} />
       <div className="flex items-center gap-3">
         <PendingButton

@@ -341,6 +341,14 @@ describe("bots over the runner server", () => {
     }
   });
 
+  it("wakes sia to read Slack when the person presses 'check now'", async () => {
+    const { runner, post, commands } = setup();
+    await listen(runner);
+    expect((await post("/bots/sia/check", {})).status).toBe(200);
+    expect(commands.some((command) => command.prompt?.includes("'check now'"))).toBe(true);
+    expect((await post("/bots/nobody/check", {})).status).toBe(404);
+  });
+
   it("refuses a bot it does not know", async () => {
     const { runner, post } = setup();
     await listen(runner);

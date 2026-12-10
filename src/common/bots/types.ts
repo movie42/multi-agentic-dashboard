@@ -17,6 +17,8 @@ export interface BotDefinition {
   /** How many workers it keeps open at once. */
   workerLimit: number;
   watch: BotWatch[];
+  /** Test switch: 'check now' also reads the person's own Slack DMs. */
+  readDms: boolean;
   assignments: AssignmentTable;
   createdAt: number;
   updatedAt: number;
@@ -32,6 +34,7 @@ export function defaultSia(now: number): BotDefinition {
     name: "sia",
     workerLimit: 3,
     watch: [],
+    readDms: false,
     assignments: DEFAULT_ASSIGNMENTS,
     createdAt: now,
     updatedAt: now,
@@ -86,6 +89,7 @@ export function botOf(value: unknown): BotDefinition | null {
     name: name.trim(),
     workerLimit,
     watch: watchOf(raw.watch),
+    readDms: raw.readDms === true,
     assignments: assignmentsOf(raw.assignments),
     createdAt: typeof createdAt === "number" ? createdAt : 0,
     updatedAt: typeof updatedAt === "number" ? updatedAt : 0,

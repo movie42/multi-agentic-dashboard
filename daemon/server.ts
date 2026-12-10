@@ -19,6 +19,7 @@ import { lastAnswerOf } from "./orchestration/lastAnswer.ts";
 import { waitingText, type Orchestration } from "./orchestration/Orchestration.ts";
 import { handleJudgeMessage } from "./templates/judgeMcp.ts";
 import { withUiTool } from "./ui/uiMcp.ts";
+import { slackCheckPrompt } from "./bots/slackCheck.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
@@ -92,6 +93,7 @@ const RUN_PATH = /^\/runs\/([^/]+)$/;
 const RUN_ACTION_PATH = /^\/runs\/([^/]+)\/(start|continue|retry|stop)$/;
 const BOT_WAKE_PATH = /^\/bots\/([^/]+)\/wake$/;
 const BOT_DISPATCH_PATH = /^\/bots\/([^/]+)\/dispatch$/;
+const BOT_CHECK_PATH = /^\/bots\/([^/]+)\/check$/;
 const BOT_THREAD_PATH = /^\/bots\/([^/]+)\/thread$/;
 const BOT_ASKS_PATH = /^\/bots\/([^/]+)\/asks$/;
 const BOT_WORKERS_PATH = /^\/bots\/([^/]+)\/workers$/;
@@ -529,6 +531,19 @@ export function createRunnerServer({
           projects: absoluteFolders(field(body, "projects")),
           knownProjects: absoluteFolders(field(body, "knownProjects")),
         });
+        respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
+        return;
+      }
+
+      const botCheck = BOT_CHECK_PATH.exec(url.pathname);
+      if (botCheck && request.method === "POST") {
+        const bot = await bots.get(decodeURIComponent(botCheck[1] ?? ""));
+        if (!bot) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        const projects = bot.watch.map((watch) => watch.project);
+        const session = await waker.wake(bot, { prompt: slackCheckPrompt(bot, Date.now()), projects, knownProjects: projects });
         respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
         return;
       }
