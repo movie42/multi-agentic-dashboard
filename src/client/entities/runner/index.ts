@@ -1,8 +1,27 @@
-export { closeSession, launchSession, terminalSocketUrl } from "./api/runnerApi";
+export { closeSession, launchSession, launchShell, terminalSocketUrl } from "./api/runnerApi";
 export { requestTerminal, useTerminalRequest } from "./model/terminalRequestStore";
 export { useRunnerSessions, type RunnerConnection } from "./model/useRunnerSessions";
 export { terminalScreenKey, useTerminalScreen } from "./model/useTerminalScreen";
+export {
+  closePane,
+  keepSessions,
+  moveFocus,
+  newLayout,
+  paneRects,
+  resizeSplit,
+  sessionIdsOf,
+  splitFocused,
+  toggleZoom,
+  type DividerRect,
+  type FocusSide,
+  type PaneLayout,
+  type PaneRect,
+  type PaneTree,
+  type SplitDirection,
+} from "./lib/paneTree";
+export { terminalShortcutOf, type ShortcutKey, type TerminalShortcut } from "./lib/terminalShortcuts";
 export { RunnerTerminal } from "./ui/RunnerTerminal";
+export { TerminalPanes } from "./ui/TerminalPanes";
 export { TerminalTail } from "./ui/TerminalTail";
 export {
   askAboutPassage,

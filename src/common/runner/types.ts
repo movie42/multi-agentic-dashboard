@@ -64,6 +64,8 @@ export interface ShellState {
   lastExit: { command: string; code: number; at: number } | null;
   /** Ports the running command's processes listen on. */
   ports: number[];
+  /** The folder the shell is in now, reported at each prompt; absent before the first prompt and from older daemons. */
+  cwd?: string;
 }
 
 export type RunnerPermissionSuggestion = Record<string, unknown>;

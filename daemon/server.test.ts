@@ -5,7 +5,7 @@ import { TemplateRuns } from "./templates/TemplateRuns.ts";
 import { TemplateStore } from "./templates/TemplateStore.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { Orchestration } from "./orchestration/Orchestration.ts";
-import { createRunnerServer, type RunnerServer } from "./server.ts";
+import { createRunnerServer, launchRequestOf, type RunnerServer } from "./server.ts";
 import { SessionRegistry, type PtyProcess } from "./session/SessionRegistry.ts";
 import { Dictation } from "./session/Dictation.ts";
 
@@ -111,5 +111,15 @@ describe("runner server", () => {
       body: JSON.stringify({ requestId: "x", answer: { behavior: "allow", suggestionIndex: null } }),
     });
     expect(response.status).toBe(409);
+  });
+});
+
+describe("launchRequestOf", () => {
+  it("opens a shell asked for at ~ in the home folder", () => {
+    expect(launchRequestOf({ cwd: "~", kind: "shell" }, "/Users/me")?.cwd).toBe("/Users/me");
+  });
+
+  it("refuses a relative folder", () => {
+    expect(launchRequestOf({ cwd: "src", kind: "shell" }, "/Users/me")).toBeNull();
   });
 });

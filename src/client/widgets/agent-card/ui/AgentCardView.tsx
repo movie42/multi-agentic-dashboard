@@ -22,6 +22,7 @@ import { OrchestrationPanel } from "@/client/features/conduct-sessions";
 import { EffortPicker } from "@/client/features/choose-effort";
 import { ModelPicker } from "@/client/features/choose-model";
 import { AttachToTodo } from "@/client/features/attach-to-todo";
+import { ShellMultiplexer } from "@/client/features/shell-multiplexer";
 import { WatchTerminal } from "@/client/features/watch-terminal";
 import { BookmarkMemo, BookmarkStar, bookmarkTarget } from "@/client/features/bookmark-session";
 import { QuickReply } from "@/client/features/quick-reply";
@@ -460,12 +461,16 @@ export function AgentCardView({
       {view === "terminal" && terminalHandle && (
         <div className={terminalBoxClass(chatLayout, surface)}>
           <div className={chatLayout === "page" ? "absolute inset-0" : "h-full"}>
-            <RunnerTerminal
-              key={terminalHandle}
-              sessionId={terminalHandle}
-              cwd={agent.worktreePath}
-              onOpenLink={(target) => void openUrl(target)}
-            />
+            {isShell ? (
+              <ShellMultiplexer agent={agent} onAction={onAction} onOpenLink={(target) => void openUrl(target)} />
+            ) : (
+              <RunnerTerminal
+                key={terminalHandle}
+                sessionId={terminalHandle}
+                cwd={agent.worktreePath}
+                onOpenLink={(target) => void openUrl(target)}
+              />
+            )}
           </div>
         </div>
       )}

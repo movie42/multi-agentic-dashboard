@@ -14,4 +14,9 @@ describe("readShellMarks", () => {
     const second = readShellMarks(first.carry, "3;D;0\x07$ ");
     expect(second.marks).toEqual([{ kind: "end", code: 0 }]);
   });
+
+  it("reads the folder the shell is in", () => {
+    const { marks } = readShellMarks("", "\x1b]633;P;Cwd=/Users/me/my project\x07$ ");
+    expect(marks).toEqual([{ kind: "cwd", path: "/Users/me/my project" }]);
+  });
 });

@@ -5,7 +5,7 @@ import path from "node:path";
  * zsh reads its startup files from $ZDOTDIR. A shell session points ZDOTDIR at these files, which load
  * the person's own files from $AC_USER_ZDOTDIR first and then add two hooks that print OSC 633 marks
  * (the sequence VS Code's terminal uses): `C;<command line>` when a command starts and `D;<exit code>`
- * when the prompt comes back. Terminals ignore OSC sequences they do not know, so nothing shows on screen.
+ * when the prompt comes back, then `P;Cwd=<folder>` so a split pane can open where this shell is. Terminals ignore OSC sequences they do not know, so nothing shows on screen.
  */
 const SOURCE_USER = (file: string) => `if [[ -f "$AC_USER_ZDOTDIR/${file}" ]]; then
   __ac_zdotdir=$ZDOTDIR
@@ -27,6 +27,7 @@ __ac_precmd() {
     __ac_running=0
     printf '\\e]633;D;%s\\a' "$code"
   fi
+  printf '\\e]633;P;Cwd=%s\\a' "\${PWD//[[:cntrl:]]/}"
 }
 autoload -Uz add-zsh-hook
 add-zsh-hook preexec __ac_preexec
@@ -52,9 +53,10 @@ export function isZsh(shell: string): boolean {
   return path.basename(shell) === "zsh";
 }
 
-export type ShellMark = { kind: "ready" } | { kind: "start"; command: string } | { kind: "end"; code: number };
+export type ShellMark = { kind: "ready" } | { kind: "start"; command: string } | { kind: "end"; code: number } | { kind: "cwd"; path: string };
 
-const MARK = /\x1b\]633;([ACD])(?:;([^\x07]*))?\x07/g;
+const MARK = /\x1b\]633;([ACDP])(?:;([^\x07]*))?\x07/g;
+const CWD_PROPERTY = "Cwd=";
 const MARK_START = "\x1b]633;";
 const MAX_CARRY = 512;
 
@@ -64,6 +66,10 @@ export function readShellMarks(carry: string, data: string): { marks: ShellMark[
   const marks = [...text.matchAll(MARK)].flatMap((match): ShellMark[] => {
     if (match[1] === "A") return [{ kind: "ready" }];
     if (match[1] === "C") return [{ kind: "start", command: (match[2] ?? "").trim() }];
+    if (match[1] === "P") {
+      const property = match[2] ?? "";
+      return property.startsWith(CWD_PROPERTY) ? [{ kind: "cwd", path: property.slice(CWD_PROPERTY.length) }] : [];
+    }
     const code = Number(match[2]);
     return Number.isInteger(code) ? [{ kind: "end", code }] : [];
   });

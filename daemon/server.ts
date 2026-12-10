@@ -1,5 +1,6 @@
 import { mkdir, stat } from "node:fs/promises";
 import http from "node:http";
+import { homedir } from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { DaemonInfo } from "../src/common/appStatus/types.ts";
@@ -144,8 +145,10 @@ export function conductorLaunchOf(value: unknown): ConductorLaunch | null {
 /** A terminal title longer than this is cut, so a pasted paragraph never becomes a box title. */
 const MAX_TITLE = 120;
 
-function launchRequestOf(body: unknown): RunnerLaunchRequest | null {
-  const cwd = field(body, "cwd");
+export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchRequest | null {
+  const asked = field(body, "cwd");
+  // A page cannot know the home folder's path, so a terminal opened outside any project asks for "~".
+  const cwd = asked === "~" ? homeDir : asked;
   const prompt = field(body, "prompt");
   const resumeSessionId = field(body, "resumeSessionId");
   const kind = field(body, "kind");
@@ -401,7 +404,7 @@ export function createRunnerServer({
       }
 
       if (url.pathname === "/sessions" && request.method === "POST") {
-        const parsed = launchRequestOf(await readBody(request));
+        const parsed = launchRequestOf(await readBody(request), homedir());
         const appConductor = parsed?.conductor?.scope.kind === "app";
         if (appConductor) await mkdir(appConductorFolder, { recursive: true });
         const launch =

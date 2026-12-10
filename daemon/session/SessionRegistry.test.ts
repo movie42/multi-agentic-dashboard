@@ -94,6 +94,14 @@ describe("SessionRegistry", () => {
     expect(spawn).toHaveBeenCalledWith("zsh", [], expect.anything());
   });
 
+  it("follows the folder a shell moves to, keeping the folder it was opened in", () => {
+    const { registry, ptys } = setup();
+    registry.launch({ cwd: "/repo", kind: "shell" });
+    ptys[0]?.emitData("\x1b]633;P;Cwd=/repo/src\x07$ ");
+    expect(registry.get("s1")?.shell?.cwd).toBe("/repo/src");
+    expect(registry.get("s1")?.cwd).toBe("/repo");
+  });
+
   it("keeps the title a shell was opened with, and gives a Claude session none", () => {
     const { registry } = setup();
     expect(registry.launch({ cwd: "/repo", kind: "shell", title: "  결제 API 로그  " }).title).toBe("결제 API 로그");

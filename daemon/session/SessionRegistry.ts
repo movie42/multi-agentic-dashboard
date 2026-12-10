@@ -486,6 +486,7 @@ export class SessionRegistry {
       const shell = entry.session.shell;
       if (!shell) return;
       if (mark.kind === "ready") this.#updateShell(entry, { integrated: true });
+      else if (mark.kind === "cwd") this.#updateShell(entry, { integrated: true, cwd: mark.path });
       else if (mark.kind === "start") this.#updateShell(entry, { integrated: true, running: { command: mark.command, since: now }, ports: [] }, now);
       else {
         const command = shell.running?.command ?? shell.lastExit?.command ?? "";
