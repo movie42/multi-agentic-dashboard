@@ -13,6 +13,8 @@ interface BotSettingsProps {
   bot: BotDefinition;
   projects: WatchProject[];
   onSave: (bot: BotDefinition) => Promise<void>;
+  /** Left out for the default sia, who cannot be removed. */
+  onRemove?: () => Promise<void>;
 }
 
 const FIELD_LABEL = "text-[11px] font-semibold text-muted";
@@ -23,7 +25,7 @@ function wholeNumber(text: string): number | null {
   return text.trim() && Number.isInteger(value) ? value : null;
 }
 
-export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
+export function BotSettings({ bot, projects, onSave, onRemove }: BotSettingsProps) {
   const [workerLimit, setWorkerLimit] = useState(String(bot.workerLimit));
   const [watch, setWatch] = useState(bot.watch);
   const [readDms, setReadDms] = useState(bot.readDms);
@@ -95,6 +97,11 @@ export function BotSettings({ bot, projects, onSave }: BotSettingsProps) {
         </PendingButton>
         {error && <span className="text-[12px] text-accent">{error}</span>}
         {!error && savedAt !== null && <span className="text-[12px] text-muted">저장했어요</span>}
+        {onRemove && (
+          <PendingButton onRun={onRemove} pendingLabel="지우는 중" className="ml-auto rounded-full px-4 py-1.5 text-[13px] leading-none font-semibold text-accent shadow-[inset_0_0_0_1px_var(--hair)]">
+            시아 지우기
+          </PendingButton>
+        )}
       </div>
     </section>
   );

@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Fragment, useContext } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentCard } from "@/common/board/types";
 import type { AskThread } from "@/common/bots/ask";
 import type { BotSegment, ThreadSearchHit } from "@/common/bots/thread";
-import { defaultSia } from "@/common/bots/types";
+import { defaultSia, type BotDefinition } from "@/common/bots/types";
 import type { ActivityStep } from "@/common/sessions/types";
 import { botKeys } from "@/client/entities/runner";
 import { todoKeys } from "@/client/entities/todo";
@@ -80,10 +80,16 @@ function renderPage(
   chats: Record<string, ActivityStep[]> = {},
   searches: Record<string, ThreadSearchHit[]> = {},
   asks: AskThread[] = [],
+  extra: { bots?: BotDefinition[]; sessions?: Record<string, AgentCard> } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   client.setQueryData(botKeys.asks("sia"), asks);
-  client.setQueryData(botKeys.all, [defaultSia(1)]);
+  client.setQueryData(botKeys.all, extra.bots ?? [defaultSia(1)]);
+  (extra.bots ?? []).forEach((bot) => {
+    client.setQueryData(botKeys.thread(bot.id), bot.id === "sia" ? segments : []);
+    client.setQueryData(botKeys.asks(bot.id), []);
+    client.setQueryData(botKeys.workers(bot.id), []);
+  });
   client.setQueryData(botKeys.thread("sia"), segments);
   client.setQueryData(todoKeys.board(), { cards: CARDS });
   Object.entries(chats).forEach(([id, steps]) => client.setQueryData(threadKeys.past(id), steps));
@@ -91,7 +97,7 @@ function renderPage(
   return render(
     <QueryClientProvider client={client}>
       <BotPage
-        session={session}
+        sessionOf={(botId) => extra.sessions?.[botId] ?? (botId === "sia" ? session : null)}
         worktrees={[]}
         now={at(18)}
         renderSteps={(steps) => <LensSteps steps={steps} />}
@@ -107,7 +113,42 @@ function renderPage(
   );
 }
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const compose: BotDefinition = { ...defaultSia(1), id: "compose", name: "컴포즈", isDefault: false };
+
+describe("BotPage with several sias", () => {
+  it("lists the sias and shows the chat of the one picked", async () => {
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [defaultSia(1), compose], sessions: { compose: agentCard({ id: "compose-session" }) } });
+    expect(screen.getByText("chat of sia-session")).toBeTruthy();
+    await userEvent.click(within(screen.getByRole("group", { name: "시아 목록" })).getByRole("button", { name: "컴포즈" }));
+    expect(screen.getByRole("heading", { name: "컴포즈" })).toBeTruthy();
+    expect(screen.getByText("chat of compose-session")).toBeTruthy();
+  });
+
+  it("makes a new sia from a preset, which fills in her area", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, bot: { ...compose, id: "slack", name: "Slack 감시" } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [defaultSia(1)] });
+    await userEvent.click(screen.getByRole("button", { name: "+ 새 시아" }));
+    await userEvent.click(screen.getByRole("button", { name: "Slack 감시 · 카드 정리 담당" }));
+    expect((screen.getByRole("textbox", { name: "맡은 일" }) as HTMLTextAreaElement).value).toContain("감시 목록");
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    const call = fetchMock.mock.calls.find((each) => String((each as unknown as [string])[0]).endsWith("/bots/new")) as unknown as [string, RequestInit] | undefined;
+    expect(JSON.parse(String(call?.[1].body))).toMatchObject({ presetId: "slack-watch", isDefault: false });
+  });
+
+  it("offers to remove a sia but never the default one", async () => {
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [defaultSia(1), compose] });
+    await userEvent.click(screen.getByRole("tab", { name: "설정" }));
+    expect(screen.queryByRole("button", { name: "시아 지우기" })).toBeNull();
+    await userEvent.click(within(screen.getByRole("group", { name: "시아 목록" })).getByRole("button", { name: "컴포즈" }));
+    expect(screen.getByRole("button", { name: "시아 지우기" })).toBeTruthy();
+  });
+});
 
 describe("BotPage", () => {
   it("shows sia's own chat on the 대화 tab and her settings only on the 설정 tab", async () => {

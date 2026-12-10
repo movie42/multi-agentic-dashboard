@@ -31,7 +31,7 @@ export {
   followUpAsk,
   sendAskConclusion,
 } from "./api/botApi";
-export { botKeys, botsQueryOptions, botThreadQueryOptions, botThreadSearchQueryOptions, checkBotNow, dispatchCard, fetchBots, saveBot, wakeBot } from "./api/botApi";
+export { botKeys, botsQueryOptions, botThreadQueryOptions, botThreadSearchQueryOptions, checkBotNow, createBot, dispatchCard, fetchBots, removeBot, saveBot, wakeBot } from "./api/botApi";
 export {
   controlRun,
   draftTemplateFromText,

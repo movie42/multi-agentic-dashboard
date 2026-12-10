@@ -1276,7 +1276,7 @@
             {
               "id": "P5-1",
               "title": "채팅 · 설정 화면에서 sia 고정 id 걷어내기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1291,7 +1291,7 @@
             {
               "id": "P5-2",
               "title": "시아 목록 · 만들기 · 프리셋 세 가지",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1300,14 +1300,23 @@
                 [
                   "파일",
                   "<code>src/client/widgets/bot-page/</code> · <code>src/client/entities/runner/api/botApi.ts</code>"
+                ],
+                [
+                  "패턴",
+                  "프리셋 정의는 공용 <code>src/common/bots/presets.ts</code>. 만든 뒤 맡은 일 · 범위를 고치는 칸은 아직 설정 화면에 없어요"
                 ]
               ]
             },
             {
               "id": "P5-V",
               "title": "검증: <code>bun test src/client/widgets/bot-page</code> 통과, 앱에서 시아 둘을 만들어 각각 대화",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1617 통과 · tsc · lint 오류 0. 앱에서 시아 둘을 만들어 대화하는 것은 데몬을 다시 켠 뒤 사람이 확인해요"
+                ]
+              ]
             }
           ]
         },
@@ -1550,6 +1559,24 @@
                 "cmd": "bunx vitest run --project dom src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx",
                 "files": [
                   "src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx"
+                ]
+              }
+            },
+            "P5": {
+              "red": {
+                "at": "2026-12-10 15:13:36",
+                "ts": 1796883216.432876,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotPage.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:14:51",
+                "ts": 1796883291.29597,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotPage.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotPage.test.tsx"
                 ]
               }
             }

@@ -21,7 +21,9 @@ import { topicUnitClass } from "./topicToneClass";
 import { todaysPast, useTodayTopics, useTopicSources } from "../model/useChatTopics";
 
 interface BotChatProps {
-  /** sia's own session; null while she is asleep. */
+  /** Which sia; the default sia when left out. */
+  botId?: string;
+  /** Her own session; null while she is asleep. */
   session: AgentCard | null;
   worktrees: WorktreeSummary[];
   now: number;
@@ -41,11 +43,11 @@ const HEAD_BUTTON = "rounded-full px-2.5 py-1 text-[12px] font-semibold text-mut
  * 시아's conversation: the earlier conversations, the live one with its box to answer in, the keyword
  * chips and the search. Her full screen shows it as its 대화 tab; the right panel shows it alone.
  */
-export function BotChat({ session, worktrees, now, renderSession, renderSteps, inPanel = false, onFullScreen, onClose }: BotChatProps) {
+export function BotChat({ botId = SIA_BOT_ID, session, worktrees, now, renderSession, renderSteps, inPanel = false, onFullScreen, onClose }: BotChatProps) {
   const botsQuery = useQuery(botsQueryOptions());
-  const thread = useQuery(botThreadQueryOptions(SIA_BOT_ID));
-  const workers = useQuery(botWorkersQueryOptions(SIA_BOT_ID)).data ?? [];
-  const asks = useQuery(botAsksQueryOptions(SIA_BOT_ID)).data ?? [];
+  const thread = useQuery(botThreadQueryOptions(botId));
+  const workers = useQuery(botWorkersQueryOptions(botId)).data ?? [];
+  const asks = useQuery(botAsksQueryOptions(botId)).data ?? [];
   const labelOf = (sessionId: string) => workers.find((worker) => worker.sessionId === sessionId)?.label ?? null;
   const liveId = session?.session?.id ?? null;
   const { past, liveStartedAt } = pastOf(thread.data ?? [], liveId);
@@ -55,8 +57,10 @@ export function BotChat({ session, worktrees, now, renderSession, renderSteps, i
   const sources = useTopicSources(workers);
   const today = todaysPast(past, now);
   const todayTopics = useTodayTopics(sources, today, liveId);
-  const name = botsQuery.data?.find((each) => each.id === SIA_BOT_ID)?.name ?? SIA_BOT_ID;
-  const projects = [...new Set(worktrees.map((worktree) => worktree.projectPath))];
+  const bot = botsQuery.data?.find((each) => each.id === botId) ?? null;
+  const name = bot?.name ?? botId;
+  const boardProjects = [...new Set(worktrees.map((worktree) => worktree.projectPath))];
+  const projects = bot && bot.scopeProjects.length > 0 ? bot.scopeProjects : boardProjects;
   const lead = (
     <ThreadLead
       past={past}
@@ -82,18 +86,18 @@ export function BotChat({ session, worktrees, now, renderSession, renderSteps, i
   const chat = (
     <div className={`flex flex-1 flex-col [--tabs-h:3rem] ${inPanel ? "min-h-0 overflow-y-auto" : ""}`} data-scroll={inPanel ? "" : undefined}>
       <div className={`sticky top-0 z-20 flex h-(--tabs-h) items-center gap-3 bg-bg ${inPanel ? "shrink-0 px-4" : ""}`}>
-        <ThreadSearch botId={SIA_BOT_ID} botName={name} now={now} query={query} onQuery={setQuery} label="대화 찾기" accept={() => true} onPick={goTo} overlay />
+        <ThreadSearch botId={botId} botName={name} now={now} query={query} onQuery={setQuery} label="대화 찾기" accept={() => true} onPick={goTo} overlay />
         <TopicBar topics={todayTopics.topics} generalTurns={todayTopics.generalTurns} active={activeTopic} onPick={setActiveTopic} />
         {!session && askIndex}
       </div>
       <ChatTurnLens.Provider value={(steps) => topicView(steps, turnTopics(steps, sources, todayTopics.vocabulary), activeTopic, setActiveTopic)}>
-        <AskLayer botId={SIA_BOT_ID} liveSegmentId={liveId} fillsWindow={session !== null}>
+        <AskLayer botId={botId} liveSegmentId={liveId} fillsWindow={session !== null}>
           {session ? (
             renderSession(session, { chatLead: lead, minimalHeader: true, headerAside: askIndex })
           ) : (
             <div className={inPanel ? "flex flex-col gap-6 px-4 pb-4" : "contents"}>
               {lead}
-              <WakeBox name={name} projects={projects} />
+              <WakeBox botId={botId} name={name} projects={projects} />
             </div>
           )}
         </AskLayer>
@@ -178,12 +182,13 @@ function markMessage(messageId: string): void {
 }
 
 interface WakeBoxProps {
+  botId: string;
   name: string;
   projects: string[];
 }
 
 /** While sia is asleep the chat ends in this box; what is typed wakes her and she carries on from the last conversation. */
-function WakeBox({ name, projects }: WakeBoxProps) {
+function WakeBox({ botId, name, projects }: WakeBoxProps) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -192,7 +197,7 @@ function WakeBox({ name, projects }: WakeBoxProps) {
     if (!prompt) return;
     setError(null);
     try {
-      await wakeBot(SIA_BOT_ID, { prompt, projects });
+      await wakeBot(botId, { prompt, projects });
       setDraft("");
     } catch (failure) {
       setError(errorMessage(failure));

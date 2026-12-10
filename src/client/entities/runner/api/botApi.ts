@@ -136,3 +136,15 @@ export async function dispatchCard(cardId: string): Promise<string> {
 export async function checkBotNow(id: string): Promise<void> {
   await call(`/bots/${encodeURIComponent(id)}/check`, { method: "POST", headers: JSON_HEADERS, body: "{}" });
 }
+
+/** Makes another sia; the daemon refuses a taken id. */
+export async function createBot(bot: BotDefinition): Promise<BotDefinition> {
+  const body = await call("/bots/new", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(bot) });
+  const made = botOf(typeof body === "object" && body !== null && "bot" in body ? body.bot : null);
+  if (!made) throw new Error("만든 시아를 읽지 못했어요.");
+  return made;
+}
+
+export async function removeBot(id: string): Promise<void> {
+  await call(`/bots/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

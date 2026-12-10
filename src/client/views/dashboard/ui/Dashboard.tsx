@@ -612,7 +612,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
           />
         ) : prefs.showingBot ? (
           <BotPage
-            session={sia.bot}
+            sessionOf={(botId) => (botId === SIA_BOT_ID ? sia.bot : botTeam(board.agents, botId).bot)}
             worktrees={board.worktrees}
             now={now}
             renderSession={(agent, thread) => renderCard(agent, false, "page", "card", thread)}
