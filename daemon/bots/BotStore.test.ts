@@ -44,4 +44,24 @@ describe("BotStore", () => {
     expect(await store.save({ ...defaultSia(1), workerLimit: 11 })).toBeNull();
     expect(await store.save({ ...defaultSia(1), id: "ghost" })).toBeNull();
   });
+
+  it("moves an earlier bots.json to the new shape once: sia becomes the default, her scope comes from her watch list, a backup is kept", async () => {
+    const earlier = JSON.stringify({ bots: [{ ...defaultSia(1), scopeProjects: undefined, isDefault: undefined, schedule: { days: [1] }, diaryFolder: "/d", watch: [{ project: "/code/shop", slackChannels: ["#a"], jiraProjects: [], notionPages: [], figmaFiles: [] }] }] });
+    const { store, files } = memory(earlier);
+    const [sia] = await store.list();
+    expect(sia).toMatchObject({ id: "sia", isDefault: true, scopeProjects: ["/code/shop"] });
+    expect(files.get("/bots.json.before-multi.bak")).toBe(earlier);
+    expect(JSON.parse(files.get("/bots.json") ?? "{}").bots[0]).toMatchObject({ isDefault: true, scopeProjects: ["/code/shop"] });
+  });
+
+  it("creates another sia, refuses a taken id, and never removes the default one", async () => {
+    const { store } = memory(null);
+    await store.list();
+    const made = await store.create({ ...defaultSia(0), id: "compose", name: "컴포즈", isDefault: true, scopeProjects: ["/code/compose"] });
+    expect(made).toMatchObject({ id: "compose", isDefault: false, createdAt: 7 });
+    expect(await store.create({ ...defaultSia(0), id: "compose", name: "또" })).toBeNull();
+    expect(await store.remove("sia")).toBe(false);
+    expect(await store.remove("compose")).toBe(true);
+    expect((await store.list()).map((bot) => bot.id)).toEqual(["sia"]);
+  });
 });

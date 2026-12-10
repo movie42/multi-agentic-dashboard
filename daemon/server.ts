@@ -94,6 +94,7 @@ const RUN_ACTION_PATH = /^\/runs\/([^/]+)\/(start|continue|retry|stop)$/;
 const BOT_WAKE_PATH = /^\/bots\/([^/]+)\/wake$/;
 const BOT_DISPATCH_PATH = /^\/bots\/([^/]+)\/dispatch$/;
 const BOT_CHECK_PATH = /^\/bots\/([^/]+)\/check$/;
+const BOT_PATH = /^\/bots\/([a-z][a-z0-9-]{0,31})$/;
 const BOT_THREAD_PATH = /^\/bots\/([^/]+)\/thread$/;
 const BOT_ASKS_PATH = /^\/bots\/([^/]+)\/asks$/;
 const BOT_WORKERS_PATH = /^\/bots\/([^/]+)\/workers$/;
@@ -514,6 +515,19 @@ export function createRunnerServer({
       if (url.pathname === "/bots" && request.method === "POST") {
         const bot = await bots.save(await readBody(request));
         respond(response, origin, bot ? 200 : 400, bot ? { ok: true, bot } : { ok: false, error: "봇 설정을 저장하지 못했어요. 값을 확인해 주세요." });
+        return;
+      }
+
+      if (url.pathname === "/bots/new" && request.method === "POST") {
+        const bot = await bots.create(await readBody(request));
+        respond(response, origin, bot ? 200 : 409, bot ? { ok: true, bot } : { ok: false, error: "시아를 만들지 못했어요. 이름과 id를 확인해 주세요. 같은 id가 이미 있을 수 있어요." });
+        return;
+      }
+
+      const botPath = BOT_PATH.exec(url.pathname);
+      if (botPath && request.method === "DELETE") {
+        const removed = await bots.remove(botPath[1] ?? "");
+        respond(response, origin, removed ? 200 : 409, removed ? { ok: true } : { ok: false, error: "기본 시아나 없는 시아는 지울 수 없어요." });
         return;
       }
 

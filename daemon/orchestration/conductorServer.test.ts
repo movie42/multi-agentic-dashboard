@@ -18,6 +18,19 @@ import { Orchestration } from "./Orchestration.ts";
 import { Dictation } from "../session/Dictation.ts";
 
 let PORT = 39_930;
+
+function memoryBots(): BotStore {
+  const files = new Map<string, string>();
+  return new BotStore({
+    file: "/bots.json",
+    read: async (file) => {
+      const body = files.get(file);
+      if (body === undefined) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+      return body;
+    },
+    write: async (file, body) => void files.set(file, body),
+  });
+}
 let current: RunnerServer | null = null;
 const folder = tmpdir();
 
@@ -47,7 +60,7 @@ function setup(todos?: FakeTodos, threadsFor?: (botsFolder: string) => BotThread
   });
   const sent: Array<{ id: string; text: string }> = [];
   const orchestration = new Orchestration({ get: (id) => registry.get(id), send: (id, text) => sent.push({ id, text }), onChange: () => {} });
-  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder, ...(todos ? { todos } : {}), ...(threadsFor ? { threads: threadsFor(botsFolder) } : {}), ...(askRun ? { askRun } : {}) });
+  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: memoryBots(), botsFolder, ...(todos ? { todos } : {}), ...(threadsFor ? { threads: threadsFor(botsFolder) } : {}), ...(askRun ? { askRun } : {}) });
   current = runner;
   const post = async (path: string, body: unknown) =>
     fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -347,6 +360,18 @@ describe("bots over the runner server", () => {
     expect((await post("/bots/sia/check", {})).status).toBe(200);
     expect(commands.some((command) => command.prompt?.includes("'check now'"))).toBe(true);
     expect((await post("/bots/nobody/check", {})).status).toBe(404);
+  });
+
+  it("creates and removes another sia over the daemon, keeping the default one", async () => {
+    const { runner, post } = setup();
+    await listen(runner);
+    const base = `http://127.0.0.1:${PORT}`;
+    const sia = (await (await fetch(`${base}/bots`)).json()).bots[0];
+    const made = await post("/bots/new", { ...sia, id: "compose", name: "컴포즈" });
+    expect(made.status).toBe(200);
+    expect((await post("/bots/new", { ...sia, id: "compose", name: "컴포즈" })).status).toBe(409);
+    expect((await fetch(`${base}/bots/sia`, { method: "DELETE" })).status).toBe(409);
+    expect((await fetch(`${base}/bots/compose`, { method: "DELETE" })).status).toBe(200);
   });
 
   it("refuses a bot it does not know", async () => {

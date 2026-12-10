@@ -11,9 +11,21 @@ export type WatchSource = (typeof WATCH_SOURCES)[number];
 /** What the bot reads for one project: Slack channel names or links, Jira project keys, Notion page and Figma file links. */
 export type BotWatch = { project: string } & Record<WatchSource, string[]>;
 
+export const BOT_PRESET_IDS = ["compose-front", "dashboard-dev", "slack-watch"] as const;
+
+export type BotPresetId = (typeof BOT_PRESET_IDS)[number];
+
 export interface BotDefinition {
   id: string;
   name: string;
+  /** What this sia takes on, in the person's words; written into her rules. */
+  role: string;
+  /** Project folders this sia opens sessions in, kept on her so it does not depend on where she is woken. */
+  scopeProjects: string[];
+  /** The one sia that takes work no other sia's scope fits. */
+  isDefault: boolean;
+  /** The template she was made from, if any. */
+  presetId: BotPresetId | null;
   /** How many workers it keeps open at once. */
   workerLimit: number;
   watch: BotWatch[];
@@ -32,6 +44,10 @@ export function defaultSia(now: number): BotDefinition {
   return {
     id: SIA_BOT_ID,
     name: "sia",
+    role: "",
+    scopeProjects: [],
+    isDefault: true,
+    presetId: null,
     workerLimit: 3,
     watch: [],
     readDms: false,
@@ -84,11 +100,17 @@ export function botOf(value: unknown): BotDefinition | null {
   if (typeof id !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(id)) return null;
   if (typeof name !== "string" || !name.trim() || name.length > 20) return null;
   if (!wholeIn(workerLimit, 1, 10)) return null;
+  const watch = watchOf(raw.watch);
+  const scope = Array.isArray(raw.scopeProjects) ? entries(raw.scopeProjects).filter((folder) => folder.startsWith("/")) : [...new Set(watch.map((each) => each.project))];
   return {
     id,
     name: name.trim(),
+    role: typeof raw.role === "string" ? raw.role.trim().slice(0, 2000) : "",
+    scopeProjects: scope,
+    isDefault: raw.isDefault === true,
+    presetId: BOT_PRESET_IDS.find((preset) => preset === raw.presetId) ?? null,
     workerLimit,
-    watch: watchOf(raw.watch),
+    watch,
     readDms: raw.readDms === true,
     assignments: assignmentsOf(raw.assignments),
     createdAt: typeof createdAt === "number" ? createdAt : 0,

@@ -11,6 +11,18 @@ export interface BotStoreDeps {
 /** The name sia was first saved under; the screen now spells her name in Latin letters. */
 const EARLIER_SIA_NAME = "시아";
 
+const BACKUP_SUFFIX = ".before-multi.bak";
+
+/** The raw `bots` list of a saved file, or null when it is not JSON. */
+function bodyBots(raw: string): unknown {
+  try {
+    const body: unknown = JSON.parse(raw);
+    return typeof body === "object" && body !== null && "bots" in body ? body.bots : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Bots saved in one JSON file in the data folder. sia is written there the first time the list is read;
  * an unreadable file is left alone and sia runs on her defaults until the settings are saved again.
@@ -24,6 +36,7 @@ export class BotStore {
   }
 
   async list(): Promise<BotDefinition[]> {
+    await this.#migrate();
     const saved = await this.#saved();
     if (saved && saved.length > 0) return saved;
     const sia = defaultSia(this.#deps.now());
@@ -43,6 +56,40 @@ export class BotStore {
     const saved = { ...bot, createdAt: current.createdAt, updatedAt: this.#deps.now() };
     await this.#update((list) => [...list.filter((item) => item.id !== saved.id), saved]);
     return saved;
+  }
+
+  /** Adds another sia; a taken id is refused, and only the first sia is the default one. */
+  async create(value: unknown): Promise<BotDefinition | null> {
+    const bot = botOf(value);
+    if (!bot || (await this.get(bot.id))) return null;
+    const now = this.#deps.now();
+    const made = { ...bot, isDefault: false, createdAt: now, updatedAt: now };
+    await this.#update((list) => [...list, made]);
+    return made;
+  }
+
+  /** Removes a sia; the default one stays, since unplaced work goes to her. */
+  async remove(id: string): Promise<boolean> {
+    const bot = await this.get(id);
+    if (!bot || bot.isDefault) return false;
+    await this.#update((list) => list.filter((item) => item.id !== id));
+    return true;
+  }
+
+  /**
+   * A file written before there were several sias lacks scopeProjects and isDefault. It is backed up once, then
+   * rewritten: sia becomes the default, and each bot's scope comes from her watch list (botOf fills it).
+   */
+  async #migrate(): Promise<void> {
+    const raw = await this.#deps.read(this.#deps.file).catch(() => null);
+    if (raw === null) return;
+    const list = bodyBots(raw);
+    if (!Array.isArray(list) || list.every((item) => typeof item === "object" && item !== null && "scopeProjects" in item)) return;
+    await this.#deps.write(`${this.#deps.file}${BACKUP_SUFFIX}`, raw);
+    await this.#update((bots) => {
+      const hasDefault = bots.some((bot) => bot.isDefault);
+      return bots.map((bot) => (!hasDefault && bot.id === SIA_BOT_ID ? { ...bot, isDefault: true } : bot));
+    });
   }
 
   /** Null when the file does not exist yet, an empty list when it cannot be read. */
