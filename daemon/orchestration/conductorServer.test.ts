@@ -393,6 +393,29 @@ describe("bots over the runner server", () => {
     expect((await refused.json()).error).toBe("담당 시아 ghost를 찾지 못했어요");
   });
 
+  it("lets a sia list the others and hand work to one, waking her, until the same work comes round a third time", async () => {
+    const { runner, post, call, commands } = setup();
+    await listen(runner);
+    const base = (await (await fetch(`http://127.0.0.1:${PORT}/bots`)).json()).bots[0];
+    await post("/bots/new", { ...base, id: "compose", name: "컴포즈", role: "컴포즈 구현", scopeProjects: ["/code/compose"] });
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+
+    const listed = await call(sia, "list_sias", {});
+    expect(listed.text).toContain("compose");
+    expect(listed.text).toContain("컴포즈 구현");
+
+    const first = await call(sia, "hand_off", { bot_id: "compose", brief: "환불 버튼 고치기", card_id: "card-9" });
+    expect(first.isError).toBe(false);
+    expect(commands.some((command) => command.prompt?.includes("환불 버튼 고치기") && command.prompt.includes("sia"))).toBe(true);
+    const id = first.text.match(/handoff ([\w-]+)/)?.[1] ?? "";
+    expect(id).not.toBe("");
+    expect((await call(sia, "hand_off", { bot_id: "compose", brief: "다시", handoff_id: id })).isError).toBe(false);
+    const third = await call(sia, "hand_off", { bot_id: "compose", brief: "또", handoff_id: id });
+    expect(third.isError).toBe(true);
+    expect(third.text).toContain("ask the person");
+    expect((await call(sia, "hand_off", { bot_id: "ghost", brief: "x" })).isError).toBe(true);
+  });
+
   it("refuses a bot it does not know", async () => {
     const { runner, post } = setup();
     await listen(runner);

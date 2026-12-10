@@ -1338,7 +1338,7 @@
             {
               "id": "P6-1",
               "title": "MCP 도구 hand_off · list_sias",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1357,8 +1357,13 @@
             {
               "id": "P6-V",
               "title": "검증: <code>bun test daemon/orchestration</code> 통과",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1618 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -1577,6 +1582,24 @@
                 "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotPage.test.tsx",
                 "files": [
                   "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+                ]
+              }
+            },
+            "P6": {
+              "red": {
+                "at": "2026-12-10 15:15:53",
+                "ts": 1796883353.5053802,
+                "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts -t hand work to one",
+                "files": [
+                  "daemon/orchestration/conductorServer.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:16:38",
+                "ts": 1796883398.812045,
+                "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts",
+                "files": [
+                  "daemon/orchestration/conductorServer.test.ts"
                 ]
               }
             }

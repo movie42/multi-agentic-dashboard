@@ -1,4 +1,5 @@
 import { basename, isAbsolute } from "node:path";
+import type { BotDefinition } from "../../src/common/bots/types.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { CARD_TOOLS, callCardTool, isCardTool } from "../bots/cardTools.ts";
 import type { TodoAccess } from "../bots/todoClient.ts";
@@ -31,7 +32,17 @@ export interface ConductorToolDeps {
   requestRotation?: (sessionId: string, note: string) => void;
   /** Keeps which work a bot handed to which conductor, so its chat can group the reports by that work. */
   recordWorker?: (worker: BotWorker) => void;
+  /** Every sia, for list_sias and hand_off. */
+  sias?: () => Promise<BotDefinition[]>;
+  /** Wakes a sia with a brief another sia handed her, or gives it to her open session. */
+  handOff?: (to: BotDefinition, text: string) => Promise<void>;
+  /** How many times each handed-on piece of work has moved between sias, by handoff id. */
+  handoffHops?: Map<string, number>;
+  newId?: () => string;
 }
+
+/** A piece of work may move between sias this many times; the next move goes back to the person. */
+const HANDOFF_LIMIT = 2;
 
 interface ToolDefinition {
   name: string;
@@ -141,6 +152,26 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
 
 const BOT_TOOLS: ToolDefinition[] = [
   ...CARD_TOOLS,
+  {
+    name: "list_sias",
+    description: "List every sia: id, name, the area she takes on and her scope projects, and which one is the default sia.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "hand_off",
+    description:
+      "Hand a piece of work that belongs to another sia's area to her with a short brief. She is woken if asleep. When you pass on work that was handed to you, give its handoff_id; the same work may move between sias only twice before the person decides.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        bot_id: str("The sia to hand it to, from list_sias"),
+        brief: str("What the work is and what you know so far, in Korean, a few lines"),
+        card_id: str("The to-do card it is about (optional)"),
+        handoff_id: str("The handoff id from the message that handed this work to you (optional)"),
+      },
+      required: ["bot_id", "brief"],
+    },
+  },
   {
     name: "set_topic",
     description:
@@ -437,6 +468,36 @@ export async function callConductorTool(conductorId: string, name: string, args:
       if (!(await deps.isDirectory(project))) return fail(`${project} does not exist.`);
       orchestration.requestProject(conductorId, { path: project, reason });
       return ok("Asked the person on the dashboard. You will get a message when they confirm or decline.");
+    }
+    case "list_sias": {
+      if (!conductor.bot || !deps.sias) return fail(`Unknown tool ${name}.`);
+      const sias = await deps.sias();
+      return ok(JSON.stringify(sias.map((sia) => ({ id: sia.id, name: sia.name, area: sia.role, scopeProjects: sia.scopeProjects, isDefault: sia.isDefault, you: sia.id === conductor.bot })), null, 2));
+    }
+    case "hand_off": {
+      if (!conductor.bot || !deps.sias || !deps.handOff) return fail(`Unknown tool ${name}.`);
+      const sias = await deps.sias();
+      const target = sias.find((sia) => sia.id === arg(args, "bot_id"));
+      const self = sias.find((sia) => sia.id === conductor.bot);
+      const brief = arg(args, "brief");
+      if (!target) return fail(`No sia with id ${arg(args, "bot_id") || "(empty)"}. list_sias shows them.`);
+      if (target.id === conductor.bot) return fail("That is you; do the work yourself or hand it to another sia.");
+      if (!brief) return fail("brief is required.");
+      const hops = deps.handoffHops ?? new Map<string, number>();
+      const handoffId = arg(args, "handoff_id") || (deps.newId ?? (() => crypto.randomUUID()))();
+      const moves = (hops.get(handoffId) ?? 0) + 1;
+      if (moves > HANDOFF_LIMIT) return fail(`This work already moved between sias ${HANDOFF_LIMIT} times. Stop handing it on and ask the person who should take it.`);
+      hops.set(handoffId, moves);
+      const cardId = arg(args, "card_id");
+      await deps.handOff(
+        target,
+        [
+          `[Agent Control] ${self?.name ?? conductor.bot} (id "${conductor.bot}") handed you work (handoff ${handoffId}, move ${moves} of ${HANDOFF_LIMIT})${cardId ? ` about card ${cardId}` : ""}.`,
+          brief,
+          `If it does not fit your area either, pass it on with hand_off and handoff_id "${handoffId}".`,
+        ].join("\n\n"),
+      );
+      return ok(`Handed to ${target.name} as handoff ${handoffId}.`);
     }
     case "start_new_session": {
       if (!conductor.bot || !deps.requestRotation) return fail(`Unknown tool ${name}.`);

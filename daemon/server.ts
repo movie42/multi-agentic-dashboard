@@ -255,6 +255,11 @@ export function createRunnerServer({
     ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
   });
   toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
+  toolDeps.sias = () => bots.list();
+  toolDeps.handoffHops = new Map();
+  toolDeps.handOff = async (bot, text) => {
+    await waker.wake(bot, { prompt: text, projects: bot.scopeProjects, knownProjects: bot.scopeProjects });
+  };
   const recordWorker = threads ? (worker: BotWorker) => threads.db.saveWorker(worker) : undefined;
   if (recordWorker) toolDeps.recordWorker = recordWorker;
   const dispatcher = todos
