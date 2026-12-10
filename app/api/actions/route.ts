@@ -69,6 +69,8 @@ export async function POST(request: Request) {
   try {
     if (body.type === "open-artifact") {
       await execFileAsync("open", [await resolveTarget(body.target)]);
+    } else if (body.type === "open-source-link") {
+      await services().sourceLinks.open(body.url);
     } else if (body.type === "reveal-in-finder") {
       await stat(body.target);
       await execFileAsync("open", ["-R", body.target]);

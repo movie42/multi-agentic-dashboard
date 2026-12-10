@@ -26,7 +26,7 @@ export const flowTaskSchema = z.looseObject({
   id: z.string().nullish(),
   title: z.string().nullish(),
   branch: z.string().nullish(),
-  links: z.array(z.looseObject({ label: z.string().nullish() })).nullish(),
+  links: z.array(z.looseObject({ label: z.string().nullish(), url: z.string().nullish() })).nullish(),
   feature: z.looseObject({ id: z.string().nullish(), doc: z.string().nullish() }).nullish(),
   stages: z.record(z.string(), flowStageSchema.nullish()).nullish(),
 });

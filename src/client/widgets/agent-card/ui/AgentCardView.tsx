@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ActionRequest } from "@/common/actions/schema";
-import type { AgentCard, Artifact } from "@/common/board/types";
+import type { AgentCard, Artifact, WorktreeSummary } from "@/common/board/types";
 import type { PullRequestInfo, WorkflowStep } from "@/common/workflow/types";
 import { ASK_USER_QUESTION } from "@/common/runner/questions";
 import { formatElapsed } from "@/client/shared/lib/format";
@@ -27,6 +27,7 @@ import { WatchTerminal } from "@/client/features/watch-terminal";
 import { BookmarkMemo, BookmarkStar, bookmarkTarget } from "@/client/features/bookmark-session";
 import { QuickReply } from "@/client/features/quick-reply";
 import { SessionTitle } from "@/client/features/rename-session";
+import { SourceLinks } from "@/client/features/open-source-links";
 import { Stepper } from "@/client/entities/workflow";
 import { contextLabel, PermissionModeBadge, restChoices, StateBadge, type RestKind } from "@/client/entities/agent";
 import { ContextMenu, MenuItem, type MenuPoint } from "@/client/shared/ui/ContextMenu";
@@ -169,7 +170,8 @@ interface AgentCardViewProps {
   agent: AgentCard;
   now: number;
   progress: CardProgress | null;
-  worktreePr: PullRequestInfo | null;
+  /** The worktree the session runs in; its PR and its PRD / Jira / Figma links show in the header. */
+  worktree: WorktreeSummary | null;
   /** The 쉬는 중 / 잠자는 중 mark a person set on this session, if any. */
   rest: RestKind | null;
   chatLayout: ChatLayout;
@@ -191,7 +193,7 @@ export function AgentCardView({
   agent,
   now,
   progress,
-  worktreePr,
+  worktree,
   rest,
   chatLayout,
   surface = "card",
@@ -227,7 +229,7 @@ export function AgentCardView({
   }, [jumpRequest]);
   useEffect(() => () => stopFollowing.current?.(), []);
   const openUrl = (target: string) => onAction({ type: "open-artifact", target });
-  const pullRequests = collectPullRequests(agent, worktreePr);
+  const pullRequests = collectPullRequests(agent, worktree?.pullRequest ?? null);
   const files = agent.artifacts.filter((artifact) => artifact.kind !== "pr");
   const showWorktree = agent.worktreeName !== agent.branch;
   const look = SURFACE[chatLayout === "page" && surface === "card" ? "page" : surface];
@@ -300,6 +302,9 @@ export function AgentCardView({
               {formatElapsed(agent.stateSince, now)}
               {agent.state === "working" ? " 경과" : " 전"}
             </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] leading-none">
+              <SourceLinks agent={agent} worktree={worktree} onAction={onAction} />
+            </div>
             <div className="ml-auto flex items-center gap-1.5">
               {headerAside}
               {viewTabs}
@@ -382,6 +387,7 @@ export function AgentCardView({
               {pr.state ? ` · ${pr.state}` : ""} ↗
             </button>
           ))}
+          <SourceLinks agent={agent} worktree={worktree} onAction={onAction} />
           {agent.backgroundRunning && (
             <span
               className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-now shadow-[inset_0_0_0_1px_var(--hair)]"

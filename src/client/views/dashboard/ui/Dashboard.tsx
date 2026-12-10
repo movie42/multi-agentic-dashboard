@@ -350,7 +350,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
       progress={
         withProgress ? progressOf(worktreeById.get(agent.worktreeId)) : null
       }
-      worktreePr={worktreeById.get(agent.worktreeId)?.pullRequest ?? null}
+      worktree={worktreeById.get(agent.worktreeId) ?? null}
       rest={rest.restOf(agent)}
       chatLayout={chatLayout}
       surface={surface}

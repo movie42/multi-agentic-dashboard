@@ -20,7 +20,14 @@ export interface FlowTaskSummary {
   } | null;
   verify: { status: FlowStageStatus; done: number; total: number } | null;
   featureDoc: string | null;
+  /** The task's own reference links (PRD, Jira, Figma, PRs); entries without an address are dropped. */
+  links: FlowTaskLink[];
   updatedAt: number;
+}
+
+export interface FlowTaskLink {
+  label: string | null;
+  url: string;
 }
 
 export interface FeatureRowSummary {
