@@ -2,17 +2,13 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 interface FileExplorerState {
-  /** The worktree the tree shows; switching worktrees switches the tree. */
-  root: string | null;
-  treeOpen: boolean;
   /** Expanded folders per worktree, as absolute paths. */
   expanded: Record<string, string[]>;
-  show: (root: string) => void;
-  hide: () => void;
-  toggleDir: (dir: string) => void;
-  setExpanded: (dir: string, open: boolean) => void;
+  toggleDir: (root: string, dir: string) => void;
+  setExpanded: (root: string, dir: string, open: boolean) => void;
   /** Expands every folder between the root and `file`. */
-  reveal: (file: string) => void;
+  reveal: (root: string, file: string) => void;
+  collapseAll: (root: string) => void;
 }
 
 function ancestorsOf(file: string, root: string): string[] {
@@ -24,39 +20,33 @@ function ancestorsOf(file: string, root: string): string[] {
 export const useFileExplorerStore = create<FileExplorerState>()(
   persist(
     (set) => ({
-      root: null,
-      treeOpen: false,
       expanded: {},
-      show: (root) => set({ root, treeOpen: true }),
-      hide: () => set({ treeOpen: false }),
-      toggleDir: (dir) =>
+      toggleDir: (root, dir) =>
         set((state) => {
-          if (!state.root) return {};
-          const current = state.expanded[state.root] ?? [];
+          const current = state.expanded[root] ?? [];
           const next = current.includes(dir) ? current.filter((item) => item !== dir) : [...current, dir];
-          return { expanded: { ...state.expanded, [state.root]: next } };
+          return { expanded: { ...state.expanded, [root]: next } };
         }),
-      setExpanded: (dir, open) =>
+      setExpanded: (root, dir, open) =>
         set((state) => {
-          if (!state.root) return {};
-          const current = state.expanded[state.root] ?? [];
+          const current = state.expanded[root] ?? [];
           if (current.includes(dir) === open) return {};
           const next = open ? [...current, dir] : current.filter((item) => item !== dir);
-          return { expanded: { ...state.expanded, [state.root]: next } };
+          return { expanded: { ...state.expanded, [root]: next } };
         }),
-      reveal: (file) =>
+      reveal: (root, file) =>
         set((state) => {
-          if (!state.root) return {};
-          const current = state.expanded[state.root] ?? [];
-          const missing = ancestorsOf(file, state.root).filter((dir) => !current.includes(dir));
+          const current = state.expanded[root] ?? [];
+          const missing = ancestorsOf(file, root).filter((dir) => !current.includes(dir));
           if (missing.length === 0) return {};
-          return { expanded: { ...state.expanded, [state.root]: [...current, ...missing] } };
+          return { expanded: { ...state.expanded, [root]: [...current, ...missing] } };
         }),
+      collapseAll: (root) => set((state) => ({ expanded: { ...state.expanded, [root]: [] } })),
     }),
     {
       name: "agent-control:file-explorer",
       storage: createJSONStorage(() => sessionStorage),
-      partialize: (state) => ({ root: state.root, treeOpen: state.treeOpen, expanded: state.expanded }),
+      partialize: (state) => ({ expanded: state.expanded }),
       skipHydration: true,
     },
   ),

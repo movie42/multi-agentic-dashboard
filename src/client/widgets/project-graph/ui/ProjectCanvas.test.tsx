@@ -119,7 +119,7 @@ describe("ProjectCanvas", () => {
       agentCard({ id: "c", worktreeId: "/p/shop", title: "코디네이터", orchestration: { conductor, parentId: null, links: [link("delegate", "c", "w")] } }),
       agentCard({ id: "w", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "일꾼", orchestration: { conductor: null, parentId: "c", links: [link("report", "w", "c")] } }),
     ]);
-    expect(screen.getByText(/지휘자 · 프로젝트/)).toBeTruthy();
+    expect(screen.getByText(/시아 · 프로젝트/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "맡김" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "보고" })).toBeTruthy();
 
@@ -454,7 +454,7 @@ describe("ProjectCanvas", () => {
     localStorage.removeItem("agent-control:canvas-panel");
   });
 
-  it("starts a worktree conductor on the canvas without leaving it", () => {
+  it("opens a sia from a worktree on the canvas without leaving it", () => {
     const onOpenWorktree = vi.fn();
     const client = new QueryClient();
     render(
@@ -464,8 +464,8 @@ describe("ProjectCanvas", () => {
     );
     fireEvent.contextMenu(document.querySelectorAll("[data-cluster]")[1]!, { clientX: 20, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /^만들기/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "지휘자" }));
-    expect(screen.getByText(/이 워크트리와 하위 워크트리/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "시아" }));
+    expect(screen.getByText(/shop-a에서/)).toBeTruthy();
     expect(onOpenWorktree).not.toHaveBeenCalled();
   });
 
@@ -482,11 +482,39 @@ describe("ProjectCanvas", () => {
       agentCard({ id: "x", repo: "web", worktreeId: "/p/web", title: "웹 일꾼" }),
     ];
     renderCanvas(here, undefined, { everyAgent, onOpenElsewhere });
-    expect(screen.getByText("앱 지휘자 ·")).toBeTruthy();
+    expect(screen.getByText("시아 ·")).toBeTruthy();
     expect(screen.getByText("앱 코디")).toBeTruthy();
     expect(screen.queryByText("웹 일꾼")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "일꾼 1" }));
     expect(onOpenElsewhere).toHaveBeenCalledWith("web", "/p/web");
+  });
+
+  it("draws sias outside every project with no frame of their own, marked only 시아", () => {
+    const siaScope = { ...conductor, scope: { kind: "app" as const, root: "/bots/compose", paths: [], projects: [] }, bot: "compose" };
+    const sia = agentCard({ id: "s", repo: "", worktreeId: "/bots/compose", title: "모바일오더", orchestration: { conductor: siaScope, parentId: null, links: [] } });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          repos={["shop"]}
+          worktrees={[]}
+          agents={[sia]}
+          everyAgent={[sia]}
+          onOpenElsewhere={() => {}}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("모바일오더")).toBeTruthy();
+    expect(screen.getByText("시아 ·")).toBeTruthy();
+    expect(screen.queryByText("프로젝트 밖")).toBeNull();
+    expect(document.querySelector('[data-project=""]')).toBeNull();
   });
 
   it("draws a port back to the worktree an outside project conductor runs in", () => {

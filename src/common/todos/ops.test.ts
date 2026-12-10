@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultBoard } from "./board";
+import { siaTemplate } from "../bots/types";
+import { botForCard } from "../bots/pick";
 import { applyTodoOp, todoOpSchema, type TodoOp } from "./ops";
 import type { TodoBoard } from "./types";
 
@@ -33,6 +35,9 @@ describe("todoOpSchema", () => {
     [{ type: "settings-update", weekStartsOn: 7 }, false],
     [{ type: "status-update", statusId: "s", color: "teal" }, true],
     [{ type: "status-update", statusId: "s", color: "pink" }, false],
+    [{ type: "card-update", cardId: "c", assignee: "sia" }, true],
+    [{ type: "card-update", cardId: "c", assignee: "compose-front" }, true],
+    [{ type: "card-update", cardId: "c", assignee: "Not An Id" }, false],
   ])("%j → %s", (value, ok) => {
     expect(todoOpSchema.safeParse(value).success).toBe(ok);
   });
@@ -160,5 +165,24 @@ describe("noteStatusChanges", () => {
     const second = noteStatusChanges(first, [{ key: "AB-1", status: "In Review" }], 6);
     expect(second.cards[0]?.activity).toEqual([{ at: 6, actor: "system", text: "AB-1 Jira 상태가 In Review로 바뀜", sessionId: null, url: "https://x.atlassian.net/browse/AB-1" }]);
     expect(second.sync.jiraStatusSeen).toEqual({ "AB-1": "In Review" });
+  });
+});
+
+describe("botForCard", () => {
+  const sia = siaTemplate(0);
+  const compose = { ...siaTemplate(0), id: "compose", name: "컴포즈", scopeProjects: ["/code/compose"] };
+  const bots = [sia, compose];
+
+  it("gives a card to the sia named as its assignee", () => {
+    expect(botForCard(bots, { assignee: "compose" })).toEqual({ ok: true, bot: compose });
+  });
+
+  it("refuses an assignee sia that does not exist", () => {
+    expect(botForCard(bots, { assignee: "ghost" })).toEqual({ ok: false, error: "담당 시아 ghost를 찾지 못했어요" });
+  });
+
+  it("asks the person to pick a sia when the card names none, even when a sia's scope holds it", () => {
+    expect(botForCard(bots, { assignee: null })).toEqual({ ok: false, error: "맡을 시아를 골라 주세요" });
+    expect(botForCard(bots, { assignee: "me" })).toEqual({ ok: false, error: "맡을 시아를 골라 주세요" });
   });
 });

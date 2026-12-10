@@ -79,6 +79,7 @@ export function summarizeFlowTask(json: FlowTaskJson, location: FlowTaskLocation
           total: verifyItems.length,
         }
       : null,
+    links: (json.links ?? []).flatMap((link) => (link.url ? [{ label: link.label ?? null, url: link.url }] : [])),
     featureDoc: typeof json.feature?.doc === "string" && path.isAbsolute(json.feature.doc) ? json.feature.doc : null,
     updatedAt: mtimeMs,
   };

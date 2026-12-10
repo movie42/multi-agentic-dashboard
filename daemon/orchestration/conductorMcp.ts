@@ -1,4 +1,5 @@
 import { basename, isAbsolute } from "node:path";
+import type { BotDefinition } from "../../src/common/bots/types.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { CARD_TOOLS, callCardTool, isCardTool } from "../bots/cardTools.ts";
 import type { TodoAccess } from "../bots/todoClient.ts";
@@ -22,8 +23,10 @@ export interface ConductorToolDeps {
   write?: (id: string, data: string) => void;
   /** A session's recent terminal output as plain text, for a shell that has no last answer. */
   log?: (id: string, lines: number) => Promise<string | null>;
-  /** How many workers a bot keeps open at once. */
-  workerLimit?: (botId: string) => Promise<number>;
+  /** How many sessions a bot keeps open at once; null while no limit is on. */
+  workerLimit?: (botId: string) => Promise<number | null>;
+  /** How many sessions all sias together keep open; null while no limit is on. */
+  totalLimit?: () => Promise<number | null>;
   now?: () => number;
   /** Starts a card at once when its kind's assignment allows starting without approval; returns what happened, or null. */
   autoStart?: (botId: string, cardId: string) => Promise<string | null>;
@@ -31,7 +34,19 @@ export interface ConductorToolDeps {
   requestRotation?: (sessionId: string, note: string) => void;
   /** Keeps which work a bot handed to which conductor, so its chat can group the reports by that work. */
   recordWorker?: (worker: BotWorker) => void;
+  /** Approves a sia's own worktree request on the app, which creates the worktree. */
+  approveWorktree?: (conductorId: string, requestId: string) => Promise<void>;
+  /** Every sia, for list_sias and hand_off. */
+  sias?: () => Promise<BotDefinition[]>;
+  /** Wakes a sia with a brief another sia handed her, or gives it to her open session. */
+  handOff?: (to: BotDefinition, text: string) => Promise<void>;
+  /** How many times each handed-on piece of work has moved between sias, by handoff id. */
+  handoffHops?: Map<string, number>;
+  newId?: () => string;
 }
+
+/** A piece of work may move between sias this many times; the next move goes back to the person. */
+const HANDOFF_LIMIT = 2;
 
 interface ToolDefinition {
   name: string;
@@ -142,13 +157,33 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
 const BOT_TOOLS: ToolDefinition[] = [
   ...CARD_TOOLS,
   {
+    name: "list_sias",
+    description: "List every sia: id, name, the area she takes on and her scope projects.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "hand_off",
+    description:
+      "Hand a piece of work that belongs to another sia's area to her with a short brief. She is woken if asleep. When you pass on work that was handed to you, give its handoff_id; the same work may move between sias only twice before the person decides.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        bot_id: str("The sia to hand it to, from list_sias"),
+        brief: str("What the work is and what you know so far, in Korean, a few lines"),
+        card_id: str("The to-do card it is about (optional)"),
+        handoff_id: str("The handoff id from the message that handed this work to you (optional)"),
+      },
+      required: ["bot_id", "brief"],
+    },
+  },
+  {
     name: "set_topic",
     description:
       "Name the subject this turn is about, before you answer; call it on every such turn, follow-ups included, since a turn without it is filed under 기타. The person's chat groups your turns under the keyword, so they can read one subject alone: keep it to one short word the person would say (U+, MIS, 토스, webp, 대시보드), reuse a keyword you already gave for the same or a close subject (팝업, not a new 팝업비율), and give an unrelated question its own new keyword even with no card behind it. Add a short Korean title, and the card_id or the conductor's session_id when the turn is about one.",
     inputSchema: {
       type: "object",
       properties: {
-        keyword: str("One short word the chat groups the turn under, e.g. 'U+', 'MIS', '토스', 'webp', '대시보드'. Reuse it for the same work."),
+        keyword: str("One short word the chat groups the turn under, e.g. 'U+', 'MIS', '토스', 'webp', '링크칩'. Name the piece of work, never just the project. Reuse it for the same work."),
         title: str("Short Korean name of the work, e.g. 'U+ VIP 쿠폰 문서' or '새 컴퓨터로 기록 옮기기'"),
         card_id: str("The to-do card the turn is about (optional)"),
         session_id: str("The conductor session the turn is about (optional)"),
@@ -173,21 +208,6 @@ const BOT_TOOLS: ToolDefinition[] = [
   },
 ];
 
-const START_CONDUCTOR: ToolDefinition = {
-  name: "start_conductor",
-  description:
-    "Open a conductor session for one piece of work in a worktree folder inside your scope and give it its first request. The conductor opens and directs its own workers there and reports back to you each time it finishes a turn. Name the to-do card it works on so the conductor and every worker it opens are attached to the card.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      cwd: str("Absolute worktree folder, inside your scope"),
-      prompt: str("The conductor's first request"),
-      card_id: str("The to-do card this conductor works on (optional)"),
-    },
-    required: ["cwd", "prompt"],
-  },
-};
-
 const BOT_START_SESSION: ToolDefinition = {
   name: "start_session",
   description:
@@ -206,33 +226,25 @@ const BOT_START_SESSION: ToolDefinition = {
 /** A bot sits above conductors: it opens conductors or small sessions itself, and has the card and close tools. */
 export function toolsFor(bot: boolean): ToolDefinition[] {
   if (!bot) return CONDUCTOR_TOOLS;
-  return [...CONDUCTOR_TOOLS.map((tool) => (tool.name === "start_session" ? BOT_START_SESSION : tool)), START_CONDUCTOR, ...BOT_TOOLS];
+  return [...CONDUCTOR_TOOLS.map((tool) => (tool.name === "start_session" ? BOT_START_SESSION : tool)), ...BOT_TOOLS];
 }
 
-export interface ConductorUnderBot {
+export interface WorkerUnderBot {
   cwd: string;
   prompt: string;
-  knownProjects: string[];
   cardId?: string;
-  workersReadOnly?: boolean;
+  readOnly?: boolean;
   /** What the work is called in the bot's chat: its card's title; the worktree folder's name when left out. */
   label?: string;
 }
 
-/** Opens a conductor confined to one worktree, directed by the bot `parentId` and reporting back to it. */
-export function openConductorUnder(
+/** Opens a worker session under a sia, linked both ways so its reports come back to her. A read-only worker cannot change files. */
+export function openWorkerUnder(
   deps: Pick<ConductorToolDeps, "orchestration" | "launch" | "recordWorker">,
   parentId: string,
-  input: ConductorUnderBot,
+  input: WorkerUnderBot,
 ): RunnerSession {
-  const conductor = {
-    scope: { kind: "worktree" as const, root: input.cwd, paths: [input.cwd], projects: [] },
-    knownProjects: [...input.knownProjects],
-    ...(input.cardId ? { cardId: input.cardId } : {}),
-    ...(input.workersReadOnly ? { workersReadOnly: true } : {}),
-  };
-  const session = deps.launch({ cwd: input.cwd, prompt: input.prompt, conductor });
-  deps.orchestration.addConductor(session.id, conductor);
+  const session = deps.launch({ cwd: input.cwd, prompt: input.prompt, ...(input.readOnly ? { disallowedTools: [...READONLY_TOOLS] } : {}) });
   deps.orchestration.connect(parentId, session.id, "delegate");
   deps.orchestration.connect(session.id, parentId, "report");
   const botId = deps.orchestration.conductor(parentId)?.bot;
@@ -242,16 +254,23 @@ export function openConductorUnder(
   return session;
 }
 
-export function conductorInstructions(): string {
+/** The base role of every session with the orchestration tools; a sia gets her own opening and makes worktrees without asking. */
+export function conductorInstructions(forSia = false): string {
   return [
-    "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
+    forSia
+      ? "You are a sia in Agent Control. You direct worker sessions with the agent-control MCP tools; the rules that follow say what your area is."
+      : "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
     "- start_session opens a worker in a worktree inside your scope. Workers run without asking for approval and report their last answer back to you whenever they finish a turn.",
     "- start_terminal opens a shell for a dev server, a test run or a log to watch; it shows under you on the dashboard, and read_result shows its recent lines.",
     "- Messages that start with [Agent Control] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
     "- After handing out work, end your turn and wait for the reports; decide the next step from each report. read_result shows a worker's status and last answer.",
     "- list_projects and list_worktrees show the projects and folders you may open sessions in. Worktrees a person adds later count too.",
-    "- Need another project? Use request_project; the person confirms it first.",
-    "- Need a new worktree? Use request_worktree; the person confirms it first. Give it a prompt and a worker opens there once it exists.",
+    forSia
+      ? "- A folder outside the projects you can reach? request_project asks the person to add it."
+      : "- Need another project? Use request_project; the person confirms it first.",
+    forSia
+      ? "- Need a new worktree? Use request_worktree; it is created at once. Give it a prompt and a worker opens there once it exists."
+      : "- Need a new worktree? Use request_worktree; the person confirms it first. Give it a prompt and a worker opens there once it exists.",
   ].join("\n");
 }
 
@@ -293,11 +312,15 @@ export async function callConductorTool(conductorId: string, name: string, args:
   const ownWorkers = () => deps.list().filter((session) => session.status !== "exited" && orchestration.parentOf(session.id) === conductorId);
   // Terminals stay outside the bot's limit: they run commands, not Claude turns.
   const overLimit = async (botId: string): Promise<string | null> => {
-    if (!deps.workerLimit) return null;
-    const limit = await deps.workerLimit(botId);
+    const limit = deps.workerLimit ? await deps.workerLimit(botId) : null;
     const open = ownWorkers().filter((session) => session.kind !== "shell");
-    return open.length >= limit
-      ? `You already have ${open.length} conductors and sessions open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`
+    if (limit !== null && open.length >= limit) {
+      return `You already have ${open.length} conductors and sessions open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`;
+    }
+    const total = deps.totalLimit ? await deps.totalLimit() : null;
+    const underSias = deps.list().filter((session) => session.status !== "exited" && session.kind !== "shell" && orchestration.botAbove(session.id) !== null);
+    return total !== null && underSias.length >= total
+      ? `All sias together already have ${underSias.length} sessions open (app-wide limit ${total}). Close a finished one with close_session first.`
       : null;
   };
   const cardTitle = async (cardId: string): Promise<string | undefined> =>
@@ -370,21 +393,6 @@ export async function callConductorTool(conductorId: string, name: string, args:
       if (command) deps.write?.(shell.id, `${command}\r`);
       return ok(`Opened terminal ${shell.id} in ${cwd}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`);
     }
-    case "start_conductor": {
-      if (!conductor.bot) return fail(`Unknown tool ${name}.`);
-      const cwd = arg(args, "cwd");
-      const prompt = arg(args, "prompt");
-      if (!prompt) return fail("prompt is required.");
-      const refused = await openFolder(cwd);
-      if (refused) return fail(refused);
-      const full = await overLimit(conductor.bot);
-      if (full) return fail(full);
-      const cardId = arg(args, "card_id");
-      const title = await cardTitle(cardId);
-      const launched = openConductorUnder(deps, conductorId, { cwd, prompt, knownProjects: conductor.knownProjects, ...(cardId ? { cardId } : {}), ...(title ? { label: title } : {}) });
-      const attached = await attach(cardId, launched.id);
-      return ok(`Started conductor ${launched.id} in ${cwd}. It opens its own workers and reports back when it finishes a turn.${attached}`);
-    }
     case "send_to_session": {
       const target = inScopeSession(arg(args, "session_id"));
       const text = arg(args, "text");
@@ -424,7 +432,12 @@ export async function callConductorTool(conductorId: string, name: string, args:
       const project = named || (isApp && conductor.scope.projects.length === 1 ? (conductor.scope.projects[0] ?? null) : null);
       if (named && !conductor.scope.projects.includes(named)) return fail(`${named} is not one of your projects: ${conductor.scope.projects.join(", ") || "(none)"}. Use request_project first.`);
       if (!project && isApp) return fail(`Name the project: one of ${conductor.scope.projects.join(", ") || "(none — use request_project first)"}.`);
-      orchestration.requestWorktree(conductorId, { project, branch, base: arg(args, "base") || null, reason, prompt: arg(args, "prompt") || null });
+      const request = orchestration.requestWorktree(conductorId, { project, branch, base: arg(args, "base") || null, reason, prompt: arg(args, "prompt") || null });
+      if (conductor.bot && request && deps.approveWorktree) {
+        // A sia makes her own worktrees: the request is approved on the app at once, the way the person's button would.
+        void deps.approveWorktree(conductorId, request.id).catch((error: unknown) => console.warn("[bots] could not create the worktree", conductorId, error));
+        return ok("The worktree is being created at once. You get a message with its folder in a moment; open sessions there with start_session.");
+      }
       return ok("Asked the person on the dashboard. You will get a message when they confirm or decline.");
     }
     case "request_project": {
@@ -437,6 +450,36 @@ export async function callConductorTool(conductorId: string, name: string, args:
       if (!(await deps.isDirectory(project))) return fail(`${project} does not exist.`);
       orchestration.requestProject(conductorId, { path: project, reason });
       return ok("Asked the person on the dashboard. You will get a message when they confirm or decline.");
+    }
+    case "list_sias": {
+      if (!conductor.bot || !deps.sias) return fail(`Unknown tool ${name}.`);
+      const sias = await deps.sias();
+      return ok(JSON.stringify(sias.map((sia) => ({ id: sia.id, name: sia.name, area: sia.role, scopeProjects: sia.scopeProjects, you: sia.id === conductor.bot })), null, 2));
+    }
+    case "hand_off": {
+      if (!conductor.bot || !deps.sias || !deps.handOff) return fail(`Unknown tool ${name}.`);
+      const sias = await deps.sias();
+      const target = sias.find((sia) => sia.id === arg(args, "bot_id"));
+      const self = sias.find((sia) => sia.id === conductor.bot);
+      const brief = arg(args, "brief");
+      if (!target) return fail(`No sia with id ${arg(args, "bot_id") || "(empty)"}. list_sias shows them.`);
+      if (target.id === conductor.bot) return fail("That is you; do the work yourself or hand it to another sia.");
+      if (!brief) return fail("brief is required.");
+      const hops = deps.handoffHops ?? new Map<string, number>();
+      const handoffId = arg(args, "handoff_id") || (deps.newId ?? (() => crypto.randomUUID()))();
+      const moves = (hops.get(handoffId) ?? 0) + 1;
+      if (moves > HANDOFF_LIMIT) return fail(`This work already moved between sias ${HANDOFF_LIMIT} times. Stop handing it on and ask the person who should take it.`);
+      hops.set(handoffId, moves);
+      const cardId = arg(args, "card_id");
+      await deps.handOff(
+        target,
+        [
+          `[Agent Control] ${self?.name ?? conductor.bot} (id "${conductor.bot}") handed you work (handoff ${handoffId}, move ${moves} of ${HANDOFF_LIMIT})${cardId ? ` about card ${cardId}` : ""}.`,
+          brief,
+          `If it does not fit your area either, pass it on with hand_off and handoff_id "${handoffId}".`,
+        ].join("\n\n"),
+      );
+      return ok(`Handed to ${target.name} as handoff ${handoffId}.`);
     }
     case "start_new_session": {
       if (!conductor.bot || !deps.requestRotation) return fail(`Unknown tool ${name}.`);

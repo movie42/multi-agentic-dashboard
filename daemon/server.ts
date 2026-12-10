@@ -18,7 +18,13 @@ import { handleMcpMessage, type ConductorToolDeps } from "./orchestration/conduc
 import { lastAnswerOf } from "./orchestration/lastAnswer.ts";
 import { waitingText, type Orchestration } from "./orchestration/Orchestration.ts";
 import { handleJudgeMessage } from "./templates/judgeMcp.ts";
-import { handleUiMessage, withUiTool } from "./ui/uiMcp.ts";
+import { withUiTool } from "./ui/uiMcp.ts";
+import { slackCheckPrompt } from "./bots/slackCheck.ts";
+import { botForCard } from "../src/common/bots/pick.ts";
+import { totalLimitOf, type BotDefinition } from "../src/common/bots/types.ts";
+import type { RunnerSession } from "../src/common/runner/types.ts";
+import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
+import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
 import type { TemplateRuns } from "./templates/TemplateRuns.ts";
 import type { TemplateStore } from "./templates/TemplateStore.ts";
@@ -57,12 +63,16 @@ export interface RunnerServerOptions {
   askRun?: AskRun;
   info?: () => DaemonInfo;
   readAnswer?: (body: unknown) => Promise<string | null>;
+  /** Every worktree of the git project a folder belongs to; git is asked when left out. */
+  worktreesOf?: (folder: string) => Promise<string[]>;
 }
 
 export interface RunnerServer {
   server: http.Server;
   broadcast(message: SessionsMessage): void;
   dispatcher: Dispatcher | null;
+  /** Wakes a sia to read her watch list, or gives the request to her open session. */
+  checkNow(bot: BotDefinition): Promise<RunnerSession>;
 }
 
 const MAX_BODY = 1024 * 1024;
@@ -88,6 +98,8 @@ const RUN_PATH = /^\/runs\/([^/]+)$/;
 const RUN_ACTION_PATH = /^\/runs\/([^/]+)\/(start|continue|retry|stop)$/;
 const BOT_WAKE_PATH = /^\/bots\/([^/]+)\/wake$/;
 const BOT_DISPATCH_PATH = /^\/bots\/([^/]+)\/dispatch$/;
+const BOT_CHECK_PATH = /^\/bots\/([^/]+)\/check$/;
+const BOT_PATH = /^\/bots\/([a-z][a-z0-9-]{0,31})$/;
 const BOT_THREAD_PATH = /^\/bots\/([^/]+)\/thread$/;
 const BOT_ASKS_PATH = /^\/bots\/([^/]+)\/asks$/;
 const BOT_WORKERS_PATH = /^\/bots\/([^/]+)\/workers$/;
@@ -208,6 +220,7 @@ export function createRunnerServer({
   askRun,
   info,
   readAnswer = lastAnswerOf,
+  worktreesOf = projectWorktreeLister(),
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
@@ -222,7 +235,19 @@ export function createRunnerServer({
     close: (id) => registry.close(id),
     write: (id, data) => registry.write(id, data),
     log: (id, lines) => registry.log(id, lines),
-    workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? 3,
+    workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? null,
+    totalLimit: () => bots.totalLimit(),
+  };
+  const sessionDeps: SessionToolDeps = {
+    get: (id) => registry.get(id),
+    launch: (request) => registry.launch(request),
+    connect: (from, to, kind) => void orchestration.connect(from, to, kind),
+    parentOf: (id) => orchestration.parentOf(id),
+    lastAnswer: (id) => orchestration.lastAnswer(id),
+    write: (id, data) => registry.write(id, data),
+    log: (id, lines) => registry.log(id, lines),
+    worktreesOf,
+    isDirectory,
   };
   const waker = new BotWaker({
     orchestration,
@@ -231,9 +256,23 @@ export function createRunnerServer({
     close: (id) => registry.close(id),
     botsFolder,
     bot: (id) => bots.get(id),
+    allBots: () => bots.list(),
     ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
   });
+  const checkNow = (bot: BotDefinition): Promise<RunnerSession> => {
+    const projects = [...new Set([...bot.scopeProjects, ...bot.watch.map((watch) => watch.project)])];
+    return waker.wake(bot, { prompt: slackCheckPrompt(bot, Date.now()), projects, knownProjects: projects });
+  };
   toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
+  toolDeps.sias = () => bots.list();
+  if (todos) {
+    const app = todos;
+    toolDeps.approveWorktree = (conductorId, requestId) => app.action({ type: "answer-worktree-request", terminalHandle: conductorId, requestId, approve: true });
+  }
+  toolDeps.handoffHops = new Map();
+  toolDeps.handOff = async (bot, text) => {
+    await waker.wake(bot, { prompt: text, projects: bot.scopeProjects, knownProjects: bot.scopeProjects });
+  };
   const recordWorker = threads ? (worker: BotWorker) => threads.db.saveWorker(worker) : undefined;
   if (recordWorker) toolDeps.recordWorker = recordWorker;
   const dispatcher = todos
@@ -387,7 +426,7 @@ export function createRunnerServer({
           ? await withUiTool(body, (message) => handleMcpMessage(id, message, toolDeps))
           : runs.isJudge(id)
             ? await withUiTool(body, (message) => handleJudgeMessage(id, message, runs))
-            : await handleUiMessage(body);
+            : await handleSessionMessage(id, body, sessionDeps);
         if (reply) respond(response, undefined, 200, reply);
         else response.writeHead(202).end();
         return;
@@ -499,6 +538,33 @@ export function createRunnerServer({
         return;
       }
 
+      if (url.pathname === "/bots/limits" && request.method === "GET") {
+        respond(response, origin, 200, { ok: true, totalLimit: await bots.totalLimit() });
+        return;
+      }
+
+      if (url.pathname === "/bots/limits" && request.method === "POST") {
+        await bots.setTotalLimit(totalLimitOf(field(await readBody(request), "totalLimit")));
+        respond(response, origin, 200, { ok: true, totalLimit: await bots.totalLimit() });
+        return;
+      }
+
+      if (url.pathname === "/bots/new" && request.method === "POST") {
+        const bot = await bots.create(await readBody(request));
+        respond(response, origin, bot ? 200 : 409, bot ? { ok: true, bot } : { ok: false, error: "시아를 만들지 못했어요. 이름과 id를 확인해 주세요. 같은 id가 이미 있을 수 있어요." });
+        return;
+      }
+
+      const botPath = BOT_PATH.exec(url.pathname);
+      if (botPath && request.method === "DELETE") {
+        const id = decodeURIComponent(botPath[1] ?? "");
+        const awake = waker.awake(id);
+        const removed = await bots.remove(id);
+        if (removed && awake) registry.close(awake.id);
+        respond(response, origin, removed ? 200 : 404, removed ? { ok: true } : { ok: false, error: "그런 시아가 없어요." });
+        return;
+      }
+
       const botWake = BOT_WAKE_PATH.exec(url.pathname);
       if (botWake && request.method === "POST") {
         const bot = await bots.get(decodeURIComponent(botWake[1] ?? ""));
@@ -514,6 +580,39 @@ export function createRunnerServer({
           knownProjects: absoluteFolders(field(body, "knownProjects")),
         });
         respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
+        return;
+      }
+
+      const botCheck = BOT_CHECK_PATH.exec(url.pathname);
+      if (botCheck && request.method === "POST") {
+        const bot = await bots.get(decodeURIComponent(botCheck[1] ?? ""));
+        if (!bot) {
+          respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
+          return;
+        }
+        const session = await checkNow(bot);
+        respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
+        return;
+      }
+
+      if (url.pathname === "/cards/dispatch" && request.method === "POST") {
+        const cardId = field(await readBody(request), "cardId");
+        const card = todos && typeof cardId === "string" ? (await todos.read()).cards.find((each) => each.id === cardId) : null;
+        if (!dispatcher || !card) {
+          respond(response, origin, 404, { ok: false, error: dispatcher ? "카드를 찾을 수 없어요." : "할일 보드에 연결되지 않았어요." });
+          return;
+        }
+        const picked = botForCard(await bots.list(), card);
+        if (!picked.ok) {
+          respond(response, origin, 409, { ok: false, error: picked.error });
+          return;
+        }
+        try {
+          respond(response, origin, 200, { ok: true, botId: picked.bot.id, message: await dispatcher.dispatch(picked.bot, card.id) });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          respond(response, origin, error instanceof DispatchError ? 409 : 500, { ok: false, error: message });
+        }
         return;
       }
 
@@ -801,5 +900,6 @@ export function createRunnerServer({
     server,
     broadcast: (message) => watchers.forEach((ws) => send(ws, message)),
     dispatcher,
+    checkNow,
   };
 }

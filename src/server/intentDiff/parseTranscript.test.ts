@@ -23,4 +23,14 @@ describe("parseTranscript", () => {
     const [edit] = parseTranscript(failed, ["/repo"], true);
     expect(edit?.changes).toEqual({});
   });
+
+  it("never takes the agent's private thinking as the reason for a change: only what it said, or the prompt", () => {
+    const lines = [
+      { type: "user", uuid: "p1", sessionId: "s", timestamp: "2026-11-04T10:00:00.000Z", message: { role: "user", content: "쿠폰 화면 고쳐줘" } },
+      { type: "assistant", uuid: "a1", sessionId: "s", timestamp: "2026-11-04T10:00:01.000Z", message: { role: "assistant", content: [{ type: "thinking", thinking: "Red is recorded." }, { type: "tool_use", id: "t1", name: "Edit", input: { file_path: "/repo/a.ts", old_string: "x", new_string: "y" } }] } },
+    ].map((line) => JSON.stringify(line)).join("\n");
+    const [edit] = parseTranscript(lines, ["/repo"], true);
+    expect(edit?.narration).toBeNull();
+    expect(edit?.prompt).toBe("쿠폰 화면 고쳐줘");
+  });
 });

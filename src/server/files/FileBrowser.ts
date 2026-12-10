@@ -98,7 +98,7 @@ export class FileBrowser {
     const code = await readFile(resolved.file, "utf8");
     const lines = await this.options.highlight(code, file);
     if (extension === ".md" || extension === ".markdown") return { ...base, content: { kind: "markdown", source: code, lines } };
-    return { ...base, content: { kind: "text", lines, language: extension ? extension.slice(1) : null } };
+    return { ...base, content: { kind: "text", source: code, lines, language: extension ? extension.slice(1) : null } };
   }
 
   async raw(requested: string): Promise<{ ok: true; body: Uint8Array<ArrayBuffer>; contentType: string } | FileError> {

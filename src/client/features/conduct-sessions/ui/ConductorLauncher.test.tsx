@@ -1,0 +1,93 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { siaTemplate, type BotDefinition } from "@/common/bots/types";
+import { boardKeys } from "@/client/entities/board";
+import { botKeys } from "@/client/entities/runner";
+import { ConductorLauncher } from "./ConductorLauncher";
+
+const compose: BotDefinition = { ...siaTemplate(1), id: "compose", name: "컴포즈", scopeProjects: ["/code/compose"] };
+
+function renderLauncher(props: Partial<React.ComponentProps<typeof ConductorLauncher>> = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  client.setQueryData(botKeys.all, [compose]);
+  client.setQueryData(boardKeys.all, {
+    agents: [],
+    worktrees: [
+      { path: "/code/compose/wt", projectPath: "/code/compose", repo: "compose" },
+      { path: "/code/dash", projectPath: "/code/dash", repo: "dash" },
+    ],
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <ConductorLauncher worktreePath="/code/compose/wt" scope="worktree" scopeName="wt" onClose={() => {}} {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+/** The daemon: /bots/new echoes the sia it was given, everything else says ok. */
+function daemon() {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
+    new Response(JSON.stringify(url.endsWith("/bots/new") ? { ok: true, bot: JSON.parse(String(init?.body)) } : { ok: true }), { status: 200 }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const calls = () => fetchMock.mock.calls.map(([url, init]) => ({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null }));
+  return { fetchMock, calls };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("ConductorLauncher", () => {
+  it("makes a new sia named from the task and wakes her with it, reaching every project on the board", async () => {
+    const { calls } = daemon();
+    renderLauncher();
+    fireEvent.change(screen.getByRole("textbox", { name: "맡길 일" }), { target: { value: "환불 버그 봐 줘" } });
+    fireEvent.click(screen.getByRole("button", { name: "시아 열기" }));
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    const [made, woke] = calls();
+    expect(made?.url).toMatch(/\/bots\/new$/);
+    expect(made?.body).toMatchObject({ id: "sia-1", name: "환불 버그 봐 줘" });
+    expect(made?.body).not.toHaveProperty("isDefault");
+    expect(woke?.url).toMatch(/\/bots\/sia-1\/wake$/);
+    expect(woke?.body).toMatchObject({ prompt: "환불 버그 봐 줘", projects: ["/code/compose", "/code/dash"] });
+  });
+
+  it("takes a preset and the name the person typed", async () => {
+    const { calls } = daemon();
+    renderLauncher();
+    fireEvent.click(screen.getByRole("button", { name: "컴포즈 프론트 담당" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "이름" }), { target: { value: "주문 담당" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "맡길 일" }), { target: { value: "주문 목록" } });
+    fireEvent.click(screen.getByRole("button", { name: "시아 열기" }));
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    expect(calls()[0]?.body).toMatchObject({ id: "compose-2", name: "주문 담당", presetId: "compose-front" });
+  });
+
+  it("never wakes an existing sia when opened from 시아 열기", () => {
+    daemon();
+    renderLauncher();
+    expect(screen.queryByRole("group", { name: "맡을 시아" })).toBeNull();
+  });
+});
+
+describe("ConductorLauncher for a card", () => {
+  it("hands the card to an existing sia the person picks", async () => {
+    const { calls } = daemon();
+    renderLauncher({ card: { id: "card-7", title: "환불 버그" } });
+    fireEvent.click(screen.getByRole("radio", { name: "컴포즈" }));
+    fireEvent.click(screen.getByRole("button", { name: "맡기기" }));
+    await waitFor(() => expect(calls()).toHaveLength(1));
+    expect(calls()[0]).toMatchObject({ body: { cardId: "card-7" } });
+    expect(calls()[0]?.url).toMatch(/\/bots\/compose\/dispatch$/);
+  });
+
+  it("makes a new sia named after the card and hands it to her", async () => {
+    const { calls } = daemon();
+    renderLauncher({ card: { id: "card-7", title: "환불 버그" } });
+    expect((screen.getByRole("radio", { name: "새 시아" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "맡기기" }));
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    expect(calls()[0]?.body).toMatchObject({ id: "sia-1", name: "환불 버그" });
+    expect(calls()[1]?.url).toMatch(/\/bots\/sia-1\/dispatch$/);
+  });
+});

@@ -24,6 +24,13 @@ export class FakeTodos implements TodoAccess {
     return { board: this.board, createdId: result.createdId ?? null };
   }
 
+  /** Every action sent to the app, in order. */
+  actions: unknown[] = [];
+
+  async action(body: Record<string, unknown>): Promise<void> {
+    this.actions.push(body);
+  }
+
   async cardOfSession(sessionId: string): Promise<TodoCard | null> {
     return this.board.cards.find((card) => card.sessionIds.includes(sessionId)) ?? null;
   }

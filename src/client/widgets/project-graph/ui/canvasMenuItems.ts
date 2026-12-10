@@ -1,6 +1,6 @@
 import { MAX_CLOSE_TERMINALS, type ActionRequest } from "@/common/actions/schema";
 import { gitGraphHref } from "@/client/entities/git-graph";
-import { intentDiffHref } from "@/client/entities/intent-diff";
+import { filesHref } from "@/client/entities/files";
 import { openWorkspaceWindow, requestWorktreeAction, type PanelWorktreeAction } from "@/client/entities/workspace";
 import { requestRemoveWorktree } from "@/client/features/remove-worktree";
 import { openSessionWindow, restChoices, type RestOverrides } from "@/client/entities/agent";
@@ -316,12 +316,12 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
           { label: "새 창에서 열기", run: () => openWorkspaceWindow(worktree.repo, worktree.worktreeId) },
           docsItem(sessions, [worktree], context.onOpenDoc),
           { label: "셸 터미널", run: () => void onAction({ type: "open-terminal", worktreePath: worktree.path }) },
-          { label: "변경 읽기", run: () => window.open(intentDiffHref({ worktreePath: worktree.path }), "_blank", "noopener") },
+          { label: "변경 읽기", run: () => window.open(filesHref(worktree.path, { view: "changes", range: "branch" }), "_blank", "noopener") },
           { label: "깃 그래프", run: () => window.open(gitGraphHref(worktree.path), "_blank", "noopener") },
         ],
         create: [
           { label: "새 세션", run: () => void onAction({ type: "launch-agent", worktreePath: worktree.path, prompt: "" }) },
-          { label: "지휘자", run: () => context.onLaunchConductor(worktree.worktreeId) },
+          { label: "시아", run: () => context.onLaunchConductor(worktree.worktreeId) },
           { label: "템플릿 펼치기", run: context.onExpandTemplate },
           { label: "여기서 워크트리 만들기", run: () => inPanel("worktree") },
         ],
@@ -336,7 +336,7 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
   if (target.kind === "project") {
     const repo = target.id;
     const project = repo ? context.project : undefined;
-    const title = repo ? `프로젝트 · ${repo}` : "프로젝트 밖";
+    const title = repo ? `프로젝트 · ${repo}` : "시아";
     return {
       title,
       rename: null,

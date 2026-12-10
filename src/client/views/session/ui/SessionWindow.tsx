@@ -240,7 +240,7 @@ function SessionWindowBody({ agentIds }: SessionWindowProps) {
                     agent={agent}
                     now={board.fetchedAt}
                     progress={null}
-                    worktreePr={board.worktrees.find((worktree) => worktree.worktreeId === agent.worktreeId)?.pullRequest ?? null}
+                    worktree={board.worktrees.find((worktree) => worktree.worktreeId === agent.worktreeId) ?? null}
                     rest={rest.restOf(agent)}
                     chatLayout="page"
                     surface="flush"

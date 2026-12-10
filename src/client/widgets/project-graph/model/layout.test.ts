@@ -112,12 +112,12 @@ describe("buildGraph with 시아", () => {
     ]);
   });
 
-  it("keeps a spot for 시아 while she sleeps, and never draws a bot as a conductor from outside", () => {
+  it("keeps a spot for 시아 while she sleeps, and draws any other sia who opened sessions here like a conductor from outside", () => {
     const graph = buildGraph([mine], [worktree("/p/shop-a")], [], [], [sia, mine], { sia: { agent: null } });
     expect(graph.sia).toEqual({ id: SIA_SPOT_ID, agent: null, ghost: false });
     expect(graph.nodes.has("sia")).toBe(false);
     const project = buildGraph([opened], [worktree("/p/shop")], [], [], [sia, opened]);
-    expect(project.nodes.has("sia")).toBe(false);
+    expect(project.nodes.get("sia")?.kind).toBe("conductor");
   });
 
   it("lists every project with the conductors that belong in it, a project with no live session included, and app conductors outside", () => {
@@ -282,6 +282,12 @@ describe("canvas state", () => {
     const pruned = pruneCanvas(state, new Set(["a"]));
     expect(Object.keys(pruned.positions)).toEqual(["a"]);
     expect(pruned.groups[0]?.memberIds).toEqual(["a"]);
+  });
+
+  it("keeps the spots of project and worktree frames a draw left out, so a filter or a refresh never moves them", () => {
+    const state = { ...EMPTY_CANVAS, positions: { [projectKey("shop")]: { x: 5, y: 5 }, [clusterId("/p/shop-a")]: { x: 6, y: 6 }, [areaKey("x")]: { x: 7, y: 7 }, gone: { x: 2, y: 2 } } };
+    const pruned = pruneCanvas(state, new Set());
+    expect(Object.keys(pruned.positions).sort()).toEqual([areaKey("x"), clusterId("/p/shop-a"), projectKey("shop")].sort());
   });
 
   it("reads back only well-formed saved data", () => {

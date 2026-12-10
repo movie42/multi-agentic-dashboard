@@ -144,8 +144,10 @@ export function buildGraph(
 ): ProjectGraph {
   const nodes = new Map<string, GraphNode>();
   const kindOf = (agent: AgentCard): NodeKind => (agent.orchestration?.conductor ? "conductor" : agent.agentType === "shell" ? "shell" : "session");
+  // The sia passed as `options.sia` has her own spot; every other sia is a box like any conductor.
+  const ownSpot = options.sia?.agent?.id ?? null;
   for (const agent of agents) {
-    if (agent.orchestration?.conductor?.bot) continue;
+    if (agent.id === ownSpot) continue;
     nodes.set(agent.id, { id: agent.id, kind: kindOf(agent), agent });
   }
   const here = new Set(nodes.keys());
@@ -153,7 +155,7 @@ export function buildGraph(
     (conductor.orchestration?.links ?? []).some((link) => here.has(link.to)) ||
     agents.some((agent) => agent.parentId === conductor.id || (agent.orchestration?.links ?? []).some((link) => link.to === conductor.id));
   for (const agent of everyAgent) {
-    if (nodes.has(agent.id) || !agent.orchestration?.conductor || agent.orchestration.conductor.bot || !touchesHere(agent)) continue;
+    if (nodes.has(agent.id) || agent.id === ownSpot || !agent.orchestration?.conductor || !touchesHere(agent)) continue;
     nodes.set(agent.id, { id: agent.id, kind: "conductor", agent, outside: { repo: agent.repo || null } });
   }
   const byId = new Map(everyAgent.map((agent) => [agent.id, agent]));

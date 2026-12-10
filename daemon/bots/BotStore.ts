@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { botOf, botsOf, defaultSia, SIA_BOT_ID, type BotDefinition } from "../../src/common/bots/types.ts";
+import { botOf, botsOf, totalLimitOf, type BotDefinition } from "../../src/common/bots/types.ts";
 
 export interface BotStoreDeps {
   file: string;
@@ -9,11 +9,26 @@ export interface BotStoreDeps {
 }
 
 /** The name sia was first saved under; the screen now spells her name in Latin letters. */
-const EARLIER_SIA_NAME = "시아";
+
+const BACKUP_SUFFIX = ".before-no-central.bak";
+
+/** One top-level field of a saved file, or null when it is not JSON. */
+function bodyField(raw: string, key: string): unknown {
+  try {
+    const body: unknown = JSON.parse(raw);
+    return typeof body === "object" && body !== null ? (Object.fromEntries(Object.entries(body))[key] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+function bodyBots(raw: string): unknown {
+  return bodyField(raw, "bots");
+}
 
 /**
- * Bots saved in one JSON file in the data folder. sia is written there the first time the list is read;
- * an unreadable file is left alone and sia runs on her defaults until the settings are saved again.
+ * Sias saved in one JSON file in the data folder. Every sia is made by the person ('시아 열기' or the 시아
+ * screen); none is made by reading the list, and an unreadable file is left alone and lists none.
  */
 export class BotStore {
   #deps: Required<BotStoreDeps>;
@@ -24,11 +39,8 @@ export class BotStore {
   }
 
   async list(): Promise<BotDefinition[]> {
-    const saved = await this.#saved();
-    if (saved && saved.length > 0) return saved;
-    const sia = defaultSia(this.#deps.now());
-    if (saved === null) await this.#update(() => [sia]);
-    return [sia];
+    await this.#migrate();
+    return (await this.#saved()) ?? [];
   }
 
   async get(id: string): Promise<BotDefinition | null> {
@@ -45,11 +57,51 @@ export class BotStore {
     return saved;
   }
 
+  /** Adds a sia; a taken id is refused. */
+  async create(value: unknown): Promise<BotDefinition | null> {
+    const bot = botOf(value);
+    if (!bot || (await this.get(bot.id))) return null;
+    const now = this.#deps.now();
+    const made = { ...bot, createdAt: now, updatedAt: now };
+    await this.#update((list) => [...list, made]);
+    return made;
+  }
+
+  async remove(id: string): Promise<boolean> {
+    if (!(await this.get(id))) return false;
+    await this.#update((list) => list.filter((item) => item.id !== id));
+    return true;
+  }
+
+  /**
+   * The old central sia — marked default, or written before there were several sias — stays as an ordinary sia:
+   * the file is backed up once and rewritten without the default mark, so no sia is special any more.
+   */
+  async #migrate(): Promise<void> {
+    const raw = await this.#deps.read(this.#deps.file).catch(() => null);
+    if (raw === null) return;
+    const list = bodyBots(raw);
+    const old = (item: unknown) => typeof item === "object" && item !== null && ("isDefault" in item || !("scopeProjects" in item));
+    if (!Array.isArray(list) || !list.some(old)) return;
+    await this.#deps.write(`${this.#deps.file}${BACKUP_SUFFIX}`, raw);
+    await this.#update((bots) => bots);
+  }
+
+  /** The app-wide limit on sessions sias open; null while it is off. */
+  async totalLimit(): Promise<number | null> {
+    const raw = await this.#deps.read(this.#deps.file).catch(() => null);
+    return raw === null ? null : totalLimitOf(bodyField(raw, "totalLimit"));
+  }
+
+  async setTotalLimit(value: number | null): Promise<void> {
+    await this.list();
+    await this.#update((list) => list, totalLimitOf(value));
+  }
+
   /** Null when the file does not exist yet, an empty list when it cannot be read. */
   async #saved(): Promise<BotDefinition[] | null> {
     try {
-      const bots = botsOf(JSON.parse(await this.#deps.read(this.#deps.file)));
-      return bots.map((bot) => (bot.id === SIA_BOT_ID && bot.name === EARLIER_SIA_NAME ? { ...bot, name: defaultSia(0).name } : bot));
+      return botsOf(JSON.parse(await this.#deps.read(this.#deps.file)));
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
       console.error("[bots] unreadable", this.#deps.file, error);
@@ -57,10 +109,11 @@ export class BotStore {
     }
   }
 
-  #update(change: (list: BotDefinition[]) => BotDefinition[]): Promise<void> {
+  #update(change: (list: BotDefinition[]) => BotDefinition[], totalLimit?: number | null): Promise<void> {
     const next = this.#queue.then(async () => {
       const before = (await this.#saved()) ?? [];
-      await this.#deps.write(this.#deps.file, `${JSON.stringify({ bots: change(before) }, null, 2)}\n`);
+      const limit = totalLimit === undefined ? await this.totalLimit() : totalLimit;
+      await this.#deps.write(this.#deps.file, `${JSON.stringify({ bots: change(before), ...(limit !== null ? { totalLimit: limit } : {}) }, null, 2)}\n`);
     });
     this.#queue = next.catch(() => {});
     return next;

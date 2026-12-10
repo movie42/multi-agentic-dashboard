@@ -51,6 +51,7 @@ export function flowTask(overrides: Partial<FlowTaskSummary> = {}): FlowTaskSumm
     tasks: null,
     verify: null,
     featureDoc: null,
+    links: [],
     updatedAt: 0,
     ...overrides,
   };

@@ -11,7 +11,8 @@ interface PanelOriginProps {
   cards: NodeCardChip[];
   /** Opens a name's session as a panel tab. */
   onOpenSession: (id: string) => void;
-  onOpenSia: () => void;
+  /** A sia in the chain pressed: goes to her screen. */
+  onOpenSia: (botId: string) => void;
   onOpenCard: (cardId: string) => void;
 }
 
@@ -26,12 +27,13 @@ export function PanelOrigin({ agent, agents, cards, onOpenSession, onOpenSia, on
         <p className={HEADING}>연 사람</p>
         <p className="flex flex-wrap items-center gap-1 text-[13px]">
           {origin.chain.map((opener) => {
-            const isSia = Boolean(opener.orchestration?.conductor?.bot);
+            const botId = opener.orchestration?.conductor?.bot ?? null;
+            const isSia = botId !== null;
             return (
               <span key={opener.id} className="inline-flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => (isSia ? onOpenSia() : onOpenSession(opener.id))}
+                  onClick={() => (botId !== null ? onOpenSia(botId) : onOpenSession(opener.id))}
                   className={`max-w-48 truncate rounded-md px-1.5 py-0.5 font-semibold hover:bg-tint ${isSia ? "text-accent" : "text-fg"}`}
                 >
                   {isSia ? "시아" : nodeTitle(opener)}

@@ -9,7 +9,7 @@ export interface TodoClientDeps {
   fetch: typeof fetch;
 }
 
-export type TodoAccess = Pick<TodoClient, "read" | "apply" | "cardOfSession">;
+export type TodoAccess = Pick<TodoClient, "read" | "apply" | "cardOfSession" | "action">;
 
 export interface TodoApplied {
   board: TodoBoard;
@@ -47,6 +47,22 @@ export class TodoClient {
 
   async cardOfSession(sessionId: string): Promise<TodoCard | null> {
     return (await this.read()).cards.find((card) => card.archivedAt === null && card.sessionIds.includes(sessionId)) ?? null;
+  }
+
+  /** Sends one dashboard action to the app server's `/api/actions`, as a button on the dashboard would. */
+  async action(body: Record<string, unknown>): Promise<void> {
+    const origins = this.#origin ? [this.#origin, ...this.#deps.origins.filter((origin) => origin !== this.#origin)] : this.#deps.origins;
+    for (const origin of origins) {
+      const response = await this.#deps
+        .fetch(`${origin}/api/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) })
+        .catch(() => null);
+      if (!response) continue;
+      this.#origin = origin;
+      const answer = record(await response.json().catch(() => null));
+      if (!response.ok || answer?.ok !== true) throw new Error(typeof answer?.error === "string" ? answer.error : `앱이 ${response.status}로 응답했어요`);
+      return;
+    }
+    throw new Error("앱 서버에 연결하지 못했어요");
   }
 
   async #call(init: RequestInit): Promise<TodoApplied> {

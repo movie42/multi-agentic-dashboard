@@ -16,7 +16,7 @@ function hostOf(url: URL): string {
 function kindOf(url: URL): TodoLinkKind {
   const host = hostOf(url);
   if (host === "slack.com" || host.endsWith(".slack.com")) return "slack";
-  if (host === "notion.so" || host.endsWith(".notion.so") || host.endsWith(".notion.site")) return "notion";
+  if (host === "notion.so" || host.endsWith(".notion.so") || host.endsWith(".notion.site") || host.endsWith(".notion.com")) return "notion";
   if (host === "figma.com" || host.endsWith(".figma.com")) return "figma";
   if (host === "github.com" && /^\/[^/]+\/[^/]+\/pull\/\d+/.test(url.pathname)) return "github-pr";
   return "other";

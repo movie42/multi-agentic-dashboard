@@ -13,7 +13,7 @@ export function planProblems(plan: WorktreePlan): string[] {
   if (!NAME.test(plan.name)) problems.push("워크트리 이름은 영문·숫자·.-_ 만 쓸 수 있어요");
   if (!REF.test(plan.branch) || plan.branch.endsWith("/")) problems.push("브랜치 이름이 올바르지 않아요");
   if (!REF.test(plan.baseBranch)) problems.push("기준 브랜치 이름이 올바르지 않아요");
-  if (plan.reference !== null && !JIRA_KEY.test(plan.reference)) problems.push("Jira 키는 COMP-123 모양이어야 해요");
+  if (plan.reference !== null && !JIRA_KEY.test(plan.reference)) problems.push("Jira 키는 ABC-123 모양이어야 해요");
   if (plan.firstPrompt.length > MAX_PROMPT) problems.push("첫 요청이 너무 길어요");
   return problems;
 }

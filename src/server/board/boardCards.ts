@@ -19,7 +19,7 @@ export interface BoardWorktree extends GitWorktree {
  * with no repo, which keeps it out of every project view and in the 전체 view.
  */
 export function appConductorPlace(cwd: string): BoardWorktree {
-  return { path: cwd, branch: null, isMain: false, project: { path: cwd, name: "", kind: "folder" }, meta: { displayName: "앱 지휘자" } };
+  return { path: cwd, branch: null, isMain: false, project: { path: cwd, name: "", kind: "folder" }, meta: { displayName: "시아" } };
 }
 
 export function worktreeName(worktree: BoardWorktree): string {

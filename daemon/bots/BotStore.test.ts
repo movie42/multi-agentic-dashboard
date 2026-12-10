@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultSia } from "../../src/common/bots/types.ts";
+import { siaTemplate } from "../../src/common/bots/types.ts";
 import { BotStore } from "./BotStore.ts";
 
 function memory(initial: string | null) {
@@ -20,28 +20,47 @@ function memory(initial: string | null) {
 }
 
 describe("BotStore", () => {
-  it("writes sia on first read", async () => {
+  it("starts with no sia: reading the list makes none", async () => {
     const { store, files } = memory(null);
-    expect(await store.list()).toEqual([defaultSia(7)]);
-    expect(JSON.parse(files.get("/bots.json") ?? "{}").bots[0]).toMatchObject({ id: "sia", name: "sia" });
+    expect(await store.list()).toEqual([]);
+    expect(files.has("/bots.json")).toBe(false);
   });
 
-  it("reads sia saved under her earlier name 시아 as sia", async () => {
-    const { store } = memory(JSON.stringify({ bots: [{ ...defaultSia(1), name: "시아" }] }));
-    expect((await store.list())[0]?.name).toBe("sia");
-  });
-
-  it("leaves an unreadable file alone and runs on the defaults", async () => {
+  it("leaves an unreadable file alone and lists no sia", async () => {
     const { store, files } = memory("{oops");
-    expect((await store.list()).map((bot) => bot.id)).toEqual(["sia"]);
+    expect(await store.list()).toEqual([]);
     expect(files.get("/bots.json")).toBe("{oops");
   });
 
   it("saves new settings but keeps the creation time and refuses bad ones", async () => {
-    const { store } = memory(JSON.stringify({ bots: [{ ...defaultSia(1) }] }));
-    const saved = await store.save({ ...defaultSia(99), workerLimit: 2 });
+    const { store } = memory(JSON.stringify({ bots: [{ ...siaTemplate(1), id: "compose" }] }));
+    const saved = await store.save({ ...siaTemplate(99), id: "compose", workerLimit: 2 });
     expect(saved).toMatchObject({ workerLimit: 2, createdAt: 1, updatedAt: 7 });
-    expect(await store.save({ ...defaultSia(1), workerLimit: 11 })).toBeNull();
-    expect(await store.save({ ...defaultSia(1), id: "ghost" })).toBeNull();
+    expect(await store.save({ ...siaTemplate(1), id: "compose", workerLimit: 51 })).toBeNull();
+    expect(await store.save({ ...siaTemplate(1), id: "ghost" })).toBeNull();
+  });
+
+  it("keeps the old central sia as an ordinary sia, once, with a backup", async () => {
+    const earlier = JSON.stringify({ bots: [{ ...siaTemplate(1), id: "sia", isDefault: true }, { ...siaTemplate(1), id: "compose", name: "컴포즈" }] });
+    const { store, files } = memory(earlier);
+    expect((await store.list()).map((bot) => bot.id)).toEqual(["sia", "compose"]);
+    expect(files.get("/bots.json.before-no-central.bak")).toBe(earlier);
+    expect(JSON.parse(files.get("/bots.json") ?? "{}").bots[0]).not.toHaveProperty("isDefault");
+  });
+
+  it("keeps sia from a file written before there were several sias, too", async () => {
+    const earlier = JSON.stringify({ bots: [{ ...siaTemplate(1), id: "sia", scopeProjects: undefined }] });
+    const { store } = memory(earlier);
+    expect((await store.list()).map((bot) => bot.id)).toEqual(["sia"]);
+  });
+
+  it("creates a sia, refuses a taken id, and removes any sia", async () => {
+    const { store } = memory(null);
+    const made = await store.create({ ...siaTemplate(0), id: "compose", name: "컴포즈", scopeProjects: ["/code/compose"] });
+    expect(made).toMatchObject({ id: "compose", createdAt: 7 });
+    expect(made).not.toHaveProperty("isDefault");
+    expect(await store.create({ ...siaTemplate(0), id: "compose", name: "또" })).toBeNull();
+    expect(await store.remove("compose")).toBe(true);
+    expect(await store.list()).toEqual([]);
   });
 });

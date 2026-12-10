@@ -45,6 +45,23 @@ describe("summarizeFlowTask", () => {
     const summary = summarizeFlowTask({ feature: { doc: "rel/feature.json" }, links: [{ label: "PRD 문서" }] }, location);
     expect(summary).toMatchObject({ taskId: "d", title: "", prdExists: true, featureDoc: null, grill: null });
   });
+
+  it("keeps the task's links that carry an address, with the label written for each", () => {
+    const summary = summarizeFlowTask(
+      {
+        links: [
+          { label: "기획서", url: "https://www.notion.so/team/PRD-0123456789abcdef0123456789abcdef" },
+          { label: "주소 없음" },
+          { url: "https://www.figma.com/design/k/f" },
+        ],
+      },
+      location,
+    );
+    expect(summary.links).toEqual([
+      { label: "기획서", url: "https://www.notion.so/team/PRD-0123456789abcdef0123456789abcdef" },
+      { label: null, url: "https://www.figma.com/design/k/f" },
+    ]);
+  });
 });
 
 describe("isFinishedFlowTask", () => {

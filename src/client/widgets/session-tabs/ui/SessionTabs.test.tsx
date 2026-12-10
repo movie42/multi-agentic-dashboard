@@ -38,7 +38,7 @@ describe("SessionTabs workers", () => {
   it("opens the worker tabs under the selected coordinator and shows one card at a time", async () => {
     setup();
     const workerTabs = screen.getByRole("tablist", { name: "하위 세션" });
-    expect(workerTabs.textContent).toContain("지휘자");
+    expect(workerTabs.textContent).toContain("시아");
     expect(workerTabs.closest(".sticky")?.contains(screen.getByRole("tablist", { name: "세션" }))).toBe(true);
     expect(screen.getByText("card a")).toBeTruthy();
     await userEvent.click(screen.getByRole("tab", { name: /E2E 테스트/ }));

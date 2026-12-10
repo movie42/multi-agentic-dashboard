@@ -20,6 +20,7 @@ import { BotThreads } from "./bots/BotThreads.ts";
 import { claudeAskRun } from "./bots/askRun.ts";
 import { botHomeOf, botRole } from "./bots/botHome.ts";
 import { APP_ORIGINS, TodoClient } from "./bots/todoClient.ts";
+import { BotScheduler } from "./bots/Schedule.ts";
 import { commandFor } from "./session/command.ts";
 import { Dictation } from "./session/Dictation.ts";
 import { SessionRegistry } from "./session/SessionRegistry.ts";
@@ -178,9 +179,9 @@ runs.load(runsOf(await readSaved(runsFile, "runs")));
 const templates = new TemplateStore({ file: templatesFile, write: writeAtomic });
 const bots = new BotStore({ file: botsFile, write: writeAtomic });
 
-async function roleOf(bot: BotDefinition): Promise<[string, string] | null> {
+async function roleOf(bot: BotDefinition, _index: number, all: readonly BotDefinition[]): Promise<[string, string] | null> {
   try {
-    return [bot.id, await botRole(bot, botHomeOf(botsFolder, bot.id))];
+    return [bot.id, await botRole(bot, botHomeOf(botsFolder, bot.id), all)];
   } catch (error) {
     console.error("[bots] could not read the bot folder", bot.id, error);
     return null;
@@ -221,7 +222,22 @@ const runner = createRunnerServer({
   todos: new TodoClient({ origins: process.env.AGENT_CONTROL_APP_ORIGINS?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
 });
+const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });
 const lifecycle = { restored: false };
+
+/** A restored session of a sia that no longer exists (the old central sia) is closed instead of left running. */
+async function closeRemovedSias(): Promise<void> {
+  const known = new Set((await bots.list()).map((bot) => bot.id));
+  registry
+    .list()
+    .filter((session) => session.status !== "exited")
+    .forEach((session) => {
+      const botId = orchestration.conductor(session.id)?.bot;
+      if (!botId || known.has(botId)) return;
+      console.log("[bots] closing the session of a removed sia", botId, session.id);
+      registry.close(session.id);
+    });
+}
 
 function persist(sessions: RunnerSession[]): void {
   save(savers.sessions, JSON.stringify({ sessions: savedSessionsOf(sessions) }));
@@ -254,6 +270,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   if (saved.length === 0) {
     lifecycle.restored = true;
     relay.onChange();
+    void scheduler.tick();
     return;
   }
   savers.stopped = true;
@@ -278,6 +295,8 @@ runner.server.listen(port, "127.0.0.1", () => {
   savers.stopped = false;
   lifecycle.restored = true;
   relay.onChange();
+  void scheduler.tick();
+  void closeRemovedSias();
   console.log(`[runner] restored ${restored.length}/${saved.length} sessions from ${sessionsFile}`);
 });
 

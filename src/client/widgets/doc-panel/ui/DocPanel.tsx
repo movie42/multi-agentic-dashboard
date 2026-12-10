@@ -2,13 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { acceptsSessionDrag, droppedSessionId } from "@/client/entities/agent";
-import { useFileExplorerStore } from "@/client/features/browse-files";
 import { TodoAgentChat } from "@/client/features/talk-to-todo-agent";
 import { targetOfDocUrl, useDocViewerStore } from "@/client/features/view-doc";
-import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
-import { FileTree } from "./files/FileTree";
 import { FileView } from "./files/FileView";
-import { paneWidth } from "@/client/shared/lib/paneWidth";
 import { useCloseLayer } from "@/client/shared/lib/closeLayers";
 import { ResizeHandle } from "@/client/shared/ui/ResizeHandle";
 import { DocFrame } from "./DocFrame";
@@ -22,7 +18,6 @@ import { toastError, useToastStore } from "@/client/shared/model/toastStore";
 import { handOffAnswers } from "../lib/handOffAnswers";
 
 const MIN_WIDTH = 360;
-const TREE_MIN = 180;
 const MIN_MAIN = 400;
 
 const CANVAS_MIN = 320;
@@ -69,28 +64,21 @@ function isSendRequest(data: unknown): data is { type: "flow-answers-send"; page
 
 export function DocPanel({ agents, lead }: DocPanelProps) {
   const { tabs, active: stored, activate, navigated, pin, close, closeAll: closeTabs } = useDocViewerStore();
-  const { root, treeOpen, show, hide } = useFileExplorerStore();
   const showToast = useToastStore((state) => state.show);
   const embedded = lead !== undefined;
   // Without a lead tab there is always a document to show; with one, no document means the lead.
   const activeTab = tabs.find((tab) => tab.target === stored) ?? (embedded ? null : (tabs[0] ?? null));
   const active = activeTab?.target ?? null;
-  const activeFile = activeTab?.kind === "file" ? activeTab.target : null;
-  const showTree = treeOpen && root !== null;
-  const isOpen = embedded || tabs.length > 0 || showTree;
+  const isOpen = embedded || tabs.length > 0;
   const interceptReload = embedded ? activeTab !== null : isOpen;
-  const closeAll = () => {
-    closeTabs();
-    hide();
-  };
-  // ⌘W closes what is in front: a document tab, else a session tab of the host's, else the floating panel's tree.
+  const closeAll = closeTabs;
+  // ⌘W closes what is in front: a document tab, else a session tab of the host's.
   const frontLead = activeTab === null ? lead?.tabs.find((tab) => tab.id === lead.activeId && tab.closable) : undefined;
   const closeFront = () => {
     if (activeTab) close(activeTab.target);
     else if (frontLead) lead?.onClose(frontLead.id);
-    else hide();
   };
-  useCloseLayer(activeTab !== null || frontLead !== undefined || (!embedded && showTree), closeFront);
+  useCloseLayer(activeTab !== null || frontLead !== undefined, closeFront);
   const framesRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
   const onDropSession = lead?.onDropSession;
@@ -100,7 +88,6 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
 
   useEffect(() => {
     void useDocViewerStore.persist.rehydrate();
-    void useFileExplorerStore.persist.rehydrate();
   }, []);
 
   useEffect(() => {
@@ -119,7 +106,6 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       useDocViewerStore.getState().closeAll();
-      useFileExplorerStore.getState().hide();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -184,35 +170,8 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
         className="absolute inset-y-0 -left-1"
       />
       )}
-      {showTree && (
-        <div className="relative w-[var(--file-tree-w,260px)] shrink-0 border-r border-hair bg-bg">
-          <FileTree root={root} activeFile={activeFile} agents={agents} />
-          <ResizeHandle
-            cssVar="--file-tree-w"
-            storageKey="agent-control:file-tree-width"
-            edge="right"
-            defaultWidth={() => 260}
-            min={TREE_MIN}
-            max={() => Math.max(TREE_MIN, paneWidth("--doc-panel-w", window.innerWidth / 2) - MIN_WIDTH / 2)}
-            label="파일 트리 크기 조절"
-            className="absolute inset-y-0 -right-1"
-          />
-        </div>
-      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-end gap-2 border-b border-hair bg-tint px-3 pt-2">
-          {root && (
-            <button
-              type="button"
-              aria-label={showTree ? "파일 트리 닫기" : "파일 트리 열기"}
-              aria-pressed={showTree}
-              title={showTree ? "파일 트리 닫기" : "파일 트리 열기"}
-              onClick={() => (showTree ? hide() : show(root))}
-              className={`mb-1.5 shrink-0 rounded-md p-0.5 hover:bg-tint-2 hover:text-fg ${showTree ? "text-fg" : "text-muted"}`}
-            >
-              {ACTION_ICONS.files}
-            </button>
-          )}
           <div
             role="tablist"
             onDragOver={(event: React.DragEvent<HTMLDivElement>) => {
@@ -303,7 +262,7 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
               {tab.content}
             </div>
           ))}
-          {!lead && tabs.length === 0 && <p className="px-5 py-8 text-[13px] text-muted">트리에서 파일을 고르면 여기에 열려요.</p>}
+          {!lead && tabs.length === 0 && <p className="px-5 py-8 text-[13px] text-muted">문서나 파일을 열면 여기에 보여요.</p>}
           {tabs.map((tab) =>
             tab.kind === "todo-agent" ? (
               <div key={tab.target} className={`absolute inset-0 ${tab.target === active ? "" : "invisible"}`}>
@@ -314,7 +273,7 @@ export function DocPanel({ agents, lead }: DocPanelProps) {
                 key={tab.target}
                 file={tab.target}
                 active={tab.target === active}
-                root={root}
+                root={agents.map((agent) => agent.worktreePath).find((path) => path !== null && tab.target.startsWith(path + "/")) ?? null}
                 className={`absolute inset-0 ${tab.target === active ? "" : "invisible"}`}
               />
             ) : (

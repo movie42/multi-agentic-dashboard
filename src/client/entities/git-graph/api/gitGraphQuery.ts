@@ -1,11 +1,13 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import type { SwitchBranchRequest } from "@/common/gitGraph/schema";
+import type { StageRequest, SwitchBranchRequest } from "@/common/gitGraph/schema";
 import type {
   CommitDetail,
   CommitDetailResponse,
   CommitDiffResponse,
   GitGraph,
   GitGraphResponse,
+  HeadVersionResponse,
+  StageResponse,
   SwitchBranchResponse,
   WorkingDiffResponse,
   WorkingTree,
@@ -20,6 +22,7 @@ export const gitGraphKeys = {
   commitDiff: (worktreePath: string, sha: string, file: string) => [...gitGraphKeys.all, "commit-diff", worktreePath, sha, file] as const,
   working: (worktreePath: string) => [...gitGraphKeys.all, "working", worktreePath] as const,
   workingDiff: (worktreePath: string, file: string) => [...gitGraphKeys.all, "working-diff", worktreePath, file] as const,
+  headVersion: (worktreePath: string, file: string) => [...gitGraphKeys.all, "head-version", worktreePath, file] as const,
 };
 
 export const WORKING_POLL_MS = 5000;
@@ -122,6 +125,32 @@ export function workingDiffQueryOptions(worktreePath: string, file: string) {
   return queryOptions({
     queryKey: gitGraphKeys.workingDiff(worktreePath, file),
     queryFn: ({ signal }) => fetchWorkingDiff(worktreePath, file, signal),
+    refetchInterval: WORKING_POLL_MS,
+    retry: false,
+  });
+}
+
+export async function postStage(request: StageRequest): Promise<void> {
+  const response = await fetch("/api/git-graph/stage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  const body = await readJson<StageResponse>(response);
+  if (!body.ok) throw new Error(body.error);
+}
+
+/** The file as HEAD has it, the left side of a side-by-side diff. */
+export function headVersionQueryOptions(worktreePath: string, file: string) {
+  return queryOptions({
+    queryKey: gitGraphKeys.headVersion(worktreePath, file),
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ path: worktreePath, file });
+      const response = await fetch(`/api/git-graph/working/base?${params.toString()}`, { signal, cache: "no-store" });
+      const body = await readJson<HeadVersionResponse>(response);
+      if (!body.ok) throw new Error(body.error);
+      return body.content;
+    },
     refetchInterval: WORKING_POLL_MS,
     retry: false,
   });

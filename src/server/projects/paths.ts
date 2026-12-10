@@ -6,6 +6,7 @@ import { RUNNER_USAGE_FILE } from "@/common/runner/types";
 const DATA_DIR = process.env.AGENT_CONTROL_DATA_DIR ?? path.join(homedir(), ".local", "share", "agent-control");
 
 export const PROJECTS_FILE = process.env.PROJECTS_FILE ?? path.join(DATA_DIR, "projects.json");
+export const SETTINGS_FILE = process.env.AGENT_CONTROL_SETTINGS_FILE ?? path.join(DATA_DIR, "settings.json");
 export const TERMINAL_ALIAS_FILE = process.env.TERMINAL_ALIAS_FILE ?? path.join(DATA_DIR, "terminal-aliases.json");
 export const WORKTREE_META_FILE = process.env.WORKTREE_META_FILE ?? path.join(DATA_DIR, "worktrees.json");
 export const TOKEN_LEDGER_FILE = process.env.TOKEN_LEDGER_FILE ?? path.join(DATA_DIR, "token-ledger.json");

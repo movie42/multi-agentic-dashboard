@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { defaultSia } from "../../src/common/bots/types.ts";
+import { siaTemplate } from "../../src/common/bots/types.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { Orchestration } from "../orchestration/Orchestration.ts";
 import { CONTEXT_LIMIT_PERCENT } from "../../src/common/bots/thread.ts";
 import { BotWaker, ROTATE_DELAY_MS } from "./BotWaker.ts";
 
-const sia = defaultSia(0);
+const sia = siaTemplate(0);
 const user = (text: string) => JSON.stringify({ type: "user", message: { content: text } });
 const assistant = (text: string) => JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text }] } });
 

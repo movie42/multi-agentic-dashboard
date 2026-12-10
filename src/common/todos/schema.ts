@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BOT_ID_PATTERN } from "../bots/types";
 import { isTodoDay } from "./sprint";
 import { TODO_CARD_KINDS, TODO_STATUS_COLORS, type TodoBoard, type TodoStatus, type TodoStatusColor } from "./types";
 
@@ -57,7 +58,7 @@ const cardSchema = z.object({
   jiraParent: z.object({ key: z.string(), summary: z.string() }).nullable().default(null),
   jiraParentChecked: z.boolean().default(false),
   origin: z.enum(["jira", "slack", "notion", "figma"]).nullable().catch(null).default(null),
-  assignee: z.enum(["me", "sia"]).nullable().catch(null).default(null),
+  assignee: z.union([z.literal("me"), z.string().regex(BOT_ID_PATTERN)]).nullable().catch(null).default(null),
   kind: z.enum(TODO_CARD_KINDS).nullable().catch(null).default(null),
   nowLine: z.object({ text: z.string(), at: z.number() }).nullable().catch(null).default(null),
   activity: z.array(activitySchema).catch([]).default([]),

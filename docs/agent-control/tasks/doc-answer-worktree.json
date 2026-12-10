@@ -1,0 +1,111 @@
+{
+  "id": "doc-answer-worktree",
+  "title": "문서 패널에서 답한 flow 질문을 그 문서의 워크트리 세션으로 보내기",
+  "type": "버그 수정",
+  "branch": "feat/dashboard-integration",
+  "links": [],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "수정 완료",
+      "conclusion": [
+        "원인: 문서 패널이 '그 작업 폴더의 페이지를 산출물로 올린 살아 있는 세션'에 답을 보내요. 지휘자와 시아는 다른 워크트리 문서 링크도 올려서 이 세션으로 뽑혀요(오늘 COMP-610 · COMP-608은 지휘자, sia-multi는 시아가 받았어요).",
+        "수정: 문서의 워크트리에서 도는 세션만 답을 받고, 없으면 그 워크트리에 새 세션을 열어요 [[P1]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 답을 문서의 워크트리 세션으로",
+          "tests": {
+            "core": "문서의 워크트리 밖 세션은 페이지를 올렸어도 답을 받지 않고, 워크트리에 새 세션을 연다",
+            "items": [
+              "같은 워크트리에서 페이지를 만든 세션은 지금처럼 답을 받는다",
+              "작업 페이지가 아니면 보낼 곳이 없다"
+            ],
+            "file": "src/client/widgets/doc-panel/lib/handOffAnswers.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "재현 테스트: 지휘자 · 시아 세션이 답을 가로챔",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "버그가 다시 생기면 테스트가 잡는다."
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/doc-panel/lib/handOffAnswers.test.ts</code>"
+                ],
+                [
+                  "실패 커밋",
+                  "<code>5d6f8d9</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "문서의 워크트리 안 세션만 답을 받기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "답이 문서 워크트리 밖 폴더에서 처리되지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/doc-panel/lib/handOffAnswers.ts</code>"
+                ],
+                [
+                  "결정",
+                  "같은 워크트리에서 페이지를 만든 세션이 없으면 문서의 워크트리에 새 flow 세션을 열어요. 지휘자 · 시아에는 보내지 않아요"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: test · tsc · lint 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-10 12:16:09",
+                "ts": 1796872569.4018931,
+                "cmd": "bunx vitest run --project node src/client/widgets/doc-panel/lib/handOffAnswers.test.ts",
+                "files": [
+                  "src/client/widgets/doc-panel/lib/handOffAnswers.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 12:16:18",
+                "ts": 1796872578.927892,
+                "cmd": "bunx vitest run --project node src/client/widgets/doc-panel/lib/handOffAnswers.test.ts",
+                "files": [
+                  "src/client/widgets/doc-panel/lib/handOffAnswers.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "intent": [
+    {
+      "text": "사람이 앱 문서 패널에서 flow 질문에 답하면, 그 답은 문서가 있는 워크트리에서 일하는 세션이 받는다. 다른 폴더가 더러워지지 않는다.",
+      "state": "confirmed",
+      "basis": "대화 12/10"
+    }
+  ]
+}

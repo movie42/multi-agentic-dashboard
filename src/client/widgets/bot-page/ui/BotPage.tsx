@@ -3,14 +3,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { BotSegment } from "@/common/bots/thread";
-import { SIA_BOT_ID, type BotDefinition } from "@/common/bots/types";
-import { botKeys, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, saveBot } from "@/client/entities/runner";
+import type { BotDefinition } from "@/common/bots/types";
+import { botKeys, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, fetchTotalLimit, removeBot, saveBot } from "@/client/entities/runner";
+import { useState } from "react";
 import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
+import { useSiaPick } from "../model/siaPick";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { AskLayer } from "./AskLayer";
 import { BotChat } from "./BotChat";
 import { BotSettings } from "./BotSettings";
+import { NewSiaForm } from "./NewSiaForm";
+import { TotalLimitField } from "./TotalLimitField";
 import { PastSessions } from "./PastSessions";
 import type { RenderSteps } from "./ThreadLead";
 
@@ -32,8 +36,8 @@ export interface ThreadSlots {
 }
 
 interface BotPageProps {
-  /** sia's own session; null while she is asleep. */
-  session: AgentCard | null;
+  /** Each sia's own session; null while she is asleep. */
+  sessionOf: (botId: string) => AgentCard | null;
   worktrees: WorktreeSummary[];
   /** When the board was last read; dates in the thread are named against it. */
   now: number;
@@ -49,18 +53,22 @@ export function pastOf(segments: BotSegment[], liveId: string | null): { past: B
   return { past, liveStartedAt: live?.startedAt ?? null };
 }
 
-export function BotPage({ session, worktrees, now, renderSession, renderSteps }: BotPageProps) {
+export function BotPage({ sessionOf, worktrees, now, renderSession, renderSteps }: BotPageProps) {
   const botsQuery = useQuery(botsQueryOptions());
   const queryClient = useQueryClient();
   const [tabKeys, writeTab] = useStoredList("agent-control:bot-tab");
+  const [picked, writePicked] = useSiaPick();
+  const [making, setMaking] = useState(false);
   const tab: BotTab = TABS.find((each) => each.key === tabKeys[0])?.key ?? "chat";
-  const thread = useQuery(botThreadQueryOptions(SIA_BOT_ID));
-  const workers = useQuery(botWorkersQueryOptions(SIA_BOT_ID)).data ?? [];
+  const bots = botsQuery.data ?? [];
+  const bot = bots.find((each) => each.id === picked) ?? bots[0] ?? null;
+  const botId = bot?.id ?? "";
+  const session = sessionOf(botId);
+  const thread = useQuery(botThreadQueryOptions(botId));
+  const workers = useQuery(botWorkersQueryOptions(botId)).data ?? [];
   const labelOf = (sessionId: string) => workers.find((worker) => worker.sessionId === sessionId)?.label ?? null;
   const liveId = session?.session?.id ?? null;
   const { past } = pastOf(thread.data ?? [], liveId);
-  const bot = botsQuery.data?.find((each) => each.id === SIA_BOT_ID) ?? null;
-  const name = bot?.name ?? SIA_BOT_ID;
   const projects = [...new Set(worktrees.map((worktree) => worktree.projectPath))];
   const watchProjects = projects.map((path) => ({ path, name: worktrees.find((worktree) => worktree.projectPath === path)?.repo ?? path }));
 
@@ -69,8 +77,85 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
     queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => (current ?? []).map((each) => (each.id === saved.id ? saved : each)));
   };
 
+  const handleRemove = async () => {
+    await removeBot(botId);
+    queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => (current ?? []).filter((each) => each.id !== botId));
+    writePicked(null);
+  };
+
+  const handleCreated = (made: BotDefinition) => {
+    queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => [...(current ?? []), made]);
+    writePicked(made.id);
+    setMaking(false);
+  };
+
   return (
     <ChatWorkerLabel.Provider value={labelOf}>
+      <div role="group" aria-label="시아 목록" className="flex flex-wrap items-center gap-1.5 text-[13px]">
+        {bots.map((each) => (
+          <button
+            key={each.id}
+            type="button"
+            aria-pressed={each.id === botId}
+            onClick={() => writePicked(each.id)}
+            className={`rounded-full px-3 py-1 font-semibold ${each.id === botId ? "bg-fg text-bg" : "bg-tint text-muted hover:text-fg"}`}
+          >
+            {each.name}
+          </button>
+        ))}
+        <button type="button" onClick={() => setMaking(true)} className="rounded-full px-3 py-1 font-semibold text-muted shadow-[inset_0_0_0_1px_var(--hair)] hover:text-fg">
+          + 새 시아
+        </button>
+      </div>
+      {making && <NewSiaForm projects={watchProjects} onCreated={handleCreated} onCancel={() => setMaking(false)} />}
+      {bot === null ? (
+        botsQuery.isSuccess && <p className="text-[14px] text-muted">아직 시아가 없어요. 왼쪽 메뉴의 시아나 + 새 시아로 만들어요.</p>
+      ) : (
+        <BotScreen
+          key={bot.id}
+          bot={bot}
+          tab={tab}
+          onTab={(next) => writeTab(next === "chat" ? [] : [next])}
+          session={session}
+          past={past}
+          threadError={thread.error}
+          botsError={botsQuery.error}
+          worktrees={worktrees}
+          watchProjects={watchProjects}
+          now={now}
+          renderSession={renderSession}
+          renderSteps={renderSteps}
+          onSave={save}
+          onRemove={handleRemove}
+        />
+      )}
+    </ChatWorkerLabel.Provider>
+  );
+}
+
+interface BotScreenProps {
+  bot: BotDefinition;
+  tab: BotTab;
+  onTab: (tab: BotTab) => void;
+  session: AgentCard | null;
+  past: BotSegment[];
+  threadError: Error | null;
+  botsError: Error | null;
+  worktrees: WorktreeSummary[];
+  watchProjects: { path: string; name: string }[];
+  now: number;
+  renderSession: BotPageProps["renderSession"];
+  renderSteps: RenderSteps;
+  onSave: (next: BotDefinition) => Promise<void>;
+  onRemove: () => Promise<void>;
+}
+
+/** One sia's screen: her name, then her chat, past sessions or settings. */
+function BotScreen({ bot, tab, onTab, session, past, threadError, botsError, worktrees, watchProjects, now, renderSession, renderSteps, onSave, onRemove }: BotScreenProps) {
+  const botId = bot.id;
+  const name = bot.name;
+  return (
+    <>
       <header className="flex flex-col gap-4">
         <h1 className="text-[36px] leading-[1.15] font-bold tracking-[-0.025em]">{name}</h1>
         <div role="tablist" aria-label={`${name} 화면`} className="flex self-start rounded-full bg-tint-2 p-0.5 text-[13px]">
@@ -80,7 +165,7 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
               type="button"
               role="tab"
               aria-selected={tab === each.key}
-              onClick={() => writeTab(each.key === "chat" ? [] : [each.key])}
+              onClick={() => onTab(each.key)}
               className={`rounded-full px-3 py-1 leading-none font-semibold ${
                 tab === each.key ? "bg-bg text-fg shadow-[0_0_0_1px_var(--hair)]" : "text-muted hover:text-fg"
               }`}
@@ -91,23 +176,30 @@ export function BotPage({ session, worktrees, now, renderSession, renderSteps }:
         </div>
       </header>
 
-      {tab === "chat" && <BotChat session={session} worktrees={worktrees} now={now} renderSession={renderSession} renderSteps={renderSteps} />}
+      {tab === "chat" && <BotChat key={botId} botId={botId} session={session} worktrees={worktrees} now={now} renderSession={renderSession} renderSteps={renderSteps} />}
 
       {tab === "sessions" && (
         <>
-          {thread.error && <p className="text-[13px] text-accent">{`지난 세션을 읽지 못했어요: ${errorMessage(thread.error)}`}</p>}
-          <AskLayer botId={SIA_BOT_ID} liveSegmentId={null}>
-            <PastSessions botId={SIA_BOT_ID} botName={name} past={past} now={now} renderSteps={renderSteps} />
+          {threadError && <p className="text-[13px] text-accent">{`지난 세션을 읽지 못했어요: ${errorMessage(threadError)}`}</p>}
+          <AskLayer botId={botId} liveSegmentId={null}>
+            <PastSessions botId={botId} botName={name} past={past} now={now} renderSteps={renderSteps} />
           </AskLayer>
         </>
       )}
 
       {tab === "settings" && (
         <>
-          {botsQuery.error && <p className="text-[13px] text-accent">{`봇 설정을 읽지 못했어요: ${errorMessage(botsQuery.error)}`}</p>}
-          {bot && <BotSettings key={bot.id} bot={bot} projects={watchProjects} onSave={save} />}
+          {botsError && <p className="text-[13px] text-accent">{`봇 설정을 읽지 못했어요: ${errorMessage(botsError)}`}</p>}
+          <SavedTotalLimit />
+          <BotSettings bot={bot} projects={watchProjects} onSave={onSave} onRemove={onRemove} />
         </>
       )}
-    </ChatWorkerLabel.Provider>
+    </>
   );
+}
+
+/** The app-wide limit, drawn once the daemon has said what is saved. */
+function SavedTotalLimit() {
+  const limit = useQuery({ queryKey: [...botKeys.all, "limits"], queryFn: fetchTotalLimit });
+  return limit.isSuccess ? <TotalLimitField initial={limit.data} /> : null;
 }

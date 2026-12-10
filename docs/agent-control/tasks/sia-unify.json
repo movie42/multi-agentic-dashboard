@@ -1,0 +1,877 @@
+{
+  "id": "sia-unify",
+  "title": "지휘자를 시아로 통일 · 시아는 세션을 지휘 · 캔버스 위치 고정",
+  "type": "기능 수정",
+  "branch": "feat/dashboard-integration",
+  "links": [],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "중앙 시아를 없애고, 시아 열기마다 시아 봇이 하나씩 생김",
+      "conclusion": [
+        "정정(12/10): 앞의 P3는 뜻을 반대로 이해했어요. 맞는 뜻은 ‘시아 기능을 지휘자에 넣고 중앙 시아는 없앤다’예요. 시아 열기를 누를 때마다 지휘자처럼 새 시아 봇이 생기고, 그 시아가 태그 · 기억 · 대화 기록 · 세션 지휘를 모두 가져요.",
+        "지금 '시아'는 두 종류예요. 이름 · 역할 · 기억 · 태그가 있는 시아(봇)와, 화면 이름만 시아로 바꾼 지휘자예요. 지휘자에는 태그(<code>set_topic</code>)와 기억이 없어서 '개별 시아에서 태그가 빠진' 것처럼 보였어요.",
+        "지휘자를 없애고 시아로 통일해요. 시아는 워크트리를 바로 만들고, 그 안에서 세션을 여러 개 열어 지휘해요. 시아가 직접 일하는 것은 막지 않아요.",
+        "시아가 직접 일하게 된 원인: 워크트리를 만들려면 사람이 대시보드에서 확인할 때까지 기다려야 했어요(<code>request_worktree</code>). 시아에게는 이 확인을 건너뛰게 해요.",
+        "캔버스 프로젝트 위치가 바뀐 원인: 저장할 때마다 지금 화면에 그려진 것만 남기고 저장된 위치를 지웠어요(<code>pruneCanvas</code>). 닫힌 세션만 지우게 바꿔요."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "원래 시아에서 가지고 있는 기능인 tag로 대화 내용 구별하는건 왜 개별 시아에서 다 빠진거야? 기존 시아 기능은 다 가져가야한다고",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아가 자기가 일하는게 아니라 워크트리와 그 내부에서 세션을 열어서 일을 해야하는데 그게 왜 안되냐",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "세션, 워크트리 생성할때마다 프로젝트 좌표가 엉망으로 바뀌는데 이건 왜그러는거야?",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아는 워크트리에 종속되지도 프로젝트에 종속되지도 않아! 그냥 역할만 나누는거야!",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "지휘자를 없애고 시아로 통일 / 자기가 직접 일해도되!!!! 그런데 내가 기원하는건 세션을 여러개 지휘하는 역할을 맡기고 싶단말이야!",
+              "source": "대화 12/10 — 질문 답"
+            },
+            {
+              "text": "코드를 변경한 의도가 이게 맞아? 아닌데 이건 그냥 단순 TDD 메시지인데",
+              "source": "대화 12/10 — 변경 읽기 화면의 의도 줄"
+            },
+            {
+              "text": "시아는 그냥 봇이라고 봇!!! 개별 봇!!!!! 지휘자를 없애고 시아를 대체한다는게 시아 기능을 지휘자에 넣고 중앙 시아는 없어지는거라고!!!! 시아 열기 하는데 시아는 지휘자처럼 봇으로 생성이 되어야지!!!",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "중앙 시아: 없애기 / 새 시아: 폼에서 이름 · 프리셋을 고름 / 카드 맡기기: 담당 시아가 있으면 그 시아, 없으면 고르거나 새로 만들기",
+              "source": "대화 12/10 — 질문 답"
+            },
+            {
+              "text": "float nav는 사이드 nav로 다시 변경 (왼쪽 패널로 이전처럼 전환하기) 시아와 대화하기는 없애고 열려있는 시아 리스트를 모아볼수 있으면 좋겠음",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "왼쪽 패널... 사이 조절 가능하게 해줘야지...",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "후... 시아 만들면 sia canvas 위에서도 보여야지.... 진짜.... 뭐하는거야?",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "그리고 기존 시아는 왜 시아 목록으로 안가져오는데?",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아 공간 따로 나누지 말라고 내가 했어 안했어? 워크트리에서 생성한 시아 아니면 그냥 시아라고 표시만 하라고",
+              "source": "대화 12/10"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "now",
+      "summary": "정정 구현 중",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 캔버스 위치 고정",
+          "tests": {
+            "core": "세션 · 워크트리가 생겨도 저장된 프로젝트 · 워크트리 틀 위치는 그대로다",
+            "items": [
+              "닫힌 세션의 위치만 지운다",
+              "화면에서 잠깐 빠진 틀의 위치는 지우지 않는다"
+            ],
+            "file": "src/client/widgets/project-graph/model/canvasState.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "저장할 때 닫힌 세션 위치만 지우기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>model/canvasState.ts</code> · <code>ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "프로젝트(<code>project:</code>) · 워크트리(<code>wt:</code>) · 묶음(<code>area:</code>) 틀 위치는 지우지 않아요. 닫힌 세션 위치만 지워요"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "project-graph 테스트 통과 · tsc · lint 오류 0"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 시아는 세션을 지휘",
+          "tests": {
+            "core": "시아 지시문이 워크트리에 세션을 여러 개 열어 지휘하는 것을 기본으로 두고, 시아의 워크트리 요청은 사람 확인 없이 만들어진다",
+            "items": [
+              "지시문에 '직접 해도 된다'만 남기지 않고, 일은 세션에 나눠 맡기라고 적는다",
+              "시아가 request_worktree를 부르면 데몬이 앱에 승인을 보낸다"
+            ],
+            "file": "daemon/bots/botHome.test.ts · daemon/orchestration/conductorServer.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "시아 지시문을 지휘 역할 중심으로",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/botHome.ts</code>"
+                ],
+                [
+                  "패턴",
+                  "지시문 첫머리가 ‘세션 지휘가 주 역할’이에요. 작은 일은 직접 해도 된다고 적어요"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "시아의 워크트리 요청을 바로 승인",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/server.ts</code>"
+                ],
+                [
+                  "패턴",
+                  "시아가 <code>request_worktree</code>를 부르면 데몬이 앱 <code>/api/actions</code>에 <code>answer-worktree-request</code> 승인을 보내요. 사람이 버튼을 누른 것과 같은 길이에요"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 지휘자 없애기",
+          "tests": {
+            "core": "시아 열기와 카드 맡기기가 지휘자 대신 시아를 연다",
+            "items": [
+              "시아 도구에 start_conductor가 없다",
+              "카드를 맡기면 시아가 깨어나 그 카드를 받는다",
+              "시아 열기 폼은 시아만 고른다"
+            ],
+            "file": "daemon/orchestration/conductorServer.test.ts · ConductorLauncher.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "시아 도구에서 start_conductor 빼기",
+              "done": true,
+              "rows": [
+                [
+                  "패턴",
+                  "시아 도구 목록에서 <code>start_conductor</code>를 뺐어요. 시아의 기본 지시문도 지휘자 문구 대신 시아용(<code>conductorInstructions(true)</code>)이에요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "카드 맡기기가 시아에게 넘기기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/dispatch.ts</code>"
+                ],
+                [
+                  "패턴",
+                  "카드를 맡기면 지휘자 대신 시아 아래에 세션을 열어요(<code>openWorkerUnder</code>). 조사 카드는 파일을 못 고치는 세션이에요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "시아 열기 화면들이 시아만 열기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>ConductorLauncher.tsx</code> · <code>AllLaunch.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "모든 ‘시아 열기’가 같은 폼 <code>ConductorLauncher</code>를 써요. 이 폼은 늘 시아를 깨워요. 시아는 모두 보이고, 범위가 맞는 시아 → 기본 시아 순으로 먼저 골라져요. 임시 시아와 프로젝트 고르기는 없앴어요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1632 통과 · tsc · lint 오류 0. 이미 열려 있는 지휘자 세션은 닫힐 때까지 그대로 보여요"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 태그 구분",
+          "tests": {
+            "core": "시아가 프로젝트 이름이 아니라 일 단위로 키워드를 준다",
+            "items": [
+              "지시문이 프로젝트 이름 하나로 모든 턴을 묶지 말라고 적는다"
+            ],
+            "file": "daemon/bots/botHome.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "set_topic 키워드 규칙",
+              "done": true,
+              "rows": [
+                [
+                  "원인",
+                  "지시문 예시에 ‘대시보드’가 키워드로 있었고, ‘카드가 달라도 같은 키워드를 다시 쓰라’고 했어요. 그래서 시아가 대시보드 일 전부를 ‘대시보드’ 하나로 묶었어요"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "daemon 테스트 통과 · tsc · lint 오류 0"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 변경 읽기의 의도 줄",
+          "tests": {
+            "core": "세션의 내부 생각(thinking)은 변경 의도로 쓰지 않는다",
+            "items": [
+              "말한 것이 없으면 사람의 요청을 쓴다"
+            ],
+            "file": "src/server/intentDiff/parseTranscript.test.ts"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "의도 줄에서 thinking 빼기",
+              "done": true,
+              "rows": [
+                [
+                  "원인",
+                  "턴에 화면에 쓴 말이 없으면 500자 이하의 thinking을 의도로 가져왔어요. 그래서 ‘Red is recorded.’ 같은 내부 메모가 의도로 보였어요"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/intentDiff/parseTranscript.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "intentDiff 테스트 통과 · tsc · lint 오류 0. 이미 기록된 세션도 다시 읽을 때 새 규칙으로 보여요"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P6",
+          "title": "Phase 6 · 중앙 시아 없애기",
+          "tests": {
+            "core": "기본 시아 없이 시아 목록이 빈 채로 시작하고, 예전 중앙 시아는 백업 뒤 지워진다",
+            "items": [
+              "목록을 읽어도 시아를 저절로 만들지 않는다",
+              "어떤 시아든 지울 수 있다",
+              "카드는 담당 시아가 있을 때만 바로 맡긴다"
+            ],
+            "file": "daemon/bots/BotStore.test.ts · src/common/todos/ops.test.ts"
+          },
+          "items": [
+            {
+              "id": "P6-1",
+              "title": "BotStore와 시아 정의에서 기본 시아 빼기",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P6-2",
+              "title": "카드 담당 고르기와 시아 지시문에서 기본 시아 빼기",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P6-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · 시아 열기가 새 시아를 만듦",
+          "tests": {
+            "core": "시아 열기 폼에서 이름 · 프리셋을 고르면 새 시아 봇이 생기고 맡긴 일로 깨어난다",
+            "items": [
+              "이름을 비우면 맡긴 일에서 이름을 짓는다",
+              "프리셋을 고르면 맡은 일이 채워진다"
+            ],
+            "file": "ConductorLauncher.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "시아 열기 폼을 새 시아 만들기로",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P8",
+          "title": "Phase 8 · 카드 맡기기는 고르거나 새로 만들기",
+          "tests": {
+            "core": "담당 시아가 없는 카드는 시아를 고르거나 새로 만들어 맡긴다",
+            "items": [
+              "담당 시아가 있으면 바로 맡긴다"
+            ],
+            "file": "AssignToBotButton.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P8-1",
+              "title": "맡기기 버튼에 시아 고르기 · 새 시아",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P8-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P9",
+          "title": "Phase 9 · 화면에서 중앙 시아 빼기",
+          "tests": {
+            "core": "떠 있는 시아 버튼과 패널이 고른 시아를 보여 주고, 시아가 없으면 시아 열기를 안내한다",
+            "items": [
+              "숫자 배지는 모든 시아의 세션을 센다"
+            ],
+            "file": "BotPage.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P9-1",
+              "title": "Dashboard · 시아 화면 · 패널이 고른 시아를 쓰기",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P9-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P10",
+          "title": "Phase 10 · 왼쪽 사이드 nav와 열린 시아 목록",
+          "tests": {
+            "core": "왼쪽 사이드 nav에 화면 · 열기 · 열린 시아 목록이 있고, 시아와 대화 메뉴는 없다",
+            "items": [
+              "시아를 누르면 그 시아 화면으로 간다",
+              "⌘B로 접고 편다"
+            ],
+            "file": "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P10-1",
+              "title": "떠 있는 시아 버튼을 왼쪽 사이드 nav로",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P10-2",
+              "title": "시아와 대화 패널 · ⌘J 없애기",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P10-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P11",
+          "title": "Phase 11 · 왼쪽 메뉴 너비 조절",
+          "tests": {
+            "core": "왼쪽 메뉴 오른쪽 가장자리를 끌면 너비가 바뀌고 다음에도 그 너비로 열린다",
+            "items": [
+              "더블클릭하면 기본 너비로"
+            ],
+            "file": "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P11-1",
+              "title": "왼쪽 메뉴에 크기 조절 손잡이",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P11-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P12",
+          "title": "Phase 12 · 캔버스에 시아 그리기 · 기존 시아 남기기",
+          "tests": {
+            "core": "시아 세션이 Sia Canvas의 시아 틀에 이름과 함께 그려지고, 기존 시아는 평범한 시아로 목록에 남는다",
+            "items": [
+              "프로젝트 밖 지휘자 틀 이름은 시아"
+            ],
+            "file": "src/client/views/dashboard/model/canvasAgents.test.ts · daemon/bots/BotStore.test.ts"
+          },
+          "items": [
+            {
+              "id": "P12-1",
+              "title": "캔버스에 시아 세션 올리기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P12-2",
+              "title": "기존 시아를 지우지 않고 남기기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P12-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P13",
+          "title": "Phase 13 · 시아 틀 없애기 · 만든 곳에 놓기",
+          "tests": {
+            "core": "시아는 따로 된 틀 없이 캔버스에 놓이고 '시아'로만 표시되며, 워크트리에서 만든 시아는 그 프로젝트 안에 놓인다",
+            "items": [
+              "상자 머리는 '시아 ·'",
+              "세션 제목 대신 시아 이름"
+            ],
+            "file": "canvasAgents.test.ts · ProjectCanvas.test.tsx · newSia.test.ts"
+          },
+          "items": [
+            {
+              "id": "P13-1",
+              "title": "시아 틀을 그리지 않기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P13-2",
+              "title": "시아가 만들어진 프로젝트를 기억하고 그 안에 놓기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P13-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": []
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-10 16:14:36",
+                "ts": 1796886876.305454,
+                "cmd": "bunx vitest run --project node src/client/widgets/project-graph/model/layout.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/model/layout.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:14:47",
+                "ts": 1796886887.826289,
+                "cmd": "bunx vitest run --project node src/client/widgets/project-graph/model/layout.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/model/layout.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-10 16:16:13",
+                "ts": 1796886973.588212,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts daemon/orchestration/conductorServer.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts",
+                  "daemon/orchestration/conductorServer.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:17:18",
+                "ts": 1796887038.316067,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts daemon/orchestration/conductorServer.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts",
+                  "daemon/orchestration/conductorServer.test.ts"
+                ]
+              }
+            },
+            "P5": {
+              "red": {
+                "at": "2026-12-10 16:17:51",
+                "ts": 1796887071.893249,
+                "cmd": "bunx vitest run --project node src/server/intentDiff/parseTranscript.test.ts",
+                "files": [
+                  "src/server/intentDiff/parseTranscript.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:18:04",
+                "ts": 1796887084.847028,
+                "cmd": "bunx vitest run --project node src/server/intentDiff/parseTranscript.test.ts",
+                "files": [
+                  "src/server/intentDiff/parseTranscript.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-10 16:21:18",
+                "ts": 1796887278.325983,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:21:38",
+                "ts": 1796887298.2677581,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-10 16:22:56",
+                "ts": 1796887376.2366998,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:22:56",
+                "ts": 1796887376.5365891,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts"
+                ]
+              }
+            },
+            "P6": {
+              "red": {
+                "at": "2026-12-10 17:57:07",
+                "ts": 1796893027.249568,
+                "cmd": "bunx vitest run --project node daemon/bots/BotStore.test.ts",
+                "files": [
+                  "daemon/bots/BotStore.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:57:15",
+                "ts": 1796893035.619589,
+                "cmd": "bunx vitest run --project node daemon/bots/BotStore.test.ts",
+                "files": [
+                  "daemon/bots/BotStore.test.ts"
+                ]
+              }
+            },
+            "P10": {
+              "red": {
+                "at": "2026-12-10 17:06:01",
+                "ts": 1796889961.168552,
+                "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher/ui/SideNav.test.tsx",
+                "files": [
+                  "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:06:54",
+                "ts": 1796890014.131383,
+                "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher",
+                "files": []
+              }
+            },
+            "P9": {
+              "red": {
+                "at": "2026-12-10 17:08:59",
+                "ts": 1796890139.710368,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotPage.test.tsx -t remove any sia|no sia yet",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:09:25",
+                "ts": 1796890165.190881,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotPage.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+                ]
+              }
+            },
+            "P7": {
+              "red": {
+                "at": "2026-12-10 17:11:19",
+                "ts": 1796890279.513663,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:11:55",
+                "ts": 1796890315.434313,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              }
+            },
+            "P8": {
+              "red": {
+                "at": "2026-12-10 17:14:46",
+                "ts": 1796890486.111664,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx",
+                  "src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:14:46",
+                "ts": 1796890486.670282,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx"
+                ]
+              }
+            },
+            "P11": {
+              "red": {
+                "at": "2026-12-10 17:54:06",
+                "ts": 1796892846.980843,
+                "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher/ui/SideNav.test.tsx",
+                "files": [
+                  "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:54:32",
+                "ts": 1796892872.125333,
+                "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher/ui/SideNav.test.tsx",
+                "files": [
+                  "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+                ]
+              }
+            },
+            "P12": {
+              "red": {
+                "at": "2026-12-10 17:58:34",
+                "ts": 1796893114.606667,
+                "cmd": "bunx vitest run --project dom src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx -t frame named 시아|conductor from outside the project on top",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:59:01",
+                "ts": 1796893141.337706,
+                "cmd": "bunx vitest run --project dom src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                ]
+              }
+            },
+            "P13": {
+              "red": {
+                "at": "2026-12-10 18:08:05",
+                "ts": 1796893685.624434,
+                "cmd": "bunx vitest run src/client/views/dashboard/model/canvasAgents.test.ts src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/common/bots/newSia.test.ts",
+                "files": [
+                  "src/client/views/dashboard/model/canvasAgents.test.ts",
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/common/bots/newSia.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 18:08:26",
+                "ts": 1796893706.208353,
+                "cmd": "bunx vitest run src/client/views/dashboard/model/canvasAgents.test.ts src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/common/bots/newSia.test.ts",
+                "files": [
+                  "src/client/views/dashboard/model/canvasAgents.test.ts",
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/common/bots/newSia.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "status": "wait",
+      "summary": "검증 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "title": "화면 밖 상태 확인",
+          "items": []
+        },
+        {
+          "slot": "bugs",
+          "type": "checklist",
+          "title": "버그",
+          "items": []
+        }
+      ]
+    },
+    "done": {
+      "status": "wait",
+      "summary": "리뷰 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": false
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": false
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": false
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": false
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

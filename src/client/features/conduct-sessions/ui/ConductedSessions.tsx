@@ -66,7 +66,7 @@ export function ConductedSessions({ workers, workersOf, onCloseSession, onAddSes
           <button
             type="button"
             aria-label="지휘할 세션 추가"
-            title="이 지휘자가 맡을 새 세션을 열어요"
+            title="이 시아가 맡을 새 세션을 열어요"
             onClick={onAddSession}
             className="flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold text-muted hover:bg-tint-2 hover:text-fg"
           >

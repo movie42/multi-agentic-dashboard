@@ -125,3 +125,42 @@ export async function wakeBot(id: string, request: { prompt: string; projects: s
     body: JSON.stringify({ prompt: request.prompt, projects: request.projects, knownProjects: request.projects }),
   });
 }
+
+/** Hands a to-do card to the sia named as its assignee. */
+export async function dispatchCard(cardId: string): Promise<string> {
+  const body = await call("/cards/dispatch", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
+  return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
+}
+
+/** Wakes the bot to read its registered Slack channels now, and the person's DMs while its test switch is on. */
+export async function checkBotNow(id: string): Promise<void> {
+  await call(`/bots/${encodeURIComponent(id)}/check`, { method: "POST", headers: JSON_HEADERS, body: "{}" });
+}
+
+/** Makes another sia; the daemon refuses a taken id. */
+/** Hands a to-do card to the sia the person picked; she becomes its assignee. */
+export async function dispatchCardTo(botId: string, cardId: string): Promise<string> {
+  const body = await call(`/bots/${encodeURIComponent(botId)}/dispatch`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
+  return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
+}
+
+export async function createBot(bot: BotDefinition): Promise<BotDefinition> {
+  const body = await call("/bots/new", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(bot) });
+  const made = botOf(typeof body === "object" && body !== null && "bot" in body ? body.bot : null);
+  if (!made) throw new Error("만든 시아를 읽지 못했어요.");
+  return made;
+}
+
+export async function removeBot(id: string): Promise<void> {
+  await call(`/bots/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** The app-wide limit on sessions sias open; null while it is off. */
+export async function fetchTotalLimit(): Promise<number | null> {
+  const body = await call("/bots/limits");
+  return typeof body === "object" && body !== null && "totalLimit" in body && typeof body.totalLimit === "number" ? body.totalLimit : null;
+}
+
+export async function saveTotalLimit(totalLimit: number | null): Promise<void> {
+  await call("/bots/limits", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ totalLimit }) });
+}

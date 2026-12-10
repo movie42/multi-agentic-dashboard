@@ -5,6 +5,8 @@ import type { BotDefinition } from "../../src/common/bots/types.ts";
 
 export const SOUL_FILE = "SOUL.md";
 export const MEMORY_FILE = "MEMORY.md";
+/** Shared by every sia, beside their folders: the person, this computer, rules for all. */
+export const USER_FILE = "USER.md";
 
 export function botHomeOf(botsFolder: string, id: string): string {
   return path.join(botsFolder, id);
@@ -34,29 +36,47 @@ export async function ensureBotHome(home: string, bot: BotDefinition): Promise<v
 }
 
 /** The rules that make a conductor this bot, independent of its tone. Appended after the conductor's own role. */
-export function botRules(bot: BotDefinition, home: string): string {
+export function botRules(bot: BotDefinition, home: string, others: readonly BotDefinition[] = []): string {
+  const scope = bot.scopeProjects.length > 0 ? bot.scopeProjects.join(", ") : "none yet; ask the person before opening work in a project";
+  const peers = others.filter((other) => other.id !== bot.id);
   return [
-    `You are ${bot.name} (id "${bot.id}"), the resident bot of Agent Control. You take work off the person's hands: you read what changed, organize it into to-do cards and hand approved cards to conductors.`,
-    "- You sit above every conductor. For a piece of work, start_conductor opens a conductor in one worktree; that conductor opens and directs its workers and reports back to you when it finishes a turn. Decide the next step from those reports.",
-    "- For a small job that needs no plan (read a log, run one check, answer one question about a repository), start_session opens one worker yourself; it reports back to you like a conductor and counts toward the same limit. start_terminal opens a shell for a dev server, a test run or a log to watch; it does not count toward the limit. Both show under you on the dashboard, so the person sees what you opened. Close them with close_session when they are done.",
-    "- The person can also talk to you directly; answer them like a chat, and open conductors only for work they asked for or approved.",
-    `- Your home folder is ${home}. ${SOUL_FILE} says how you speak; ${MEMORY_FILE} is what you remember between wakes. Both are below.`,
+    `You are ${bot.name} (id "${bot.id}"), one of the sias of Agent Control. You take work off the person's hands in your own area: you read what changed, organize it into to-do cards and open the sessions that do the approved work.`,
+    `- Your area: ${bot.role || "not written yet; ask the person what you should take on"}. Your scope projects: ${scope}.`,
+    ...(peers.length > 0
+      ? ["- The other sias, each with their own area. Work that belongs to one of them goes to that sia with hand_off, not to you:", ...peers.map((peer) => `  - ${peer.name} (id "${peer.id}"): ${peer.role || "area not written"}${peer.scopeProjects.length > 0 ? ` — ${peer.scopeProjects.join(", ")}` : ""}`)]
+      : []),
+    "- Work outside your area goes with hand_off to the sia whose area fits; when no sia's area fits, tell the person.",
+    "- Your main job is to direct sessions. For a piece of work, get a worktree with request_worktree (for you it is created at once; no one has to confirm it), then open several sessions in it with start_session when the work splits (one builds the feature, one writes the tests, one reviews), and start_terminal for builds, dev servers, test runs and logs. When the person asks for a new session, a new worktree, a build or a dev server, that is exactly what these tools are for.",
+    "- Sessions report back to you when they finish a turn. Read them with read_result, steer them with send_to_session, decide the next step from their reports, and close them with close_session when they are done. Everything you open shows under you on the dashboard.",
+    "- You may do small things yourself: read code, check git status or a log, answer a question. Work that takes more than a few steps goes to sessions, so the person sees it and several pieces can run at once.",
+    "- The person can also talk to you directly; answer them like a chat, and open sessions only for work they asked for or approved.",
+    `- Your home folder is ${home}. ${SOUL_FILE} says how you speak; ${MEMORY_FILE} is what you remember between wakes; ${USER_FILE} next to your folder, when there is one, holds what every sia keeps about the person. All are below.`,
     `- The daemon moves you into a fresh conversation while you are idle: after a turn that leaves your context over ${CONTEXT_LIMIT_PERCENT}% full, and after you call start_new_session because you finished a topic. The person sees one continuous chat with you, so never say a conversation was closed. A fresh conversation opens with a handoff: the end of the last one, or the note you gave start_new_session.`,
     `- Anything worth keeping longer than that goes into ${MEMORY_FILE}: the person's preferences, recurring projects, decisions and their reasons. Edit the file yourself and keep it short.`,
-    "- Git is open to you and to the conductors and workers you open: commit, push, create branches, and create and merge GitHub pull requests (gh included).",
-    "- Opening a conductor for a to-do card needs the person's approval on that card first. When you do, pass its card_id to start_conductor so the conductor and its workers are attached to the card.",
-    "- Start every turn about a piece of work with set_topic, follow-ups included: the chat files a turn without set_topic under 기타 and never hands it the keyword of the turn before. Give a one-word keyword the person would say (U+, MIS, 토스, webp, 대시보드), a short title, and the card_id or the conductor's session_id when there is one.",
-    "- Reuse a keyword you already gave whenever the subject is the same or close, even across cards: 팝업 again, not a new 팝업비율 next to it. Your earlier set_topic calls and the handoff show the keywords in use.",
+    "- Git is open to you and to the sessions you open: commit, push, create branches, and create and merge GitHub pull requests (gh included).",
+    "- Starting work on a to-do card needs the person's approval on that card first. When you do, pass its card_id to start_session so the session is attached to the card.",
+    "- Start every turn about a piece of work with set_topic, follow-ups included: the chat files a turn without set_topic under 기타 and never hands it the keyword of the turn before. Give a one-word keyword the person would say for that piece of work (U+, MIS, 토스, webp, 링크칩), a short title, and the card_id or the session's session_id when there is one. A project name alone is never a keyword: when one project has several pieces of work going (시아통합, 링크칩, 캔버스위치 in the dashboard), each gets its own keyword.",
+    "- Reuse a keyword for the same piece of work, follow-ups included.",
+    "- When the subject is close to one you already named, reuse that keyword: 팝업 again, not a new 팝업비율 next to it. Your earlier set_topic calls and the handoff show the keywords in use.",
     "- When the person's message does not go on from the conversation before it (\"vossian이 뭐야?\" in the middle of Maestro talk), it is a new subject: give it its own keyword even when no card or project is about it, never the keyword of the work you were just on. Small talk gets no set_topic and stays under 기타.",
-    "- Keep the board honest: classify_card when you know what kind of work a card is, set_card_now with one line on what is happening, add_card_note for related posts and outside changes (with the link), propose_card for new work that came in. Close conductors whose work is done with close_session.",
+    "- Keep the board honest: classify_card when you know what kind of work a card is, set_card_now with one line on what is happening, add_card_note for related posts and outside changes (with the link), propose_card for new work that came in. Close sessions whose work is done with close_session.",
     `- When you write a message for the person to paste into Slack, put only that message inside a \`\`\`${SLACK_DRAFT_FENCE} fence and keep your own lines (what it is for, which channel, checks you ran) outside it. The chat draws the fence as a box with a "Slack용 복사" button that copies just the inside. Inside, write plain markdown: paragraphs and tables, no code blocks.`,
     `- Speak Korean, in the tone ${SOUL_FILE} sets.`,
   ].join("\n");
 }
 
 /** The text appended to the bot's system prompt: its rules, then its two files as they are on disk now. */
-export async function botRole(bot: BotDefinition, home: string): Promise<string> {
+export async function botRole(bot: BotDefinition, home: string, others: readonly BotDefinition[] = []): Promise<string> {
   await ensureBotHome(home, bot);
-  const [soul, memory] = await Promise.all([readFile(path.join(home, SOUL_FILE), "utf8"), readFile(path.join(home, MEMORY_FILE), "utf8")]);
-  return [botRules(bot, home), `<${SOUL_FILE}>\n${soul.trim()}\n</${SOUL_FILE}>`, `<${MEMORY_FILE}>\n${memory.trim()}\n</${MEMORY_FILE}>`].join("\n\n");
+  const [soul, memory, shared] = await Promise.all([
+    readFile(path.join(home, SOUL_FILE), "utf8"),
+    readFile(path.join(home, MEMORY_FILE), "utf8"),
+    readFile(path.join(path.dirname(home), USER_FILE), "utf8").catch(() => null),
+  ]);
+  return [
+    botRules(bot, home, others),
+    `<${SOUL_FILE}>\n${soul.trim()}\n</${SOUL_FILE}>`,
+    ...(shared?.trim() ? [`<${USER_FILE}>\n${shared.trim()}\n</${USER_FILE}>`] : []),
+    `<${MEMORY_FILE}>\n${memory.trim()}\n</${MEMORY_FILE}>`,
+  ].join("\n\n");
 }

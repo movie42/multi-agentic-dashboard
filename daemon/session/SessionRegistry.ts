@@ -56,6 +56,8 @@ export interface CommandRequest {
   prompt?: string;
   resumeSessionId?: string;
   conductor?: boolean;
+  /** A sia: a conductor with a name, whose own rules come in `extraRole`. */
+  bot?: boolean;
   model?: string;
   effort?: string;
   judge?: boolean;
@@ -194,6 +196,7 @@ export class SessionRegistry {
       prompt,
       resumeSessionId,
       ...(conductor ? { conductor } : {}),
+      ...(conductor && request.conductor?.bot ? { bot: true } : {}),
       ...(claude && request.model ? { model: request.model } : {}),
       ...(claude && request.effort ? { effort: request.effort } : {}),
       ...(claude && request.judge ? { judge: true } : {}),
