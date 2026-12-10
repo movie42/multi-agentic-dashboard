@@ -6,10 +6,11 @@
   "links": [],
   "stages": {
     "tasks": {
-      "status": "now",
-      "summary": "수정 중",
+      "status": "done",
+      "summary": "수정 완료",
       "conclusion": [
-        "원인: 문서 패널이 '그 작업 폴더의 페이지를 산출물로 올린 살아 있는 세션'에 답을 보내요. 지휘자와 시아는 다른 워크트리 문서 링크도 올려서 이 세션으로 뽑혀요(오늘 COMP-610 · COMP-608은 지휘자, sia-multi는 시아가 받았어요)."
+        "원인: 문서 패널이 '그 작업 폴더의 페이지를 산출물로 올린 살아 있는 세션'에 답을 보내요. 지휘자와 시아는 다른 워크트리 문서 링크도 올려서 이 세션으로 뽑혀요(오늘 COMP-610 · COMP-608은 지휘자, sia-multi는 시아가 받았어요).",
+        "수정: 문서의 워크트리에서 도는 세션만 답을 받고, 없으면 그 워크트리에 새 세션을 열어요 [[P1]]."
       ],
       "blocks": [
         {
@@ -38,13 +39,17 @@
                 [
                   "테스트",
                   "<code>src/client/widgets/doc-panel/lib/handOffAnswers.test.ts</code>"
+                ],
+                [
+                  "실패 커밋",
+                  "<code>5d6f8d9</code>"
                 ]
               ]
             },
             {
               "id": "P1-2",
               "title": "문서의 워크트리 안 세션만 답을 받기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -53,13 +58,17 @@
                 [
                   "파일",
                   "<code>src/client/widgets/doc-panel/lib/handOffAnswers.ts</code>"
+                ],
+                [
+                  "결정",
+                  "같은 워크트리에서 페이지를 만든 세션이 없으면 문서의 워크트리에 새 flow 세션을 열어요. 지휘자 · 시아에는 보내지 않아요"
                 ]
               ]
             },
             {
               "id": "P1-V",
               "title": "검증: test · tsc · lint 통과",
-              "done": false,
+              "done": true,
               "rows": []
             }
           ]
@@ -71,8 +80,16 @@
           "runs": {
             "P1": {
               "red": {
-                "at": "2026-12-10 12:15:57",
-                "ts": 1796872557.0983958,
+                "at": "2026-12-10 12:16:09",
+                "ts": 1796872569.4018931,
+                "cmd": "bunx vitest run --project node src/client/widgets/doc-panel/lib/handOffAnswers.test.ts",
+                "files": [
+                  "src/client/widgets/doc-panel/lib/handOffAnswers.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 12:16:18",
+                "ts": 1796872578.927892,
                 "cmd": "bunx vitest run --project node src/client/widgets/doc-panel/lib/handOffAnswers.test.ts",
                 "files": [
                   "src/client/widgets/doc-panel/lib/handOffAnswers.test.ts"
