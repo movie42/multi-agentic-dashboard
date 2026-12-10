@@ -661,7 +661,6 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             onOpenElsewhere={prefs.selectWorktree}
             onOpenProject={prefs.selectRepo}
             projectMenu={projectMenu}
-            sia={{ agent: sia.bot }}
             siaTab={siaTab}
             repos={board.projects.map((project) => project.repo).filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo)))}
             onOpenSia={openSiaPanel}
@@ -798,7 +797,6 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
             everyAgent={board.agents}
             onOpenElsewhere={prefs.selectWorktree}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}
-            sia={sia.bot}
             siaTab={siaTab}
             onOpenSia={openSiaPanel}
             onOpenCard={openCard}
@@ -841,8 +839,6 @@ interface ProjectViewProps {
   everyAgent: AgentCard[];
   onOpenElsewhere: (repo: string, worktreeId: string) => void;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
-  /** 시아's session, or null while she sleeps; drawn as a dashed spot over the project. */
-  sia: AgentCard | null;
   onOpenSia: () => void;
   onOpenCard: (cardId: string) => void;
   /** Back to the 시아 canvas over every project. */
@@ -871,7 +867,6 @@ function ProjectView({
   everyAgent,
   onOpenElsewhere,
   renderPanel,
-  sia,
   onOpenSia,
   onOpenCard,
   onOpenAll,
@@ -954,7 +949,6 @@ function ProjectView({
         agents={agents.top.flatMap((agent) => [agent, ...agents.workersOf(agent)])}
         modeOf={() => mode}
         now={now}
-        sia={{ agent: sia, ghost: true }}
         siaTab={siaTab}
         onOpenSia={onOpenSia}
         onOpenCard={onOpenCard}
