@@ -1,0 +1,267 @@
+{
+  "id": "sia-unify",
+  "title": "지휘자를 시아로 통일 · 시아는 세션을 지휘 · 캔버스 위치 고정",
+  "type": "기능 수정",
+  "branch": "feat/dashboard-integration",
+  "links": [],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "지휘자를 없애고 시아로 통일, 시아는 워크트리에서 세션을 열어 지휘",
+      "conclusion": [
+        "지금 '시아'는 두 종류예요. 이름 · 역할 · 기억 · 태그가 있는 시아(봇)와, 화면 이름만 시아로 바꾼 지휘자예요. 지휘자에는 태그(<code>set_topic</code>)와 기억이 없어서 '개별 시아에서 태그가 빠진' 것처럼 보였어요.",
+        "지휘자를 없애고 시아로 통일해요. 시아는 워크트리를 바로 만들고, 그 안에서 세션을 여러 개 열어 지휘해요. 시아가 직접 일하는 것은 막지 않아요.",
+        "시아가 직접 일하게 된 원인: 워크트리를 만들려면 사람이 대시보드에서 확인할 때까지 기다려야 했어요(<code>request_worktree</code>). 시아에게는 이 확인을 건너뛰게 해요.",
+        "캔버스 프로젝트 위치가 바뀐 원인: 저장할 때마다 지금 화면에 그려진 것만 남기고 저장된 위치를 지웠어요(<code>pruneCanvas</code>). 닫힌 세션만 지우게 바꿔요."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "원래 시아에서 가지고 있는 기능인 tag로 대화 내용 구별하는건 왜 개별 시아에서 다 빠진거야? 기존 시아 기능은 다 가져가야한다고",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아가 자기가 일하는게 아니라 워크트리와 그 내부에서 세션을 열어서 일을 해야하는데 그게 왜 안되냐",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "세션, 워크트리 생성할때마다 프로젝트 좌표가 엉망으로 바뀌는데 이건 왜그러는거야?",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아는 워크트리에 종속되지도 프로젝트에 종속되지도 않아! 그냥 역할만 나누는거야!",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "지휘자를 없애고 시아로 통일 / 자기가 직접 일해도되!!!! 그런데 내가 기원하는건 세션을 여러개 지휘하는 역할을 맡기고 싶단말이야!",
+              "source": "대화 12/10 — 질문 답"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "now",
+      "summary": "구현 중",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 캔버스 위치 고정",
+          "tests": {
+            "core": "세션 · 워크트리가 생겨도 저장된 프로젝트 · 워크트리 틀 위치는 그대로다",
+            "items": [
+              "닫힌 세션의 위치만 지운다",
+              "화면에서 잠깐 빠진 틀의 위치는 지우지 않는다"
+            ],
+            "file": "src/client/widgets/project-graph/model/canvasState.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "저장할 때 닫힌 세션 위치만 지우기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>model/canvasState.ts</code> · <code>ui/ProjectCanvas.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 시아는 세션을 지휘",
+          "tests": {
+            "core": "시아 지시문이 워크트리에 세션을 여러 개 열어 지휘하는 것을 기본으로 두고, 시아의 워크트리 요청은 사람 확인 없이 만들어진다",
+            "items": [
+              "지시문에 '직접 해도 된다'만 남기지 않고, 일은 세션에 나눠 맡기라고 적는다",
+              "시아가 request_worktree를 부르면 데몬이 앱에 승인을 보낸다"
+            ],
+            "file": "daemon/bots/botHome.test.ts · daemon/orchestration/conductorServer.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "시아 지시문을 지휘 역할 중심으로",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/botHome.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "시아의 워크트리 요청을 바로 승인",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/server.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 지휘자 없애기",
+          "tests": {
+            "core": "시아 열기와 카드 맡기기가 지휘자 대신 시아를 연다",
+            "items": [
+              "시아 도구에 start_conductor가 없다",
+              "카드를 맡기면 시아가 깨어나 그 카드를 받는다",
+              "시아 열기 폼은 시아만 고른다"
+            ],
+            "file": "daemon/orchestration/conductorServer.test.ts · ConductorLauncher.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "시아 도구에서 start_conductor 빼기",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P3-2",
+              "title": "카드 맡기기가 시아에게 넘기기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>daemon/bots/dispatch.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "시아 열기 화면들이 시아만 열기",
+              "done": false,
+              "rows": [
+                [
+                  "파일",
+                  "<code>ConductorLauncher.tsx</code> · <code>AllLaunch.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 태그 구분",
+          "tests": {
+            "core": "시아가 프로젝트 이름이 아니라 일 단위로 키워드를 준다",
+            "items": [
+              "지시문이 프로젝트 이름 하나로 모든 턴을 묶지 말라고 적는다"
+            ],
+            "file": "daemon/bots/botHome.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "set_topic 키워드 규칙",
+              "done": false,
+              "rows": []
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: test · tsc · lint",
+              "done": false,
+              "rows": []
+            }
+          ]
+        }
+      ]
+    },
+    "verify": {
+      "status": "wait",
+      "summary": "검증 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "title": "화면 밖 상태 확인",
+          "items": []
+        },
+        {
+          "slot": "bugs",
+          "type": "checklist",
+          "title": "버그",
+          "items": []
+        }
+      ]
+    },
+    "done": {
+      "status": "wait",
+      "summary": "리뷰 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": false
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": false
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": false
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": false
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
