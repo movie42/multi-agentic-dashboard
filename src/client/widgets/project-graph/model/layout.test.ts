@@ -284,6 +284,12 @@ describe("canvas state", () => {
     expect(pruned.groups[0]?.memberIds).toEqual(["a"]);
   });
 
+  it("keeps the spots of project and worktree frames a draw left out, so a filter or a refresh never moves them", () => {
+    const state = { ...EMPTY_CANVAS, positions: { [projectKey("shop")]: { x: 5, y: 5 }, [clusterId("/p/shop-a")]: { x: 6, y: 6 }, [areaKey("x")]: { x: 7, y: 7 }, gone: { x: 2, y: 2 } } };
+    const pruned = pruneCanvas(state, new Set());
+    expect(Object.keys(pruned.positions).sort()).toEqual([areaKey("x"), clusterId("/p/shop-a"), projectKey("shop")].sort());
+  });
+
   it("reads back only well-formed saved data", () => {
     expect(parseCanvasState("not json")).toEqual(EMPTY_CANVAS);
     expect(parseCanvasState(JSON.stringify({ positions: { a: { x: 1, y: 2 }, b: "x" }, groups: [{ id: 1 }], viewport: { x: 0, y: 0, zoom: 9 }, sizes: { a: { w: 300, h: 140 }, b: { w: -1, h: 2 } }, headWidths: { "wt:a": 640, "wt:b": "x", "wt:c": 0 } }))).toEqual({

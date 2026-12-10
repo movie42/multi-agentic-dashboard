@@ -65,19 +65,28 @@
             {
               "id": "P1-1",
               "title": "저장할 때 닫힌 세션 위치만 지우기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
                   "<code>model/canvasState.ts</code> · <code>ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "프로젝트(<code>project:</code>) · 워크트리(<code>wt:</code>) · 묶음(<code>area:</code>) 틀 위치는 지우지 않아요. 닫힌 세션 위치만 지워요"
                 ]
               ]
             },
             {
               "id": "P1-V",
               "title": "검증: test · tsc · lint",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "project-graph 테스트 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -203,7 +212,32 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-10 16:14:36",
+                "ts": 1796886876.305454,
+                "cmd": "bunx vitest run --project node src/client/widgets/project-graph/model/layout.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/model/layout.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:14:47",
+                "ts": 1796886887.826289,
+                "cmd": "bunx vitest run --project node src/client/widgets/project-graph/model/layout.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/model/layout.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
     },
     "verify": {
       "status": "wait",
