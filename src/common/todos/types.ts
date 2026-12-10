@@ -70,7 +70,8 @@ export const TODO_HEADER_ACTORS = ["sia", "system"] as const;
 
 export const TODO_ACTOR_HEADER = "x-todo-actor";
 
-export type TodoAssignee = "me" | "sia";
+/** The person, or a sia by her id. */
+export type TodoAssignee = "me" | (string & {});
 
 /** Who changed the board: me on screen, the to-do agent, 시아, or the app on its own (auto-linking, imports, session facts). */
 export type TodoActor = "user" | "agent" | "sia" | "system";

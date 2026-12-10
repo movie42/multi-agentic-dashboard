@@ -4,7 +4,7 @@ import { statusOf } from "@/common/todos/board";
 import type { TodoBoard } from "@/common/todos/types";
 import { StateBadge } from "@/client/entities/agent";
 import { formatElapsed } from "@/client/shared/lib/format";
-import { ASSIGNEE_LABEL, STATUS_COLOR } from "../model/kinds";
+import { assigneeLabel, STATUS_COLOR } from "../model/kinds";
 import { MOTION_LABEL, MOTION_STRIPE } from "../model/motion";
 import { ASK_LABEL, type OverviewRow } from "../model/overview";
 import type { SessionLookup } from "../model/sessions";
@@ -38,7 +38,7 @@ function OverviewLine({ board, row, now, sessionOf, onOpen }: OverviewLineProps)
         onClick={() => onOpen(card.id)}
         className="flex w-full items-center gap-3 py-3 pr-2 pl-4 text-left text-[14px] hover:bg-tint"
       >
-        <span className="w-14 shrink-0 text-[12px] font-semibold text-muted">{card.assignee ? ASSIGNEE_LABEL[card.assignee] : "—"}</span>
+        <span className="w-14 shrink-0 text-[12px] font-semibold text-muted">{card.assignee ? assigneeLabel(card.assignee) : "—"}</span>
         {status && (
           <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] leading-none font-semibold ${STATUS_COLOR[status.color].chip}`}>{status.name}</span>
         )}

@@ -63,7 +63,7 @@ export class Dispatcher {
     if (missing || !card.kind || !card.worktreePath) return this.#handToSia(bot, card, missing ?? "워크트리");
     const assignment = bot.assignments[card.kind];
     const cwd = card.worktreePath;
-    await todos.apply({ type: "card-update", cardId, assignee: "sia" }, "sia");
+    await todos.apply({ type: "card-update", cardId, assignee: bot.id }, "sia");
 
     if (assignment.mode === "template") {
       const template = assignment.templateId ? await this.#deps.template(assignment.templateId) : null;
@@ -106,7 +106,7 @@ export class Dispatcher {
     const { todos } = this.#deps;
     const sia = await this.#deps.waker.wake(bot, { prompt: null, projects: card.worktreePath ? [card.worktreePath] : [], knownProjects: [] });
     if (card.worktreePath) this.#deps.orchestration.addScopePath(sia.id, card.worktreePath);
-    await todos.apply({ type: "card-update", cardId: card.id, assignee: "sia" }, "sia");
+    await todos.apply({ type: "card-update", cardId: card.id, assignee: bot.id }, "sia");
     if (!card.sessionIds.includes(sia.id)) await todos.apply({ type: "session-attach", cardId: card.id, sessionId: sia.id }, "sia");
     await todos.apply({ type: "card-activity", cardId: card.id, text: `시아에게 넘김 (${missing} 정하기부터)`, sessionId: sia.id }, "sia");
     const next =

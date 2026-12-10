@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultBoard } from "./board";
+import { defaultSia } from "../bots/types";
+import { botForCard } from "../bots/pick";
 import { applyTodoOp, todoOpSchema, type TodoOp } from "./ops";
 import type { TodoBoard } from "./types";
 
@@ -33,6 +35,9 @@ describe("todoOpSchema", () => {
     [{ type: "settings-update", weekStartsOn: 7 }, false],
     [{ type: "status-update", statusId: "s", color: "teal" }, true],
     [{ type: "status-update", statusId: "s", color: "pink" }, false],
+    [{ type: "card-update", cardId: "c", assignee: "sia" }, true],
+    [{ type: "card-update", cardId: "c", assignee: "compose-front" }, true],
+    [{ type: "card-update", cardId: "c", assignee: "Not An Id" }, false],
   ])("%j → %s", (value, ok) => {
     expect(todoOpSchema.safeParse(value).success).toBe(ok);
   });
@@ -160,5 +165,24 @@ describe("noteStatusChanges", () => {
     const second = noteStatusChanges(first, [{ key: "AB-1", status: "In Review" }], 6);
     expect(second.cards[0]?.activity).toEqual([{ at: 6, actor: "system", text: "AB-1 Jira 상태가 In Review로 바뀜", sessionId: null, url: "https://x.atlassian.net/browse/AB-1" }]);
     expect(second.sync.jiraStatusSeen).toEqual({ "AB-1": "In Review" });
+  });
+});
+
+describe("botForCard", () => {
+  const sia = defaultSia(0);
+  const compose = { ...defaultSia(0), id: "compose", name: "컴포즈", isDefault: false, scopeProjects: ["/code/compose"] };
+  const bots = [sia, compose];
+
+  it("gives a card to the sia named as its assignee", () => {
+    expect(botForCard(bots, { assignee: "compose", worktreePath: null })).toEqual({ ok: true, bot: compose });
+  });
+
+  it("refuses an assignee sia that does not exist", () => {
+    expect(botForCard(bots, { assignee: "ghost", worktreePath: null })).toEqual({ ok: false, error: "담당 시아 ghost를 찾지 못했어요" });
+  });
+
+  it("picks the sia whose scope holds the card's worktree, else the default sia", () => {
+    expect(botForCard(bots, { assignee: null, worktreePath: "/code/compose-COMP-1" }, (folder) => (folder.startsWith("/code/compose") ? "/code/compose" : null))).toEqual({ ok: true, bot: compose });
+    expect(botForCard(bots, { assignee: "me", worktreePath: "/code/other" }, () => null)).toEqual({ ok: true, bot: sia });
   });
 });

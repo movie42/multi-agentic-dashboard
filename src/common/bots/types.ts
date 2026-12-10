@@ -4,6 +4,9 @@ export const BOTS_FILE = "bots.json";
 export const BOT_HOME_FOLDER = "bots";
 export const SIA_BOT_ID = "sia";
 
+/** A sia's id: lowercase letters, digits and hyphens, starting with a letter. */
+export const BOT_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
 export const WATCH_SOURCES = ["slackChannels", "jiraProjects", "notionPages", "figmaFiles"] as const;
 
 export type WatchSource = (typeof WATCH_SOURCES)[number];
@@ -97,7 +100,7 @@ export function botOf(value: unknown): BotDefinition | null {
   const raw = record(value);
   if (!raw) return null;
   const { id, name, workerLimit, createdAt, updatedAt } = raw;
-  if (typeof id !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(id)) return null;
+  if (typeof id !== "string" || !BOT_ID_PATTERN.test(id)) return null;
   if (typeof name !== "string" || !name.trim() || name.length > 20) return null;
   if (!wholeIn(workerLimit, 1, 10)) return null;
   const watch = watchOf(raw.watch);

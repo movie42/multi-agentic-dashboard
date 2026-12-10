@@ -1210,7 +1210,7 @@
             {
               "id": "P4-1",
               "title": "담당자 · 기록 주체에 시아 id 받기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1225,7 +1225,7 @@
             {
               "id": "P4-2",
               "title": "카드를 시작할 시아 고르기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1238,14 +1238,23 @@
                 [
                   "결정",
                   "[[R1-Q1]]"
+                ],
+                [
+                  "패턴",
+                  "데몬 <code>POST /cards/dispatch</code>가 공용 함수 <code>botForCard</code>로 시아를 골라 시작해요. 카드의 ‘시아에게 맡기기’ 버튼이 이 경로를 불러요"
                 ]
               ]
             },
             {
               "id": "P4-V",
               "title": "검증: <code>bun test src/common/todos daemon/bots</code> 통과",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1614 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -1523,6 +1532,24 @@
                 "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
                 "files": [
                   "daemon/bots/botHome.test.ts"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-10 15:12:06",
+                "ts": 1796883126.69948,
+                "cmd": "bunx vitest run --project dom src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx",
+                "files": [
+                  "src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:12:17",
+                "ts": 1796883137.309064,
+                "cmd": "bunx vitest run --project dom src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx",
+                "files": [
+                  "src/client/features/assign-to-bot/ui/AssignToBotButton.test.tsx"
                 ]
               }
             }

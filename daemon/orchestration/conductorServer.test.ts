@@ -374,6 +374,25 @@ describe("bots over the runner server", () => {
     expect((await fetch(`${base}/bots/compose`, { method: "DELETE" })).status).toBe(200);
   });
 
+  it("starts a card with the sia named as its assignee, and refuses a sia that does not exist", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "컴포즈 버그", worktreePath: folder }, "user");
+    await todos.apply({ type: "card-update", cardId: "card-1", kind: "research", assignee: "compose" }, "user");
+    await todos.apply({ type: "card-create", title: "유령", worktreePath: folder }, "user");
+    await todos.apply({ type: "card-update", cardId: "card-2", kind: "research", assignee: "ghost" }, "user");
+    const { runner, post, sessions } = setup(todos);
+    await listen(runner);
+    const sia = (await (await fetch(`http://127.0.0.1:${PORT}/bots`)).json()).bots[0];
+    await post("/bots/new", { ...sia, id: "compose", name: "컴포즈" });
+
+    expect((await post("/cards/dispatch", { cardId: "card-1" })).status).toBe(200);
+    expect(todos.board.cards.find((card) => card.id === "card-1")?.assignee).toBe("compose");
+    expect((await sessions()).some((session) => session.orchestration?.conductor?.bot === "compose")).toBe(true);
+    const refused = await post("/cards/dispatch", { cardId: "card-2" });
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toBe("담당 시아 ghost를 찾지 못했어요");
+  });
+
   it("refuses a bot it does not know", async () => {
     const { runner, post } = setup();
     await listen(runner);

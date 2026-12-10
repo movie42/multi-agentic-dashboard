@@ -12,7 +12,9 @@ import { StateBadge } from "@/client/entities/agent";
 import { AssignToBotButton } from "@/client/features/assign-to-bot";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { type CardContext, pullRequestLabel } from "../model/cardContext";
-import { ASSIGNEE_LABEL } from "../model/kinds";
+import { assigneeLabel } from "../model/kinds";
+import { useQuery } from "@tanstack/react-query";
+import { botsQueryOptions } from "@/client/entities/runner";
 import type { RunTodoOp } from "../model/run";
 import type { SessionLookup, TodoSessionView } from "../model/sessions";
 import { CardActivity } from "./CardActivity";
@@ -60,6 +62,7 @@ export function TodoCardDetail({
   onClose,
 }: TodoCardDetailProps) {
   const [title, setTitle] = useState(card.title);
+  const bots = useQuery(botsQueryOptions()).data ?? [];
   const [linkDraft, setLinkDraft] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [showAllPast, setShowAllPast] = useState(false);
@@ -271,13 +274,17 @@ export function TodoCardDetail({
             value={card.assignee ?? ""}
             onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
               const value = event.target.value;
-              void update({ assignee: value === "me" || value === "sia" ? value : null });
+              void update({ assignee: value || null });
             }}
             className={SELECT}
           >
             <option value="">아무도 없음</option>
-            <option value="me">{ASSIGNEE_LABEL.me}</option>
-            <option value="sia">{ASSIGNEE_LABEL.sia}</option>
+            <option value="me">{assigneeLabel("me")}</option>
+            {(bots.length > 0 ? bots : [{ id: "sia", name: "시아" }]).map((bot) => (
+              <option key={bot.id} value={bot.id}>
+                {bot.name}
+              </option>
+            ))}
           </select>
         </label>
       </div>

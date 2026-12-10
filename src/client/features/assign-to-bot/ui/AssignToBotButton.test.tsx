@@ -18,7 +18,7 @@ describe("AssignToBotButton", () => {
 
     await waitFor(() => expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual(["시아에게 넘겼어요"]));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toMatch(/\/bots\/sia\/dispatch$/);
+    expect(url).toMatch(/\/cards\/dispatch$/);
     expect(JSON.parse(String(init.body))).toEqual({ cardId: "card-7" });
   });
 });

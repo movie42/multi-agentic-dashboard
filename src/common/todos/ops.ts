@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BOT_ID_PATTERN } from "../bots/types";
 import { SESSION_ID } from "../sessions/limits";
 import {
   ensureInbox,
@@ -85,7 +86,7 @@ export const todoOpSchema = z.discriminatedUnion("type", [
     worktreePath: absolutePath.nullable().optional(),
     dueDate: dueDate.optional(),
     startDate: dueDate.optional(),
-    assignee: z.enum(["me", "sia"]).nullable().optional(),
+    assignee: z.union([z.literal("me"), z.string().regex(BOT_ID_PATTERN)]).nullable().optional(),
     kind: z.enum(TODO_CARD_KINDS).nullable().optional(),
   }),
   z.object({ type: z.literal("card-restore"), cardId: id }),

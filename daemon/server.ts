@@ -20,6 +20,7 @@ import { waitingText, type Orchestration } from "./orchestration/Orchestration.t
 import { handleJudgeMessage } from "./templates/judgeMcp.ts";
 import { withUiTool } from "./ui/uiMcp.ts";
 import { slackCheckPrompt } from "./bots/slackCheck.ts";
+import { botForCard } from "../src/common/bots/pick.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
@@ -560,6 +561,28 @@ export function createRunnerServer({
         const projects = bot.watch.map((watch) => watch.project);
         const session = await waker.wake(bot, { prompt: slackCheckPrompt(bot, Date.now()), projects, knownProjects: projects });
         respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
+        return;
+      }
+
+      if (url.pathname === "/cards/dispatch" && request.method === "POST") {
+        const cardId = field(await readBody(request), "cardId");
+        const card = todos && typeof cardId === "string" ? (await todos.read()).cards.find((each) => each.id === cardId) : null;
+        if (!dispatcher || !card) {
+          respond(response, origin, 404, { ok: false, error: dispatcher ? "카드를 찾을 수 없어요." : "할일 보드에 연결되지 않았어요." });
+          return;
+        }
+        const project = card.worktreePath ? ((await worktreesOf(card.worktreePath))[0] ?? null) : null;
+        const picked = botForCard(await bots.list(), card, () => project);
+        if (!picked.ok) {
+          respond(response, origin, 409, { ok: false, error: picked.error });
+          return;
+        }
+        try {
+          respond(response, origin, 200, { ok: true, botId: picked.bot.id, message: await dispatcher.dispatch(picked.bot, card.id) });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          respond(response, origin, error instanceof DispatchError ? 409 : 500, { ok: false, error: message });
+        }
         return;
       }
 

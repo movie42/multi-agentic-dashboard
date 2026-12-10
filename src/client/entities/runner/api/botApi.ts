@@ -126,9 +126,9 @@ export async function wakeBot(id: string, request: { prompt: string; projects: s
   });
 }
 
-/** Hands a to-do card to the bot: started by the assignment table, or given to its session to settle what is missing. */
-export async function dispatchCard(id: string, cardId: string): Promise<string> {
-  const body = await call(`/bots/${encodeURIComponent(id)}/dispatch`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
+/** Hands a to-do card to the sia that fits it: its assignee, the sia whose scope holds it, or the default sia. */
+export async function dispatchCard(cardId: string): Promise<string> {
+  const body = await call("/cards/dispatch", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ cardId }) });
   return typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : "맡겼어요";
 }
 

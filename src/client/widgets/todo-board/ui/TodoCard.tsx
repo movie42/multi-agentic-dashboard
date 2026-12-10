@@ -5,7 +5,7 @@ import type { TodoCard as TodoCardData, TodoJiraStatuses, TodoStatus } from "@/c
 import { dayOf } from "@/common/todos/sprint";
 import { StateBadge } from "@/client/entities/agent";
 import type { RestOf } from "@/client/entities/agent";
-import { AGENT_MARK_MS, ASSIGNEE_LABEL, CARD_DRAG_TYPE, STATUS_COLOR } from "../model/kinds";
+import { AGENT_MARK_MS, assigneeLabel, CARD_DRAG_TYPE, STATUS_COLOR } from "../model/kinds";
 import { type CardContext, pullRequestLabel } from "../model/cardContext";
 import { DUE_CHIP, dueCaption } from "../model/due";
 import { cardMotion, MOTION_LABEL, MOTION_STRIPE } from "../model/motion";
@@ -73,7 +73,7 @@ export function TodoCard({ card, status, finished, now, sessionOf, restOf, conte
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] leading-none font-semibold">
         {status && <span className={`rounded-full px-2 py-1 ${color.chip}`}>{status.name}</span>}
         {due && <span className={`rounded-full px-2 py-1 ${DUE_CHIP[due.tone]}`}>{due.text}</span>}
-        {card.assignee && <span className="rounded-full bg-fg px-2 py-1 text-bg">{ASSIGNEE_LABEL[card.assignee]}</span>}
+        {card.assignee && <span className="rounded-full bg-fg px-2 py-1 text-bg">{assigneeLabel(card.assignee)}</span>}
         {card.origin && card.origin !== "jira" && <span className="rounded-full bg-tint-2 px-2 py-1 text-fg">{LINK_LABEL[card.origin]}</span>}
         {card.jiraParent && (
           <span title={card.jiraParent.summary} className="rounded-full bg-tint px-2 py-1 text-muted">

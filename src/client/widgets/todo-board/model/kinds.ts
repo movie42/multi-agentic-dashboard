@@ -1,9 +1,13 @@
 import type { TodoActor, TodoAssignee, TodoStatusColor } from "@/common/todos/types";
 
-export const ASSIGNEE_LABEL: Record<TodoAssignee, string> = { me: "나", sia: "sia" };
+/** "나" for the person; a sia by her name when known, else her id. */
+export function assigneeLabel(assignee: TodoAssignee, bots: readonly { id: string; name: string }[] = []): string {
+  if (assignee === "me") return "나";
+  return bots.find((bot) => bot.id === assignee)?.name ?? (assignee === "sia" ? "시아" : assignee);
+}
 
 /** Lines the app writes on its own carry no name. */
-export const ACTOR_LABEL: Record<TodoActor, string | null> = { user: "나", agent: "할일 에이전트", sia: "sia", system: null };
+export const ACTOR_LABEL: Record<TodoActor, string | null> = { user: "나", agent: "할일 에이전트", sia: "시아", system: null };
 
 interface StatusColorClasses {
   label: string;
