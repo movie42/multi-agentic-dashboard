@@ -48,8 +48,8 @@
       ]
     },
     "tasks": {
-      "status": "now",
-      "summary": "구현 중",
+      "status": "done",
+      "summary": "구현 완료 · 데몬 재시작과 앱 재설치 뒤 반영",
       "conclusion": [],
       "blocks": [
         {
@@ -231,14 +231,24 @@
             {
               "id": "P4-1",
               "title": "set_topic 키워드 규칙",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "원인",
+                  "지시문 예시에 ‘대시보드’가 키워드로 있었고, ‘카드가 달라도 같은 키워드를 다시 쓰라’고 했어요. 그래서 시아가 대시보드 일 전부를 ‘대시보드’ 하나로 묶었어요"
+                ]
+              ]
             },
             {
               "id": "P4-V",
               "title": "검증: test · tsc · lint",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "daemon 테스트 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -359,6 +369,24 @@
                 "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
                 "files": [
                   "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-10 16:22:56",
+                "ts": 1796887376.2366998,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:22:56",
+                "ts": 1796887376.5365891,
+                "cmd": "bunx vitest run --project node daemon/bots/botHome.test.ts",
+                "files": [
+                  "daemon/bots/botHome.test.ts"
                 ]
               }
             }

@@ -53,6 +53,13 @@ describe("bot home", () => {
     expect(role).not.toContain("start_conductor");
   });
 
+  it("asks for a keyword per piece of work, never one project name over every turn", async () => {
+    const home = path.join(await mkdtemp(path.join(tmpdir(), "bot-")), "sia");
+    const role = await botRole(defaultSia(0), home);
+    expect(role).toContain("A project name alone is never a keyword");
+    expect(role).not.toContain("(U+, MIS, 토스, webp, 대시보드)");
+  });
+
   it("builds the rules from this sia's role, scope and the other sias, without sitting above every conductor", async () => {
     const home = path.join(await mkdtemp(path.join(tmpdir(), "bot-")), "compose");
     const compose = { ...defaultSia(0), id: "compose", name: "컴포즈", isDefault: false, role: "컴포즈 구현 카드를 맡아요", scopeProjects: ["/code/compose"] };

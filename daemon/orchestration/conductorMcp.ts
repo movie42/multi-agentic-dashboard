@@ -183,7 +183,7 @@ const BOT_TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: "object",
       properties: {
-        keyword: str("One short word the chat groups the turn under, e.g. 'U+', 'MIS', '토스', 'webp', '대시보드'. Reuse it for the same work."),
+        keyword: str("One short word the chat groups the turn under, e.g. 'U+', 'MIS', '토스', 'webp', '링크칩'. Name the piece of work, never just the project. Reuse it for the same work."),
         title: str("Short Korean name of the work, e.g. 'U+ VIP 쿠폰 문서' or '새 컴퓨터로 기록 옮기기'"),
         card_id: str("The to-do card the turn is about (optional)"),
         session_id: str("The conductor session the turn is about (optional)"),
