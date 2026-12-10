@@ -508,7 +508,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   };
 
   return (
-    <div className={`${!pageWindow && !navFolded ? "pl-64" : ""} ${floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}`}>
+    <div className={`${!pageWindow && !navFolded ? "pl-[var(--sidebar-w,256px)]" : ""} ${floatingDocOpen ? "md:pr-[var(--doc-panel-w,50vw)]" : ""}`}>
       {!onCanvas && <DocPanel agents={board.agents} />}
       <QuickOpen fallbackRoot={board.worktrees.find((worktree) => worktree.worktreeId === prefs.selectedWorktreeId)?.path ?? null} />
       <InputAlerts agents={inputAgents} now={now} docOpen={floatingDocOpen} onOpen={jumpToAgent} />

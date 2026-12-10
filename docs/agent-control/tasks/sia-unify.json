@@ -55,6 +55,10 @@
             {
               "text": "float nav는 사이드 nav로 다시 변경 (왼쪽 패널로 이전처럼 전환하기) 시아와 대화하기는 없애고 열려있는 시아 리스트를 모아볼수 있으면 좋겠음",
               "source": "대화 12/10"
+            },
+            {
+              "text": "왼쪽 패널... 사이 조절 가능하게 해줘야지...",
+              "source": "대화 12/10"
             }
           ]
         }
@@ -456,6 +460,33 @@
               "rows": []
             }
           ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P11",
+          "title": "Phase 11 · 왼쪽 메뉴 너비 조절",
+          "tests": {
+            "core": "왼쪽 메뉴 오른쪽 가장자리를 끌면 너비가 바뀌고 다음에도 그 너비로 열린다",
+            "items": [
+              "더블클릭하면 기본 너비로"
+            ],
+            "file": "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P11-1",
+              "title": "왼쪽 메뉴에 크기 조절 손잡이",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P11-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": []
+            }
+          ]
         }
       ],
       "ext": {
@@ -640,6 +671,24 @@
                 "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx",
                 "files": [
                   "src/client/features/conduct-sessions/ui/AssignToBotButton.test.tsx"
+                ]
+              }
+            },
+            "P11": {
+              "red": {
+                "at": "2026-12-10 17:54:06",
+                "ts": 1796892846.980843,
+                "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher/ui/SideNav.test.tsx",
+                "files": [
+                  "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:54:32",
+                "ts": 1796892872.125333,
+                "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher/ui/SideNav.test.tsx",
+                "files": [
+                  "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
                 ]
               }
             }

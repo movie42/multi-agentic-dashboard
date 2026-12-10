@@ -66,6 +66,20 @@ describe("SideNav", () => {
     expect(screen.getByText("열린 시아가 없어요")).toBeTruthy();
   });
 
+  it("widens when its right edge is dragged and keeps the width", () => {
+    // jsdom has no pointer capture; the handle only needs the calls to exist.
+    Object.assign(HTMLElement.prototype, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn() });
+    vi.stubGlobal("innerWidth", 1600);
+    nav();
+    const handle = screen.getByRole("separator", { name: "왼쪽 메뉴 크기 조절" });
+    fireEvent.pointerDown(handle, { button: 0, clientX: 256, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 336, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientX: 336, pointerId: 1 });
+    expect(document.documentElement.style.getPropertyValue("--sidebar-w")).toBe("336px");
+    expect(localStorage.getItem("agent-control:sidebar-width")).toBe("336");
+    vi.unstubAllGlobals();
+  });
+
   it("folds away and back with ⌘B, keeping the choice", () => {
     nav();
     fireEvent.keyDown(window, { code: "KeyB", metaKey: true });
