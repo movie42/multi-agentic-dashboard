@@ -4,7 +4,7 @@ import type { AgentCard } from "@/common/board/types";
 import { appendDraft } from "@/client/shared/lib/useDraft";
 import { toastError, useToastStore } from "@/client/shared/model/toastStore";
 import { ContextMenu, MenuHeading, MenuItem, MenuSeparator, type MenuPoint } from "@/client/shared/ui/ContextMenu";
-import { relativeTo } from "../../lib/paths";
+import { relativeTo } from "@/client/shared/lib/paths";
 
 interface FileContextMenuProps {
   at: MenuPoint;
@@ -12,6 +12,13 @@ interface FileContextMenuProps {
   isDir: boolean;
   root: string;
   agents: readonly AgentCard[];
+  /** The path has uncommitted changes, so '변경 보기' applies. */
+  changed: boolean;
+  onOpenDiff: () => void;
+  onNewFile: () => void;
+  onNewDir: () => void;
+  onRename: () => void;
+  onRemove: () => void;
   onClose: () => void;
 }
 
@@ -19,7 +26,7 @@ function sessionTitle(agent: AgentCard): string {
   return agent.session?.title ?? agent.title ?? agent.prompt?.split("\n")[0] ?? "제목 없음";
 }
 
-export function FileContextMenu({ at, path, isDir, root, agents, onClose }: FileContextMenuProps) {
+export function FileContextMenu({ at, path, isDir, root, agents, changed, onOpenDiff, onNewFile, onNewDir, onRename, onRemove, onClose }: FileContextMenuProps) {
   const showToast = useToastStore((state) => state.show);
   const relative = relativeTo(root, path);
   const mention = `@${relative}${isDir ? "/" : ""}`;
@@ -49,8 +56,30 @@ export function FileContextMenu({ at, path, isDir, root, agents, onClose }: File
     }
   };
 
+  const run = (action: () => void) => {
+    onClose();
+    action();
+  };
+
   return (
     <ContextMenu at={at} label={`${relative} 메뉴`} onClose={onClose} widthClass="w-64">
+      {changed && !isDir && (
+        <>
+          <MenuItem onSelect={() => run(onOpenDiff)} description="HEAD와 지금 파일을 나란히 봐요">
+            변경 보기
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
+      <MenuItem onSelect={() => run(onNewFile)}>새 파일</MenuItem>
+      <MenuItem onSelect={() => run(onNewDir)}>새 폴더</MenuItem>
+      <MenuItem onSelect={() => run(onRename)} description="F2">
+        이름 바꾸기
+      </MenuItem>
+      <MenuItem onSelect={() => run(onRemove)} tone="danger" description="⌘⌫">
+        지우기
+      </MenuItem>
+      <MenuSeparator />
       <MenuItem onSelect={() => void copy(path)}>경로 복사</MenuItem>
       <MenuItem onSelect={() => void copy(relative)}>상대 경로 복사</MenuItem>
       <MenuSeparator />

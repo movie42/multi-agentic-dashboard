@@ -24,7 +24,7 @@ const MECHANICAL_LABEL: Record<MechanicalReason, string> = {
   taskDoc: "작업 문서",
 };
 
-type ReadingMode = "plan" | "feature";
+type ReadingMode = "plan" | "feature" | "files";
 
 const MODE_OPTIONS: { key: ReadingMode; label: string }[] = [
   { key: "plan", label: "계획 순서" },
@@ -33,9 +33,11 @@ const MODE_OPTIONS: { key: ReadingMode; label: string }[] = [
 
 interface IntentDiffViewProps {
   query: IntentDiffQuery;
+  /** Given: a third reading, '파일 순서', shows this instead of the plan or the feature map. */
+  fileOrder?: React.ReactNode;
 }
 
-export function IntentDiffView({ query }: IntentDiffViewProps) {
+export function IntentDiffView({ query, fileOrder }: IntentDiffViewProps) {
   const { state, reload } = useIntentDiff(query);
   const result = state.result;
 
@@ -50,7 +52,7 @@ export function IntentDiffView({ query }: IntentDiffViewProps) {
       {!result ? (
         <p className="text-[14px] text-muted">변경과 세션 기록을 읽는 중이에요…</p>
       ) : (
-        <Loaded result={result} loading={state.status === "loading"} onReload={reload} />
+        <Loaded result={result} loading={state.status === "loading"} onReload={reload} fileOrder={fileOrder} />
       )}
     </div>
   );
@@ -60,9 +62,10 @@ interface LoadedProps {
   result: IntentDiffResult;
   loading: boolean;
   onReload: () => void;
+  fileOrder: React.ReactNode | undefined;
 }
 
-function Loaded({ result, loading, onReload }: LoadedProps) {
+function Loaded({ result, loading, onReload, fileOrder }: LoadedProps) {
   const lookup = new Map<string, HunkEntry>();
   for (const file of result.files) {
     for (const hunk of file.hunks) lookup.set(hunk.id, { file, hunk, node: result.featureMap.files[file.file] ?? null });
@@ -70,7 +73,8 @@ function Loaded({ result, loading, onReload }: LoadedProps) {
   const { range, stats } = result;
   const name = range.worktreePath.split("/").pop();
   const [storedMode, writeMode] = useStoredList("agent-control:diff-mode");
-  const mode: ReadingMode = storedMode[0] === "feature" ? "feature" : "plan";
+  const mode: ReadingMode = storedMode[0] === "feature" ? "feature" : storedMode[0] === "files" && fileOrder !== undefined ? "files" : "plan";
+  const modeOptions = fileOrder === undefined ? MODE_OPTIONS : [...MODE_OPTIONS, { key: "files" as const, label: "파일 순서" }];
   const [symbol, setSymbol] = useState<SymbolTarget | null>(null);
   const askBoard = useAskBoard(range.worktreePath, result);
   const [focus, setFocus] = useState<{ line: LineTarget; nonce: number } | null>(null);
@@ -106,7 +110,7 @@ function Loaded({ result, loading, onReload }: LoadedProps) {
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
           <div className="flex w-fit rounded-full bg-tint p-0.5 text-[13px] font-semibold">
-            {MODE_OPTIONS.map((option) => (
+            {modeOptions.map((option) => (
               <button
                 key={option.key}
                 type="button"
@@ -129,6 +133,9 @@ function Loaded({ result, loading, onReload }: LoadedProps) {
           </div>
         </header>
 
+        {mode === "files" ? (
+          fileOrder
+        ) : (
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <nav className="text-[13px] lg:sticky lg:top-6 lg:col-span-3 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
             {mode === "plan" ? <Toc result={result} /> : <FeatureToc result={result} />}
@@ -158,6 +165,7 @@ function Loaded({ result, loading, onReload }: LoadedProps) {
             )}
           </main>
         </div>
+        )}
         {symbol && <SymbolPanel worktreePath={range.worktreePath} rev={range.head} target={symbol} onClose={() => setSymbol(null)} />}
       </SearchFocus.Provider>
       </SymbolClick.Provider>

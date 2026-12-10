@@ -40,6 +40,8 @@ import { SessionIndex } from "./sessions/SessionIndex";
 import { SessionTitles } from "./sessions/SessionTitles";
 import { DocServer } from "./docs/DocServer";
 import { FileBrowser } from "./files/FileBrowser";
+import { FileWriter } from "./files/FileWriter";
+import { searchContent } from "./files/searchContent";
 import { FlowAnswerStore } from "./docs/FlowAnswerStore";
 import { ErrorLog } from "./shared/errorLog";
 import { SKETCH_FILE } from "./sketches/paths";
@@ -57,6 +59,7 @@ import { GRAPH_PAGE, readGraph } from "./gitGraph/readGraph";
 import { MergedReader } from "./gitGraph/readMerged";
 import { switchBranch } from "./gitGraph/switchBranch";
 import { readWorkingDiff, readWorkingTree } from "./gitGraph/readWorkingTree";
+import { readHeadVersion, stageFiles, unstageFiles } from "./gitGraph/stage";
 import { readFileOverlaps } from "./projects/fileOverlaps";
 import { ConductorActions } from "./orchestration/conductorActions";
 import { createWorkflowServices, type WorkflowServices } from "./workflow/services";
@@ -112,6 +115,8 @@ export interface Services {
   devPorts: DevPortReader;
   docs: DocServer;
   files: FileBrowser;
+  fileWriter: FileWriter;
+  searchContent: typeof searchContent;
   flowAnswers: FlowAnswerStore;
   gitGraph: {
     readGraph: (worktreePath: string, skip: number) => ReturnType<typeof readGraph>;
@@ -120,6 +125,9 @@ export interface Services {
     switchBranch: typeof switchBranch;
     readWorkingTree: typeof readWorkingTree;
     readWorkingDiff: typeof readWorkingDiff;
+    stageFiles: typeof stageFiles;
+    unstageFiles: typeof unstageFiles;
+    readHeadVersion: typeof readHeadVersion;
   };
   fileOverlaps: (worktreePaths: string[]) => ReturnType<typeof readFileOverlaps>;
 }
@@ -243,8 +251,10 @@ function createServices(): Services {
       worktreePaths: (options) => board.worktreePaths(options),
       highlight: (code, file) => intentDiff.highlighter.lines(code, file),
     }),
+    fileWriter: new FileWriter({ worktreePaths: (options) => board.worktreePaths(options) }),
+    searchContent,
     flowAnswers: new FlowAnswerStore({ isViewable: (file) => docs.isViewable(file) }),
-    gitGraph: { readGraph: graphReader(new MergedReader()), readCommit, readCommitDiff, switchBranch, readWorkingTree, readWorkingDiff },
+    gitGraph: { readGraph: graphReader(new MergedReader()), readCommit, readCommitDiff, switchBranch, readWorkingTree, readWorkingDiff, stageFiles, unstageFiles, readHeadVersion },
     fileOverlaps: (worktreePaths) => readFileOverlaps(worktreePaths, warn),
   };
 }

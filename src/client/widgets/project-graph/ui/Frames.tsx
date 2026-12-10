@@ -7,7 +7,8 @@ import { flowDocsOf } from "@/common/workflow/steps";
 import type { StepStatus, WorkflowStep } from "@/common/workflow/types";
 import { displayStateOf, useRestOverrides } from "@/client/entities/agent";
 import { DevPortBadges } from "@/client/entities/dev-ports";
-import { gitGraphHref } from "@/client/entities/git-graph";
+import { filesHref } from "@/client/entities/files";
+import { gitGraphHref, useUncommittedCount } from "@/client/entities/git-graph";
 import { colorKey } from "@/client/features/customize-canvas-color";
 import { WorktreeCommandButtons } from "@/client/features/run-project-command";
 import { ContextMenu, MenuItem, type MenuPoint } from "@/client/shared/ui/ContextMenu";
@@ -72,6 +73,8 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
   const current = steps?.findIndex((step) => step.status === "now" || step.status === "ask") ?? -1;
   const pr = worktree.pullRequest.kind === "found" ? worktree.pullRequest : null;
   const flowDocs = flowDocsOf(worktree.flowTasks[0]);
+  // Many frames share the canvas, so they check less often than the worktree panel does.
+  const changeCount = useUncommittedCount(worktree.path, 10_000);
   const openFlow = (event: React.MouseEvent<HTMLButtonElement>) => {
     const [only] = flowDocs;
     if (flowDocs.length === 1 && only) {
@@ -156,6 +159,24 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
                 문서 열기
               </button>
             )}
+            {changeCount > 0 && (
+              <button
+                type="button"
+                onClick={() => window.open(filesHref(worktree.path, { view: "changes", range: "working" }), "_blank", "noopener")}
+                title={`커밋 안 한 변경 ${changeCount}개 (스테이지 안 한 파일 포함)`}
+                className="shrink-0 font-semibold text-ask underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              >
+                변경 {changeCount}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => window.open(filesHref(worktree.path), "_blank", "noopener")}
+              title="파일 탐색기를 새 창으로 열기"
+              className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
+            >
+              파일
+            </button>
             <button type="button" onClick={onOpen} className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current">
               워크트리 열기
             </button>

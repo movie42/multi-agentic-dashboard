@@ -87,3 +87,5 @@ export interface WorkingTree {
 export type WorkingTreeResponse = { ok: true; tree: WorkingTree } | { ok: false; error: string };
 export type CommitDiffResponse = { ok: true; diff: string } | { ok: false; error: string };
 export type WorkingDiffResponse = { ok: true; diff: string } | { ok: false; error: string };
+export type StageResponse = { ok: true } | { ok: false; error: string };
+export type HeadVersionResponse = { ok: true; content: string } | { ok: false; error: string };

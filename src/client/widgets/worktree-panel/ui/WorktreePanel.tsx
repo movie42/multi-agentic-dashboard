@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { filesHref } from "@/client/entities/files";
 import { gitGraphHref } from "@/client/entities/git-graph";
-import { intentDiffHref } from "@/client/entities/intent-diff";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import { buildSteps } from "@/common/workflow/steps";
@@ -24,12 +24,12 @@ import { ConductorLauncher } from "@/client/features/conduct-sessions";
 import { PendingLaunchRows } from "@/client/features/launch-agent";
 import { requestRemoveWorktree } from "@/client/features/remove-worktree";
 import { WorktreeNameForm } from "@/client/features/rename-worktree";
-import { useFileExplorerStore } from "@/client/features/browse-files";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { ContextMenu, MenuItem, MenuSeparator, type MenuPoint } from "@/client/shared/ui/ContextMenu";
 import { MenuGroups } from "@/client/shared/ui/MenuGroups";
 import { useScrolledPast } from "../model/useScrolledPast";
 import { useSessionOrder } from "../model/useSessionOrder";
+import { WorktreeFileButtons } from "./WorktreeFileButtons";
 
 interface WorktreePanelProps {
   worktree: WorktreeSummary;
@@ -144,8 +144,8 @@ export function WorktreePanel({
       key: "diff",
       section: "open",
       label: "변경 읽기",
-      description: "갈라진 지점 이후 바뀐 코드를 새 창에서 읽어요",
-      run: () => window.open(intentDiffHref({ worktreePath: worktree.path }), "_blank", "noopener"),
+      description: "갈라진 지점 이후 바뀐 코드를 파일 창의 '변경' 쪽에서 읽어요",
+      run: () => window.open(filesHref(worktree.path, { view: "changes", range: "branch" }), "_blank", "noopener"),
     },
     {
       key: "graph",
@@ -210,23 +210,6 @@ export function WorktreePanel({
   useWorktreeMenuRequest(worktree.worktreeId, openMenu, (key) => actions.find((action) => action.key === key && !action.disabled)?.run());
   const open = (target: string) =>
     onAction({ type: "open-artifact", target });
-  const showFiles = useFileExplorerStore((state) => state.show);
-  const filesButton = (size: "strip" | "header") => (
-    <button
-      type="button"
-      onClick={() => showFiles(worktree.path)}
-      aria-label="파일 탐색"
-      title="파일 탐색 (⌘P로 이름 찾기)"
-      className={`shrink-0 cursor-pointer rounded-md text-muted hover:bg-tint-2 hover:text-fg ${size === "strip" ? "ml-2 p-0.5" : "p-1"}`}
-    >
-      {ACTION_ICONS.files}
-    </button>
-  );
-
-  useEffect(() => {
-    const explorer = useFileExplorerStore.getState();
-    if (explorer.treeOpen && explorer.root !== worktree.path) explorer.show(worktree.path);
-  }, [worktree.path]);
   const [markOverviewEnd, overviewHidden] = useScrolledPast<HTMLDivElement>(STRIP_PX);
   const [peekOpen, setPeekOpen] = useState(false);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -289,7 +272,7 @@ export function WorktreePanel({
               ▾
             </span>
           </button>
-          {filesButton("strip")}
+          <WorktreeFileButtons worktreePath={worktree.path} size="strip" />
           {leadTask?.pageIndex && (
             <button
               type="button"
@@ -352,7 +335,7 @@ export function WorktreePanel({
             <h2 className="min-w-0 text-[22px] leading-[1.3] font-bold tracking-[-0.015em] break-all">{shownName}</h2>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-0.5">
-            {filesButton("header")}
+            <WorktreeFileButtons worktreePath={worktree.path} size="header" />
             <button
               type="button"
               aria-label={`${worktree.name} 워크트리 메뉴`}

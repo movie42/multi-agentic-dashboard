@@ -8,7 +8,7 @@ import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { Markdown } from "@/client/shared/ui/Markdown";
 import { htmlText } from "../../lib/htmlText";
-import { relativeTo } from "../../lib/paths";
+import { relativeTo } from "@/client/shared/lib/paths";
 
 const CODE_COLORS = "[&_span]:text-(color:--shiki-light) dark:[&_span]:text-(color:--shiki-dark)";
 const LINK = "underline decoration-faint underline-offset-[3px] hover:decoration-current";

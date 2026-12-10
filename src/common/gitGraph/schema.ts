@@ -13,3 +13,11 @@ export const switchBranchSchema = z.discriminatedUnion("kind", [
 export type SwitchBranchRequest = z.infer<typeof switchBranchSchema>;
 
 export const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
+
+export const stageSchema = z.object({
+  worktreePath: absolutePath,
+  action: z.enum(["stage", "unstage"]),
+  files: z.array(z.string().min(1).refine((value) => !value.startsWith("-") && !value.includes("\0"))).min(1).max(500),
+});
+
+export type StageRequest = z.infer<typeof stageSchema>;

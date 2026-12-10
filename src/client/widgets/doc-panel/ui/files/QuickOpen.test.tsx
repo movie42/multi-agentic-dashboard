@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { CLOSE_EVENT, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { QuickOpen } from "./QuickOpen";
 
-vi.mock("@/client/entities/files", () => ({
+vi.mock("@/client/entities/files", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   fileSearchQueryOptions: (root: string, all: boolean) => ({ queryKey: ["files", root, all], queryFn: () => ({ files: [] }) }),
 }));
 

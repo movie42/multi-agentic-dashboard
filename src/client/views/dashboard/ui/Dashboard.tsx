@@ -50,7 +50,6 @@ import { WorktreePanel } from "@/client/widgets/worktree-panel";
 import { ProjectCanvas, type CanvasPanel, type CanvasScope, type ProjectMenuActions, type SiaTab } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { DocPanel, QuickOpen } from "@/client/widgets/doc-panel";
-import { useFileExplorerStore } from "@/client/features/browse-files";
 import { CanvasColorSync, CanvasItemColorStyle } from "@/client/features/customize-canvas-color";
 import { PromptColorSync } from "@/client/features/customize-prompt-color";
 
@@ -213,8 +212,7 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const pageWindow = scope?.kind === "page";
   const rest = useRestOverrides();
   const hasDocTabs = useDocViewerStore((state) => state.tabs.length > 0);
-  const treeShown = useFileExplorerStore((state) => state.treeOpen && state.root !== null);
-  const docOpen = hasDocTabs || treeShown;
+  const docOpen = hasDocTabs;
   const [query, setQuery] = useState("");
   const [viewKeys, writeView] = useStoredList("agent-control:overview-view");
   const view = asView(viewKeys[0]);

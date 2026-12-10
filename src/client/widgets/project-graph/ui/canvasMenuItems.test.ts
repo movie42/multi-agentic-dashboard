@@ -133,6 +133,16 @@ describe("menuFor", () => {
     expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a" });
   });
 
+  it("opens '변경 읽기' of a worktree on the explorer window's 변경 side, whole branch", () => {
+    const open = vi.fn();
+    vi.stubGlobal("window", { open });
+    const cluster = graph.clusters.find((entry) => entry.worktree.path === "/p/shop-a")!;
+    const items = menuFor({ kind: "cluster", id: cluster.id }, context())?.groups.flatMap((group) => group.items) ?? [];
+    items.find((item) => item.label === "변경 읽기")?.run();
+    vi.unstubAllGlobals();
+    expect(open).toHaveBeenCalledWith("/files?path=%2Fp%2Fshop-a&view=changes&range=branch", "_blank", "noopener");
+  });
+
   it("opens a session in its own window", () => {
     const items = menuFor({ kind: "node", id: "s1" }, context())?.groups.flatMap((group) => group.items) ?? [];
     items.find((item) => item.label === "새 창에서 열기")?.run();

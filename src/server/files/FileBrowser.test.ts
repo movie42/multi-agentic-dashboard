@@ -64,7 +64,7 @@ describe("FileBrowser", () => {
 
   it("reads text, markdown, image and binary files by kind", async () => {
     const text = await browser.read(path.join(root, "src/a.ts"));
-    expect(text.ok && text.content).toEqual({ kind: "text", lines: ["<span>const a = 1;</span>", "<span></span>"], language: "ts" });
+    expect(text.ok && text.content).toEqual({ kind: "text", source: "const a = 1;\n", lines: ["<span>const a = 1;</span>", "<span></span>"], language: "ts" });
     const markdown = await browser.read(path.join(root, "README.md"));
     expect(markdown.ok && markdown.content.kind).toBe("markdown");
     const image = await browser.read(path.join(root, "logo.png"));

@@ -2,31 +2,27 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useFileExplorerStore } from "./fileExplorerStore";
 
 describe("fileExplorerStore", () => {
-  beforeEach(() => useFileExplorerStore.setState({ root: null, treeOpen: false, expanded: {} }));
-
-  it("shows the tree for the worktree it was opened from and switches with it", () => {
-    const { show } = useFileExplorerStore.getState();
-    show("/w/a");
-    expect(useFileExplorerStore.getState()).toMatchObject({ root: "/w/a", treeOpen: true });
-    show("/w/b");
-    expect(useFileExplorerStore.getState().root).toBe("/w/b");
-  });
+  beforeEach(() => useFileExplorerStore.setState({ expanded: {} }));
 
   it("keeps expanded folders per worktree", () => {
-    const { show, toggleDir } = useFileExplorerStore.getState();
-    show("/w/a");
-    toggleDir("/w/a/src");
-    show("/w/b");
-    toggleDir("/w/b/docs");
+    const { toggleDir } = useFileExplorerStore.getState();
+    toggleDir("/w/a", "/w/a/src");
+    toggleDir("/w/b", "/w/b/docs");
     expect(useFileExplorerStore.getState().expanded).toEqual({ "/w/a": ["/w/a/src"], "/w/b": ["/w/b/docs"] });
-    toggleDir("/w/b/docs");
+    toggleDir("/w/b", "/w/b/docs");
     expect(useFileExplorerStore.getState().expanded["/w/b"]).toEqual([]);
   });
 
   it("reveals a file by expanding every folder above it", () => {
-    const { show, reveal } = useFileExplorerStore.getState();
-    show("/w/a");
-    reveal("/w/a/src/client/x.ts");
+    useFileExplorerStore.getState().reveal("/w/a", "/w/a/src/client/x.ts");
     expect(useFileExplorerStore.getState().expanded["/w/a"]).toEqual(["/w/a/src", "/w/a/src/client"]);
+  });
+
+  it("collapses every folder of one worktree", () => {
+    const { reveal, collapseAll } = useFileExplorerStore.getState();
+    reveal("/w/a", "/w/a/src/client/x.ts");
+    reveal("/w/b", "/w/b/lib/y.ts");
+    collapseAll("/w/a");
+    expect(useFileExplorerStore.getState().expanded).toEqual({ "/w/a": [], "/w/b": ["/w/b/lib"] });
   });
 });

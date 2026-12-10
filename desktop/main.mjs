@@ -114,6 +114,9 @@ function openHandler({ url }) {
   if (pathname === "/diff") {
     return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, width: 1440, height: 960, title: "변경 읽기" } };
   }
+  if (pathname === "/files") {
+    return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, width: 1440, height: 960, title: "파일" } };
+  }
   if (pathname === "/graph") {
     return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, width: 1440, height: 960, title: "깃 그래프" } };
   }
