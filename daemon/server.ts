@@ -21,6 +21,7 @@ import { handleJudgeMessage } from "./templates/judgeMcp.ts";
 import { withUiTool } from "./ui/uiMcp.ts";
 import { slackCheckPrompt } from "./bots/slackCheck.ts";
 import { botForCard } from "../src/common/bots/pick.ts";
+import { totalLimitOf } from "../src/common/bots/types.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
@@ -231,7 +232,8 @@ export function createRunnerServer({
     close: (id) => registry.close(id),
     write: (id, data) => registry.write(id, data),
     log: (id, lines) => registry.log(id, lines),
-    workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? 3,
+    workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? null,
+    totalLimit: () => bots.totalLimit(),
   };
   const sessionDeps: SessionToolDeps = {
     get: (id) => registry.get(id),
@@ -522,6 +524,17 @@ export function createRunnerServer({
       if (url.pathname === "/bots" && request.method === "POST") {
         const bot = await bots.save(await readBody(request));
         respond(response, origin, bot ? 200 : 400, bot ? { ok: true, bot } : { ok: false, error: "봇 설정을 저장하지 못했어요. 값을 확인해 주세요." });
+        return;
+      }
+
+      if (url.pathname === "/bots/limits" && request.method === "GET") {
+        respond(response, origin, 200, { ok: true, totalLimit: await bots.totalLimit() });
+        return;
+      }
+
+      if (url.pathname === "/bots/limits" && request.method === "POST") {
+        await bots.setTotalLimit(totalLimitOf(field(await readBody(request), "totalLimit")));
+        respond(response, origin, 200, { ok: true, totalLimit: await bots.totalLimit() });
         return;
       }
 

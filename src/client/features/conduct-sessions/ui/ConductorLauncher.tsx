@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ConductorScopeKind } from "@/common/orchestration/types";
 import { boardQueryOptions } from "@/client/entities/board";
+import { botsQueryOptions, wakeBot } from "@/client/entities/runner";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { Spinner } from "@/client/shared/ui/Spinner";
@@ -36,9 +37,15 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
   const [picked, setPicked] = useState<string[] | null>(null);
   const projects = picked ?? (scope === "app" ? choices.map((choice) => choice.path) : []);
   const needsProject = scope === "app" && projects.length === 0;
+  const bots = useQuery(botsQueryOptions()).data ?? [];
+  const sias = bots.filter((bot) => !bot.isDefault && ownProject !== null && bot.scopeProjects.includes(ownProject));
+  // null picks the temporary sia: a conductor with no name, no memory files and no Slack.
+  const [pickedSia, setPickedSia] = useState<string | null | undefined>(undefined);
+  const siaId = pickedSia === undefined ? (sias[0]?.id ?? null) : pickedSia;
   const [result, dispatch, sending] = useActionState<LaunchResult>(async () => {
     try {
-      await postAction({ type: "launch-conductor", worktreePath, prompt, scope, projects });
+      if (siaId) await wakeBot(siaId, { prompt, projects: [...new Set([...(ownProject ? [ownProject] : []), ...projects])] });
+      else await postAction({ type: "launch-conductor", worktreePath, prompt, scope, projects });
       onLaunched();
       return { kind: "sent" };
     } catch (error) {
@@ -56,8 +63,22 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] bg-tint p-3">
       <p className="text-[14px] font-bold">
-        시아 시작 <span className="font-normal text-muted">· {SCOPE_LABEL[scope]} ({scopeName})</span>
+        시아 열기 <span className="font-normal text-muted">· {SCOPE_LABEL[scope]} ({scopeName})</span>
       </p>
+      <div role="group" aria-label="열 시아" className="flex flex-wrap items-center gap-1.5 text-[12px]">
+        {[...sias.map((sia) => ({ id: sia.id, name: sia.name })), { id: null, name: "임시 시아" }].map((choice) => (
+          <button
+            key={choice.id ?? "temporary"}
+            type="button"
+            aria-pressed={siaId === choice.id}
+            onClick={() => setPickedSia(choice.id)}
+            className="rounded-full px-2.5 py-0.5 leading-5 shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint-2 aria-pressed:bg-fg aria-pressed:text-bg aria-pressed:shadow-none"
+          >
+            {choice.name}
+          </button>
+        ))}
+        {siaId === null && <span className="text-muted">· 이름과 기억 없이 이번 일만 해요</span>}
+      </div>
       <div className="flex items-end gap-1.5">
       <textarea
         rows={2}
@@ -96,7 +117,7 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, onClose, onL
           className="inline-flex items-center gap-1.5 rounded-full bg-fg px-3.5 py-1.5 text-[13px] leading-5 font-semibold text-bg hover:opacity-85 disabled:opacity-30"
         >
           {sending && <Spinner />}
-          {sending ? "시작하는 중" : "시아 시작"}
+          {sending ? "여는 중" : "시아 열기"}
         </button>
         <button
           type="button"

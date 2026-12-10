@@ -29,8 +29,8 @@ export interface BotDefinition {
   isDefault: boolean;
   /** The template she was made from, if any. */
   presetId: BotPresetId | null;
-  /** How many workers it keeps open at once. */
-  workerLimit: number;
+  /** How many sessions she keeps open at once; null while the person has not turned a limit on. */
+  workerLimit: number | null;
   watch: BotWatch[];
   /** Test switch: 'check now' also reads the person's own Slack DMs. */
   readDms: boolean;
@@ -51,7 +51,7 @@ export function defaultSia(now: number): BotDefinition {
     scopeProjects: [],
     isDefault: true,
     presetId: null,
-    workerLimit: 3,
+    workerLimit: null,
     watch: [],
     readDms: false,
     assignments: DEFAULT_ASSIGNMENTS,
@@ -67,6 +67,14 @@ function record(value: unknown): Record<string, unknown> | null {
 const wholeIn = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 
 const WATCH_ENTRY_LIMIT = 50;
+
+/** The highest session limit a person can set, for one sia or the whole app. */
+export const BOT_LIMIT_MAX = 50;
+
+/** The app-wide limit on sessions sias open, or null while it is off. */
+export function totalLimitOf(value: unknown): number | null {
+  return wholeIn(value, 1, BOT_LIMIT_MAX) ? value : null;
+}
 
 function entries(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -102,7 +110,7 @@ export function botOf(value: unknown): BotDefinition | null {
   const { id, name, workerLimit, createdAt, updatedAt } = raw;
   if (typeof id !== "string" || !BOT_ID_PATTERN.test(id)) return null;
   if (typeof name !== "string" || !name.trim() || name.length > 20) return null;
-  if (!wholeIn(workerLimit, 1, 10)) return null;
+  if (workerLimit !== undefined && workerLimit !== null && !wholeIn(workerLimit, 1, BOT_LIMIT_MAX)) return null;
   const watch = watchOf(raw.watch);
   const scope = Array.isArray(raw.scopeProjects) ? entries(raw.scopeProjects).filter((folder) => folder.startsWith("/")) : [...new Set(watch.map((each) => each.project))];
   return {
@@ -112,7 +120,7 @@ export function botOf(value: unknown): BotDefinition | null {
     scopeProjects: scope,
     isDefault: raw.isDefault === true,
     presetId: BOT_PRESET_IDS.find((preset) => preset === raw.presetId) ?? null,
-    workerLimit,
+    workerLimit: wholeIn(workerLimit, 1, BOT_LIMIT_MAX) ? workerLimit : null,
     watch,
     readDms: raw.readDms === true,
     assignments: assignmentsOf(raw.assignments),

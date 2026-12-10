@@ -23,8 +23,10 @@ export interface ConductorToolDeps {
   write?: (id: string, data: string) => void;
   /** A session's recent terminal output as plain text, for a shell that has no last answer. */
   log?: (id: string, lines: number) => Promise<string | null>;
-  /** How many workers a bot keeps open at once. */
-  workerLimit?: (botId: string) => Promise<number>;
+  /** How many sessions a bot keeps open at once; null while no limit is on. */
+  workerLimit?: (botId: string) => Promise<number | null>;
+  /** How many sessions all sias together keep open; null while no limit is on. */
+  totalLimit?: () => Promise<number | null>;
   now?: () => number;
   /** Starts a card at once when its kind's assignment allows starting without approval; returns what happened, or null. */
   autoStart?: (botId: string, cardId: string) => Promise<string | null>;
@@ -324,11 +326,15 @@ export async function callConductorTool(conductorId: string, name: string, args:
   const ownWorkers = () => deps.list().filter((session) => session.status !== "exited" && orchestration.parentOf(session.id) === conductorId);
   // Terminals stay outside the bot's limit: they run commands, not Claude turns.
   const overLimit = async (botId: string): Promise<string | null> => {
-    if (!deps.workerLimit) return null;
-    const limit = await deps.workerLimit(botId);
+    const limit = deps.workerLimit ? await deps.workerLimit(botId) : null;
     const open = ownWorkers().filter((session) => session.kind !== "shell");
-    return open.length >= limit
-      ? `You already have ${open.length} conductors and sessions open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`
+    if (limit !== null && open.length >= limit) {
+      return `You already have ${open.length} conductors and sessions open (limit ${limit}): ${open.map((session) => session.id).join(", ")}. Close a finished one with close_session first.`;
+    }
+    const total = deps.totalLimit ? await deps.totalLimit() : null;
+    const underSias = deps.list().filter((session) => session.status !== "exited" && session.kind !== "shell" && orchestration.botAbove(session.id) !== null);
+    return total !== null && underSias.length >= total
+      ? `All sias together already have ${underSias.length} sessions open (app-wide limit ${total}). Close a finished one with close_session first.`
       : null;
   };
   const cardTitle = async (cardId: string): Promise<string | undefined> =>

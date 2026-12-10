@@ -84,6 +84,12 @@ afterEach(async () => {
   current = null;
 });
 
+/** Turns sia's own limit on, as the person does in her settings. */
+async function limitSia(post: (path: string, body: unknown) => Promise<Response>, workerLimit: number): Promise<void> {
+  const sia = (await (await fetch(`http://127.0.0.1:${PORT}/bots`)).json()).bots[0];
+  expect((await post("/bots", { ...sia, workerLimit })).status).toBe(200);
+}
+
 const until = async (check: () => boolean) => {
   for (let attempt = 0; attempt < 50 && !check(); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
 };
@@ -111,6 +117,7 @@ describe("bots over the runner server", () => {
     await todos.apply({ type: "card-create", title: "환불 버그" }, "user");
     const { runner, post, call, sessions } = setup(todos);
     await listen(runner);
+    await limitSia(post, 3);
     const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
     const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
     const toolsOf = async (id: string) =>
@@ -146,6 +153,7 @@ describe("bots over the runner server", () => {
     await todos.apply({ type: "card-create", title: "환불 버그" }, "user");
     const { runner, post, call, sessions, writes, orchestration } = setup(todos);
     await listen(runner);
+    await limitSia(post, 3);
     const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
 
     const started = await call(sia, "start_session", { cwd: folder, prompt: "로그만 봐 줘", card_id: "card-1" });
@@ -414,6 +422,19 @@ describe("bots over the runner server", () => {
     expect(third.isError).toBe(true);
     expect(third.text).toContain("ask the person");
     expect((await call(sia, "hand_off", { bot_id: "ghost", brief: "x" })).isError).toBe(true);
+  });
+
+  it("opens any number of sessions while no limit is on, and holds the whole app's limit once the person turns it on", async () => {
+    const { runner, post, call } = setup();
+    await listen(runner);
+    const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
+    for (const prompt of ["하나", "둘", "셋", "넷", "다섯"]) expect((await call(sia, "start_session", { cwd: folder, prompt })).isError).toBe(false);
+    expect((await post("/bots/limits", { totalLimit: 5 })).status).toBe(200);
+    const over = await call(sia, "start_session", { cwd: folder, prompt: "여섯" });
+    expect(over.isError).toBe(true);
+    expect(over.text).toContain("app-wide limit 5");
+    expect((await call(sia, "start_terminal", { cwd: folder })).isError).toBe(false);
+    expect((await (await fetch(`http://127.0.0.1:${PORT}/bots/limits`)).json()).totalLimit).toBe(5);
   });
 
   it("refuses a bot it does not know", async () => {

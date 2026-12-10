@@ -41,7 +41,7 @@ describe("BotStore", () => {
     const { store } = memory(JSON.stringify({ bots: [{ ...defaultSia(1) }] }));
     const saved = await store.save({ ...defaultSia(99), workerLimit: 2 });
     expect(saved).toMatchObject({ workerLimit: 2, createdAt: 1, updatedAt: 7 });
-    expect(await store.save({ ...defaultSia(1), workerLimit: 11 })).toBeNull();
+    expect(await store.save({ ...defaultSia(1), workerLimit: 51 })).toBeNull();
     expect(await store.save({ ...defaultSia(1), id: "ghost" })).toBeNull();
   });
 

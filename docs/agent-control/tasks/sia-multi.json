@@ -1386,7 +1386,7 @@
             {
               "id": "P7-1",
               "title": "지휘자 실행 폼을 시아 열기로",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1399,13 +1399,17 @@
                 [
                   "결정",
                   "[[R1-Q1]]"
+                ],
+                [
+                  "패턴",
+                  "폼이 범위가 맞는 시아를 먼저 골라 두고, ‘임시 시아’를 고르면 예전 지휘자처럼 이름 · 기억 없이 열어요. 기본 시아는 프로젝트 하나에 묶이지 않아 이 폼에 나오지 않아요"
                 ]
               ]
             },
             {
               "id": "P7-2",
               "title": "사람이 켜는 세션 상한 옵션",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1426,14 +1430,23 @@
                 [
                   "결정",
                   "[[R2-Q1]]"
+                ],
+                [
+                  "패턴",
+                  "시아별 상한과 앱 전체 상한 모두 기본은 꺼짐이에요. 앱 전체 상한은 <code>bots.json</code>의 <code>totalLimit</code>에 저장하고 데몬 <code>GET·POST /bots/limits</code>로 읽고 써요. 터미널은 세지 않아요"
                 ]
               ]
             },
             {
               "id": "P7-V",
               "title": "검증: <code>bun run typecheck</code> · <code>bun test</code> 통과",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1623 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         },
@@ -1600,6 +1613,24 @@
                 "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts",
                 "files": [
                   "daemon/orchestration/conductorServer.test.ts"
+                ]
+              }
+            },
+            "P7": {
+              "red": {
+                "at": "2026-12-10 15:20:02",
+                "ts": 1796883602.136831,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:20:14",
+                "ts": 1796883614.014611,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
                 ]
               }
             }

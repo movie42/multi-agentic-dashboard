@@ -27,4 +27,16 @@ describe("BotSettings Slack check", () => {
     fireEvent.click(screen.getByRole("button", { name: "지금 확인" }));
     await waitFor(() => expect(fetchMock.mock.calls.map((call) => String((call as unknown as [string])[0]))).toContainEqual(expect.stringMatching(/\/bots\/sia\/check$/)));
   });
+
+  it("saves no limit until the person turns one on, then the number they set", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    const onSave = vi.fn(async () => {});
+    render(wrap(<BotSettings bot={defaultSia(0)} projects={[]} onSave={onSave} />));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ workerLimit: null })));
+    fireEvent.click(screen.getByRole("checkbox", { name: "이 시아의 세션 상한 켜기" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "이 시아의 세션 상한" }), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ workerLimit: 4 })));
+  });
 });

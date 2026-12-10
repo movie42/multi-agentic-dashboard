@@ -148,3 +148,13 @@ export async function createBot(bot: BotDefinition): Promise<BotDefinition> {
 export async function removeBot(id: string): Promise<void> {
   await call(`/bots/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+/** The app-wide limit on sessions sias open; null while it is off. */
+export async function fetchTotalLimit(): Promise<number | null> {
+  const body = await call("/bots/limits");
+  return typeof body === "object" && body !== null && "totalLimit" in body && typeof body.totalLimit === "number" ? body.totalLimit : null;
+}
+
+export async function saveTotalLimit(totalLimit: number | null): Promise<void> {
+  await call("/bots/limits", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ totalLimit }) });
+}

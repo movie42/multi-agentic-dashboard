@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { botOf, botsOf, defaultSia, SIA_BOT_ID, type BotDefinition } from "../../src/common/bots/types.ts";
+import { botOf, botsOf, defaultSia, SIA_BOT_ID, totalLimitOf, type BotDefinition } from "../../src/common/bots/types.ts";
 
 export interface BotStoreDeps {
   file: string;
@@ -13,14 +13,18 @@ const EARLIER_SIA_NAME = "시아";
 
 const BACKUP_SUFFIX = ".before-multi.bak";
 
-/** The raw `bots` list of a saved file, or null when it is not JSON. */
-function bodyBots(raw: string): unknown {
+/** One top-level field of a saved file, or null when it is not JSON. */
+function bodyField(raw: string, key: string): unknown {
   try {
     const body: unknown = JSON.parse(raw);
-    return typeof body === "object" && body !== null && "bots" in body ? body.bots : null;
+    return typeof body === "object" && body !== null ? (Object.fromEntries(Object.entries(body))[key] ?? null) : null;
   } catch {
     return null;
   }
+}
+
+function bodyBots(raw: string): unknown {
+  return bodyField(raw, "bots");
 }
 
 /**
@@ -92,6 +96,17 @@ export class BotStore {
     });
   }
 
+  /** The app-wide limit on sessions sias open; null while it is off. */
+  async totalLimit(): Promise<number | null> {
+    const raw = await this.#deps.read(this.#deps.file).catch(() => null);
+    return raw === null ? null : totalLimitOf(bodyField(raw, "totalLimit"));
+  }
+
+  async setTotalLimit(value: number | null): Promise<void> {
+    await this.list();
+    await this.#update((list) => list, totalLimitOf(value));
+  }
+
   /** Null when the file does not exist yet, an empty list when it cannot be read. */
   async #saved(): Promise<BotDefinition[] | null> {
     try {
@@ -104,10 +119,11 @@ export class BotStore {
     }
   }
 
-  #update(change: (list: BotDefinition[]) => BotDefinition[]): Promise<void> {
+  #update(change: (list: BotDefinition[]) => BotDefinition[], totalLimit?: number | null): Promise<void> {
     const next = this.#queue.then(async () => {
       const before = (await this.#saved()) ?? [];
-      await this.#deps.write(this.#deps.file, `${JSON.stringify({ bots: change(before) }, null, 2)}\n`);
+      const limit = totalLimit === undefined ? await this.totalLimit() : totalLimit;
+      await this.#deps.write(this.#deps.file, `${JSON.stringify({ bots: change(before), ...(limit !== null ? { totalLimit: limit } : {}) }, null, 2)}\n`);
     });
     this.#queue = next.catch(() => {});
     return next;

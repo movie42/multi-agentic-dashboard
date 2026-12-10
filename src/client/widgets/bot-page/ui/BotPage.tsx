@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { BotSegment } from "@/common/bots/thread";
 import { SIA_BOT_ID, type BotDefinition } from "@/common/bots/types";
-import { botKeys, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, removeBot, saveBot } from "@/client/entities/runner";
+import { botKeys, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, fetchTotalLimit, removeBot, saveBot } from "@/client/entities/runner";
 import { useState } from "react";
 import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
@@ -13,6 +13,7 @@ import { AskLayer } from "./AskLayer";
 import { BotChat } from "./BotChat";
 import { BotSettings } from "./BotSettings";
 import { NewSiaForm } from "./NewSiaForm";
+import { TotalLimitField } from "./TotalLimitField";
 import { PastSessions } from "./PastSessions";
 import type { RenderSteps } from "./ThreadLead";
 
@@ -141,9 +142,16 @@ export function BotPage({ sessionOf, worktrees, now, renderSession, renderSteps 
       {tab === "settings" && (
         <>
           {botsQuery.error && <p className="text-[13px] text-accent">{`봇 설정을 읽지 못했어요: ${errorMessage(botsQuery.error)}`}</p>}
+          <SavedTotalLimit />
           {bot && <BotSettings key={bot.id} bot={bot} projects={watchProjects} onSave={save} {...(bot.isDefault ? {} : { onRemove: handleRemove })} />}
         </>
       )}
     </ChatWorkerLabel.Provider>
   );
+}
+
+/** The app-wide limit, drawn once the daemon has said what is saved. */
+function SavedTotalLimit() {
+  const limit = useQuery({ queryKey: [...botKeys.all, "limits"], queryFn: fetchTotalLimit });
+  return limit.isSuccess ? <TotalLimitField initial={limit.data} /> : null;
 }
