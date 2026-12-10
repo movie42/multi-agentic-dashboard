@@ -1,0 +1,1387 @@
+{
+  "id": "sia-multi",
+  "title": "시아 여러 개 — 봇과 지휘자를 시아 하나로 합치기",
+  "type": "기능 개발",
+  "branch": "feat/sia-multi",
+  "links": [
+    {
+      "label": "지휘자 지금 동작 정리",
+      "url": "../conductor-current-behavior.md"
+    }
+  ],
+  "stages": {
+    "plan": {
+      "status": "ask",
+      "summary": "R1 답 3개 반영 · 남은 질문 5개",
+      "conclusion": [
+        "시아를 여러 개 만들고, 시아마다 역할 지시문 · 기억 · 범위 프로젝트 · 감시 채널을 따로 둬요.",
+        "지금의 봇 시아는 이름이 붙은 지휘자 세션이에요. 그래서 봇과 지휘자를 합치는 일은 저장 · 지시문 · 화면을 고치는 일이에요.",
+        "Orca처럼 시아끼리 메일과 카드 담당자 바꾸기로 일을 넘겨요. 바깥 서비스 쓰기와 캔버스 자동 배치는 범위에서 빼요.",
+        "세션 한도는 기본으로 없고, 트리거는 이번 범위에 넣어요.",
+        "열린 질문은 지휘자 흡수 · 시아끼리 관계 · 상한 옵션 모양 · 트리거 방식과 기본 시간이에요."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "지금은 시아(bot) 하나가 중앙에서 모든 일을 제어한다. 비효율적이다.",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "지휘자(conductor)는 봇 기능보다 세션 제어 역할이 크다.",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "앞으로 화면의 'bot | 지휘자' 이름을 '시아'로 바꾼다.",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아는 여러 개 열 수 있고, 각 시아가 봇 역할과 지휘자 역할을 함께 한다.",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "시아마다 어떤 역할을 맡길지는 Orca의 봇 기능을 벤치마킹한다. Orca는 독립 봇을 여러 개 만들 수 있다.",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "캔버스에 놓인 틀·상자는 앱이 임의로 옮기지 않는다.",
+              "source": "대화 12/10 · 이미 정해진 것"
+            },
+            {
+              "text": "데몬 재시작·앱 재설치는 사람이 시점을 정한다. 워커가 실행하거나 예약하지 않는다.",
+              "source": "대화 12/10 · 이미 정해진 것"
+            },
+            {
+              "text": "what it is for, how it talks, and what it must never do",
+              "source": "Orca 소스 src/shared/bot-soul.ts — SOUL.md 첫 문구"
+            },
+            {
+              "text": "Who it is and what it does",
+              "source": "Orca 문서 docs/bots — 봇 만들기 화면의 역할 칸"
+            },
+            {
+              "text": "Let coordinators approve worker permission prompts",
+              "source": "Orca 문서 docs/cli/orchestration — 설정 이름"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "화면 이름 ‘sia’ 탭과 ‘지휘자’ 버튼을 ‘시아’로 바꾸기",
+              "함",
+              "대화 12/10"
+            ],
+            [
+              "시아를 여러 개 만들고 고치고 지우기",
+              "함",
+              "대화 12/10"
+            ],
+            [
+              "시아마다 역할 지시문 · 기억 · 범위 프로젝트 · 감시 채널을 따로 두기",
+              "함",
+              "대화 12/10 · Orca 조사"
+            ],
+            [
+              "사람이 여는 지휘자를 시아 모델로 흡수하기",
+              "질문",
+              "[[R1-Q1]]"
+            ],
+            [
+              "시아끼리 일을 넘기는 도구",
+              "함",
+              "대화 12/10 · 관계는 [[R1-Q2]]"
+            ],
+            [
+              "역할 프리셋 세 가지(컴포즈 프론트 · 대시보드 개발 · Slack 감시와 카드 정리)",
+              "함",
+              "대화 12/10"
+            ],
+            [
+              "기존 bots.json · todos.json · 시아 기억 이전",
+              "함",
+              "대화 12/10 · 기억 나누기는 [[R1-Q3]]"
+            ],
+            [
+              "시아가 스스로 깨어나는 트리거",
+              "함",
+              "[[R1-Q5]] · 방식은 [[R2-Q2]]"
+            ],
+            [
+              "바깥 서비스(Slack · Jira · Notion · Figma)에 쓰기",
+              "안 함",
+              "시아 기억 MEMORY.md ‘진행 중’ 12/01 결정"
+            ],
+            [
+              "캔버스 틀과 상자 자동 배치 변경",
+              "안 함",
+              "대화 12/10 · 이미 정해진 것"
+            ],
+            [
+              "데몬 재시작과 앱 재설치 예약",
+              "안 함",
+              "대화 12/10 · 이미 정해진 것"
+            ],
+            [
+              "사람이 켜고 조절하는 세션 상한 옵션",
+              "함",
+              "[[R1-Q4]] · 모양은 [[R2-Q1]]"
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "봇 정의 저장",
+              "데이터 파일 bots.json에 봇 목록이 있다.<br>목록에는 시아 하나뿐이다.<br>한 봇은 이름 · 세션 한도(1–10) · 프로젝트별 감시 목록 · 일 종류별 배정표를 가진다.<br>저장소 클래스에는 고치기만 있고 만들기와 지우기가 없다.",
+              "만들기 · 지우기를 더한다.<br>역할 지시문 · 범위 프로젝트 · 기본 시아 표시를 필드로 더한다.",
+              "데몬 저장소 <code>daemon/bots/BotStore.ts:22-50</code><br>공용 타입 <code>src/common/bots/types.ts:14-22</code>"
+            ],
+            [
+              "봇 정의의 남은 값",
+              "bots.json에 시간표(schedule)와 업무일지 폴더(diaryFolder)가 남아 있다.<br>코드는 이 두 값을 읽지 않는다.<br>12/07 커밋이 시간마다 확인하는 기능을 지웠다.",
+              "이전할 때 백업을 남기고 두 값을 버린다.<br>트리거는 시아별 새 필드로 다시 넣는다([[R1-Q5]]).",
+              "공용 함수 <code>botOf</code> <code>src/common/bots/types.ts:79-94</code><br>커밋 <code>eb35cdd</code> · <code>7c2ef74</code>"
+            ],
+            [
+              "봇 집 폴더와 시스템 지시문",
+              "봇마다 bots/&lt;id&gt; 폴더에 SOUL.md(말투)와 MEMORY.md(기억)가 있다.<br>깨울 때 두 파일을 시스템 지시문 끝에 붙인다.<br>규칙 문장은 ‘모든 지휘자 위에 있는 상주 봇’으로 고정돼 있다.",
+              "규칙 문장을 시아 정의에서 만든다.<br>역할 · 범위 · 다른 시아 목록을 넣는다.<br>여러 시아가 같이 읽는 공용 기억 파일을 더한다([[R1-Q3]]).",
+              "데몬 함수 <code>botRules</code> <code>daemon/bots/botHome.ts:39-58</code>"
+            ],
+            [
+              "깨우기와 대화 바꾸기",
+              "봇은 이름이 붙은 지휘자 세션이다.<br>봇 하나에 깨어 있는 세션은 하나다.<br>문맥이 차거나 봇이 요청하면 데몬이 새 대화로 옮기고 앞 대화 끝을 넘긴다.<br>범위 프로젝트는 깨우는 화면이 그때 보낸 목록이다.",
+              "구조는 그대로 쓴다.<br>범위 프로젝트는 시아 정의에 저장된 값을 쓴다.",
+              "데몬 클래스 <code>BotWaker</code> <code>daemon/bots/BotWaker.ts:68-86</code><br>깨우기 경로 <code>daemon/server.ts:502-517</code>"
+            ],
+            [
+              "봇의 MCP 도구",
+              "봇은 지휘자 도구 10개에 더해 start_conductor · 카드 도구 7개 · set_topic · close_session · start_new_session을 받는다.<br>사람이 연 지휘자는 지휘자 도구 10개와 render_ui만 받는다.",
+              "모든 시아가 같은 도구 묶음을 받는다.<br>시아끼리 넘기는 도구 hand_off와 list_sias를 더한다([[R1-Q2]]).",
+              "데몬 MCP 서버 <code>toolsFor</code> <code>daemon/orchestration/conductorMcp.ts:206-210</code><br>카드 도구 <code>daemon/bots/cardTools.ts:20-75</code>"
+            ],
+            [
+              "세션 한도",
+              "한도는 봇이 직접 연 지휘자와 세션만 센다.<br>터미널은 세지 않는다.<br>봇이 연 지휘자 밑의 일꾼도 세지 않는다.<br>그래서 한도 10은 지휘자 10개와 그 밑의 일꾼 수 제한 없음이다.<br>사람이 연 지휘자에는 한도가 없다.",
+              "기본은 제한 없음으로 바꿔요([[R1-Q4]]).<br>사람이 켜는 상한 옵션을 둬요.",
+              "데몬 MCP 서버 <code>overLimit</code> <code>daemon/orchestration/conductorMcp.ts:293-302</code><br>한도 값 <code>daemon/server.ts:225</code>"
+            ],
+            [
+              "카드 승인 뒤 시작",
+              "카드 종류에 맞는 배정표 칸을 읽는다.<br>템플릿이면 워크플로 실행을 시작한다.<br>아니면 시아 밑에 그 워크트리 범위의 지휘자를 연다.<br>카드 담당자는 고정 문자열 sia가 된다.",
+              "카드 담당자를 시아 id로 바꾼다.<br>담당 시아가 없으면 범위 프로젝트로 시아를 고른다.",
+              "데몬 클래스 <code>Dispatcher</code> <code>daemon/bots/dispatch.ts:59-108</code>"
+            ],
+            [
+              "사람이 여는 지휘자",
+              "캔버스 · 워크트리 패널 · ‘전체’ 화면에서 연다.<br>범위 종류는 app · project · worktree 세 가지다.<br>권한 확인 없이 돈다.<br>이름 · 기억 · 대화 기록이 없다.",
+              "시아 모델로 흡수한다.<br>방식은 [[R1-Q1]]에서 정한다.",
+              "앱 서버 함수 <code>launchConductor</code> <code>src/server/orchestration/conductorActions.ts:32-45</code><br>클라이언트 폼 <code>ConductorLauncher</code>"
+            ],
+            [
+              "워크트리 · 프로젝트 요청 승인",
+              "지휘자가 request_worktree · request_project를 부르면 사람에게 승인 카드가 뜬다.<br>요청은 지휘자 하나에 하나씩만 걸린다.",
+              "그대로 둔다.<br>카드 문구의 ‘지휘자’를 시아 이름으로 바꾼다.",
+              "앱 서버 함수 <code>answerWorktreeRequest</code> <code>src/server/orchestration/conductorActions.ts:53-95</code><br>클라이언트 <code>OrchestrationPanel.tsx:56</code>"
+            ],
+            [
+              "할 일 보드",
+              "todos.json에 카드 86장이 있다.<br>담당자 값은 me 또는 sia만 받는다.<br>지금 담당자가 정해진 카드는 없다.<br>기록 주체(actor)에도 sia가 고정돼 있다.",
+              "담당자와 기록 주체에 시아 id를 받는다.<br>기존 값 sia는 기본 시아 id와 같아서 그대로 읽힌다.",
+              "공용 스키마 <code>src/common/todos/schema.ts:15</code> · <code>:60</code><br>보드 변경 <code>src/common/todos/ops.ts:88</code>"
+            ],
+            [
+              "대화 저장",
+              "bots.db의 대화 조각 · 메시지 · 물어보기 · 시아가 연 세션 표는 모두 bot_id 열을 가진다.",
+              "바꾸지 않는다.<br>시아가 여럿이어도 bot_id로 나뉜다.",
+              "데몬 DB <code>daemon/bots/BotDb.ts:14-77</code>"
+            ],
+            [
+              "화면",
+              "왼쪽 목록에 ‘sia’ 탭이 하나 있다.<br>시아 채팅 · 설정 화면은 sia id를 코드에 박아 둔다.<br>‘새 세션 | 지휘자로 시작’ 전환과 ‘지휘자’ 버튼 · 탭 이름이 따로 있다.",
+              "탭과 버튼 이름을 ‘시아’로 바꾼다.<br>시아 목록과 시아별 채팅 · 설정을 보인다.",
+              "클라이언트 <code>Dashboard.tsx:445</code><br><code>BotChat.tsx:46-58</code><br><code>GraphToolbar.tsx:90</code> · <code>SessionTabs.tsx:379</code> · <code>OpenSection.tsx:24</code>"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "journeys": {
+            "unknown": "제품 영역 지도 작업이 아니에요. 사용량 데이터도 없어서 그리지 않았어요."
+          }
+        }
+      }
+    },
+    "grill": {
+      "status": "ask",
+      "summary": "R1 질문 2개 · R2 질문 3개 대기",
+      "conclusion": [
+        "R1에서 지휘자 흡수와 시아끼리 관계가 답을 기다려요.",
+        "R2에서 상한 옵션 모양 · 트리거 방식 · 시간표 기본값이 답을 기다려요."
+      ],
+      "blocks": [
+        {
+          "slot": "cases",
+          "type": "cases",
+          "id": "C1",
+          "title": "① 봇 하나가 가진 것",
+          "sub": "Orca 봇과 지금 시아를 나란히 놓았어요",
+          "lead": "Orca는 오픈소스 에이전트 개발 환경이에요(저장소 stablyai/orca). 2026-11-19 v1.4.265에서 봇 기능이 베타로 나왔어요. 아래 Orca 칸은 문서와 소스를 읽고 확인한 것이고, 추정은 따로 적었어요.",
+          "columns": [
+            "항목",
+            "Orca 봇",
+            "지금 시아",
+            "이 설계의 제안"
+          ],
+          "rows": [
+            {
+              "id": "C1-1",
+              "cells": [
+                "이름 · 역할",
+                "이름은 64자까지예요.<br>역할은 SOUL.md에 적어요.<br>출처: <a href=\"https://github.com/stablyai/orca/blob/main/src/shared/bots/bot-record-schemas.ts\">bot-record-schemas.ts</a> · <a href=\"https://orca.dev/docs/bots\">orca.dev/docs/bots</a>",
+                "이름은 20자까지예요.<br>SOUL.md에는 말투 네 줄만 있어요.",
+                "SOUL.md에 ‘맡은 일’ 칸을 더해요.<br>프리셋이 이 칸을 채워요([[C3-1]])."
+              ]
+            },
+            {
+              "id": "C1-2",
+              "cells": [
+                "기억",
+                "봇 폴더의 MEMORY.md와 memory/&lt;주제&gt;.md예요.<br>밤마다 자동으로 정리하고, 끌 수 있어요.<br>출처: <a href=\"https://github.com/stablyai/orca/blob/main/src/main/bots/bot-home.ts\">bot-home.ts</a> · <a href=\"https://orca.dev/docs/bots/security\">docs/bots/security</a>",
+                "bots/sia/MEMORY.md 하나예요.<br>사람 정보 · 컴포즈 일정 · 대시보드 운영 메모가 한 파일에 섞여 있어요.",
+                "시아마다 MEMORY.md를 둬요.<br>모든 시아가 공용 USER.md를 같이 읽어요([[R1-Q3]])."
+              ],
+              "status": [
+                {
+                  "state": "done",
+                  "label": "정리됨"
+                }
+              ]
+            },
+            {
+              "id": "C1-3",
+              "cells": [
+                "도구 권한",
+                "봇마다 권한 모드를 네 가지 중에서 골라요.<br>기본은 전체 허용이에요.<br>출처: <a href=\"https://orca.dev/docs/bots/security\">docs/bots/security</a>",
+                "시아는 권한 확인 없이 돌아요.<br>시아가 연 일꾼은 권한을 물어요.<br>조사만 하는 일꾼은 파일 고치기 도구가 막혀요.",
+                "지금 규칙을 그대로 둬요.<br>시아별 권한 모드는 이번 범위에서 빼요."
+              ]
+            },
+            {
+              "id": "C1-4",
+              "cells": [
+                "트리거",
+                "시간표(cron 포함) · Slack 멘션 · GitHub 멘션 · Linear 라벨 · 웹훅 · 채팅 @로 깨어나요.<br>템플릿이 만든 시간표는 꺼진 채 시작해요.<br>출처: <a href=\"https://orca.dev/docs/bots\">orca.dev/docs/bots</a>",
+                "사람이 채팅하거나 카드를 승인할 때만 깨어나요.<br>시간마다 확인하던 기능은 12/07에 지웠어요.",
+                "트리거를 넣어요([[R1-Q5]]).<br>Slack 감시 시아는 스스로 깨어나요.<br>방식은 [[R2-Q2]], 기본 시간은 [[R2-Q3]]에서 정해요."
+              ],
+              "status": [
+                {
+                  "q": "R2-Q2",
+                  "label": "방식 답 대기"
+                }
+              ],
+              "ask": "R2-Q2"
+            },
+            {
+              "id": "C1-5",
+              "cells": [
+                "채널",
+                "앱 채팅 · 봇마다 따로 만든 Slack 앱 · GitHub · Linear · 모바일 앱이에요.<br>출처: <a href=\"https://orca.dev/docs/bots\">orca.dev/docs/bots</a>",
+                "앱 채팅 하나예요.<br>프로젝트별 감시 목록(Slack 채널 · Jira 키 · Notion · Figma)은 읽기 대상만 적어요.",
+                "시아마다 감시 목록을 둬요.<br>바깥에 쓰는 채널은 만들지 않아요."
+              ]
+            },
+            {
+              "id": "C1-6",
+              "cells": [
+                "범위",
+                "봇은 한 컴퓨터의 폴더에 살아요.<br>12/07 v1.4.296부터 프로젝트에 연결할 수 있어요.<br>출처: <a href=\"https://github.com/stablyai/orca/releases\">릴리스 노트</a>",
+                "깨울 때 화면이 보낸 프로젝트 목록이 범위예요.<br>저장된 범위가 없어서 데몬을 다시 켜면 범위가 비기도 했어요.",
+                "범위 프로젝트를 시아 정의에 저장해요."
+              ]
+            },
+            {
+              "id": "C1-7",
+              "cells": [
+                "에이전트 · 모델",
+                "25종 에이전트 중 하나와 모델을 봇마다 골라요.<br>출처: <a href=\"https://github.com/stablyai/orca/blob/main/src/shared/bots/bot-record-schemas.ts\">bot-record-schemas.ts</a>",
+                "Claude Code 하나예요.",
+                "이번 범위에서 빼요."
+              ]
+            },
+            {
+              "id": "C1-8",
+              "cells": [
+                "세션 한도",
+                "봇이 여는 세션 수의 상한은 찾지 못했어요.<br>7일 조용한 곁 채팅은 자동으로 닫아요.<br>출처: <a href=\"https://github.com/stablyai/orca/releases\">릴리스 노트</a>",
+                "시아가 직접 연 지휘자와 세션만 세요.<br>지휘자 밑 일꾼은 세지 않아요.",
+                "기본은 제한 없음이에요.<br>설정에서 켜는 상한 옵션을 둬요([[R1-Q4]]).<br>옵션 모양은 [[R2-Q1]]에서 확인해요."
+              ],
+              "status": [
+                {
+                  "q": "R2-Q1",
+                  "label": "옵션 모양 답 대기"
+                }
+              ],
+              "ask": "R2-Q1"
+            },
+            {
+              "id": "C1-9",
+              "cells": [
+                "만들기 · 고치기",
+                "사이드바 Bots의 + 버튼으로 만들어요.<br>빈 봇 또는 템플릿 24종 중에서 골라요.<br>봇은 새 봇을 ‘제안’만 하고, 사람이 눌러야 만들어져요.<br>출처: <a href=\"https://orca.dev/docs/bots\">orca.dev/docs/bots</a> · <a href=\"https://github.com/stablyai/orca/blob/main/src/cli/bots/bot-create.ts\">bot-create.ts</a>",
+                "만들기가 없어요.<br>설정 화면에서 한도와 배정표만 고쳐요.",
+                "시아 목록에 + 버튼을 둬요.<br>빈 시아 또는 프리셋에서 골라요.<br>시아가 새 시아를 제안하면 사람이 승인해요."
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "cases",
+          "type": "cases",
+          "id": "C2",
+          "title": "② 일을 넘기고 세션을 다루는 방식",
+          "sub": "봇끼리, 그리고 봇과 일꾼 세션 사이",
+          "lead": "Orca에는 상위 봇이 없어요. 부모 · 자식 봇 구조는 문서와 소스에서 찾지 못했어요(추정: 없음).",
+          "columns": [
+            "항목",
+            "Orca 봇",
+            "지금 시아",
+            "이 설계의 제안"
+          ],
+          "rows": [
+            {
+              "id": "C2-1",
+              "cells": [
+                "봇끼리 관계",
+                "모두 대등해요.<br>출처: <a href=\"https://orca.dev/docs/bots\">orca.dev/docs/bots</a>",
+                "시아 하나가 모든 지휘자 위에 있어요.",
+                "[[R1-Q2]]에서 정해요."
+              ],
+              "ask": "R1-Q2",
+              "status": [
+                {
+                  "q": "R1-Q2",
+                  "label": "답 대기"
+                }
+              ]
+            },
+            {
+              "id": "C2-2",
+              "cells": [
+                "직접 넘기기",
+                "다른 봇에게 질문 또는 인계 메일을 보내요.<br>사람 메시지에 다른 봇이 @되면 봇이 메일을 보내요.<br>출처: <a href=\"https://github.com/stablyai/orca/blob/main/src/main/bots/bot-preamble.ts\">bot-preamble.ts</a> 58행 · 127행",
+                "없어요.",
+                "hand_off 도구로 다른 시아에게 브리프를 보내요.<br>받는 시아는 잠들어 있으면 깨어나요."
+              ]
+            },
+            {
+              "id": "C2-3",
+              "cells": [
+                "할 일 담당자 바꾸기",
+                "할 일의 담당자를 다른 봇으로 바꾸면 그 봇이 깨어나요(12/05 v1.4.291).<br>출처: <a href=\"https://github.com/stablyai/orca/releases\">릴리스 노트</a>",
+                "카드 담당자는 나 또는 sia 두 값뿐이에요.",
+                "카드 담당자에 시아 id를 넣어요.<br>담당 시아가 승인된 카드를 시작해요."
+              ]
+            },
+            {
+              "id": "C2-4",
+              "cells": [
+                "그룹 방",
+                "한 방에 여러 봇을 넣고, 답에서 @이름으로 다른 봇을 깨워요.<br>출처: <a href=\"https://orca.dev/docs/bots\">orca.dev/docs/bots</a>",
+                "없어요.",
+                "이번 범위에서 빼요."
+              ]
+            },
+            {
+              "id": "C2-5",
+              "cells": [
+                "일꾼 세션 열기",
+                "봇이 새 워크트리에서 Claude Code나 Codex 일꾼을 열어요.<br>돌고 있는 일꾼이 있으면 새로 열지 않고 메시지를 보내요.<br>출처: <a href=\"https://github.com/stablyai/orca/blob/main/src/main/bots/bot-preamble.ts\">bot-preamble.ts</a> 113–122행",
+                "시아가 지휘자를 열고, 지휘자가 일꾼을 열어요.<br>작은 일은 시아가 일꾼을 직접 열어요.",
+                "[[R1-Q1]]에서 정해요."
+              ],
+              "ask": "R1-Q1",
+              "status": [
+                {
+                  "q": "R1-Q1",
+                  "label": "답 대기"
+                }
+              ]
+            },
+            {
+              "id": "C2-6",
+              "cells": [
+                "권한 승인",
+                "일꾼의 권한 요청은 사람만 허락해요.<br>설정을 켜면 조정자도 허락할 수 있어요.<br>이 설정이 봇에도 적용되는지는 추정이에요.<br>출처: <a href=\"https://orca.dev/docs/cli/orchestration\">docs/cli/orchestration</a>",
+                "맡긴 권한 묶음 안의 요청은 지휘자가 먼저 답해요.<br>나머지는 사람 카드로 와요.",
+                "그대로 둬요.<br>답하는 쪽 이름만 시아로 보여요."
+              ]
+            },
+            {
+              "id": "C2-7",
+              "cells": [
+                "결과 받기",
+                "일꾼이 끝나면 완료 메시지를 보내고, 봇이 할 일에 적어요.<br>출처: <a href=\"https://orca.dev/docs/cli/orchestration\">docs/cli/orchestration</a>",
+                "일꾼이 턴을 끝내면 데몬이 마지막 답을 부모 터미널에 붙여 넣어요.",
+                "그대로 둬요."
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "cases",
+          "type": "cases",
+          "id": "C3",
+          "title": "③ 역할 프리셋 예시",
+          "sub": "시아를 만들 때 고르는 출발점",
+          "lead": "프리셋은 시아 정의의 칸을 미리 채운 틀이에요. 만든 뒤에는 보통 시아처럼 고쳐요. 범위 프로젝트 경로는 이 컴퓨터의 실제 폴더 이름이에요.",
+          "columns": [
+            "프리셋",
+            "맡은 일(SOUL.md)",
+            "범위 프로젝트 · 감시",
+            "카드 배정 · 한도"
+          ],
+          "rows": [
+            {
+              "id": "C3-1",
+              "cells": [
+                "컴포즈 프론트 담당",
+                "컴포즈 모바일 주문 앱과 관리자 웹의 구현 · 버그 카드를 맡아요.<br>COMP 키 워크트리에서 일꾼을 열어요.",
+                "범위: compose_mobile_order와 그 워크트리<br>감시: 컴포즈 Slack 채널 7개(시아 기억에 적힌 목록)",
+                "구현 · 버그: flow 템플릿<br>리뷰 반영: 일꾼 하나<br>한도: 정하지 않음"
+              ]
+            },
+            {
+              "id": "C3-2",
+              "cells": [
+                "대시보드 개발 담당",
+                "Agent Control 대시보드의 기능 · 버그를 맡아요.<br>데몬 재시작과 앱 재설치는 사람에게 넘겨요.",
+                "범위: multi-agentic-dashboard와 그 워크트리<br>감시: 없음",
+                "구현 · 버그: flow 템플릿<br>한도: 정하지 않음"
+              ]
+            },
+            {
+              "id": "C3-3",
+              "cells": [
+                "Slack 감시 · 카드 정리 담당",
+                "감시 목록의 새 글을 읽고 카드를 제안하거나 카드 기록에 요약을 달아요.<br>코드는 고치지 않아요.<br>담당이 분명한 카드는 그 시아에게 넘겨요.",
+                "범위: 없음(카드 도구만)<br>감시: 모든 프로젝트의 감시 목록",
+                "모든 종류: 맡지 않음<br>한도: 정하지 않음(사람이 켜면 적용)<br>트리거: 켜진 채 시작([[R2-Q3]])"
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "cases",
+          "type": "cases",
+          "id": "C4",
+          "title": "④ 기존 데이터 이전",
+          "sub": "데이터 폴더 ~/.local/share/agent-control 기준",
+          "lead": "이전은 앱 코드가 처음 읽을 때 한 번 해요. 모든 파일은 바꾸기 전에 .before-multi.bak 백업을 남겨요.",
+          "columns": [
+            "데이터",
+            "지금",
+            "이전 뒤",
+            "사람이 할 일"
+          ],
+          "rows": [
+            {
+              "id": "C4-1",
+              "cells": [
+                "bots.json",
+                "시아 하나와 읽지 않는 값 두 개(schedule · diaryFolder)가 있어요.",
+                "시아는 id sia 그대로 기본 시아가 돼요.<br>범위 프로젝트는 감시 목록의 프로젝트로 채워요.<br>workerLimit 10은 [[R2-Q1]] 답에 따라 옮겨요.<br>읽지 않는 값은 버려요.",
+                "없음"
+              ]
+            },
+            {
+              "id": "C4-2",
+              "cells": [
+                "bots/sia/MEMORY.md",
+                "사람 · 컴포즈 · 대시보드 · 운영 메모가 한 파일에 있어요.",
+                "공용 USER.md와 시아별 MEMORY.md로 나눠요([[R1-Q3]]).<br>나누는 안은 시아가 만들고 사람이 확인한 뒤 적용해요.",
+                "나누는 안 확인"
+              ],
+              "status": [
+                {
+                  "state": "done",
+                  "label": "정리됨"
+                }
+              ]
+            },
+            {
+              "id": "C4-3",
+              "cells": [
+                "bots/sia/SOUL.md",
+                "말투 네 줄이에요.",
+                "그대로 두고 ‘맡은 일’ 칸만 더해요.",
+                "없음"
+              ]
+            },
+            {
+              "id": "C4-4",
+              "cells": [
+                "todos.json",
+                "담당자 값 sia가 고정이에요.<br>지금 담당자가 있는 카드는 0장이에요.",
+                "담당자 값 sia는 기본 시아 id로 그대로 읽혀요.<br>파일은 바꾸지 않아요.",
+                "없음"
+              ]
+            },
+            {
+              "id": "C4-5",
+              "cells": [
+                "bots.db",
+                "대화 · 물어보기 · 연 세션이 bot_id sia로 저장돼 있어요.",
+                "바꾸지 않아요.",
+                "없음"
+              ]
+            },
+            {
+              "id": "C4-6",
+              "cells": [
+                "orchestration.json",
+                "지휘자 3개가 저장돼 있어요(시아 1 · 사람이 연 것 2).",
+                "사람이 연 지휘자는 [[R1-Q1]] 답에 따라 임시 시아로 보이거나 그대로 끝까지 돌아요.",
+                "없음"
+              ],
+              "ask": "R1-Q1",
+              "status": [
+                {
+                  "q": "R1-Q1",
+                  "label": "답 대기"
+                }
+              ]
+            },
+            {
+              "id": "C4-7",
+              "cells": [
+                "bots/sia의 pending · handoffs · asks 폴더",
+                "기본 시아의 작업 파일이에요.",
+                "기본 시아 폴더에 그대로 둬요.",
+                "없음"
+              ]
+            }
+          ]
+        }
+      ],
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/10",
+          "from": "Orca 조사와 지금 구조 정리",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "사람이 여는 지휘자를 시아에 어떻게 합칠까요?",
+              "said": "지휘자(conductor)는 봇 기능보다 세션 제어 역할이 크다. 각 시아가 봇 역할과 지휘자 역할을 함께 한다.",
+              "intent": "지휘자가 없어지면 캔버스 · 워크트리 패널의 ‘지휘자’ 버튼이 무엇을 여는지가 바뀌어요. 잘못 고르면 빠르게 일을 나누던 흐름이 느려지거나, 시아와 지휘자가 계속 두 개념으로 남아요.",
+              "body": "지금 지휘자는 두 종류예요. 사람이 버튼으로 여는 지휘자는 이름 · 기억 없이 한 범위에서 일꾼을 부려요. 시아가 start_conductor로 여는 지휘자는 카드 하나를 맡아 일꾼을 부리고 시아에게 보고해요. 그래서 지금은 시아 → 지휘자 → 일꾼 세 층이에요. 시아가 지휘자 역할을 같이 하면 가운데 층을 없앨지 정해야 해요.",
+              "context": [
+                [
+                  "케이스",
+                  "② 일꾼 세션 열기 [[C2-5]]"
+                ],
+                [
+                  "지금 앱",
+                  "사람이 연 지휘자: 앱 서버 함수 <code>launchConductor</code>(<code>conductorActions.ts:32</code>)<br>시아가 연 지휘자: 데몬 함수 <code>openConductorUnder</code>(<code>conductorMcp.ts:223</code>)"
+                ]
+              ],
+              "recommendation": "두 층(시아 → 일꾼)으로 줄이고, 버튼은 ‘시아 열기’로 바꿔요. 버튼은 그 워크트리를 범위에 둔 시아를 먼저 보이고, 기억 없이 쓰고 버리는 ‘임시 시아’도 고를 수 있게 해요. 시아마다 범위가 좁아지니 가운데 지휘자가 하던 문맥 보호는 대화 바꾸기로 충분해요.",
+              "options": [
+                {
+                  "value": "two",
+                  "label": "두 층 + 임시 시아: 지휘자 버튼이 ‘시아 열기’가 되고, 쓰고 버리는 시아도 열 수 있어요"
+                },
+                {
+                  "value": "three",
+                  "label": "세 층 유지: 이름만 시아로 바꾸고, 시아 밑에 ‘보조 시아’가 지금 지휘자처럼 일꾼을 부려요"
+                },
+                {
+                  "value": "resident",
+                  "label": "두 층, 상주 시아만: 임시 시아 없이 버튼은 늘 만들어 둔 시아 중 하나를 골라요"
+                }
+              ],
+              "recommended": "two"
+            },
+            {
+              "id": "Q2",
+              "title": "시아끼리는 어떤 관계로 둘까요?",
+              "said": "지금은 시아(bot) 하나가 중앙에서 모든 일을 제어한다. 비효율적이다.",
+              "intent": "사람이 시아 아무에게나 말했을 때 그 일이 어디로 가는지가 이 답으로 정해져요. 받을 곳이 없으면 일이 사라지고, 상위 시아를 두면 다시 한곳에 몰려요.",
+              "body": "Orca 봇은 모두 대등하고, 메일이나 할 일 담당자 바꾸기로 일을 넘겨요. 대등하게만 두면 어느 시아 범위에도 안 맞는 일(새 프로젝트, 잡담, 범위가 겹치는 Slack 글)을 받을 곳이 없어요. 상위 시아를 두면 그 시아에 다시 일이 몰려요.",
+              "context": [
+                [
+                  "케이스",
+                  "② 봇끼리 관계 [[C2-1]] · 직접 넘기기 [[C2-2]]"
+                ]
+              ],
+              "recommendation": "모두 대등하게 두고, 그중 하나를 ‘기본 시아’로 표시해요. 기본 시아는 범위에 안 맞는 일만 받아 hand_off로 넘기거나 직접 해요. 한 일이 시아 사이를 두 번 넘게 오가면 데몬이 넘기기를 막고 사람 차례로 올려요.",
+              "options": [
+                {
+                  "value": "peer-default",
+                  "label": "대등 + 기본 시아: 갈 곳 없는 일은 기본 시아가 받아요"
+                },
+                {
+                  "value": "lead",
+                  "label": "상위 시아 하나: 모든 일이 상위 시아를 거쳐 나뉘어요"
+                },
+                {
+                  "value": "peer",
+                  "label": "완전 대등: 갈 곳이 없으면 사람이 시아를 골라요"
+                }
+              ],
+              "recommended": "peer-default"
+            },
+            {
+              "id": "Q3",
+              "title": "시아마다 기억을 어떻게 나눌까요?",
+              "said": "시아마다 무엇을 따로 갖나(이름, SOUL/역할 지시문, MEMORY, 범위 프로젝트, 채널·트리거, 세션 한도)",
+              "intent": "지금 기억에는 모든 시아가 알아야 할 사실(Slack ID, 데몬 재시작 규칙)과 한 영역만의 사실(컴포즈 배포일)이 섞여 있어요. 잘못 나누면 새 시아가 사람의 규칙을 모르고 같은 실수를 반복해요.",
+              "body": "지금 MEMORY.md는 17KB 한 파일이에요. 시아가 여럿이 되면 세 가지 길이 있어요. 공용 파일 하나와 시아별 파일을 같이 읽게 하거나, 시아별 파일만 두고 필요한 줄을 복사하거나, 모든 시아가 한 파일을 같이 써요.",
+              "context": [
+                [
+                  "케이스",
+                  "① 기억 [[C1-2]] · ④ 이전 [[C4-2]]"
+                ],
+                [
+                  "지금 앱",
+                  "데몬 함수 <code>botRole</code>이 깨울 때 SOUL.md와 MEMORY.md를 지시문에 붙여요(<code>botHome.ts:57-62</code>)"
+                ]
+              ],
+              "recommendation": "공용 기억 파일 USER.md(사람 · 컴퓨터 환경 · 모든 시아의 규칙)와 시아별 MEMORY.md를 같이 읽게 해요. 지금 MEMORY.md는 시아가 나누는 안을 만들고, 사람이 확인한 뒤에 나눠요.",
+              "options": [
+                {
+                  "value": "shared-plus",
+                  "label": "공용 USER.md + 시아별 MEMORY.md"
+                },
+                {
+                  "value": "copy",
+                  "label": "시아별 MEMORY.md만: 새 시아를 만들 때 필요한 줄을 복사해요"
+                },
+                {
+                  "value": "one",
+                  "label": "한 파일 공유: 모든 시아가 같은 MEMORY.md를 읽고 써요"
+                }
+              ],
+              "recommended": "shared-plus",
+              "answer": {
+                "choice": "shared-plus",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "모든 시아가 공용 기억 파일 USER.md를 같이 읽어요.",
+                "시아마다 자기 MEMORY.md를 따로 가져요.",
+                "지금 MEMORY.md는 시아가 나누는 안을 만들고, 사람이 확인한 뒤에 나눠요."
+              ],
+              "reason": {
+                "text": "사람 · 컴퓨터 환경 · 공통 규칙을 모든 시아가 알게 하고, 영역마다의 사실은 그 시아만 기억하게 해요.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[C1-2]] [[C4-2]] [[P3-2]]"
+            },
+            {
+              "id": "Q4",
+              "title": "세션 한도를 어떻게 셀까요?",
+              "said": "시아마다 무엇을 따로 갖나(… 세션 한도)",
+              "intent": "시아가 여럿이면 한도를 시아마다 따로 두는 것만으로는 동시에 도는 Claude 세션 수가 시아 수만큼 늘어나요. 컴퓨터 부하와 사용량 한도가 이 답으로 정해져요.",
+              "body": "지금 한도 10은 시아가 직접 연 지휘자와 세션만 세요. 지휘자 밑의 일꾼과 터미널은 세지 않아요. 그래서 실제 동시 세션 수에는 상한이 없어요. 시아가 셋이고 한도가 각 5면 직접 연 세션만 15개가 될 수 있어요.",
+              "context": [
+                [
+                  "케이스",
+                  "① 세션 한도 [[C1-8]]"
+                ],
+                [
+                  "지금 앱",
+                  "데몬 MCP 서버 <code>overLimit</code>(<code>conductorMcp.ts:295-302</code>)"
+                ]
+              ],
+              "recommendation": "시아마다 한도를 두고, 앱 전체 상한도 하나 둬요. 둘 다 그 시아 아래 모든 Claude 세션(임시 시아 · 일꾼 포함)을 세고, 터미널은 세지 않아요. 처음 값은 시아별 프리셋 값과 전체 10이에요.",
+              "options": [
+                {
+                  "value": "both",
+                  "label": "시아별 한도 + 전체 상한"
+                },
+                {
+                  "value": "per",
+                  "label": "시아별 한도만"
+                },
+                {
+                  "value": "global",
+                  "label": "전체 상한만"
+                }
+              ],
+              "recommended": "both",
+              "answer": {
+                "choice": "unsure",
+                "why": "",
+                "note": "",
+                "followUp": "한도는 둘 필요 없지 않을까? 그건 쓰는 사람 자유니까? 아니면 상한을 조절할수 있는 옵션으로 해줘",
+                "copy": ""
+              },
+              "decision": [
+                "앱이 정한 한도는 기본으로 두지 않아요. 처음 상태는 제한 없음이에요.",
+                "설정에 상한 옵션을 두고, 사람이 켜고 값을 조절해요."
+              ],
+              "reason": {
+                "text": "동시 세션 수는 쓰는 사람이 정할 일이라고 봤어요. 앱은 조절할 수 있는 옵션만 주면 돼요. 옵션의 모양은 [[R2-Q1]]에서 확인해요.",
+                "by": "inferred"
+              },
+              "appliedTo": "[[C1-8]] [[P7-2]] · 범위 표 · 지금 구조 표 ‘세션 한도’ 행"
+            },
+            {
+              "id": "Q5",
+              "title": "시아가 스스로 깨어나는 트리거를 다시 넣을까요?",
+              "said": "시아마다 어떤 역할을 맡길지는 Orca의 봇 기능을 벤치마킹한다.",
+              "intent": "Slack 감시 시아는 깨워야만 일해요. 트리거가 없으면 이 프리셋은 사람이 매번 말을 걸어야 하고, 트리거를 넣으면 사람이 모르는 사이 세션이 열려요.",
+              "body": "12/07 커밋이 시간마다 확인하는 기능을 지웠어요. 지금 시아는 사람의 채팅, 카드 승인, 물어보기로만 깨어나요. Orca는 봇마다 시간표와 이벤트 트리거를 두고, 템플릿이 만든 시간표는 꺼진 채 시작해요.",
+              "context": [
+                [
+                  "케이스",
+                  "① 트리거 [[C1-4]]"
+                ],
+                [
+                  "지금 앱",
+                  "커밋 <code>eb35cdd</code> · <code>7c2ef74</code>가 시간표와 ‘지금 확인’을 지웠어요"
+                ]
+              ],
+              "recommendation": "이번 단계에서는 넣지 않아요. 시아끼리 넘기기와 카드 담당자로 깨어나는 길만 더해요. 시간표는 시아 여럿이 안정된 뒤 시아별로 꺼진 채 시작하게 따로 넣어요.",
+              "options": [
+                {
+                  "value": "later",
+                  "label": "이번엔 안 넣음: 채팅 · 카드 · 다른 시아가 넘긴 일로만 깨어나요"
+                },
+                {
+                  "value": "schedule",
+                  "label": "시아별 시간표: 처음엔 꺼진 채, 켜면 정한 시각에 깨어나요"
+                },
+                {
+                  "value": "event",
+                  "label": "이벤트 트리거: Slack 멘션 같은 바깥 일로 깨어나요"
+                }
+              ],
+              "recommended": "later",
+              "answer": {
+                "choice": "unsure",
+                "why": "",
+                "note": "",
+                "followUp": "슬랙 시아는 자동으로 깨어나야할것같아",
+                "copy": ""
+              },
+              "decision": [
+                "트리거를 이번 범위에 넣어요.",
+                "적어도 Slack 감시 시아는 사람이 깨우지 않아도 스스로 깨어나요."
+              ],
+              "reason": {
+                "text": "Slack 감시 시아는 사람이 말을 걸어야만 일하면 감시 역할을 못 한다고 봤어요. 깨어나는 방식과 기본 시간은 [[R2-Q2]] · [[R2-Q3]]에서 정해요.",
+                "by": "inferred"
+              },
+              "appliedTo": "[[C1-4]] [[C3-3]] [[P8]] · 범위 표"
+            }
+          ]
+        },
+        {
+          "id": "R2",
+          "askedAt": "12/10",
+          "from": "[[R1-Q4]] · [[R1-Q5]] 되물음",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "상한 옵션을 이렇게 이해했어요 — 맞나요?",
+              "said": "한도는 둘 필요 없지 않을까? 그건 쓰는 사람 자유니까? 아니면 상한을 조절할수 있는 옵션으로 해줘",
+              "intent": "[[R1-Q4]]에서 추천과 다르게 답했어요. 기본값과 옵션의 범위를 잘못 이해하면 시아가 사람 모르게 세션을 막거나, 반대로 끝없이 열어요.",
+              "body": "답을 이렇게 이해했어요. 앱은 기본으로 세션 수를 막지 않아요. 설정 화면에 상한 옵션이 있고, 사람이 켜면 그 값을 넘는 새 세션을 거절해요. 남은 것은 두 가지예요. 하나는 상한을 시아마다 둘지, 앱 전체에 하나만 둘지예요. 다른 하나는 지금 시아의 workerLimit 10을 어떻게 옮길지예요.",
+              "context": [
+                [
+                  "케이스",
+                  "① 세션 한도 [[C1-8]] · ④ bots.json [[C4-1]]"
+                ],
+                [
+                  "지금 앱",
+                  "데몬 MCP 서버 <code>overLimit</code>가 시아가 직접 연 세션만 세요(<code>conductorMcp.ts:295-302</code>)"
+                ]
+              ],
+              "recommendation": "시아별 상한과 전체 상한을 둘 다 옵션으로 두고, 둘 다 꺼진 채 시작해요. 지금 시아의 10은 행동이 갑자기 바뀌지 않게 ‘켜진 시아별 상한 10’으로 옮겨요.",
+              "options": [
+                {
+                  "value": "both-off",
+                  "label": "시아별 · 전체 상한 둘 다 옵션, 기본 꺼짐, 지금 시아는 10으로 켜진 채 옮김"
+                },
+                {
+                  "value": "global-off",
+                  "label": "전체 상한 하나만 옵션, 기본 꺼짐"
+                },
+                {
+                  "value": "none",
+                  "label": "상한 옵션도 두지 않음, 늘 제한 없음"
+                }
+              ],
+              "recommended": "both-off"
+            },
+            {
+              "id": "Q2",
+              "title": "Slack 감시 시아는 무엇으로 깨어날까요?",
+              "said": "슬랙 시아는 자동으로 깨어나야할것같아",
+              "intent": "깨어나는 방식이 Slack 글이 카드가 되기까지 걸리는 시간과 만들 것의 크기를 정해요. 이벤트 방식은 빠르지만 이 앱에 없는 Slack 연결이 필요해요.",
+              "body": "두 가지 방식이 있어요. 시간표 방식은 데몬이 정한 시각마다 시아를 깨워 감시 목록을 읽게 해요. 이 앱에는 12/07 커밋 eb35cdd 전까지 이 코드가 있었어요. 이벤트 방식은 Slack 멘션이 오는 순간 깨워요. Orca는 봇마다 Slack 앱을 따로 만들어 이벤트를 받아요. 이 앱은 Slack 앱도, 바깥에서 받는 주소도 없어요. 12/07에 시간표를 지운 이유는 기록에 없어요. 이유가 있었다면 메모에 적어 주세요.",
+              "context": [
+                [
+                  "케이스",
+                  "① 트리거 [[C1-4]]"
+                ],
+                [
+                  "지금 앱",
+                  "시아는 Slack을 Claude 커넥터로 읽기만 해요. 시아 기억 MEMORY.md ‘컴포즈 Slack 채널’"
+                ]
+              ],
+              "recommendation": "시간표 방식으로 해요. 지운 코드를 시아별로 되살리면 돼서 작아요. 시간표는 모든 시아에 있지만 Slack 감시 프리셋에서만 켜진 채 시작해요.",
+              "options": [
+                {
+                  "value": "schedule",
+                  "label": "시간표: 정한 시각마다 깨어나 새 글을 읽어요"
+                },
+                {
+                  "value": "event",
+                  "label": "이벤트: Slack 멘션이 오면 바로 깨어나요(Slack 앱 연결 필요)"
+                },
+                {
+                  "value": "both",
+                  "label": "시간표 먼저, 이벤트는 다음 작업으로"
+                }
+              ],
+              "recommended": "schedule"
+            },
+            {
+              "id": "Q3",
+              "title": "시간표의 기본값은 무엇으로 할까요?",
+              "said": "슬랙 시아는 자동으로 깨어나야할것같아",
+              "intent": "깨어나는 횟수가 늘면 새 글을 빨리 보지만 세션 사용량도 늘어요. Slack 감시 프리셋을 만들 때 이 값이 그대로 들어가요.",
+              "body": "이전 시간표는 평일 8시–17시에 한 시간마다였어요(bots.json에 남은 값). [[R2-Q2]]에서 시간표를 고르면 이 값이 Slack 감시 프리셋의 처음 값이 돼요. 값은 시아 설정에서 바꿀 수 있어요.",
+              "context": [
+                [
+                  "케이스",
+                  "③ Slack 감시 프리셋 [[C3-3]]"
+                ],
+                [
+                  "지금 앱",
+                  "bots.json <code>schedule</code>: 평일, 8–17시, 60분"
+                ]
+              ],
+              "recommendation": "이전 값(평일 8시–17시, 한 시간마다)으로 해요. 사람이 이미 한 번 정한 값이에요.",
+              "options": [
+                {
+                  "value": "hourly",
+                  "label": "평일 8시–17시, 한 시간마다"
+                },
+                {
+                  "value": "twice",
+                  "label": "평일 하루 두 번(아침 · 오후)"
+                },
+                {
+                  "value": "half",
+                  "label": "평일 8시–17시, 30분마다"
+                }
+              ],
+              "recommended": "hourly"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "wait",
+      "summary": "R1 답 뒤 확정",
+      "conclusion": [
+        "[[P1]]은 화면 글자만 바꿔서 먼저 따로 머지해요.",
+        "[[P2]]와 [[P3]]은 시아 정의 · 이전 · 지시문을 바꿔요. [[P3]]의 기억 나누기는 [[R1-Q3]]으로 정해졌어요.",
+        "[[P4]]와 [[P5]]는 카드 담당과 시아 목록 화면이에요.",
+        "[[P6]]과 [[P7]]은 [[R1-Q1]] · [[R1-Q2]] · [[R2-Q1]] 답이 정해야 시작해요.",
+        "[[P8]]은 트리거이고 [[R2-Q2]] · [[R2-Q3]] 답을 기다려요."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 화면 이름을 시아로",
+          "sub": "동작은 그대로 두고 글자만 바꿔요",
+          "tests": {
+            "core": "사이드바 탭과 지휘자 진입점이 ‘시아’로 보인다",
+            "items": [
+              "사이드바 탭 이름이 시아다",
+              "‘지휘자로 시작’ 전환이 ‘시아로 시작’이다",
+              "하위 세션 탭의 첫 탭 이름이 시아다"
+            ],
+            "file": "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "탭 · 버튼 · 카드 문구의 ‘sia’와 ‘지휘자’를 ‘시아’로",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 봇과 지휘자를 다른 것으로 배우지 않게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>Dashboard.tsx</code> · <code>GraphToolbar.tsx</code> · <code>AllLaunch.tsx</code> · <code>OpenSection.tsx</code> · <code>SessionTabs.tsx</code> · <code>OrchestrationPanel.tsx</code> · <code>NodeBox.tsx</code> · <code>ConductorLauncher.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "문구만 바꿔요. 코드 식별자 conductor는 그대로 둬요"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bun run typecheck</code> · <code>bun test</code> 통과, 캔버스에서 문구 확인",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 시아 정의와 이전",
+          "tests": {
+            "core": "기존 bots.json을 읽으면 sia가 기본 시아가 되고, 새 시아를 만들고 지울 수 있다",
+            "items": [
+              "schedule · diaryFolder가 있는 파일을 읽어도 시아가 버려지지 않는다",
+              "범위 프로젝트가 없으면 감시 목록의 프로젝트로 채운다",
+              "같은 id로 두 번 만들면 거절한다",
+              "기본 시아는 지울 수 없다",
+              "이전 전에 백업 파일을 쓴다"
+            ],
+            "file": "daemon/bots/BotStore.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "시아 정의에 범위 프로젝트 · 기본 표시 · 프리셋 id 필드",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "깨우는 화면에 따라 범위가 바뀌지 않게 범위를 시아에 저장해요."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/bots/types.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "공용 함수 <code>botOf</code>의 검증 방식"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "시아 만들기 · 지우기와 데몬 경로",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 화면에서 시아를 늘리고 줄일 수 있게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/bots/BotStore.ts</code> · <code>daemon/server.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "저장 대기열 <code>#update</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "처음 읽을 때 bots.json 이전과 백업",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "지금 시아의 설정을 잃지 않고 새 모양으로 옮겨요([[C4-1]])."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/bots/BotStore.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun test daemon/bots</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 시아별 지시문과 기억",
+          "tests": {
+            "core": "시아의 지시문이 그 시아의 역할 · 범위 · 다른 시아 목록으로 만들어진다",
+            "items": [
+              "‘모든 지휘자 위’ 문장이 없다",
+              "다른 시아 이름과 맡은 일이 들어간다",
+              "공용 기억 파일이 있으면 시아별 기억 앞에 붙는다"
+            ],
+            "file": "daemon/bots/botHome.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "규칙 문장을 시아 정의에서 만들기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "시아마다 자기 영역만 맡는다는 것을 지시문이 말하게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/bots/botHome.ts</code>"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q2]] 관계에 따라 기본 시아 문장이 달라져요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "공용 기억 파일 읽기와 MEMORY.md 나누는 안",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "모든 시아가 사람의 규칙을 같이 알게 해요([[C4-2]])."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/bots/botHome.ts</code>"
+                ],
+                [
+                  "결정",
+                  "[[R1-Q3]] 공용 USER.md를 시아별 MEMORY.md 앞에 붙여요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun test daemon/bots/botHome.test.ts</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 카드 담당 시아",
+          "tests": {
+            "core": "승인된 카드는 담당 시아가, 담당이 없으면 범위가 맞는 시아가 시작한다",
+            "items": [
+              "담당자 값 sia가 그대로 읽힌다",
+              "없는 시아 id는 거절한다",
+              "범위가 맞는 시아가 없으면 기본 시아가 맡는다"
+            ],
+            "file": "src/common/todos/ops.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "담당자 · 기록 주체에 시아 id 받기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "카드를 어느 시아에게 줄지 사람이 고를 수 있게 해요([[C2-3]])."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/todos/schema.ts</code> · <code>src/common/todos/ops.ts</code> · <code>src/common/todos/types.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "카드를 시작할 시아 고르기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "카드 승인 뒤 맞는 시아가 일꾼을 열게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/bots/dispatch.ts</code> · <code>daemon/server.ts</code>"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q1]] 두 층이면 지휘자 대신 일꾼을 열어요"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bun test src/common/todos daemon/bots</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 시아 목록과 프리셋 화면",
+          "tests": {
+            "core": "시아 목록에서 시아를 만들고, 고르면 그 시아의 채팅과 설정이 열린다",
+            "items": [
+              "프리셋을 고르면 칸이 채워진다",
+              "시아를 바꾸면 채팅 기록이 그 시아 것으로 바뀐다",
+              "기본 시아에는 지우기 버튼이 없다"
+            ],
+            "file": "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "채팅 · 설정 화면에서 sia 고정 id 걷어내기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "어느 시아든 같은 화면으로 대화하게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>BotChat.tsx</code> · <code>BotPage.tsx</code> · <code>BotSettings.tsx</code> · <code>Dashboard.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "시아 목록 · 만들기 · 프리셋 세 가지",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Orca처럼 빈 시아나 틀에서 시아를 만들게 해요([[C3-1]] [[C3-2]] [[C3-3]])."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/bot-page/</code> · <code>src/client/entities/runner/api/botApi.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bun test src/client/widgets/bot-page</code> 통과, 앱에서 시아 둘을 만들어 각각 대화",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P6",
+          "title": "Phase 6 · 시아끼리 넘기기",
+          "tests": {
+            "core": "hand_off가 다른 시아에게 브리프를 보내고, 같은 일이 세 번째로 넘어가면 사람 차례가 된다",
+            "items": [
+              "잠든 시아는 깨어나 브리프를 받는다",
+              "list_sias가 이름 · 맡은 일 · 범위를 돌려준다",
+              "넘긴 기록이 두 시아 채팅에 남는다"
+            ],
+            "file": "daemon/orchestration/conductorServer.test.ts"
+          },
+          "items": [
+            {
+              "id": "P6-1",
+              "title": "MCP 도구 hand_off · list_sias",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "시아 하나에 일이 몰리지 않게 맞는 시아로 넘겨요([[C2-2]])."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/bots/BotWaker.ts</code>"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q2]]"
+                ]
+              ]
+            },
+            {
+              "id": "P6-V",
+              "title": "검증: <code>bun test daemon/orchestration</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · 지휘자 흡수와 상한 옵션",
+          "tests": {
+            "core": "‘시아 열기’가 범위가 맞는 시아 또는 임시 시아를 열고, 상한 옵션이 꺼져 있으면 세션 수를 막지 않는다",
+            "items": [
+              "상한 옵션이 꺼져 있으면 세션을 몇 개든 연다",
+              "상한을 켜면 그 값을 넘는 새 세션을 거절한다",
+              "터미널은 상한에 세지 않는다",
+              "임시 시아는 기억 파일을 만들지 않는다"
+            ],
+            "file": "daemon/orchestration/conductorServer.test.ts"
+          },
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "지휘자 실행 폼을 시아 열기로",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "버튼 하나로 시아를 열게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>ConductorLauncher.tsx</code> · <code>src/server/orchestration/conductorActions.ts</code>"
+                ],
+                [
+                  "blocker",
+                  "[[R1-Q1]]"
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "title": "사람이 켜는 세션 상한 옵션",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "동시 세션 수를 사람이 정하게 해요."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q4]] 기본은 제한 없음이에요"
+                ],
+                [
+                  "파일",
+                  "<code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/orchestration/Orchestration.ts</code> · <code>BotSettings.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "데몬 함수 <code>botAbove</code>(<code>Orchestration.ts:208</code>)로 시아 아래 세션을 찾아요"
+                ],
+                [
+                  "blocker",
+                  "[[R2-Q1]]"
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: <code>bun run typecheck</code> · <code>bun test</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P8",
+          "title": "Phase 8 · 시아별 트리거",
+          "tests": {
+            "core": "트리거가 켜진 시아는 정한 때에 깨어나 감시 목록을 확인한다",
+            "items": [
+              "트리거가 꺼진 시아는 깨어나지 않는다",
+              "이미 깨어 있는 시아에는 확인 요청만 보낸다",
+              "주말 · 시간대 밖에는 깨우지 않는다"
+            ],
+            "file": "daemon/bots/BotWaker.test.ts"
+          },
+          "items": [
+            {
+              "id": "P8-1",
+              "title": "시아 정의에 트리거 필드와 데몬 깨우기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Slack 감시 시아가 사람 없이 일하게 해요([[C1-4]])."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q5]] 트리거를 이번 범위에 넣어요"
+                ],
+                [
+                  "파일",
+                  "<code>src/common/bots/types.ts</code> · <code>daemon/bots/BotWaker.ts</code> · <code>daemon/main.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "커밋 <code>eb35cdd</code>가 지운 시간표 코드를 git 기록에서 되살려 시아별로 바꿔요"
+                ],
+                [
+                  "blocker",
+                  "[[R2-Q2]] [[R2-Q3]]"
+                ]
+              ]
+            },
+            {
+              "id": "P8-V",
+              "title": "검증: <code>bun test daemon/bots</code> 통과",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "시아 하나가 모든 일을 받으면 문맥과 차례가 한곳에 몰린다. 시아를 일의 영역마다 나눠서 각 시아가 자기 영역만 기억하고 지휘하게 한다.",
+      "state": "guess",
+      "basis": "대화 12/10"
+    },
+    {
+      "text": "사람은 ‘봇’과 ‘지휘자’를 구분할 필요 없이 ‘시아’ 하나의 개념만 다룬다.",
+      "state": "guess",
+      "basis": "대화 12/10"
+    },
+    {
+      "text": "시아를 늘려도 사람이 볼 곳은 늘지 않아야 한다. 승인 카드와 차례는 한곳에 모인다.",
+      "state": "guess",
+      "basis": "시아 기억 MEMORY.md · sia-bot 작업 의도"
+    },
+    {
+      "text": "동시 세션 수나 깨어나는 시간처럼 쓰는 방식은 앱이 정하지 않고, 사람이 켜고 조절하는 옵션으로 둬요.",
+      "state": "guess",
+      "basis": "[[R1-Q4]]"
+    }
+  ],
+  "pulledAt": 1796870491769
+}
