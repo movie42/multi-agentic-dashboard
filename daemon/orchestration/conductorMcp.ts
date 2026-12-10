@@ -208,21 +208,6 @@ const BOT_TOOLS: ToolDefinition[] = [
   },
 ];
 
-const START_CONDUCTOR: ToolDefinition = {
-  name: "start_conductor",
-  description:
-    "Open a conductor session for one piece of work in a worktree folder inside your scope and give it its first request. The conductor opens and directs its own workers there and reports back to you each time it finishes a turn. Name the to-do card it works on so the conductor and every worker it opens are attached to the card.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      cwd: str("Absolute worktree folder, inside your scope"),
-      prompt: str("The conductor's first request"),
-      card_id: str("The to-do card this conductor works on (optional)"),
-    },
-    required: ["cwd", "prompt"],
-  },
-};
-
 const BOT_START_SESSION: ToolDefinition = {
   name: "start_session",
   description:
@@ -241,33 +226,25 @@ const BOT_START_SESSION: ToolDefinition = {
 /** A bot sits above conductors: it opens conductors or small sessions itself, and has the card and close tools. */
 export function toolsFor(bot: boolean): ToolDefinition[] {
   if (!bot) return CONDUCTOR_TOOLS;
-  return [...CONDUCTOR_TOOLS.map((tool) => (tool.name === "start_session" ? BOT_START_SESSION : tool)), START_CONDUCTOR, ...BOT_TOOLS];
+  return [...CONDUCTOR_TOOLS.map((tool) => (tool.name === "start_session" ? BOT_START_SESSION : tool)), ...BOT_TOOLS];
 }
 
-export interface ConductorUnderBot {
+export interface WorkerUnderBot {
   cwd: string;
   prompt: string;
-  knownProjects: string[];
   cardId?: string;
-  workersReadOnly?: boolean;
+  readOnly?: boolean;
   /** What the work is called in the bot's chat: its card's title; the worktree folder's name when left out. */
   label?: string;
 }
 
-/** Opens a conductor confined to one worktree, directed by the bot `parentId` and reporting back to it. */
-export function openConductorUnder(
+/** Opens a worker session under a sia, linked both ways so its reports come back to her. A read-only worker cannot change files. */
+export function openWorkerUnder(
   deps: Pick<ConductorToolDeps, "orchestration" | "launch" | "recordWorker">,
   parentId: string,
-  input: ConductorUnderBot,
+  input: WorkerUnderBot,
 ): RunnerSession {
-  const conductor = {
-    scope: { kind: "worktree" as const, root: input.cwd, paths: [input.cwd], projects: [] },
-    knownProjects: [...input.knownProjects],
-    ...(input.cardId ? { cardId: input.cardId } : {}),
-    ...(input.workersReadOnly ? { workersReadOnly: true } : {}),
-  };
-  const session = deps.launch({ cwd: input.cwd, prompt: input.prompt, conductor });
-  deps.orchestration.addConductor(session.id, conductor);
+  const session = deps.launch({ cwd: input.cwd, prompt: input.prompt, ...(input.readOnly ? { disallowedTools: [...READONLY_TOOLS] } : {}) });
   deps.orchestration.connect(parentId, session.id, "delegate");
   deps.orchestration.connect(session.id, parentId, "report");
   const botId = deps.orchestration.conductor(parentId)?.bot;
@@ -277,16 +254,23 @@ export function openConductorUnder(
   return session;
 }
 
-export function conductorInstructions(): string {
+/** The base role of every session with the orchestration tools; a sia gets her own opening and makes worktrees without asking. */
+export function conductorInstructions(forSia = false): string {
   return [
-    "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
+    forSia
+      ? "You are a sia in Agent Control. You direct worker sessions with the agent-control MCP tools; the rules that follow say what your area is."
+      : "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
     "- start_session opens a worker in a worktree inside your scope. Workers run without asking for approval and report their last answer back to you whenever they finish a turn.",
     "- start_terminal opens a shell for a dev server, a test run or a log to watch; it shows under you on the dashboard, and read_result shows its recent lines.",
     "- Messages that start with [Agent Control] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
     "- After handing out work, end your turn and wait for the reports; decide the next step from each report. read_result shows a worker's status and last answer.",
     "- list_projects and list_worktrees show the projects and folders you may open sessions in. Worktrees a person adds later count too.",
-    "- Need another project? Use request_project; the person confirms it first.",
-    "- Need a new worktree? Use request_worktree; the person confirms it first. Give it a prompt and a worker opens there once it exists.",
+    forSia
+      ? "- A folder outside the projects you can reach? request_project asks the person to add it."
+      : "- Need another project? Use request_project; the person confirms it first.",
+    forSia
+      ? "- Need a new worktree? Use request_worktree; it is created at once. Give it a prompt and a worker opens there once it exists."
+      : "- Need a new worktree? Use request_worktree; the person confirms it first. Give it a prompt and a worker opens there once it exists.",
   ].join("\n");
 }
 
@@ -408,21 +392,6 @@ export async function callConductorTool(conductorId: string, name: string, args:
       orchestration.connect(conductorId, shell.id, "delegate");
       if (command) deps.write?.(shell.id, `${command}\r`);
       return ok(`Opened terminal ${shell.id} in ${cwd}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`);
-    }
-    case "start_conductor": {
-      if (!conductor.bot) return fail(`Unknown tool ${name}.`);
-      const cwd = arg(args, "cwd");
-      const prompt = arg(args, "prompt");
-      if (!prompt) return fail("prompt is required.");
-      const refused = await openFolder(cwd);
-      if (refused) return fail(refused);
-      const full = await overLimit(conductor.bot);
-      if (full) return fail(full);
-      const cardId = arg(args, "card_id");
-      const title = await cardTitle(cardId);
-      const launched = openConductorUnder(deps, conductorId, { cwd, prompt, knownProjects: conductor.knownProjects, ...(cardId ? { cardId } : {}), ...(title ? { label: title } : {}) });
-      const attached = await attach(cardId, launched.id);
-      return ok(`Started conductor ${launched.id} in ${cwd}. It opens its own workers and reports back when it finishes a turn.${attached}`);
     }
     case "send_to_session": {
       const target = inScopeSession(arg(args, "session_id"));

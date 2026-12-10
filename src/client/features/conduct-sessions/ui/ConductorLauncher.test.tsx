@@ -35,15 +35,16 @@ describe("ConductorLauncher", () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ prompt: "환불 버그 봐 줘", projects: ["/code/compose"] });
   });
 
-  it("opens a temporary sia, which keeps no memory, when the person picks that", async () => {
+  it("offers every sia, since a sia belongs to no project, and never opens a conductor", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     renderLauncher();
-    fireEvent.click(screen.getByRole("button", { name: "임시 시아" }));
+    expect(screen.queryByRole("button", { name: "임시 시아" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "sia" }));
     fireEvent.click(screen.getByRole("button", { name: "시아 열기" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/actions");
-    expect(JSON.parse(String(init.body))).toMatchObject({ type: "launch-conductor", worktreePath: "/code/compose/wt" });
+    const urls = fetchMock.mock.calls.map((call) => String((call as unknown as [string])[0]));
+    expect(urls[0]).toMatch(/\/bots\/sia\/wake$/);
+    expect(urls).not.toContain("/api/actions");
   });
 });

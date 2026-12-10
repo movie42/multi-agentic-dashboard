@@ -22,6 +22,16 @@ describe("commandFor", () => {
     expect(command.args.filter((arg) => arg === "--mcp-config")).toHaveLength(1);
   });
 
+  it("gives a sia her own base role, without the conductor's 'the person confirms a worktree first'", () => {
+    const sia = commandFor({ id: "s1", kind: "claude", conductor: true, bot: true, extraRole: "You are 시아" }, environment);
+    const role = sia.args[sia.args.indexOf("--append-system-prompt") + 1] ?? "";
+    expect(role).toContain("You are 시아");
+    expect(role).not.toContain("the person confirms it first");
+    expect(role).not.toContain("You are a conductor session");
+    const conductor = commandFor({ id: "s2", kind: "claude", conductor: true }, environment);
+    expect(conductor.args[conductor.args.indexOf("--append-system-prompt") + 1]).toContain("You are a conductor session");
+  });
+
   it("runs every Claude session, a conductor's workers included, without permission prompts", () => {
     const command = commandFor({ id: "s1", kind: "claude" }, environment);
     expect(command.args[command.args.indexOf("--permission-mode") + 1]).toBe("bypassPermissions");

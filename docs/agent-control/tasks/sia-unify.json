@@ -164,36 +164,54 @@
             {
               "id": "P3-1",
               "title": "시아 도구에서 start_conductor 빼기",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "패턴",
+                  "시아 도구 목록에서 <code>start_conductor</code>를 뺐어요. 시아의 기본 지시문도 지휘자 문구 대신 시아용(<code>conductorInstructions(true)</code>)이에요"
+                ]
+              ]
             },
             {
               "id": "P3-2",
               "title": "카드 맡기기가 시아에게 넘기기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
                   "<code>daemon/bots/dispatch.ts</code>"
+                ],
+                [
+                  "패턴",
+                  "카드를 맡기면 지휘자 대신 시아 아래에 세션을 열어요(<code>openWorkerUnder</code>). 조사 카드는 파일을 못 고치는 세션이에요"
                 ]
               ]
             },
             {
               "id": "P3-3",
               "title": "시아 열기 화면들이 시아만 열기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "파일",
                   "<code>ConductorLauncher.tsx</code> · <code>AllLaunch.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "모든 ‘시아 열기’가 같은 폼 <code>ConductorLauncher</code>를 써요. 이 폼은 늘 시아를 깨워요. 시아는 모두 보이고, 범위가 맞는 시아 → 기본 시아 순으로 먼저 골라져요. 임시 시아와 프로젝트 고르기는 없앴어요"
                 ]
               ]
             },
             {
               "id": "P3-V",
               "title": "검증: test · tsc · lint",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1632 통과 · tsc · lint 오류 0. 이미 열려 있는 지휘자 세션은 닫힐 때까지 그대로 보여요"
+                ]
+              ]
             }
           ]
         },
@@ -323,6 +341,24 @@
                 "cmd": "bunx vitest run --project node src/server/intentDiff/parseTranscript.test.ts",
                 "files": [
                   "src/server/intentDiff/parseTranscript.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-10 16:21:18",
+                "ts": 1796887278.325983,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 16:21:38",
+                "ts": 1796887298.2677581,
+                "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
+                "files": [
+                  "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
                 ]
               }
             }

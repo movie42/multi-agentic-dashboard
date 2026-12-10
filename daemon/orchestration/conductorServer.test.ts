@@ -112,7 +112,7 @@ describe("bots over the runner server", () => {
     expect(sent.at(-1)).toMatchObject({ id: woke.session.id, text: "그럼 그거 먼저" });
   });
 
-  it("shows the card tools to a bot only, opens conductors instead of workers, and holds the limit", async () => {
+  it("shows the card tools to a bot only, opens sessions under her (no conductors), and holds the limit", async () => {
     const todos = new FakeTodos();
     await todos.apply({ type: "card-create", title: "환불 버그" }, "user");
     const { runner, post, call, sessions } = setup(todos);
@@ -122,30 +122,27 @@ describe("bots over the runner server", () => {
     const person: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] }, grants: [] } })).json()).session.id;
     const toolsOf = async (id: string) =>
       (await (await post(`/mcp/${id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json()).result.tools.map((tool: { name: string }) => tool.name);
-    expect(await toolsOf(sia)).toEqual(expect.arrayContaining(["list_cards", "classify_card", "propose_card", "close_session", "start_conductor", "start_session", "start_terminal"]));
+    expect(await toolsOf(sia)).toEqual(expect.arrayContaining(["list_cards", "classify_card", "propose_card", "close_session", "start_session", "start_terminal", "request_worktree"]));
+    expect(await toolsOf(sia)).not.toContain("start_conductor");
+    expect((await call(sia, "start_conductor", { cwd: folder, prompt: "x" })).isError).toBe(true);
     expect(await toolsOf(person)).toEqual(expect.arrayContaining(["start_session", "start_terminal"]));
     expect(await toolsOf(person)).not.toContain("list_cards");
     expect((await call(person, "list_cards", {})).isError).toBe(true);
 
-    const started = await call(sia, "start_conductor", { cwd: folder, prompt: "재현 테스트부터", card_id: "card-1" });
+    const started = await call(sia, "start_session", { cwd: folder, prompt: "재현 테스트부터", card_id: "card-1" });
     expect(started.text).toContain("Attached to card card-1.");
-    const conductorId = todos.board.cards[0]?.sessionIds[0] ?? "";
-    const conductor = (await sessions()).find((session) => session.id === conductorId);
-    expect(conductor?.orchestration?.conductor).toMatchObject({ bot: null, cardId: "card-1", scope: { kind: "worktree", root: folder, paths: [folder] } });
-    expect(conductor?.orchestration?.parentId).toBe(sia);
-    expect(todos.board.cards[0]?.activity.at(-1)).toMatchObject({ actor: "sia", text: "세션 붙임" });
+    const workerId = todos.board.cards[0]?.sessionIds[0] ?? "";
+    const worker = (await sessions()).find((session) => session.id === workerId);
+    expect(worker?.orchestration?.conductor).toBeNull();
+    expect(worker?.orchestration?.parentId).toBe(sia);
 
-    const worker = await call(conductorId, "start_session", { cwd: folder, prompt: "테스트 작성" });
-    expect(worker.text).toContain("Attached to card card-1.");
-    expect(todos.board.cards[0]?.sessionIds).toHaveLength(2);
-
-    await call(sia, "start_conductor", { cwd: folder, prompt: "둘" });
-    await call(sia, "start_conductor", { cwd: folder, prompt: "셋" });
-    const fourth = await call(sia, "start_conductor", { cwd: folder, prompt: "넷" });
+    await call(sia, "start_session", { cwd: folder, prompt: "둘" });
+    await call(sia, "start_session", { cwd: folder, prompt: "셋" });
+    const fourth = await call(sia, "start_session", { cwd: folder, prompt: "넷" });
     expect(fourth.isError).toBe(true);
     expect(fourth.text).toContain("limit 3");
-    expect((await call(sia, "close_session", { session_id: conductorId })).text).toContain("Closed");
-    expect((await call(sia, "start_conductor", { cwd: folder, prompt: "넷" })).isError).toBe(false);
+    expect((await call(sia, "close_session", { session_id: workerId })).text).toContain("Closed");
+    expect((await call(sia, "start_session", { cwd: folder, prompt: "넷" })).isError).toBe(false);
   });
 
   it("lets 시아 open a session and a terminal herself, links both to her, and counts only the session toward her limit", async () => {
@@ -180,7 +177,7 @@ describe("bots over the runner server", () => {
     expect(result).toHaveProperty("recentLines");
     expect(result).not.toHaveProperty("lastAnswer");
 
-    await call(sia, "start_conductor", { cwd: folder, prompt: "둘" });
+    await call(sia, "start_session", { cwd: folder, prompt: "둘" });
     const titled = await call(sia, "start_terminal", { cwd: folder, title: "결제 로그 보기", command: "tail -f log" });
     const titledId = /Opened terminal (\S+)/.exec(titled.text)?.[1];
     expect((await sessions()).find((session) => session.id === titledId)?.title).toBe("결제 로그 보기");
@@ -276,15 +273,15 @@ describe("bots over the runner server", () => {
     await rm(projectsDir, { recursive: true, force: true });
   });
 
-  it("remembers which work 시아 handed to which conductor, named after its card", async () => {
+  it("remembers which work 시아 handed to which session, named after its card", async () => {
     const projectsDir = await mkdtemp(path.join(tmpdir(), "workers-api-"));
     const todos = new FakeTodos();
     await todos.apply({ type: "card-create", title: "환불 버튼", worktreePath: folder }, "user");
     const { runner, post, call } = setup(todos, (botsFolder) => new BotThreads({ openDb: () => BotDb.open(path.join(projectsDir, "bots.db")), botsFolder, projectsDir }));
     await listen(runner);
     const sia: string = (await (await post("/bots/sia/wake", { projects: [folder], knownProjects: [folder] })).json()).session.id;
-    await call(sia, "start_conductor", { cwd: folder, prompt: "테스트부터", card_id: "card-1" });
-    await call(sia, "start_conductor", { cwd: folder, prompt: "조사만" });
+    await call(sia, "start_session", { cwd: folder, prompt: "테스트부터", card_id: "card-1" });
+    await call(sia, "start_session", { cwd: folder, prompt: "조사만" });
     const workers = await (await fetch(`http://127.0.0.1:${PORT}/bots/sia/workers`)).json();
     expect(workers.ok).toBe(true);
     expect(workers.workers.map((worker: { label: string; cardId: string | null; prompt: string }) => [worker.label, worker.cardId, worker.prompt])).toEqual([
@@ -308,14 +305,14 @@ describe("bots over the runner server", () => {
     expect((await call(sia, "start_new_session", { handoff: "PR 정리 끝, 리뷰 답은 내일" })).text).toContain("after this turn");
   });
 
-  it("starts an approved card by its kind: a conductor under sia whose workers only read, or the flow template", async () => {
+  it("starts an approved card by its kind: a session under sia that only reads, or the flow template", async () => {
     const todos = new FakeTodos();
     await todos.apply({ type: "card-create", title: "결제 로그 조사", worktreePath: folder }, "user");
     await todos.apply({ type: "card-update", cardId: "card-1", kind: "research" }, "user");
     await todos.apply({ type: "card-create", title: "환불 버튼", worktreePath: folder }, "user");
     await todos.apply({ type: "card-update", cardId: "card-2", kind: "implement" }, "user");
     await todos.apply({ type: "card-create", title: "종류 없음", worktreePath: folder }, "user");
-    const { runner, post, call, commands, sessions } = setup(todos);
+    const { runner, post, commands, sessions } = setup(todos);
     await listen(runner);
 
     const research = await post("/bots/sia/dispatch", { cardId: "card-1" });
@@ -325,12 +322,10 @@ describe("bots over the runner server", () => {
     expect(card?.sessionIds).toHaveLength(1);
     const listed = await sessions();
     const sia = listed.find((session) => session.orchestration?.conductor?.bot === "sia");
-    const conductor = listed.find((session) => session.id === card?.sessionIds[0]);
-    expect(conductor?.orchestration?.parentId).toBe(sia?.id);
-    expect(conductor?.orchestration?.conductor).toMatchObject({ cardId: "card-1", workersReadOnly: true, scope: { kind: "worktree", root: folder } });
-    expect(commands.find((command) => command.prompt?.includes("결제 로그 조사"))?.args).toEqual(["conductor"]);
-    await call(conductor?.id ?? "", "start_session", { cwd: folder, prompt: "로그 읽기" });
-    expect(commands.at(-1)?.disallowedTools).toEqual(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+    const worker = listed.find((session) => session.id === card?.sessionIds[0]);
+    expect(worker?.orchestration?.parentId).toBe(sia?.id);
+    expect(worker?.orchestration?.conductor).toBeNull();
+    expect(commands.find((command) => command.prompt?.includes("결제 로그 조사"))?.disallowedTools).toEqual(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
     expect((await post("/bots/sia/dispatch", { cardId: "card-2" })).status).toBe(200);
     const implement = todos.board.cards.find((each) => each.id === "card-2");

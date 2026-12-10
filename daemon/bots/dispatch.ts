@@ -4,7 +4,7 @@ import type { BotDefinition } from "../../src/common/bots/types.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import type { TemplateRun, WorkflowTemplate } from "../../src/common/templates/types.ts";
 import { TODO_CARD_KIND_LABEL, type TodoCard } from "../../src/common/todos/types.ts";
-import { openConductorUnder } from "../orchestration/conductorMcp.ts";
+import { openWorkerUnder } from "../orchestration/conductorMcp.ts";
 import type { Orchestration } from "../orchestration/Orchestration.ts";
 import type { BotWaker } from "./BotWaker.ts";
 import type { BotWorker } from "./BotDb.ts";
@@ -31,19 +31,19 @@ export function cardBrief(card: TodoCard): string {
     .join("\n\n");
 }
 
-export function conductorPrompt(card: TodoCard, readonly: boolean): string {
+export function workerPrompt(card: TodoCard, readonly: boolean): string {
   return [
-    "[Agent Control] sia가 이 할일 카드를 맡겼어요. 이 워크트리에서 일꾼을 열어 일을 나누고, 끝나면 결과를 짧게 보고해 주세요.",
+    "[Agent Control] 시아가 이 할일 카드를 맡겼어요. 이 워크트리에서 일하고, 끝나면 결과를 짧게 보고해 주세요.",
     cardBrief(card),
     readonly
-      ? "이 카드는 조사만 해요. 일꾼은 코드와 파일을 고칠 수 없으니, 알아본 것을 근거와 함께 정리하게 해 주세요."
+      ? "이 카드는 조사만 해요. 코드와 파일은 고칠 수 없으니, 알아본 것을 근거와 함께 정리해 주세요."
       : "계획 없이 바로 진행하고, 무엇을 바꿨는지 보고해 주세요. push나 PR은 하지 마세요.",
   ].join("\n\n");
 }
 
 /**
- * Starts an approved card the way its kind is assigned: a workflow template run, or a conductor under the
- * bot that opens the workers. The card is taken by the bot, its sessions are attached, and template sessions
+ * Starts an approved card the way its kind is assigned: a workflow template run, or a session under the
+ * sia, who directs it. The card is taken by the bot, its sessions are attached, and template sessions
  * opened later follow.
  */
 export class Dispatcher {
@@ -80,22 +80,15 @@ export class Dispatcher {
     const readonly = assignment.mode === "readonly";
     const sia = await this.#deps.waker.wake(bot, { prompt: null, projects: [cwd], knownProjects: [cwd] });
     this.#deps.orchestration.addScopePath(sia.id, cwd);
-    const conductor = openConductorUnder(this.#deps, sia.id, {
-      cwd,
-      prompt: conductorPrompt(card, readonly),
-      knownProjects: [cwd],
-      cardId,
-      label: card.title,
-      ...(readonly ? { workersReadOnly: true } : {}),
-    });
-    await todos.apply({ type: "session-attach", cardId, sessionId: conductor.id }, "sia");
-    await todos.apply({ type: "card-activity", cardId, text: `${path.basename(cwd)}에 지휘자를 엶 (${ASSIGNMENT_LABEL[assignment.mode]})`, sessionId: conductor.id }, "sia");
+    const worker = openWorkerUnder(this.#deps, sia.id, { cwd, prompt: workerPrompt(card, readonly), cardId, label: card.title, readOnly: readonly });
+    await todos.apply({ type: "session-attach", cardId, sessionId: worker.id }, "sia");
+    await todos.apply({ type: "card-activity", cardId, text: `${path.basename(cwd)}에 세션을 엶 (${ASSIGNMENT_LABEL[assignment.mode]})`, sessionId: worker.id }, "sia");
     this.#deps.orchestration.deliver(
       sia.id,
-      `[Agent Control] The person approved card ${cardId} ('${card.title}'). Conductor ${conductor.id} is open on it in ${cwd}, opens its own workers and reports to you. Keep the card's now line current with set_card_now, and close the conductor with close_session when its work is done.`,
+      `[Agent Control] The person approved card ${cardId} ('${card.title}'). Session ${worker.id} is open on it in ${cwd} and reports to you. Direct it, open more sessions there when the work splits, keep the card's now line current with set_card_now, and close the sessions with close_session when the work is done.`,
       null,
     );
-    return "지휘자를 열었어요";
+    return "시아 아래에 세션을 열었어요";
   }
 
   /**
@@ -114,7 +107,7 @@ export class Dispatcher {
         ? "Read the card, choose its kind with classify_card, then start it the way its kind is assigned."
         : missing === "워크트리"
           ? "Pick the project and ask for a worktree with request_worktree (or ask the person which one), then start the work there."
-          : "This is the person's own task. Ask the person what they want from you, then help directly or open a session or conductor for it.";
+          : "This is the person's own task. Ask the person what they want from you, then help directly or open a session for it.";
     this.#deps.orchestration.deliver(
       sia.id,
       `[Agent Control] The person handed card ${card.id} ('${card.title}') to you. Missing: ${missing}. ${next}\n\n${cardBrief(card)}`,

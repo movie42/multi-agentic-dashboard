@@ -454,7 +454,7 @@ describe("ProjectCanvas", () => {
     localStorage.removeItem("agent-control:canvas-panel");
   });
 
-  it("starts a worktree conductor on the canvas without leaving it", () => {
+  it("opens a sia from a worktree on the canvas without leaving it", () => {
     const onOpenWorktree = vi.fn();
     const client = new QueryClient();
     render(
@@ -465,7 +465,7 @@ describe("ProjectCanvas", () => {
     fireEvent.contextMenu(document.querySelectorAll("[data-cluster]")[1]!, { clientX: 20, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /^만들기/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "시아" }));
-    expect(screen.getByText(/이 워크트리와 하위 워크트리/)).toBeTruthy();
+    expect(screen.getByText(/shop-a에서/)).toBeTruthy();
     expect(onOpenWorktree).not.toHaveBeenCalled();
   });
 

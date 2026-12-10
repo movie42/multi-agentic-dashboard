@@ -34,7 +34,7 @@ export function mcpUrl(baseUrl: string, sessionId: string): string {
  */
 function mcpArgs(request: CommandRequest, baseUrl: string): string[] {
   const config = { mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: mcpUrl(baseUrl, request.id) } } };
-  const role = request.conductor ? [conductorInstructions(), request.extraRole].filter(Boolean).join("\n\n") : request.judge ? judgeInstructions() : sessionInstructions();
+  const role = request.conductor ? [conductorInstructions(request.bot === true), request.extraRole].filter(Boolean).join("\n\n") : request.judge ? judgeInstructions() : sessionInstructions();
   return [
     "--mcp-config",
     JSON.stringify(config),

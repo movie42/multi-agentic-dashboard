@@ -50,6 +50,7 @@ describe("bot home", () => {
     expect(role).toContain("created at once");
     expect(role).toContain("several sessions");
     expect(role).toContain("You may do small things yourself");
+    expect(role).not.toContain("start_conductor");
   });
 
   it("builds the rules from this sia's role, scope and the other sias, without sitting above every conductor", async () => {
