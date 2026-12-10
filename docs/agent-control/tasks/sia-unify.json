@@ -59,6 +59,14 @@
             {
               "text": "왼쪽 패널... 사이 조절 가능하게 해줘야지...",
               "source": "대화 12/10"
+            },
+            {
+              "text": "후... 시아 만들면 sia canvas 위에서도 보여야지.... 진짜.... 뭐하는거야?",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "그리고 기존 시아는 왜 시아 목록으로 안가져오는데?",
+              "source": "대화 12/10"
             }
           ]
         }
@@ -487,6 +495,39 @@
               "rows": []
             }
           ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P12",
+          "title": "Phase 12 · 캔버스에 시아 그리기 · 기존 시아 남기기",
+          "tests": {
+            "core": "시아 세션이 Sia Canvas의 시아 틀에 이름과 함께 그려지고, 기존 시아는 평범한 시아로 목록에 남는다",
+            "items": [
+              "프로젝트 밖 지휘자 틀 이름은 시아"
+            ],
+            "file": "src/client/views/dashboard/model/canvasAgents.test.ts · daemon/bots/BotStore.test.ts"
+          },
+          "items": [
+            {
+              "id": "P12-1",
+              "title": "캔버스에 시아 세션 올리기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P12-2",
+              "title": "기존 시아를 지우지 않고 남기기",
+              "done": true,
+              "rows": []
+            },
+            {
+              "id": "P12-V",
+              "title": "검증: test · tsc · lint",
+              "done": true,
+              "rows": []
+            }
+          ]
         }
       ],
       "ext": {
@@ -587,19 +628,19 @@
             },
             "P6": {
               "red": {
-                "at": "2026-12-10 17:04:41",
-                "ts": 1796889881.0972211,
-                "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts -t removes any sia",
+                "at": "2026-12-10 17:57:07",
+                "ts": 1796893027.249568,
+                "cmd": "bunx vitest run --project node daemon/bots/BotStore.test.ts",
                 "files": [
-                  "daemon/orchestration/conductorServer.test.ts"
+                  "daemon/bots/BotStore.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-10 17:04:41",
-                "ts": 1796889881.557227,
-                "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts",
+                "at": "2026-12-10 17:57:15",
+                "ts": 1796893035.619589,
+                "cmd": "bunx vitest run --project node daemon/bots/BotStore.test.ts",
                 "files": [
-                  "daemon/orchestration/conductorServer.test.ts"
+                  "daemon/bots/BotStore.test.ts"
                 ]
               }
             },
@@ -689,6 +730,24 @@
                 "cmd": "bunx vitest run --project dom src/client/widgets/sia-launcher/ui/SideNav.test.tsx",
                 "files": [
                   "src/client/widgets/sia-launcher/ui/SideNav.test.tsx"
+                ]
+              }
+            },
+            "P12": {
+              "red": {
+                "at": "2026-12-10 17:58:34",
+                "ts": 1796893114.606667,
+                "cmd": "bunx vitest run --project dom src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx -t frame named 시아|conductor from outside the project on top",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 17:59:01",
+                "ts": 1796893141.337706,
+                "cmd": "bunx vitest run --project dom src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
                 ]
               }
             }

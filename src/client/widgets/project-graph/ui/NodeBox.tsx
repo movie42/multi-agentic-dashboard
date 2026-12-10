@@ -106,7 +106,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         />
         {conductor && (
           <span className="truncate text-now">
-            {outside ? `${outside.repo ? `${outside.repo} 프로젝트` : "앱"} 시아 ·` : `시아 · ${SCOPE_TAG[conductor.scope.kind]} ·`}
+            {outside ? (outside.repo ? `${outside.repo} 프로젝트 시아 ·` : "시아 ·") : `시아 · ${SCOPE_TAG[conductor.scope.kind]} ·`}
           </span>
         )}
         {node.kind === "shell" && <span className="text-canvas-card-soft">터미널 ·</span>}

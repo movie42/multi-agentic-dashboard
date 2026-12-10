@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { botOf, botsOf, CENTRAL_SIA_ID, totalLimitOf, type BotDefinition } from "../../src/common/bots/types.ts";
+import { botOf, botsOf, totalLimitOf, type BotDefinition } from "../../src/common/bots/types.ts";
 
 export interface BotStoreDeps {
   file: string;
@@ -74,18 +74,17 @@ export class BotStore {
   }
 
   /**
-   * The old central sia — the one marked default, or the only sia of a file written before there were several —
-   * is removed once. The file is backed up first; her folder with SOUL.md and MEMORY.md stays on disk as it was.
+   * The old central sia — marked default, or written before there were several sias — stays as an ordinary sia:
+   * the file is backed up once and rewritten without the default mark, so no sia is special any more.
    */
   async #migrate(): Promise<void> {
     const raw = await this.#deps.read(this.#deps.file).catch(() => null);
     if (raw === null) return;
     const list = bodyBots(raw);
-    const central = (item: unknown) =>
-      typeof item === "object" && item !== null && "id" in item && item.id === CENTRAL_SIA_ID && (("isDefault" in item && item.isDefault === true) || !("scopeProjects" in item));
-    if (!Array.isArray(list) || !list.some(central)) return;
+    const old = (item: unknown) => typeof item === "object" && item !== null && ("isDefault" in item || !("scopeProjects" in item));
+    if (!Array.isArray(list) || !list.some(old)) return;
     await this.#deps.write(`${this.#deps.file}${BACKUP_SUFFIX}`, raw);
-    await this.#update((bots) => bots.filter((bot) => bot.id !== CENTRAL_SIA_ID));
+    await this.#update((bots) => bots);
   }
 
   /** The app-wide limit on sessions sias open; null while it is off. */

@@ -304,8 +304,8 @@ export function ProjectFrame({ repo, rect, agents, worktrees, onOpen, onMeasureH
       <foreignObject x={rect.x} y={rect.y} width={rect.w} height={PROJECT_HEAD}>
         <div data-drag="project" data-id={repo} className="flex h-full cursor-grab items-center gap-2.5 px-5 text-[12px] leading-none text-canvas-project-ink select-none active:cursor-grabbing">
           <div ref={leftRef} className="flex shrink-0 items-center gap-2.5">
-            <span className="text-[10px] font-semibold tracking-[0.08em] text-canvas-project-soft">{repo ? "PROJECT" : "APP"}</span>
-            <span className="text-[16px] font-bold whitespace-nowrap">{repo || "프로젝트 밖"}</span>
+            <span className="text-[10px] font-semibold tracking-[0.08em] text-canvas-project-soft">{repo ? "PROJECT" : "SIA"}</span>
+            <span className="text-[16px] font-bold whitespace-nowrap">{repo || "시아"}</span>
             <span className="whitespace-nowrap text-canvas-project-soft">
               {agents.length === 0 ? "세션 없음" : `${worktrees > 0 ? `워크트리 ${worktrees} · ` : ""}세션 ${agents.filter((agent) => agent.agentType !== "shell").length}`}
               {terminals > 0 && ` · 터미널 ${terminals}`}

@@ -39,6 +39,7 @@ import { BotPage, useSiaPick, type ThreadSlots } from "@/client/widgets/bot-page
 import { TodoBoardPage } from "@/client/widgets/todo-board";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
+import { canvasAgentsOf } from "../model/canvasAgents";
 import { AllLaunch } from "./AllLaunch";
 import { useKeyboardNav } from "@/client/shared/lib/useKeyboardNav";
 import { useCloseLayer, useCloseShortcut } from "@/client/shared/lib/closeLayers";
@@ -406,11 +407,8 @@ export function Dashboard({ initialBoard = null }: DashboardProps) {
   const onAllCanvas = selectedRepo === null && view === "canvas" && !onPage;
   // The canvas carries the document tabs in its own right panel, so the floating one stays away.
   const onCanvas = onAllCanvas || (selectedRepo !== null && prefs.selectedWorktreeId === null && !onPage);
-  // App conductors belong to no project, so no focus or search hides them. sia sits above them all and has her own page.
-  const canvasAgents = [
-    ...visibleAgents,
-    ...board.agents.filter((agent) => !agent.repo && agent.orchestration?.conductor && !agent.orchestration.conductor.bot && !visibleAgents.includes(agent)),
-  ];
+  // Sias and other sessions outside every project are drawn whatever the focus or search.
+  const canvasAgents = canvasAgentsOf(visibleAgents, board.agents, siaBots);
   // Every sia is a bot of her own; the ones with a session open are listed in the side menu.
   const siaTeams = siaBots.map((bot) => ({ bot, team: botTeam(board.agents, bot.id) }));
   const siaMembers = [...new Map(siaTeams.flatMap(({ team }) => team.members).map((agent) => [agent.id, agent])).values()];

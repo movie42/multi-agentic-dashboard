@@ -482,11 +482,38 @@ describe("ProjectCanvas", () => {
       agentCard({ id: "x", repo: "web", worktreeId: "/p/web", title: "웹 일꾼" }),
     ];
     renderCanvas(here, undefined, { everyAgent, onOpenElsewhere });
-    expect(screen.getByText("앱 시아 ·")).toBeTruthy();
+    expect(screen.getByText("시아 ·")).toBeTruthy();
     expect(screen.getByText("앱 코디")).toBeTruthy();
     expect(screen.queryByText("웹 일꾼")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "일꾼 1" }));
     expect(onOpenElsewhere).toHaveBeenCalledWith("web", "/p/web");
+  });
+
+  it("gathers the sias outside every project in a frame named 시아 on the all-projects canvas", () => {
+    const siaScope = { ...conductor, scope: { kind: "app" as const, root: "/bots/compose", paths: [], projects: [] }, bot: "compose" };
+    const sia = agentCard({ id: "s", repo: "", worktreeId: "/bots/compose", title: "모바일오더", orchestration: { conductor: siaScope, parentId: null, links: [] } });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          repos={["shop"]}
+          worktrees={[]}
+          agents={[sia]}
+          everyAgent={[sia]}
+          onOpenElsewhere={() => {}}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("모바일오더")).toBeTruthy();
+    expect(screen.queryByText("프로젝트 밖")).toBeNull();
+    expect(document.querySelector('[data-project=""]')?.parentElement?.textContent).toContain("시아");
   });
 
   it("draws a port back to the worktree an outside project conductor runs in", () => {

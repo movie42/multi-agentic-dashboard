@@ -40,18 +40,18 @@ describe("BotStore", () => {
     expect(await store.save({ ...siaTemplate(1), id: "ghost" })).toBeNull();
   });
 
-  it("removes the old central sia once, keeping a backup, and leaves the other sias", async () => {
+  it("keeps the old central sia as an ordinary sia, once, with a backup", async () => {
     const earlier = JSON.stringify({ bots: [{ ...siaTemplate(1), id: "sia", isDefault: true }, { ...siaTemplate(1), id: "compose", name: "컴포즈" }] });
     const { store, files } = memory(earlier);
-    expect((await store.list()).map((bot) => bot.id)).toEqual(["compose"]);
+    expect((await store.list()).map((bot) => bot.id)).toEqual(["sia", "compose"]);
     expect(files.get("/bots.json.before-no-central.bak")).toBe(earlier);
-    expect(JSON.parse(files.get("/bots.json") ?? "{}").bots.map((bot: { id: string }) => bot.id)).toEqual(["compose"]);
+    expect(JSON.parse(files.get("/bots.json") ?? "{}").bots[0]).not.toHaveProperty("isDefault");
   });
 
-  it("also drops sia from a file written before there were several sias", async () => {
+  it("keeps sia from a file written before there were several sias, too", async () => {
     const earlier = JSON.stringify({ bots: [{ ...siaTemplate(1), id: "sia", scopeProjects: undefined }] });
     const { store } = memory(earlier);
-    expect(await store.list()).toEqual([]);
+    expect((await store.list()).map((bot) => bot.id)).toEqual(["sia"]);
   });
 
   it("creates a sia, refuses a taken id, and removes any sia", async () => {

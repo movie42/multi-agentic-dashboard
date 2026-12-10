@@ -336,7 +336,7 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
   if (target.kind === "project") {
     const repo = target.id;
     const project = repo ? context.project : undefined;
-    const title = repo ? `프로젝트 · ${repo}` : "프로젝트 밖";
+    const title = repo ? `프로젝트 · ${repo}` : "시아";
     return {
       title,
       rename: null,
