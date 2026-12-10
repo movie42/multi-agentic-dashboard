@@ -6,7 +6,6 @@ import { type ContentBlock, patchResultSchema, recordSchema, type TranscriptLine
 const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const NARRATION_LIMIT = 1200;
 const PROMPT_LIMIT = 400;
-const THINKING_NARRATION_LIMIT = 500;
 
 function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
@@ -33,10 +32,9 @@ function promptOf(line: TranscriptLine): string | null {
   return trimmed.slice(0, PROMPT_LIMIT);
 }
 
+/** What the agent said before a change. Its private thinking is never the reason shown to the person: it reads like "Red is recorded.", not like intent. */
 function narrationOf(block: ContentBlock): string | null {
-  if (block.type === "text" && block.text?.trim()) return block.text.trim().slice(0, NARRATION_LIMIT);
-  const thought = block.type === "thinking" ? block.thinking?.trim() : null;
-  return thought && thought.length <= THINKING_NARRATION_LIMIT ? thought : null;
+  return block.type === "text" && block.text?.trim() ? block.text.trim().slice(0, NARRATION_LIMIT) : null;
 }
 
 function linesOf(text: string): string[] {
@@ -140,7 +138,6 @@ export function parseTranscript(raw: string, roots: string[], local: boolean): T
   let prompt: string | null = null;
   let promptIndex = 0;
   let narration: string | null = null;
-  let spokeThisTurn = false;
   let segmentId = "p0";
   /* eslint-enable no-restricted-syntax */
 
@@ -159,7 +156,6 @@ export function parseTranscript(raw: string, roots: string[], local: boolean): T
       prompt = typed;
       promptIndex += 1;
       narration = null;
-      spokeThisTurn = false;
       segmentId = `p${promptIndex}`;
       continue;
     }
@@ -168,9 +164,8 @@ export function parseTranscript(raw: string, roots: string[], local: boolean): T
     if (line.type === "assistant" && Array.isArray(content)) {
       for (const block of content) {
         const spoken = narrationOf(block);
-        if (spoken && (block.type === "text" || !spokeThisTurn)) {
+        if (spoken) {
           narration = spoken;
-          spokeThisTurn = block.type === "text";
           segmentId = `n:${line.uuid ?? `${promptIndex}-${events.length}`}`;
         }
         if (block.type !== "tool_use" || !block.name || !block.id) continue;
