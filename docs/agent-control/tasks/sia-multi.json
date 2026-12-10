@@ -981,7 +981,7 @@
       ]
     },
     "tasks": {
-      "status": "now",
+      "status": "done",
       "summary": "구현 중",
       "conclusion": [
         "[[P1]]은 화면 글자만 바꿔서 먼저 따로 머지해요.",
@@ -1468,7 +1468,7 @@
             {
               "id": "P8-1",
               "title": "시아 정의에 트리거 필드와 데몬 깨우기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1489,14 +1489,23 @@
                 [
                   "결정",
                   "[[R2-Q2]] · [[R2-Q3]]"
+                ],
+                [
+                  "패턴",
+                  "시아 정의의 <code>trigger</code>(켜짐 여부와 시간표). 데몬 <code>BotScheduler</code>(<code>daemon/bots/Schedule.ts</code>)가 켜진 시아만 정한 때에 ‘지금 확인’과 같은 요청을 보내요. 깨어 있으면 그 세션에 전하고, 자고 있으면 깨워요. 테스트는 계획의 <code>BotWaker.test.ts</code> 대신 <code>Schedule.test.ts</code>에 있어요"
                 ]
               ]
             },
             {
               "id": "P8-V",
               "title": "검증: <code>bun test daemon/bots</code> 통과",
-              "done": false,
-              "rows": []
+              "done": true,
+              "rows": [
+                [
+                  "테스트",
+                  "test 1627 통과 · tsc · lint 오류 0"
+                ]
+              ]
             }
           ]
         }
@@ -1631,6 +1640,26 @@
                 "cmd": "bunx vitest run --project dom src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx",
                 "files": [
                   "src/client/features/conduct-sessions/ui/ConductorLauncher.test.tsx"
+                ]
+              }
+            },
+            "P8": {
+              "red": {
+                "at": "2026-12-10 15:22:43",
+                "ts": 1796883763.8342211,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotSettings.test.tsx src/client/widgets/bot-page/ui/BotPage.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotSettings.test.tsx",
+                  "src/client/widgets/bot-page/ui/BotPage.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 15:23:12",
+                "ts": 1796883792.143723,
+                "cmd": "bunx vitest run --project dom src/client/widgets/bot-page/ui/BotSettings.test.tsx src/client/widgets/bot-page/ui/BotPage.test.tsx",
+                "files": [
+                  "src/client/widgets/bot-page/ui/BotSettings.test.tsx",
+                  "src/client/widgets/bot-page/ui/BotPage.test.tsx"
                 ]
               }
             }

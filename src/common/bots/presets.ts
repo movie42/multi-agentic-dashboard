@@ -11,6 +11,8 @@ export interface BotPreset {
   /** Start of the project folder's name her scope takes, among the projects on the board; null for none. */
   projectPrefix: string | null;
   assignments: AssignmentTable;
+  /** Whether her timetable starts on; only the Slack-watch sia wakes by herself. */
+  triggerOn: boolean;
 }
 
 const NONE = { mode: "none", templateId: null, autoStart: false } as const;
@@ -27,6 +29,7 @@ export const BOT_PRESETS: readonly BotPreset[] = [
     role: "컴포즈 모바일 주문 앱과 관리자 웹의 구현 · 버그 카드를 맡아요. COMP 키 워크트리에서 일꾼을 열어요.",
     projectPrefix: "compose_mobile_order",
     assignments: DEFAULT_ASSIGNMENTS,
+    triggerOn: false,
   },
   {
     id: "dashboard-dev",
@@ -36,6 +39,7 @@ export const BOT_PRESETS: readonly BotPreset[] = [
     role: "Agent Control 대시보드의 기능 · 버그를 맡아요. 데몬 재시작과 앱 재설치는 사람에게 넘겨요.",
     projectPrefix: "multi-agentic-dashboard",
     assignments: DEFAULT_ASSIGNMENTS,
+    triggerOn: false,
   },
   {
     id: "slack-watch",
@@ -45,5 +49,6 @@ export const BOT_PRESETS: readonly BotPreset[] = [
     role: "감시 목록의 새 글을 읽고 카드를 제안하거나 카드 기록에 요약을 달아요. 코드는 고치지 않아요. 담당이 분명한 카드는 그 시아에게 넘겨요.",
     projectPrefix: null,
     assignments: NOTHING,
+    triggerOn: true,
   },
 ];

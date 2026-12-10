@@ -7,6 +7,23 @@ export const SIA_BOT_ID = "sia";
 /** A sia's id: lowercase letters, digits and hyphens, starting with a letter. */
 export const BOT_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
+export interface BotSchedule {
+  /** 0 is Sunday, as `Date.getDay()` counts. */
+  weekdays: number[];
+  startHour: number;
+  endHour: number;
+  intervalMinutes: number;
+}
+
+/** Weekdays 8 to 17, hourly: what a sia's timetable starts at before the person changes it. */
+export const DEFAULT_SCHEDULE: BotSchedule = { weekdays: [1, 2, 3, 4, 5], startHour: 8, endHour: 17, intervalMinutes: 60 };
+
+/** When a sia wakes by herself to read her watch list. Off unless the person (or the Slack-watch preset) turns it on. */
+export interface BotTrigger {
+  on: boolean;
+  schedule: BotSchedule;
+}
+
 export const WATCH_SOURCES = ["slackChannels", "jiraProjects", "notionPages", "figmaFiles"] as const;
 
 export type WatchSource = (typeof WATCH_SOURCES)[number];
@@ -34,6 +51,7 @@ export interface BotDefinition {
   watch: BotWatch[];
   /** Test switch: 'check now' also reads the person's own Slack DMs. */
   readDms: boolean;
+  trigger: BotTrigger;
   assignments: AssignmentTable;
   createdAt: number;
   updatedAt: number;
@@ -54,6 +72,7 @@ export function defaultSia(now: number): BotDefinition {
     workerLimit: null,
     watch: [],
     readDms: false,
+    trigger: { on: false, schedule: DEFAULT_SCHEDULE },
     assignments: DEFAULT_ASSIGNMENTS,
     createdAt: now,
     updatedAt: now,
@@ -67,6 +86,22 @@ function record(value: unknown): Record<string, unknown> | null {
 const wholeIn = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 
 const WATCH_ENTRY_LIMIT = 50;
+
+function scheduleOf(value: unknown): BotSchedule | null {
+  const raw = record(value);
+  if (!raw || !Array.isArray(raw.weekdays)) return null;
+  const weekdays = [...new Set(raw.weekdays.filter((day): day is number => wholeIn(day, 0, 6)))].sort((a, b) => a - b);
+  const { startHour, endHour, intervalMinutes } = raw;
+  if (!wholeIn(startHour, 0, 23) || !wholeIn(endHour, 0, 23) || startHour > endHour) return null;
+  if (!wholeIn(intervalMinutes, 15, 24 * 60)) return null;
+  return { weekdays, startHour, endHour, intervalMinutes };
+}
+
+/** A saved trigger, or the default one (off) when it is missing or broken. */
+function triggerOf(value: unknown): BotTrigger {
+  const raw = record(value);
+  return { on: raw?.on === true, schedule: scheduleOf(raw?.schedule) ?? DEFAULT_SCHEDULE };
+}
 
 /** The highest session limit a person can set, for one sia or the whole app. */
 export const BOT_LIMIT_MAX = 50;
@@ -123,6 +158,7 @@ export function botOf(value: unknown): BotDefinition | null {
     workerLimit: wholeIn(workerLimit, 1, BOT_LIMIT_MAX) ? workerLimit : null,
     watch,
     readDms: raw.readDms === true,
+    trigger: triggerOf(raw.trigger),
     assignments: assignmentsOf(raw.assignments),
     createdAt: typeof createdAt === "number" ? createdAt : 0,
     updatedAt: typeof updatedAt === "number" ? updatedAt : 0,

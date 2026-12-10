@@ -39,4 +39,13 @@ describe("BotSettings Slack check", () => {
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ workerLimit: 4 })));
   });
+
+  it("turns her own timetable on, weekdays 8 to 17 hourly", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    const onSave = vi.fn(async () => {});
+    render(wrap(<BotSettings bot={defaultSia(0)} projects={[]} onSave={onSave} />));
+    fireEvent.click(screen.getByRole("checkbox", { name: "정한 때에 스스로 깨어나기 (평일 8–17시, 한 시간마다)" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: expect.objectContaining({ on: true }) })));
+  });
 });

@@ -21,7 +21,8 @@ import { handleJudgeMessage } from "./templates/judgeMcp.ts";
 import { withUiTool } from "./ui/uiMcp.ts";
 import { slackCheckPrompt } from "./bots/slackCheck.ts";
 import { botForCard } from "../src/common/bots/pick.ts";
-import { totalLimitOf } from "../src/common/bots/types.ts";
+import { totalLimitOf, type BotDefinition } from "../src/common/bots/types.ts";
+import type { RunnerSession } from "../src/common/runner/types.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
@@ -70,6 +71,8 @@ export interface RunnerServer {
   server: http.Server;
   broadcast(message: SessionsMessage): void;
   dispatcher: Dispatcher | null;
+  /** Wakes a sia to read her watch list, or gives the request to her open session. */
+  checkNow(bot: BotDefinition): Promise<RunnerSession>;
 }
 
 const MAX_BODY = 1024 * 1024;
@@ -256,6 +259,10 @@ export function createRunnerServer({
     allBots: () => bots.list(),
     ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
   });
+  const checkNow = (bot: BotDefinition): Promise<RunnerSession> => {
+    const projects = [...new Set([...bot.scopeProjects, ...bot.watch.map((watch) => watch.project)])];
+    return waker.wake(bot, { prompt: slackCheckPrompt(bot, Date.now()), projects, knownProjects: projects });
+  };
   toolDeps.requestRotation = (id, note) => waker.requestRotation(id, note);
   toolDeps.sias = () => bots.list();
   toolDeps.handoffHops = new Map();
@@ -576,8 +583,7 @@ export function createRunnerServer({
           respond(response, origin, 404, { ok: false, error: "봇을 찾을 수 없어요." });
           return;
         }
-        const projects = bot.watch.map((watch) => watch.project);
-        const session = await waker.wake(bot, { prompt: slackCheckPrompt(bot, Date.now()), projects, knownProjects: projects });
+        const session = await checkNow(bot);
         respond(response, origin, 200, { ok: true, session: orchestration.decorate([session])[0] ?? session });
         return;
       }
@@ -888,5 +894,6 @@ export function createRunnerServer({
     server,
     broadcast: (message) => watchers.forEach((ws) => send(ws, message)),
     dispatcher,
+    checkNow,
   };
 }

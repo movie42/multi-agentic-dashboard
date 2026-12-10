@@ -138,7 +138,7 @@ describe("BotPage with several sias", () => {
     expect((screen.getByRole("textbox", { name: "맡은 일" }) as HTMLTextAreaElement).value).toContain("감시 목록");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     const call = fetchMock.mock.calls.find((each) => String((each as unknown as [string])[0]).endsWith("/bots/new")) as unknown as [string, RequestInit] | undefined;
-    expect(JSON.parse(String(call?.[1].body))).toMatchObject({ presetId: "slack-watch", isDefault: false });
+    expect(JSON.parse(String(call?.[1].body))).toMatchObject({ presetId: "slack-watch", isDefault: false, trigger: { on: true } });
   });
 
   it("offers to remove a sia but never the default one", async () => {

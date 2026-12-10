@@ -20,6 +20,7 @@ import { BotThreads } from "./bots/BotThreads.ts";
 import { claudeAskRun } from "./bots/askRun.ts";
 import { botHomeOf, botRole } from "./bots/botHome.ts";
 import { APP_ORIGINS, TodoClient } from "./bots/todoClient.ts";
+import { BotScheduler } from "./bots/Schedule.ts";
 import { commandFor } from "./session/command.ts";
 import { Dictation } from "./session/Dictation.ts";
 import { SessionRegistry } from "./session/SessionRegistry.ts";
@@ -221,6 +222,7 @@ const runner = createRunnerServer({
   todos: new TodoClient({ origins: process.env.AGENT_CONTROL_APP_ORIGINS?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
 });
+const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });
 const lifecycle = { restored: false };
 
 function persist(sessions: RunnerSession[]): void {
@@ -254,6 +256,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   if (saved.length === 0) {
     lifecycle.restored = true;
     relay.onChange();
+    void scheduler.tick();
     return;
   }
   savers.stopped = true;
@@ -278,6 +281,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   savers.stopped = false;
   lifecycle.restored = true;
   relay.onChange();
+  void scheduler.tick();
   console.log(`[runner] restored ${restored.length}/${saved.length} sessions from ${sessionsFile}`);
 });
 

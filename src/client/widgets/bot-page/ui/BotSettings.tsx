@@ -29,6 +29,7 @@ export function BotSettings({ bot, projects, onSave, onRemove }: BotSettingsProp
   const [workerLimit, setWorkerLimit] = useState(String(bot.workerLimit ?? 3));
   const [watch, setWatch] = useState(bot.watch);
   const [readDms, setReadDms] = useState(bot.readDms);
+  const [triggerOn, setTriggerOn] = useState(bot.trigger.on);
   const [assignments, setAssignments] = useState(bot.assignments);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -43,6 +44,7 @@ export function BotSettings({ bot, projects, onSave, onRemove }: BotSettingsProp
         workerLimit: limit,
         watch,
         readDms,
+        trigger: { ...bot.trigger, on: triggerOn },
         assignments,
       });
       setSavedAt(Date.now());
@@ -85,6 +87,10 @@ export function BotSettings({ bot, projects, onSave, onRemove }: BotSettingsProp
         <label className="flex items-center gap-2 text-[13px]">
           <input type="checkbox" checked={readDms} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setReadDms(event.target.checked)} />
           내 DM도 읽기 (시험용)
+        </label>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={triggerOn} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setTriggerOn(event.target.checked)} />
+          정한 때에 스스로 깨어나기 (평일 8–17시, 한 시간마다)
         </label>
         <PendingButton onRun={handleCheckNow} pendingLabel="깨우는 중" className="rounded-full bg-tint px-4 py-1.5 text-[13px] leading-none font-semibold hover:opacity-85">
           지금 확인
