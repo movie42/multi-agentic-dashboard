@@ -1,0 +1,198 @@
+{
+  "id": "session-tools",
+  "title": "사람이 연 세션도 새 세션·셸 터미널을 대시보드에서 열기",
+  "type": "기능 개발",
+  "branch": "feat/dashboard-integration",
+  "links": [],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "A안: 일반 세션에 도구와 규칙",
+      "conclusion": [
+        "지금은 지휘자 · 시아만 start_session · start_terminal을 받고, 사람이 연 일반 세션은 render_ui만 받아요(<code>daemon/server.ts:386</code>).",
+        "일반 세션에 start_session · start_terminal · read_result와 쓰임새 규칙을 줘요. 새 워크트리는 대시보드와 같은 방식으로 만드는 ac-worktree 스킬을 쓰라고 알려요."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "새로운 새션 열어줘 / 새로운 워크트리 열어줘 / 빌드해줘 / 개발서버 실행해줘 — 이런건 전부 새로운 새션, 워크트리, 대시보드 내부 shell 터미널을 열어서 진행할기로 하지 않았어?",
+              "source": "대화 12/10"
+            },
+            {
+              "text": "A",
+              "source": "대화 12/10 — 일반 세션에도 도구와 규칙을 주는 안"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료 · 데몬 재시작 뒤 반영",
+      "conclusion": [
+        "[[P1]] 일반 세션이 자기 프로젝트 워크트리 안에서 새 세션 · 셸 터미널을 열고, 연 쪽 → 새 세션 연결선을 남겨요.",
+        "데몬 쪽 변경이라 데몬을 다시 켜야 새 세션부터 도구가 보여요. 이미 열린 세션은 도구 목록이 바뀌지 않아요."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 일반 세션 도구와 규칙",
+          "tests": {
+            "core": "일반 세션이 start_session · start_terminal로 자기 프로젝트 워크트리에 새 세션 · 셸 터미널을 연다",
+            "items": [
+              "프로젝트 워크트리 밖 폴더는 거절한다",
+              "자기가 연 세션 · 터미널만 read_result로 읽는다",
+              "tools/list에 render_ui와 함께 보이고, 규칙에 start_terminal과 ac-worktree가 있다"
+            ],
+            "file": "daemon/session/sessionTools.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "일반 세션 MCP 도구 start_session · start_terminal · read_result",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "세션이 오래 도는 명령과 새 세션을 대시보드 안에서 연다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/sessionTools.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "지휘자 도구 <code>conductorMcp.ts</code>의 start_session · start_terminal 처리"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "데몬이 일반 세션 MCP 요청을 새 도구로 보내고, 시스템 프롬프트에 규칙을 붙임",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "세션이 도구를 알고 쓰게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/server.ts</code> · <code>daemon/session/command.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: test · tsc · lint 통과. 데몬을 다시 켠 뒤 새 일반 세션에서 '개발 서버 실행해줘'가 셸 터미널을 여는지 확인",
+              "done": false,
+              "rows": [
+                [
+                  "결과",
+                  "test 1593 통과 · tsc · lint 오류 0. 실제 세션 확인은 데몬을 다시 켠 뒤에 해요"
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-10 14:55:57",
+                "ts": 1796882157.977559,
+                "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts daemon/session/command.test.ts",
+                "files": [
+                  "daemon/orchestration/conductorServer.test.ts",
+                  "daemon/session/command.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-10 14:56:11",
+                "ts": 1796882171.043919,
+                "cmd": "bunx vitest run --project node daemon/orchestration/conductorServer.test.ts daemon/session/command.test.ts daemon/session/sessionTools.test.ts",
+                "files": [
+                  "daemon/orchestration/conductorServer.test.ts",
+                  "daemon/session/command.test.ts",
+                  "daemon/session/sessionTools.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "status": "ask",
+      "summary": "데몬 재시작 뒤 확인",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "title": "화면 밖 상태 확인",
+          "items": []
+        },
+        {
+          "slot": "bugs",
+          "type": "checklist",
+          "title": "버그",
+          "items": []
+        }
+      ]
+    },
+    "done": {
+      "status": "wait",
+      "summary": "리뷰 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": false
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": false
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": false
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": false
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "사람이 세션에 '새 세션 열어줘', '빌드해줘', '개발 서버 실행해줘'라고 하면 그 일이 대시보드 안의 새 세션 · 셸 터미널에서 보이게 한다.",
+      "state": "confirmed",
+      "basis": "대화 12/10 A안 선택"
+    }
+  ]
+}

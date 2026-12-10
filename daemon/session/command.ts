@@ -1,6 +1,7 @@
 import { conductorInstructions, MCP_SERVER_NAME } from "../orchestration/conductorMcp.ts";
 import { judgeInstructions } from "../templates/judgeMcp.ts";
 import { uiInstructions } from "../ui/uiMcp.ts";
+import { sessionInstructions } from "./sessionTools.ts";
 import { hookSettings, type StatusLineScript } from "./hookSettings.ts";
 import { isZsh } from "./shellIntegration.ts";
 import type { Command, CommandRequest } from "./SessionRegistry.ts";
@@ -28,11 +29,12 @@ export function mcpUrl(baseUrl: string, sessionId: string): string {
 /**
  * Every Claude session reaches the daemon's MCP server: render_ui for all, plus the orchestration
  * tools for a conductor or the route tool for a judge card. Claude Code keeps one appended system
- * prompt, so the role text and the render_ui note go in together.
+ * prompt, so the role text and the render_ui note go in together. A session a person opened gets the
+ * note on opening sessions and terminals beside it instead of a role.
  */
 function mcpArgs(request: CommandRequest, baseUrl: string): string[] {
   const config = { mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: mcpUrl(baseUrl, request.id) } } };
-  const role = request.conductor ? [conductorInstructions(), request.extraRole].filter(Boolean).join("\n\n") : request.judge ? judgeInstructions() : null;
+  const role = request.conductor ? [conductorInstructions(), request.extraRole].filter(Boolean).join("\n\n") : request.judge ? judgeInstructions() : sessionInstructions();
   return [
     "--mcp-config",
     JSON.stringify(config),

@@ -18,7 +18,9 @@ import { handleMcpMessage, type ConductorToolDeps } from "./orchestration/conduc
 import { lastAnswerOf } from "./orchestration/lastAnswer.ts";
 import { waitingText, type Orchestration } from "./orchestration/Orchestration.ts";
 import { handleJudgeMessage } from "./templates/judgeMcp.ts";
-import { handleUiMessage, withUiTool } from "./ui/uiMcp.ts";
+import { withUiTool } from "./ui/uiMcp.ts";
+import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
+import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
 import type { TemplateRuns } from "./templates/TemplateRuns.ts";
 import type { TemplateStore } from "./templates/TemplateStore.ts";
@@ -57,6 +59,8 @@ export interface RunnerServerOptions {
   askRun?: AskRun;
   info?: () => DaemonInfo;
   readAnswer?: (body: unknown) => Promise<string | null>;
+  /** Every worktree of the git project a folder belongs to; git is asked when left out. */
+  worktreesOf?: (folder: string) => Promise<string[]>;
 }
 
 export interface RunnerServer {
@@ -208,6 +212,7 @@ export function createRunnerServer({
   askRun,
   info,
   readAnswer = lastAnswerOf,
+  worktreesOf = projectWorktreeLister(),
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
@@ -223,6 +228,17 @@ export function createRunnerServer({
     write: (id, data) => registry.write(id, data),
     log: (id, lines) => registry.log(id, lines),
     workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? 3,
+  };
+  const sessionDeps: SessionToolDeps = {
+    get: (id) => registry.get(id),
+    launch: (request) => registry.launch(request),
+    connect: (from, to, kind) => void orchestration.connect(from, to, kind),
+    parentOf: (id) => orchestration.parentOf(id),
+    lastAnswer: (id) => orchestration.lastAnswer(id),
+    write: (id, data) => registry.write(id, data),
+    log: (id, lines) => registry.log(id, lines),
+    worktreesOf,
+    isDirectory,
   };
   const waker = new BotWaker({
     orchestration,
@@ -387,7 +403,7 @@ export function createRunnerServer({
           ? await withUiTool(body, (message) => handleMcpMessage(id, message, toolDeps))
           : runs.isJudge(id)
             ? await withUiTool(body, (message) => handleJudgeMessage(id, message, runs))
-            : await handleUiMessage(body);
+            : await handleSessionMessage(id, body, sessionDeps);
         if (reply) respond(response, undefined, 200, reply);
         else response.writeHead(202).end();
         return;

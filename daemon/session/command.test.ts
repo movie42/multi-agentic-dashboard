@@ -18,6 +18,7 @@ describe("commandFor", () => {
     expect(JSON.parse(config ?? "")).toEqual({ mcpServers: { "agent-control": { type: "http", url: "http://127.0.0.1:3198/mcp/s1" } } });
     expect(command.args[command.args.indexOf("--allowedTools") + 1]).toBe("mcp__agent-control");
     expect(command.args[command.args.indexOf("--append-system-prompt") + 1]).toContain("render_ui");
+    expect(command.args[command.args.indexOf("--append-system-prompt") + 1]).toContain("start_terminal");
     expect(command.args.filter((arg) => arg === "--mcp-config")).toHaveLength(1);
   });
 

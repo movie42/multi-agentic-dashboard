@@ -370,14 +370,16 @@ describe("conductor over the runner server", () => {
     expect(sent[1]).toEqual({ id: conductorId, text: expect.stringContaining("all 12 tests pass") });
   });
 
-  it("gives a session that is not a conductor only render_ui", async () => {
-    const { runner, registry, post } = setup();
+  it("gives a session a person opened render_ui and the tools that open sessions and terminals beside it", async () => {
+    const { runner, registry, post, call, sessions } = setup();
     await listen(runner);
     const plain = registry.launch({ cwd: folder });
     const listed = await (await post(`/mcp/${plain.id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json();
-    expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui"]);
-    const refused = await (await post(`/mcp/${plain.id}`, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "start_session", arguments: {} } })).json();
-    expect(refused.result.isError).toBe(true);
+    expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui", "start_session", "start_terminal", "read_result"]);
+    expect((await call(plain.id, "start_terminal", { cwd: folder, command: "bun run build" })).isError).toBe(false);
+    const shell = (await sessions()).find((session) => session.kind === "shell");
+    expect(shell?.orchestration?.parentId).toBe(plain.id);
+    expect((await call(plain.id, "request_worktree", { branch: "feat/x", reason: "r" })).isError).toBe(true);
   });
 
   it("holds a worktree request until the dashboard settles it", async () => {
