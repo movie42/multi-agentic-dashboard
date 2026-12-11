@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sia 캐릭터 시안</title>
+<style>
+  :root { --bg: #f4f2ee; --card: #ffffff; --fg: #111111; --muted: #5f6b7d; --line: #e4e0d8; --dark: #0e0e0e; --dark-card: #1a1a1a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #0b0b0b; --card: #151515; --fg: #f2f2f2; --muted: #9aa6b8; --line: #2a2a2a; }
+  }
+  :root[data-theme="dark"] { --bg: #0b0b0b; --card: #151515; --fg: #f2f2f2; --muted: #9aa6b8; --line: #2a2a2a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.55 -apple-system, "SF Pro Text", "Apple SD Gothic Neo", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 62ch; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .strip { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; padding: 16px; border-radius: 14px; margin-bottom: 28px; }
+  .strip.light { background: #e9e6e0; } .strip.dark { background: #1e1e1e; color: #ccc; }
+  .strip .lbl { font-size: 12px; width: 100%; color: inherit; opacity: .7; }
+  .dock { display: flex; gap: 10px; padding: 8px 12px; border-radius: 18px; background: #ffffff55; backdrop-filter: blur(8px); }
+  .strip.dark .dock { background: #ffffff14; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px 8px 0 0; background: #fff; color: #111; font-size: 12px; }
+  .strip.dark .tab { background: #2b2b2b; color: #eee; }
+  .menubar { display: inline-flex; gap: 14px; align-items: center; padding: 3px 10px; border-radius: 6px; background: #ffffffaa; }
+  .strip.dark .menubar { background: #00000066; }
+  .strip.dark .menubar svg { filter: invert(1); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 20px; }
+  section h2 { margin: 0; font-size: 19px; }
+  section .kind { color: var(--muted); font-size: 13px; }
+  section .note { margin: 6px 0 16px; max-width: 70ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .cell { border-radius: 12px; padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 180px; }
+  .cell small { font-size: 11px; opacity: .65; }
+  .cell.l { background: #ffffff; color: #111; border: 1px solid #e8e8e8; }
+  .cell.d { background: var(--dark); color: #ddd; }
+  .cell.g { background: #ece9e3; color: #111; }
+  .sizes { display: flex; gap: 14px; align-items: end; }
+  .sizes div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .pix canvas { image-rendering: pixelated; }
+  @media (max-width: 520px) { .cell { min-height: 140px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>sia 캐릭터 시안 4종</h1>
+      <p>색은 앱 토큰을 그대로 썼다(라이트 <code>--accent</code> #ff4f00 · <code>--fg</code> #111, 다크 <code>--accent</code> #ff6a26 · <code>--fg</code> #f2f2f2). 각 시안마다 큰 그림, 앱 아이콘 세 가지 바탕, 16·32·64px, 메뉴 막대용 단색을 같이 놓았다.</p>
+    </div>
+    <button id="theme" type="button">페이지 라이트/다크 전환</button>
+  </header>
+
+  <div class="strip light" id="dock-light"></div>
+  <div class="strip dark" id="dock-dark"></div>
+
+  <div id="list"></div>
+</main>
+<script src="marks.js"></script>
+<script>
+  const { marks, palettes, markSvg, tileSvg } = window.SIA;
+
+  function strip(el, pal, label) {
+    const dock = marks.map((m) => tileSvg(m, pal, 56)).join("");
+    const tabs = marks.map((m) => `<span class="tab">${tileSvg(m, pal, 16)}${m.name.slice(0, 2)} sia</span>`).join("");
+    const bar = marks.map((m) => markSvg(m, palettes.mono, 16)).join("");
+    el.innerHTML = `<span class="lbl">${label} — Dock 56px · 브라우저 탭 16px · 메뉴 막대 단색 16px (왼쪽부터 A B C D)</span>
+      <div class="dock">${dock}</div><div>${tabs}</div><div class="menubar">${bar}</div>`;
+  }
+  strip(document.getElementById("dock-light"), palettes.light, "밝은 바탕화면");
+  strip(document.getElementById("dock-dark"), palettes.dark, "어두운 바탕화면");
+
+  const sizes = (m, pal) => [16, 32, 64].map((s) => `<div>${tileSvg(m, pal, s)}<small>${s}px</small></div>`).join("");
+  // Rasterize at the real pixel size on a canvas, then show it 4x with pixelated scaling.
+  const pix = (m, pal) => [16, 32].map((s) => `<div class="pix"><canvas width="${s}" height="${s}" style="width:${s * 4}px;height:${s * 4}px" data-src="${encodeURIComponent(tileSvg(m, pal, s))}"></canvas><small>${s}px 4배 확대</small></div>`).join("");
+  function paintPixels() {
+    for (const canvas of document.querySelectorAll("canvas[data-src]")) {
+      const img = new Image();
+      img.onload = () => canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.src = "data:image/svg+xml;utf8," + canvas.dataset.src;
+    }
+  }
+
+  document.getElementById("list").innerHTML = marks.map((m) => `
+    <section>
+      <h2>${m.name}</h2><span class="kind">${m.kind}</span>
+      <p class="note">${m.note}</p>
+      <div class="grid">
+        <div class="cell l">${markSvg(m, palettes.light, 150)}<small>마크 · 라이트</small></div>
+        <div class="cell d">${markSvg(m, palettes.dark, 150)}<small>마크 · 다크</small></div>
+        <div class="cell g">${tileSvg(m, palettes.light, 160)}<small>앱 아이콘 · 흰 바탕</small></div>
+        <div class="cell g">${tileSvg(m, palettes.dark, 160)}<small>앱 아이콘 · 검은 바탕</small></div>
+        <div class="cell g">${tileSvg(m, palettes.brand, 160)}<small>앱 아이콘 · 주황 바탕</small></div>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div class="cell l"><div class="sizes">${sizes(m, palettes.light)}</div><small>라이트 바탕 위</small></div>
+        <div class="cell d"><div class="sizes">${sizes(m, palettes.dark)}</div><small>다크 바탕 위</small></div>
+        <div class="cell l"><div class="sizes">${pix(m, palettes.light)}</div><small>작은 크기 픽셀 확인</small></div>
+        <div class="cell d"><div class="sizes">${pix(m, palettes.dark)}</div><small>작은 크기 픽셀 확인</small></div>
+        <div class="cell l"><div class="sizes">${[16, 22, 44].map((s) => `<div>${markSvg(m, palettes.mono, s)}<small>${s}px</small></div>`).join("")}</div><small>메뉴 막대 · 단색 템플릿</small></div>
+      </div>
+    </section>`).join("");
+  paintPixels();
+
+  const root = document.documentElement;
+  document.getElementById("theme").addEventListener("click", () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+  });
+</script>
+</body>
+</html>
