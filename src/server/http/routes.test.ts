@@ -48,6 +48,7 @@ const BEFORE = [
   "GET /api/git-graph",
   "POST /api/git-graph/stage",
   "POST /api/git-graph/switch",
+  "POST /api/git-graph/sync",
   "GET /api/git-graph/working/base",
   "GET /api/git-graph/working/diff",
   "GET /api/git-graph/working",

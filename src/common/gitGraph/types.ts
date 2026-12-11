@@ -69,6 +69,17 @@ export type GitGraphResponse = { ok: true; graph: GitGraph } | { ok: false; erro
 export type CommitDetailResponse = { ok: true; commit: CommitDetail } | { ok: false; error: string };
 export type SwitchBranchResponse = { ok: true; branch: string } | { ok: false; error: string };
 
+/** What a sync with a remote branch did to its local branch. */
+export interface SyncBranchResult {
+  branch: string;
+  /** False when the local branch already matched the remote. */
+  updated: boolean;
+  /** The worktree that has the branch checked out; null when the branch moved without one. */
+  worktreePath: string | null;
+}
+
+export type SyncBranchResponse = { ok: true; result: SyncBranchResult } | { ok: false; error: string };
+
 export type WorkingFileState = "staged" | "unstaged" | "untracked" | "conflicted";
 
 /** One path from `git status`; a file both staged and edited again shows twice, once per state. */

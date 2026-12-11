@@ -4,7 +4,6 @@ import { Compartment, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { vscodeDark, vscodeLight } from "@uiw/codemirror-theme-vscode";
 import { useSyncExternalStore } from "react";
-import type { GitTone } from "@/client/features/browse-files";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -37,12 +36,3 @@ export async function loadLanguage(view: EditorView, compartment: Compartment, f
   const support = await description.load();
   view.dispatch({ effects: compartment.reconfigure(support) });
 }
-
-export const GIT_TONE_TEXT: Record<GitTone, string> = {
-  modified: "text-ask",
-  added: "text-done",
-  untracked: "text-done",
-  deleted: "text-accent",
-  conflicted: "text-accent",
-  renamed: "text-now",
-};

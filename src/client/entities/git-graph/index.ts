@@ -1,12 +1,12 @@
 export {
   commitDetailQueryOptions,
   commitDiffQueryOptions,
-  gitGraphHref,
   gitGraphKeys,
   gitGraphQueryOptions,
   headVersionQueryOptions,
   postStage,
   postSwitchBranch,
+  postSyncBranch,
   workingDiffQueryOptions,
   workingTreeQueryOptions,
 } from "./api/gitGraphQuery";

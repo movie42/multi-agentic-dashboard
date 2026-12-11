@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { EditorView } from "@codemirror/view";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { postAction } from "@/client/shared/api/actions";
@@ -20,6 +21,40 @@ describe("FileView", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "폴더 열기" }));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith({ type: "reveal-in-finder", target: FILE }));
+    vi.unstubAllGlobals();
+  });
+
+  it("edits a text file in place and saves it with ⌘S", async () => {
+    const file = "/repo/src/a.ts";
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/files/stat")) return Response.json({ ok: true, stat: { path: file, mtimeMs: 1 } });
+      if (url.startsWith("/api/files/read")) {
+        return Response.json({ ok: true, path: file, size: 6, mtimeMs: 1, content: { kind: "text", source: "const a = 1;\n", lines: [], language: "ts" } });
+      }
+      if (url === "/api/files/write") return Response.json({ ok: true, mtimeMs: 2, body: init?.body });
+      return new Promise<Response>(() => undefined);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FileView file={file} active root="/repo" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.querySelector(".cm-content")?.textContent).toContain("const a = 1;"));
+    const content = container.querySelector<HTMLElement>(".cm-content");
+    if (!content) throw new Error("editor missing");
+    const view = EditorView.findFromDOM(content);
+    if (!view) throw new Error("view missing");
+    view.dispatch({ changes: { from: 0, insert: "// edited\n" } });
+    await waitFor(() => expect(screen.getByText("저장 안 함")).toBeTruthy());
+    fireEvent.keyDown(content, { key: "s", code: "KeyS", ctrlKey: true });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/files/write",
+        expect.objectContaining({ body: JSON.stringify({ path: file, content: "// edited\nconst a = 1;\n", mtimeMs: 1 }) }),
+      ),
+    );
     vi.unstubAllGlobals();
   });
 });

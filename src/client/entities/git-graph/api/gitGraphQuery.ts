@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import type { StageRequest, SwitchBranchRequest } from "@/common/gitGraph/schema";
+import type { StageRequest, SwitchBranchRequest, SyncBranchRequest } from "@/common/gitGraph/schema";
 import type {
   CommitDetail,
   CommitDetailResponse,
@@ -9,6 +9,8 @@ import type {
   HeadVersionResponse,
   StageResponse,
   SwitchBranchResponse,
+  SyncBranchResponse,
+  SyncBranchResult,
   WorkingDiffResponse,
   WorkingTree,
   WorkingTreeResponse,
@@ -26,10 +28,6 @@ export const gitGraphKeys = {
 };
 
 export const WORKING_POLL_MS = 5000;
-
-export function gitGraphHref(worktreePath: string): string {
-  return `/graph?${new URLSearchParams({ path: worktreePath }).toString()}`;
-}
 
 async function fetchGraph(worktreePath: string, skip: number, signal: AbortSignal): Promise<GitGraph> {
   const params = new URLSearchParams({ path: worktreePath, skip: String(skip) });
@@ -94,6 +92,18 @@ export async function postSwitchBranch(request: SwitchBranchRequest): Promise<st
   const body = await readJson<SwitchBranchResponse>(response);
   if (!body.ok) throw new Error(body.error);
   return body.branch;
+}
+
+/** Fetches the remote branch and fast-forwards its local branch. */
+export async function postSyncBranch(request: SyncBranchRequest): Promise<SyncBranchResult> {
+  const response = await fetch("/api/git-graph/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  const body = await readJson<SyncBranchResponse>(response);
+  if (!body.ok) throw new Error(body.error);
+  return body.result;
 }
 
 async function fetchWorkingTree(worktreePath: string, signal: AbortSignal): Promise<WorkingTree> {

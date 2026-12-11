@@ -8,7 +8,7 @@ import { dirListQueryOptions, FileIcon, FolderIcon } from "@/client/entities/fil
 import { buildChangeTree, useFileExplorerStore, type ChangeNode, type GitDecorations } from "@/client/features/browse-files";
 import type { MenuPoint } from "@/client/shared/ui/ContextMenu";
 import { baseName, parentOf } from "@/client/shared/lib/paths";
-import { GIT_TONE_TEXT } from "../lib/codeMirror";
+import { GIT_TONE_TEXT } from "../lib/gitTone";
 import { FileContextMenu } from "./FileContextMenu";
 
 const NO_DIRS: readonly string[] = [];

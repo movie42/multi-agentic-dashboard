@@ -107,6 +107,8 @@ interface GraphRowProps {
   /** Branches that already landed on a root by squash or rebase. */
   merged: Record<string, MergedBranch>;
   onJump: (sha: string) => void;
+  /** A double click on a ref chip passes that ref; on the rest of the row, null. */
+  onDoubleClick: (decoration: GraphRef | null) => void;
 }
 
 export const WORKING_SHA = "working-tree";
@@ -127,6 +129,7 @@ export function GraphRow({
   onPickWorktree,
   merged,
   onJump,
+  onDoubleClick,
 }: GraphRowProps) {
   const working = workingCount !== undefined;
   const cx = xOf(layout.lane);
@@ -140,6 +143,7 @@ export function GraphRow({
       data-sha={commit.sha}
       aria-selected={selected}
       onClick={onSelect}
+      onDoubleClick={() => onDoubleClick(null)}
       onContextMenu={(event: React.MouseEvent<HTMLDivElement>) => {
         event.preventDefault();
         onMenu(event);
@@ -191,7 +195,14 @@ export function GraphRow({
         {commit.refs.map((decoration) => {
           const landed = decoration.kind === "branch" ? merged[decoration.name] : undefined;
           return (
-            <span key={`${decoration.kind}:${decoration.name}`} className="flex shrink-0 items-center gap-1">
+            <span
+              key={`${decoration.kind}:${decoration.name}`}
+              onDoubleClick={(event: React.MouseEvent<HTMLSpanElement>) => {
+                event.stopPropagation();
+                onDoubleClick(decoration);
+              }}
+              className="flex shrink-0 items-center gap-1"
+            >
               <RefChip decoration={decoration} elsewhere={elsewhereOf(decoration)} merged={landed !== undefined} />
               {landed && <MergedBadge merged={landed} onJump={onJump} />}
             </span>

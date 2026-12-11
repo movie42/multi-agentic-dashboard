@@ -8,7 +8,7 @@ import type { StepStatus, WorkflowStep } from "@/common/workflow/types";
 import { displayStateOf, useRestOverrides } from "@/client/entities/agent";
 import { DevPortBadges } from "@/client/entities/dev-ports";
 import { filesHref } from "@/client/entities/files";
-import { gitGraphHref, useUncommittedCount } from "@/client/entities/git-graph";
+import { useUncommittedCount } from "@/client/entities/git-graph";
 import { colorKey } from "@/client/features/customize-canvas-color";
 import { WorktreeCommandButtons } from "@/client/features/run-project-command";
 import { ContextMenu, MenuItem, type MenuPoint } from "@/client/shared/ui/ContextMenu";
@@ -117,14 +117,7 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
       <foreignObject x={rect.x} y={rect.y} width={rect.w} height={CLUSTER_HEAD}>
         <div data-drag="cluster" data-id={id} className="flex h-full cursor-grab items-center gap-2 px-4 text-[12px] leading-none text-canvas-worktree-ink select-none active:cursor-grabbing">
           <div ref={leftRef} className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.open(gitGraphHref(worktree.path), "_blank", "noopener")}
-              title="깃 그래프에서 커밋 흐름 보기"
-              className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
-            >
-              {worktree.isMain ? "MAIN" : "WORKTREE"}
-            </button>
+            <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-canvas-worktree-soft">{worktree.isMain ? "MAIN" : "WORKTREE"}</span>
             <span className="font-bold whitespace-nowrap">{worktree.name}</span>
             {jiraChip &&
               (jiraUrl ? (
@@ -167,14 +160,6 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
           </div>
           <div ref={rightRef} className="ml-auto flex shrink-0 items-center gap-2">
             <span className="shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
-            <button
-              type="button"
-              onClick={onOpen}
-              title="이 워크트리를 목록 화면으로 열어요"
-              className="shrink-0 font-semibold text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
-            >
-              목록으로
-            </button>
             <DevPortBadges worktreePath={worktree.path} />
             <WorktreeCommandButtons worktree={worktree} />
             {roundDoc && (
@@ -187,23 +172,14 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
                 문서 열기
               </button>
             )}
-            {changeCount > 0 && (
-              <button
-                type="button"
-                onClick={() => window.open(filesHref(worktree.path, { view: "changes", range: "working" }), "_blank", "noopener")}
-                title={`커밋 안 한 변경 ${changeCount}개 (스테이지 안 한 파일 포함)`}
-                className="shrink-0 font-semibold text-ask underline decoration-faint underline-offset-[3px] hover:decoration-current"
-              >
-                변경 {changeCount}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => window.open(filesHref(worktree.path), "_blank", "noopener")}
-              title="파일 탐색기를 새 창으로 열기"
-              className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
+              title={`파일 탐색기와 깃 그래프를 새 창으로 열기${changeCount > 0 ? ` · 커밋 안 한 변경 ${changeCount}개` : ""}`}
+              className="flex shrink-0 items-center gap-1.5 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
             >
-              파일
+              파일 · 깃
+              {changeCount > 0 && <span className="text-ask tabular-nums">{changeCount}</span>}
             </button>
             <button type="button" onClick={onOpen} className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current">
               워크트리 열기
