@@ -188,12 +188,12 @@
       }
     },
     "tasks": {
-      "status": "now",
-      "summary": "구현 중",
+      "status": "done",
+      "summary": "구현 완료",
       "conclusion": [
         "Hono 서버가 출처 검사와 API 54개를 맡아요 [[P1]] [[P2]].",
         "화면은 Vite가 빌드하고, 주소를 보고 화면 8개 중 하나를 불러와요 [[P3]].",
-        "개발 · 빌드 · 데스크톱 빌드 · e2e 명령을 바꾸고 Next를 지워요 [[P4]]."
+        "개발 · 빌드 · 데스크톱 빌드 · e2e 명령을 바꾸고 Next를 지웠어요 [[P4]]. e2e 실패 8개는 작업 전부터 있었어요."
       ],
       "blocks": [
         {
@@ -317,7 +317,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/http/routes/</code><br><code>src/server/http/routes.ts</code><br><code>app/api/</code>"
+                  "<code>src/server/http/routes/</code><br><code>src/server/http/routes.ts</code><br><code>test/todosRoute.test.ts</code>"
                 ]
               ]
             },
@@ -411,7 +411,7 @@
                 ],
                 [
                   "파일",
-                  "<code>vite.config.ts</code><br><code>index.html</code><br><code>src/client/app/main.tsx</code><br><code>app/globals.css</code><br><code>package.json</code><br><code>app/layout.tsx</code><br><code>app/providers.tsx</code><br><code>app/favicon.ico</code>"
+                  "<code>vite.config.mts</code><br><code>index.html</code><br><code>src/client/app/main.tsx</code><br><code>src/client/app/globals.css</code><br><code>src/vite-env.d.ts</code><br><code>public/favicon.ico</code><br><code>package.json</code><br><code>bun.lock</code>"
                 ]
               ]
             },
@@ -434,7 +434,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/app/pages.ts</code><br><code>app/</code>"
+                  "<code>src/client/app/pages.tsx</code><br><code>src/client/app/pages.test.tsx</code>"
                 ]
               ]
             },
@@ -457,7 +457,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/views/files/ui/FilesContent.tsx</code><br><code>src/client/views/diff/ui/DiffContent.tsx</code><br><code>src/client/views/doc/ui/DocContent.tsx</code><br><code>src/client/views/graph/ui/GraphContent.tsx</code><br><code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                  "<code>src/client/views/files/ui/FilesContent.tsx</code><br><code>src/client/views/diff/ui/DiffContent.tsx</code><br><code>src/client/views/doc/ui/DocContent.tsx</code><br><code>src/client/views/graph/ui/GraphContent.tsx</code><br><code>src/client/views/dashboard/ui/Dashboard.tsx</code><br><code>src/client/views/dashboard/model/useBoard.ts</code><br><code>src/client/views/dashboard/model/useBoard.test.tsx</code>"
                 ]
               ]
             },
@@ -540,7 +540,7 @@
                 ],
                 [
                   "파일",
-                  "<code>package.json</code><br><code>vite.config.ts</code>"
+                  "<code>package.json</code><br><code>vite.config.mts</code><br><code>src/server/http/dev.ts</code>"
                 ]
               ]
             },
@@ -586,7 +586,7 @@
                 ],
                 [
                   "파일",
-                  "<code>playwright.config.ts</code><br><code>eslint.config.mjs</code><br><code>tsconfig.json</code><br><code>.gitignore</code>"
+                  "<code>playwright.config.ts</code><br><code>eslint.config.mjs</code><br><code>tsconfig.json</code><br><code>.gitignore</code><br><code>src/server/sessions/paths.ts</code><br><code>src/client/widgets/doc-panel/ui/files/FileView.tsx</code><br><code>src/client/widgets/file-explorer/ui/EditorTab.tsx</code>"
                 ]
               ]
             },
@@ -662,7 +662,17 @@
             {
               "id": "P4-V",
               "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과, <code>bun run e2e</code> 통과, <code>bun run desktop:build</code> 성공",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "e2e는 12개 중 8개가 실패한다. 작업 전 커밋 <code>7e1ee10</code>(Next 버전)에서도 같은 8개가 실패한다.<br>실패한 테스트는 화면 문구가 바뀌기 전의 문구를 찾는다. 이 작업에서 고치지 않는다."
+                ],
+                [
+                  "결정",
+                  "<code>bun run desktop:build</code>가 성공했다. 앱 안의 서버 묶음을 직접 띄워 화면 주소, API, 심볼 찾기가 응답하는 것을 확인했다."
+                ]
+              ]
             }
           ]
         }
@@ -748,8 +758,8 @@
       }
     },
     "verify": {
-      "status": "wait",
-      "summary": "검증 전",
+      "status": "now",
+      "summary": "검증 중",
       "conclusion": [
         "데스크톱 앱에서 창 8종, 세션 유지, 데몬 자동 실행을 직접 확인해요.",
         "개발 서버에서 화면 수정이 바로 반영되는지 확인해요."
