@@ -89,7 +89,7 @@ function SessionWindowBody({ agentIds }: SessionWindowProps) {
   const removeTab = (id: string) => setTabs((current) => current.filter((other) => other !== id));
 
   useEffect(() => {
-    if (title) document.title = `${title} · Agent Control`;
+    if (title) document.title = `${title} · sia`;
   }, [title]);
 
   useEffect(() => {

@@ -14,7 +14,7 @@ const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 4 * 60_000;
 const MODEL = process.env.COMMAND_AGENT_MODEL ?? "haiku";
 
-const RULES = `You find the shell commands a developer runs to build, run or reinstall the project in the current folder, for buttons on the Agent Control dashboard.
+const RULES = `You find the shell commands a developer runs to build, run or reinstall the project in the current folder, for buttons on the sia dashboard.
 - Read the project's own files (package.json scripts, lockfiles, Makefile, justfile, eas.json, app.json, Cargo.toml, pyproject.toml, README) with Read, Grep and Glob. Never run anything.
 - Each command runs from the repository root in a login shell when a person presses its button, and its output shows in a terminal.
 - Give each command a short Korean name (at most ${COMMAND_NAME_LIMIT} characters) such as "빌드", "개발 모드", "앱 재설치", and one shell line (at most ${COMMAND_LINE_LIMIT} characters, no line breaks).

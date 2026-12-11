@@ -108,7 +108,7 @@ describe("routes", () => {
   it("answers GET /api/health with 200", async () => {
     const response = await app.request("http://127.0.0.1:3100/api/health", { headers: LOCAL_HOST });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ app: "agent-control", commit: "abc123" });
+    expect(await response.json()).toEqual({ app: "sia", commit: "abc123" });
   });
 
   it("asks for a Jira status refresh on GET /api/board", async () => {

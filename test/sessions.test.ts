@@ -13,8 +13,8 @@ const S3 = "33333333-3333-4333-8333-333333333333";
 
 process.env.CLAUDE_PROJECTS_DIR = PROJECTS;
 process.env.CLAUDE_SESSIONS_DIR = path.join(ROOT, "live");
-process.env.AGENT_CONTROL_CACHE_DIR = path.join(ROOT, "cache");
-process.env.AGENT_CONTROL_ASK_FILE = path.join(ROOT, "ask-threads.json");
+process.env.SIA_CACHE_DIR = path.join(ROOT, "cache");
+process.env.SIA_ASK_FILE = path.join(ROOT, "ask-threads.json");
 process.env.SB_FILE = path.join(ROOT, "bookmarks.jsonl");
 
 const line = (value: unknown) => JSON.stringify(value);

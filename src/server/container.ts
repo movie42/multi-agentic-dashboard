@@ -267,12 +267,12 @@ function createServices(): Services {
 }
 
 declare global {
-  var __agentControlServices: Services | undefined;
+  var __siaServices: Services | undefined;
 }
 
 export function services(): Services {
-  globalThis.__agentControlServices ??= createServices();
-  return globalThis.__agentControlServices;
+  globalThis.__siaServices ??= createServices();
+  return globalThis.__siaServices;
 }
 
 export function reportError(scope: string, error: unknown, context?: Record<string, unknown>): void {

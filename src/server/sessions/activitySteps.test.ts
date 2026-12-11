@@ -256,6 +256,11 @@ describe("chatItemsOf render_ui", () => {
     expect(chat[0]).toMatchObject({ action: { context: { plan: "A" } } });
   });
 
+  it("draws render_ui under the sia server name too", () => {
+    const named = JSON.stringify({ type: "assistant", uuid: "a1", message: { content: [{ type: "tool_use", id: "t1", name: "mcp__sia__render_ui", input: { messages: surface } }] } });
+    expect(chatItemsOf([named, result])).toMatchObject([{ kind: "ui", id: "t1", surfaceId: "pick" }]);
+  });
+
   it("keeps a broken render_ui call as an ordinary tool row", () => {
     const chat = chatItemsOf([use({ messages: [{ version: "1.0", updateComponents: {} }] })]);
     expect(chat).toMatchObject([{ kind: "tool", name: "mcp__agent-control__render_ui" }]);
@@ -347,6 +352,11 @@ describe("chatItemsOf agent-control refs", () => {
   it("keeps the short keyword the bot set for its turn", () => {
     const chat = chatItemsOf([use("t1", "set_topic", { keyword: " U+ ", title: "U+ VIP 쿠폰 문서" }), use("t2", "add_card_note", { card_id: "c", keyword: "MIS" })]);
     expect(chat).toMatchObject([{ refs: { topic: "U+ VIP 쿠폰 문서", keyword: "U+" } }, { refs: { topic: null, keyword: null } }]);
+  });
+
+  it("names the card a tool call points at under the sia server name too", () => {
+    const named = JSON.stringify({ type: "assistant", uuid: "a-t1", message: { content: [{ type: "tool_use", id: "t1", name: "mcp__sia__set_topic", input: { keyword: "링크칩", title: "링크칩", card_id: "card-9" } }] } });
+    expect(chatItemsOf([named])[0]).toMatchObject({ refs: { cardIds: ["card-9"], topic: "링크칩", keyword: "링크칩" } });
   });
 
   it("leaves other tools without refs", () => {

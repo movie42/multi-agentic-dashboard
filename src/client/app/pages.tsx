@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 export type ResolvedPage = { kind: "redirect"; to: string } | { kind: "page"; title: string; load: () => Promise<ReactElement> };
 
-const APP_TITLE = "Agent Control";
+const APP_TITLE = "sia";
 
 function page(title: string | null, load: () => Promise<ReactElement>): ResolvedPage {
   return { kind: "page", title: title ? `${title} · ${APP_TITLE}` : APP_TITLE, load };

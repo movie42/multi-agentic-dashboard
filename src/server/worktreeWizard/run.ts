@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 3 * 60_000;
 const MODEL = process.env.WORKTREE_WIZARD_MODEL ?? "haiku";
 
-const DASHBOARD_RULES = `You are running inside the Agent Control dashboard, not a terminal.
+const DASHBOARD_RULES = `You are running inside the sia dashboard, not a terminal.
 - Never run commands and never create anything. The dashboard creates the worktree after the user confirms your plan.
 - The facts in the first message are complete; do not look anything up.
 - Answer only through the structured output.

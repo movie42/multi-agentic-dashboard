@@ -28,7 +28,7 @@ describe("handleUiMessage", () => {
   });
 
   it("answers initialize with instructions and ignores notifications", async () => {
-    expect(await handleUiMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })).toMatchObject({ result: { serverInfo: { name: "agent-control" } } });
+    expect(await handleUiMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })).toMatchObject({ result: { serverInfo: { name: "sia" } } });
     expect(await handleUiMessage({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
   });
 });

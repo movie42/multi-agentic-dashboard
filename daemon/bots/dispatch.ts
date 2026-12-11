@@ -33,7 +33,7 @@ export function cardBrief(card: TodoCard): string {
 
 export function workerPrompt(card: TodoCard, readonly: boolean): string {
   return [
-    "[Agent Control] 시아가 이 할일 카드를 맡겼어요. 이 워크트리에서 일하고, 끝나면 결과를 짧게 보고해 주세요.",
+    "[sia] 시아가 이 할일 카드를 맡겼어요. 이 워크트리에서 일하고, 끝나면 결과를 짧게 보고해 주세요.",
     cardBrief(card),
     readonly
       ? "이 카드는 조사만 해요. 코드와 파일은 고칠 수 없으니, 알아본 것을 근거와 함께 정리해 주세요."
@@ -85,7 +85,7 @@ export class Dispatcher {
     await todos.apply({ type: "card-activity", cardId, text: `${path.basename(cwd)}에 세션을 엶 (${ASSIGNMENT_LABEL[assignment.mode]})`, sessionId: worker.id }, "sia");
     this.#deps.orchestration.deliver(
       sia.id,
-      `[Agent Control] The person approved card ${cardId} ('${card.title}'). Session ${worker.id} is open on it in ${cwd} and reports to you. Direct it, open more sessions there when the work splits, keep the card's now line current with set_card_now, and close the sessions with close_session when the work is done.`,
+      `[sia] The person approved card ${cardId} ('${card.title}'). Session ${worker.id} is open on it in ${cwd} and reports to you. Direct it, open more sessions there when the work splits, keep the card's now line current with set_card_now, and close the sessions with close_session when the work is done.`,
       null,
     );
     return "시아 아래에 세션을 열었어요";
@@ -110,7 +110,7 @@ export class Dispatcher {
           : "This is the person's own task. Ask the person what they want from you, then help directly or open a session for it.";
     this.#deps.orchestration.deliver(
       sia.id,
-      `[Agent Control] The person handed card ${card.id} ('${card.title}') to you. Missing: ${missing}. ${next}\n\n${cardBrief(card)}`,
+      `[sia] The person handed card ${card.id} ('${card.title}') to you. Missing: ${missing}. ${next}\n\n${cardBrief(card)}`,
       null,
     );
     return "시아에게 넘겼어요";

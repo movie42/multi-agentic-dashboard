@@ -28,6 +28,7 @@ import { parseSavedSessions, restoreRequestsOf, savedSessionsOf, SESSIONS_FILE }
 import { bunPtySpawner } from "./session/bunPty.ts";
 import { readShellEnv } from "./session/shellEnv.ts";
 import { claudeConfigFile, trustFolder } from "./session/workspaceTrust.ts";
+import { appEnv } from "../src/common/app/env.ts";
 
 const port = Number(process.env.RUNNER_PORT ?? RUNNER_PORT);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -38,7 +39,7 @@ const DROPPED_ENV =
   /^(ORCA_|NODE_ENV$|CLAUDECODE$|CLAUDE_PID$|CLAUDE_CODE_(ENTRYPOINT|CHILD_SESSION|SESSION_ID|SESSION_ATTENDED|EXECPATH|MESSAGING_SOCKET|MESSAGING_TOKEN)$)/;
 
 const shell = process.env.SHELL ?? "/bin/zsh";
-const dataDir = process.env.AGENT_CONTROL_DATA_DIR ?? path.join(homedir(), ".local", "share", "agent-control");
+const dataDir = appEnv("DATA_DIR") ?? path.join(homedir(), ".local", "share", "agent-control");
 const usageFile = process.env.RUNNER_USAGE_FILE ?? path.join(dataDir, RUNNER_USAGE_FILE);
 const statusLine = { node: process.execPath, script: path.join(import.meta.dirname, "statusline.mjs") };
 // Must match ATTACHMENT_DIR in src/server/http/routes/attachments.ts; both run as the same user, so tmpdir() agrees.
@@ -227,7 +228,7 @@ const runner = createRunnerServer({
   threads: new BotThreads({ openDb: () => BotDb.open(botsDbFile), botsFolder }),
   askRun: claudeAskRun(command, sessionEnv()),
   trustFolder: trustForSessions,
-  todos: new TodoClient({ origins: process.env.AGENT_CONTROL_APP_ORIGINS?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
+  todos: new TodoClient({ origins: appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
 });
 const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });

@@ -105,24 +105,24 @@ export function isWithin(cwd: string, folder: string): boolean {
 
 export function reportText(from: RunnerSession, answer: string | null): string {
   const body = answer?.trim() || "(마지막 답을 읽지 못했어요. read_result 도구로 다시 확인해 주세요.)";
-  return `[Agent Control] 세션 ${from.id} (${from.cwd})이 할 일을 마치고 보고했어요.\n\n${body}`;
+  return `[sia] 세션 ${from.id} (${from.cwd})이 할 일을 마치고 보고했어요.\n\n${body}`;
 }
 
 export function delegateText(from: RunnerSession, prompt: string): string {
-  return `[Agent Control] 세션 ${from.id} (${from.cwd})이 이 일을 맡겼어요. 마치면 마지막 답이 그 세션에 보고돼요.\n\n${prompt.trim()}`;
+  return `[sia] 세션 ${from.id} (${from.cwd})이 이 일을 맡겼어요. 마치면 마지막 답이 그 세션에 보고돼요.\n\n${prompt.trim()}`;
 }
 
 export function revisedText(from: RunnerSession, prompt: string): string {
-  return `[Agent Control] 세션 ${from.id} (${from.cwd})이 맡긴 일을 고쳤어요. 앞서 받은 내용 대신 아래 내용으로 이어서 해 주세요.\n\n${prompt.trim()}`;
+  return `[sia] 세션 ${from.id} (${from.cwd})이 맡긴 일을 고쳤어요. 앞서 받은 내용 대신 아래 내용으로 이어서 해 주세요.\n\n${prompt.trim()}`;
 }
 
 export function waitingText(from: RunnerSession, toolName: string): string {
-  return `[Agent Control] 맡긴 세션 ${from.id} (${from.cwd})이 사람의 답을 기다려요 (${toolName}). 사람이 대시보드에서 답하면 이어서 일하고 보고가 와요.`;
+  return `[sia] 맡긴 세션 ${from.id} (${from.cwd})이 사람의 답을 기다려요 (${toolName}). 사람이 대시보드에서 답하면 이어서 일하고 보고가 와요.`;
 }
 
 export function watchText(from: RunnerSession, logUrl: string): string {
   return [
-    `[Agent Control] 터미널 세션 ${from.id} (${from.cwd})을 이 세션에 연결했어요.`,
+    `[sia] 터미널 세션 ${from.id} (${from.cwd})을 이 세션에 연결했어요.`,
     "사람이 에러나 로그, 터미널 출력을 말하면 붙여 넣기를 기다리지 말고 아래 명령으로 최근 출력을 직접 읽어 보세요. lines 값으로 줄 수를 정해요.",
     `curl -s '${logUrl}?lines=200'`,
     "지금은 이 안내를 받았다고 한 줄로만 답해 주세요.",
@@ -132,7 +132,7 @@ export function watchText(from: RunnerSession, logUrl: string): string {
 export function nextText(from: RunnerSession, prompt: string | null, answer: string | null): string {
   const lead = prompt?.trim() || "앞 세션이 끝났어요. 이어서 맡은 일을 시작해 주세요.";
   const result = answer?.trim() ? `\n\n앞 세션(${from.id})의 마지막 답:\n${answer.trim()}` : "";
-  return `[Agent Control] ${lead}${result}`;
+  return `[sia] ${lead}${result}`;
 }
 
 export class Orchestration {
@@ -283,8 +283,8 @@ export class Orchestration {
     this.#conductors.set(conductorId, { ...conductor, scope: { ...conductor.scope, projects }, projectRequest: null });
     this.#deps.onChange();
     const text = path
-      ? `[Agent Control] 프로젝트 ${path}를 맡겨 줬어요. list_worktrees로 워크트리를 보고 start_session으로 세션을 열 수 있어요.`
-      : `[Agent Control] 프로젝트 ${request.path}는 맡기지 않았어요.${error ? ` (${error})` : " 사람이 거절했어요."}`;
+      ? `[sia] 프로젝트 ${path}를 맡겨 줬어요. list_worktrees로 워크트리를 보고 start_session으로 세션을 열 수 있어요.`
+      : `[sia] 프로젝트 ${request.path}는 맡기지 않았어요.${error ? ` (${error})` : " 사람이 거절했어요."}`;
     this.deliver(conductorId, text, null);
     return request;
   }
@@ -311,8 +311,8 @@ export class Orchestration {
     this.#deps.onChange();
     const next = request.prompt ? "첫 요청을 담아 이 폴더에 일꾼을 열었어요. 끝나면 보고가 와요." : "start_session으로 이 폴더에 세션을 열 수 있어요.";
     const text = path
-      ? `[Agent Control] 요청한 워크트리 '${request.branch}'를 만들었어요: ${path}\n${next}`
-      : `[Agent Control] 요청한 워크트리 '${request.branch}'는 만들지 않았어요.${error ? ` (${error})` : " 사람이 거절했어요."}`;
+      ? `[sia] 요청한 워크트리 '${request.branch}'를 만들었어요: ${path}\n${next}`
+      : `[sia] 요청한 워크트리 '${request.branch}'는 만들지 않았어요.${error ? ` (${error})` : " 사람이 거절했어요."}`;
     this.deliver(conductorId, text, null);
     return request;
   }

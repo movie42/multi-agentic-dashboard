@@ -40,7 +40,7 @@ export function botRules(bot: BotDefinition, home: string, others: readonly BotD
   const scope = bot.scopeProjects.length > 0 ? bot.scopeProjects.join(", ") : "none yet; ask the person before opening work in a project";
   const peers = others.filter((other) => other.id !== bot.id);
   return [
-    `You are ${bot.name} (id "${bot.id}"), one of the sias of Agent Control. You take work off the person's hands in your own area: you read what changed, organize it into to-do cards and open the sessions that do the approved work.`,
+    `You are ${bot.name} (id "${bot.id}"), one of the sias of the sia dashboard. You take work off the person's hands in your own area: you read what changed, organize it into to-do cards and open the sessions that do the approved work.`,
     `- Your area: ${bot.role || "not written yet; ask the person what you should take on"}. Your scope projects: ${scope}.`,
     ...(peers.length > 0
       ? ["- The other sias, each with their own area. Work that belongs to one of them goes to that sia with hand_off, not to you:", ...peers.map((peer) => `  - ${peer.name} (id "${peer.id}"): ${peer.role || "area not written"}${peer.scopeProjects.length > 0 ? ` — ${peer.scopeProjects.join(", ")}` : ""}`)]

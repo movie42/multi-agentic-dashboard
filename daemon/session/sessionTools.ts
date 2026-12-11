@@ -29,7 +29,7 @@ export const SESSION_TOOLS = [
   {
     name: "start_session",
     description:
-      "Open a new Claude Code session on the Agent Control dashboard in a worktree of your project and give it its first request. Use it when the person asks for a new session. It shows as opened by you; it does not report back.",
+      "Open a new Claude Code session on the sia dashboard in a worktree of your project and give it its first request. Use it when the person asks for a new session. It shows as opened by you; it does not report back.",
     inputSchema: {
       type: "object",
       properties: { cwd: str("Absolute worktree folder of your project"), prompt: str("The new session's first request") },
@@ -39,7 +39,7 @@ export const SESSION_TOOLS = [
   {
     name: "start_terminal",
     description:
-      "Open a shell terminal on the Agent Control dashboard in a worktree of your project, for a build, a dev server, a full test run or a log to watch, so the person sees the output. read_result shows its recent lines.",
+      "Open a shell terminal on the sia dashboard in a worktree of your project, for a build, a dev server, a full test run or a log to watch, so the person sees the output. read_result shows its recent lines.",
     inputSchema: {
       type: "object",
       properties: {

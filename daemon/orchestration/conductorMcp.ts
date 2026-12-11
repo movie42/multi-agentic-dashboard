@@ -7,7 +7,7 @@ import type { BotWorker } from "../bots/BotDb.ts";
 import { READONLY_TOOLS } from "../bots/readOnly.ts";
 import { isWithin, type Orchestration } from "./Orchestration.ts";
 
-export const MCP_SERVER_NAME = "agent-control";
+export const MCP_SERVER_NAME = "sia";
 const PROTOCOL_VERSION = "2025-06-18";
 
 export interface ConductorToolDeps {
@@ -70,7 +70,7 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_sessions",
-    description: "List the Agent Control sessions inside your scope: id, folder, status (idle/working/waiting/exited) and who delegated it.",
+    description: "List the sia sessions inside your scope: id, folder, status (idle/working/waiting/exited) and who delegated it.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -258,11 +258,11 @@ export function openWorkerUnder(
 export function conductorInstructions(forSia = false): string {
   return [
     forSia
-      ? "You are a sia in Agent Control. You direct worker sessions with the agent-control MCP tools; the rules that follow say what your area is."
-      : "You are a conductor session in Agent Control. You plan the work and hand it to worker sessions with the agent-control MCP tools instead of doing it all yourself.",
+      ? `You are a sia in the sia dashboard. You direct worker sessions with the ${MCP_SERVER_NAME} MCP tools; the rules that follow say what your area is.`
+      : `You are a conductor session in the sia dashboard. You plan the work and hand it to worker sessions with the ${MCP_SERVER_NAME} MCP tools instead of doing it all yourself.`,
     "- start_session opens a worker in a worktree inside your scope. Workers run without asking for approval and report their last answer back to you whenever they finish a turn.",
     "- start_terminal opens a shell for a dev server, a test run or a log to watch; it shows under you on the dashboard, and read_result shows its recent lines.",
-    "- Messages that start with [Agent Control] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
+    "- Messages that start with [sia] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
     "- After handing out work, end your turn and wait for the reports; decide the next step from each report. read_result shows a worker's status and last answer.",
     "- list_projects and list_worktrees show the projects and folders you may open sessions in. Worktrees a person adds later count too.",
     forSia
@@ -474,7 +474,7 @@ export async function callConductorTool(conductorId: string, name: string, args:
       await deps.handOff(
         target,
         [
-          `[Agent Control] ${self?.name ?? conductor.bot} (id "${conductor.bot}") handed you work (handoff ${handoffId}, move ${moves} of ${HANDOFF_LIMIT})${cardId ? ` about card ${cardId}` : ""}.`,
+          `[sia] ${self?.name ?? conductor.bot} (id "${conductor.bot}") handed you work (handoff ${handoffId}, move ${moves} of ${HANDOFF_LIMIT})${cardId ? ` about card ${cardId}` : ""}.`,
           brief,
           `If it does not fit your area either, pass it on with hand_off and handoff_id "${handoffId}".`,
         ].join("\n\n"),

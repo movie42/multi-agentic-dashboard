@@ -1,9 +1,10 @@
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { appEnv } from "@/common/app/env";
 
 export const DEFAULT_LOG_FILE =
-  process.env.AGENT_CONTROL_LOG_FILE ?? path.join(homedir(), "Library", "Logs", "agent-control", "app.log");
+  appEnv("LOG_FILE") ?? path.join(homedir(), "Library", "Logs", "agent-control", "app.log");
 export const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 
 export interface ErrorEntry {

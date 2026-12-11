@@ -32,7 +32,7 @@ describe("recentExchanges", () => {
       assistant("이어서 할게요"),
     ].join("\n");
     expect(recentExchanges(lines, "sia", 5)).toBe(
-      "- Agent Control: [Agent Control] Time for your hourly check (오후 2:00).\n  sia: 정리했어요\n- 사람: 다시 왔어\n  sia: 네",
+      "- sia: [Agent Control] Time for your hourly check (오후 2:00).\n  sia: 정리했어요\n- 사람: 다시 왔어\n  sia: 네",
     );
   });
 

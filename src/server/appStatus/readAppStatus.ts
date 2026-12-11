@@ -6,7 +6,7 @@ import { isMissingPath, nodeExecFile, type ExecFileFn } from "@/server/shared/po
 const MAIN_BRANCHES = ["main", "master"];
 const DAEMON_TIMEOUT_MS = 1500;
 
-export function agentControlRepo(): string {
+export function siaRepo(): string {
   const entry = process.env.RUNNER_DAEMON_ENTRY;
   return entry ? path.dirname(path.dirname(entry)) : process.cwd();
 }

@@ -6,7 +6,7 @@ const alias = {
   "@": path.resolve(import.meta.dirname, "src"),
 };
 
-const env = { AGENT_CONTROL_LOG_FILE: path.join(os.tmpdir(), "agent-control-vitest", "app.log") };
+const env = { SIA_LOG_FILE: path.join(os.tmpdir(), "agent-control-vitest", "app.log") };
 
 export default defineConfig({
   resolve: { alias },

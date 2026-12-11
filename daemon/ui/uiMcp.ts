@@ -27,7 +27,7 @@ const EXAMPLE = JSON.stringify([
 export const UI_TOOL = {
   name: RENDER_UI_TOOL,
   description: [
-    "Show an interactive card (buttons, choices, a form, a table) in the person's Agent Control chat, using A2UI v1.0 messages.",
+    "Show an interactive card (buttons, choices, a form, a table) in the person's sia chat, using A2UI v1.0 messages.",
     `The first message must be createSurface with catalogId "${CATALOG_ID}"; then updateComponents (one component must have id "root") and optionally updateDataModel.`,
     `Components: ${COMPONENT_NAMES.join(", ")}. Option is a choice row (label, description, preview, action); Code is monospace text; Table has columns and rows of strings.`,
     "Component ids must be identifiers (letters, digits, underscore; no hyphens). Children are referenced by id.",
@@ -45,7 +45,7 @@ export const UI_TOOL = {
 
 export function uiInstructions(): string {
   return [
-    "This session runs inside the Agent Control dashboard. When a choice, a short form or a comparison table would be clearer than prose, show it with the agent-control render_ui tool instead of asking in text.",
+    `This session runs inside the sia dashboard. When a choice, a short form or a comparison table would be clearer than prose, show it with the ${MCP_SERVER_NAME} render_ui tool instead of asking in text.`,
     `A reply that starts with "${ACTION_PREFIX}" is the person's answer from such a card.`,
   ].join("\n");
 }

@@ -10,7 +10,7 @@ const TIMEOUT_MS = 3 * 60_000;
 const MODEL = process.env.TEMPLATE_DRAFT_MODEL ?? "sonnet";
 const MAX_EXAMPLES = 8;
 
-const RULES = `You turn a one-line description of a Claude Code workflow into a workflow template for the Agent Control dashboard.
+const RULES = `You turn a one-line description of a Claude Code workflow into a workflow template for the sia dashboard.
 - Never run commands. Answer only through the structured output.
 - A template is an ordered list of cards. Each card becomes a Claude Code session in one git worktree, top to bottom.
 - kind "work": does the job in its prompt; when it ends the run moves to the next card (or along its single outgoing route).

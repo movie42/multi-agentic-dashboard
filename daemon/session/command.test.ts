@@ -15,8 +15,8 @@ describe("commandFor", () => {
   it("gives every Claude session the daemon's render_ui tool and says when to use it", () => {
     const command = commandFor({ id: "s1", kind: "claude" }, environment);
     const config = command.args[command.args.indexOf("--mcp-config") + 1];
-    expect(JSON.parse(config ?? "")).toEqual({ mcpServers: { "agent-control": { type: "http", url: "http://127.0.0.1:3198/mcp/s1" } } });
-    expect(command.args[command.args.indexOf("--allowedTools") + 1]).toBe("mcp__agent-control");
+    expect(JSON.parse(config ?? "")).toEqual({ mcpServers: { sia: { type: "http", url: "http://127.0.0.1:3198/mcp/s1" } } });
+    expect(command.args[command.args.indexOf("--allowedTools") + 1]).toBe("mcp__sia");
     expect(command.args[command.args.indexOf("--append-system-prompt") + 1]).toContain("render_ui");
     expect(command.args[command.args.indexOf("--append-system-prompt") + 1]).toContain("start_terminal");
     expect(command.args.filter((arg) => arg === "--mcp-config")).toHaveLength(1);
@@ -64,8 +64,8 @@ describe("commandFor a conductor", () => {
   it("adds the daemon's MCP server, allows its tools, and appends the conductor role before --settings", () => {
     const command = commandFor({ id: "c1", kind: "claude", prompt: "plan it", conductor: true }, environment);
     const config = command.args[command.args.indexOf("--mcp-config") + 1];
-    expect(JSON.parse(config ?? "")).toEqual({ mcpServers: { "agent-control": { type: "http", url: "http://127.0.0.1:3198/mcp/c1" } } });
-    expect(command.args[command.args.indexOf("--allowedTools") + 1]).toBe("mcp__agent-control");
+    expect(JSON.parse(config ?? "")).toEqual({ mcpServers: { sia: { type: "http", url: "http://127.0.0.1:3198/mcp/c1" } } });
+    expect(command.args[command.args.indexOf("--allowedTools") + 1]).toBe("mcp__sia");
     expect(command.args).toContain("--append-system-prompt");
     expect(command.args.indexOf("--append-system-prompt")).toBeLessThan(command.args.indexOf("--settings"));
     expect(command.args.slice(-2)).toEqual(["--", "plan it"]);
@@ -81,7 +81,7 @@ describe("commandFor a conductor", () => {
 
   it("opens a template card with its model, effort and, for a judge card, the route tool", () => {
     const command = commandFor({ id: "j1", kind: "claude", model: "sonnet", effort: "low", judge: true }, environment);
-    expect(command.args).toEqual(expect.arrayContaining(["--model", "sonnet", "--effort", "low", "--allowedTools", "mcp__agent-control"]));
+    expect(command.args).toEqual(expect.arrayContaining(["--model", "sonnet", "--effort", "low", "--allowedTools", "mcp__sia"]));
     expect(command.args[command.args.indexOf("--mcp-config") + 1]).toContain("http://127.0.0.1:3198/mcp/j1");
   });
 });

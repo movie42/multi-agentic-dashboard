@@ -6,11 +6,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
+import { isOurApp } from "../desktop/appId.mjs";
 
 const root = process.cwd();
 const statusFile = path.join(root, "dist", "app-build.json");
-const appPath = path.join(homedir(), "Applications", "Agent Control.app");
-const PORT = Number(process.env.AGENT_CONTROL_PORT ?? 3199);
+const appPath = path.join(homedir(), "Applications", "sia.app");
+const PORT = Number(process.env.SIA_PORT ?? process.env.AGENT_CONTROL_PORT ?? 3199);
 const RELAUNCH_TIMEOUT_MS = 90_000;
 
 const startedAt = Date.now();
@@ -50,7 +51,7 @@ function runningCommit() {
       response.on("end", () => {
         try {
           const parsed = JSON.parse(body);
-          resolve(parsed.app === "agent-control" ? (parsed.commit ?? null) : null);
+          resolve(isOurApp(parsed.app) ? (parsed.commit ?? null) : null);
         } catch {
           resolve(null);
         }
@@ -83,4 +84,4 @@ if (!seen) fail("relaunching", `the app did not answer on port ${PORT} within ${
 if (commit !== null && seen !== commit) fail("relaunching", `the app came back on ${seen.slice(0, 7)}, not the build ${commit.slice(0, 7)}`);
 
 record({ phase: "relaunching", result: "done", finishedAt: Date.now() });
-console.log(`[apply-app] Agent Control is running ${commit ? commit.slice(0, 7) : "the new build"}`);
+console.log(`[apply-app] sia is running ${commit ? commit.slice(0, 7) : "the new build"}`);
