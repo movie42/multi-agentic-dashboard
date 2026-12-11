@@ -72,6 +72,10 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
   const { leftRef, rightRef } = useHeadWidth(HEAD_SPARE, onMeasureHead);
   const current = steps?.findIndex((step) => step.status === "now" || step.status === "ask") ?? -1;
   const pr = worktree.pullRequest.kind === "found" ? worktree.pullRequest : null;
+  const { jira } = worktree;
+  const jiraStatus = jira.kind === "found" ? jira.status : jira.kind === "unknown" ? "Jira 조회 실패" : null;
+  const jiraText = jira.kind !== "not-applicable" && jiraStatus ? (jira.key === worktree.name ? jiraStatus : `${jira.key} · ${jiraStatus}`) : null;
+  const jiraUrl = jira.kind !== "not-applicable" ? jira.url : null;
   const flowDocs = flowDocsOf(worktree.flowTasks[0]);
   // Many frames share the canvas, so they check less often than the worktree panel does.
   const changeCount = useUncommittedCount(worktree.path, 10_000);
@@ -114,6 +118,19 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
               {worktree.isMain ? "MAIN" : "WORKTREE"}
             </button>
             <span className="font-bold whitespace-nowrap">{worktree.name}</span>
+            {jiraText &&
+              (jiraUrl ? (
+                <button
+                  type="button"
+                  onClick={() => window.open(jiraUrl, "_blank", "noopener")}
+                  title="Jira 이슈를 브라우저로 열기"
+                  className="shrink-0 whitespace-nowrap text-canvas-worktree-soft underline decoration-faint underline-offset-[3px] hover:decoration-current"
+                >
+                  {jiraText}
+                </button>
+              ) : (
+                <span className="shrink-0 whitespace-nowrap text-canvas-worktree-soft">{jiraText}</span>
+              ))}
             {flowDocs.length > 0 ? (
               <button
                 type="button"
