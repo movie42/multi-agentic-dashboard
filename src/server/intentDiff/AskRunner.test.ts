@@ -121,4 +121,34 @@ describe("AskRunner", () => {
     expect(prepared.thread).toMatchObject({ target: { kind: "writer", sessionId: "writer" }, cwd: "/w/sub" });
     expect(prepared.args).toEqual(expect.arrayContaining(["--resume", "writer", "--fork-session"]));
   });
+
+  it("sends every piece of code attached to a question and keeps them on the turn", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const first = await runner.prepareNewThread(input);
+    expect(first.thread.turns[0]?.anchors).toEqual([input.anchor]);
+    const other = { anchor: { kind: "lines" as const, file: "src/other.ts", startLine: 7, endLine: 9 }, context: { label: "src/other.ts", planItem: null, intents: [], diff: " const other = 1;" } };
+    const third = { anchor: { kind: "lines" as const, file: "src/third.ts", startLine: 2, endLine: 2 }, context: { label: "src/third.ts", planItem: null, intents: [], diff: " const third = 3;" } };
+    const attached = runner.prepareFollowUp(first.thread, "둘이 어떻게 이어져?", [other, third]);
+    expect(attached.thread.turns.at(-1)).toMatchObject({ question: "둘이 어떻게 이어져?", anchors: [other.anchor, third.anchor] });
+    const prompt = attached.args[attached.args.indexOf("-p") + 1];
+    expect(prompt).toContain("src/other.ts:7-9");
+    expect(prompt).toContain("const other = 1;");
+    expect(prompt).toContain("src/third.ts:2");
+    expect(prompt).toContain("const third = 3;");
+    expect(prompt).toContain("질문: 둘이 어떻게 이어져?");
+    const plain = runner.prepareFollowUp(first.thread, "그럼?");
+    expect(plain.args[plain.args.indexOf("-p") + 1]).toBe("그럼?");
+    expect(plain.thread.turns.at(-1)?.anchors).toEqual([]);
+  });
+
+  it("starts a conversation about several pieces of code at once", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const extra = { anchor: { kind: "lines" as const, file: "src/b.ts", startLine: 4, endLine: 6 }, context: { label: "src/b.ts", planItem: null, intents: [], diff: " const b = 2;" } };
+    const prepared = await runner.prepareNewThread({ ...input, extra: [extra] });
+    expect(prepared.thread.anchor).toEqual(input.anchor);
+    expect(prepared.thread.turns[0]?.anchors).toEqual([input.anchor, extra.anchor]);
+    const prompt = prepared.args[prepared.args.indexOf("-p") + 1];
+    expect(prompt).toContain("src/b.ts:4-6");
+    expect(prompt).toContain("const b = 2;");
+  });
 });

@@ -13,6 +13,11 @@
 # testing
 /coverage
 
+# next.js leftovers (removed in 1.0.0; old worktrees may still build)
+/.next/
+/out/
+next-env.d.ts
+
 # production
 /build
 

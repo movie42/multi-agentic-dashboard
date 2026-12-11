@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiffEditorTab } from "./DiffEditorTab";
 
@@ -23,7 +23,7 @@ describe("DiffEditorTab", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
-        <DiffEditorTab tabId="diff:/repo/src/a.ts" file={FILE} root="/repo" active />
+        <DiffEditorTab tabId="diff:/repo/src/a.ts" file={FILE} root="/repo" active onSelectLines={vi.fn()} />
       </QueryClientProvider>,
     );
     await waitFor(() => expect(container.querySelectorAll(".cm-mergeView .cm-content")).toHaveLength(2));
@@ -40,5 +40,32 @@ describe("DiffEditorTab", () => {
         expect.objectContaining({ body: JSON.stringify({ path: FILE, content: "// edited\nconst a = 1;\n", mtimeMs: 1 }) }),
       ),
     );
+  });
+
+  it("shows only the changed parts until the whole file is asked for", async () => {
+    localStorage.clear();
+    const head = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`).join("\n") + "\n";
+    const working = head.replace("line 2\n", "line two\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/git-graph/working/base")) return Response.json({ ok: true, content: head });
+        if (url.startsWith("/api/files/stat")) return Response.json({ ok: true, stat: { path: FILE, mtimeMs: 1 } });
+        if (url.startsWith("/api/files/read")) {
+          return Response.json({ ok: true, path: FILE, size: working.length, mtimeMs: 1, content: { kind: "text", source: working, lines: [], language: "ts" } });
+        }
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DiffEditorTab tabId="diff:/repo/src/a.ts" file={FILE} root="/repo" active onSelectLines={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.querySelectorAll(".cm-content")[1]?.textContent).toContain("line two"));
+    await waitFor(() => expect(container.querySelector(".cm-collapsedLines")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "전체 파일" }));
+    await waitFor(() => expect(container.querySelector(".cm-collapsedLines")).toBeNull());
   });
 });

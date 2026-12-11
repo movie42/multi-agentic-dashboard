@@ -1,5 +1,6 @@
 "use client";
 
+import type { LineSelection } from "../lib/lineSelection";
 import { gotoLine } from "@codemirror/search";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -16,11 +17,13 @@ interface CodeEditorProps {
   /** A line to put the cursor on, from a content search hit. */
   line?: number | null;
   onDirtyChange?: (dirty: boolean) => void;
+  /** The lines under the selection; null for a bare cursor. */
+  onSelectLines?: (selection: LineSelection | null) => void;
 }
 
 /** One file in an editable CodeMirror view; ⌘S saves it, refusing when the disk changed since it was read. */
-export function CodeEditor({ file, root, disk, line = null, onDirtyChange }: CodeEditorProps) {
-  const editing = useBufferedEditor({ file, root, disk, onDirtyChange });
+export function CodeEditor({ file, root, disk, line = null, onDirtyChange, onSelectLines }: CodeEditorProps) {
+  const editing = useBufferedEditor({ file, root, disk, onDirtyChange, onSelectLines });
   const { viewRef, textRef, extensionsRef } = editing;
   const hostRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef(new Compartment());

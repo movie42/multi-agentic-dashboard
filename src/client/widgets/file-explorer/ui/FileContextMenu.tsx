@@ -19,6 +19,8 @@ interface FileContextMenuProps {
   onNewDir: () => void;
   onRename: () => void;
   onRemove: () => void;
+  /** Asks the agent panel about the whole file. */
+  onAsk: () => void;
   onClose: () => void;
 }
 
@@ -26,7 +28,7 @@ function sessionTitle(agent: AgentCard): string {
   return agent.session?.title ?? agent.title ?? agent.prompt?.split("\n")[0] ?? "제목 없음";
 }
 
-export function FileContextMenu({ at, path, isDir, root, agents, changed, onOpenDiff, onNewFile, onNewDir, onRename, onRemove, onClose }: FileContextMenuProps) {
+export function FileContextMenu({ at, path, isDir, root, agents, changed, onOpenDiff, onNewFile, onNewDir, onRename, onRemove, onAsk, onClose }: FileContextMenuProps) {
   const showToast = useToastStore((state) => state.show);
   const relative = relativeTo(root, path);
   const mention = `@${relative}${isDir ? "/" : ""}`;
@@ -67,6 +69,14 @@ export function FileContextMenu({ at, path, isDir, root, agents, changed, onOpen
         <>
           <MenuItem onSelect={() => run(onOpenDiff)} description="HEAD와 지금 파일을 나란히 봐요">
             변경 보기
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
+      {!isDir && (
+        <>
+          <MenuItem onSelect={() => run(onAsk)} description="오른쪽 패널에서 이 파일을 물어요">
+            에이전트에게 묻기
           </MenuItem>
           <MenuSeparator />
         </>

@@ -145,10 +145,55 @@ function openHandler({ url }) {
   return { action: "deny" };
 }
 
+// The page claims each shortcut by cancelling its event: an open document reloads instead of the
+// board, an open panel or tab closes instead of the window. Unclaimed, the window reloads or closes.
+function claimPageShortcuts(contents) {
+  contents.on("before-input-event", (event, input) => {
+    const shortcut = pageShortcutOf(input);
+    if (!shortcut) return;
+    event.preventDefault();
+    if (shortcut === "reload") {
+      contents
+        .executeJavaScript(
+          'if (window.dispatchEvent(new Event("agent-control:reload", { cancelable: true }))) location.reload();',
+        )
+        .catch((error) => console.warn("[sia] reload", error));
+    } else if (shortcut === "close") {
+      contents
+        .executeJavaScript('window.dispatchEvent(new Event("agent-control:close", { cancelable: true }))')
+        .catch((error) => {
+          console.warn("[sia] close", error);
+          return true;
+        })
+        .then((unclaimed) => {
+          const window = BrowserWindow.fromWebContents(contents);
+          if (unclaimed && window && !window.isDestroyed()) window.close();
+        });
+    }
+  });
+}
+
 // Windows opened from the board get the same rules, so links inside a detached doc window still
-// leave for the default browser instead of spawning bare Electron windows.
+// leave for the default browser instead of spawning bare Electron windows, and ⌘W in a detached
+// window closes its tab or panel before the window itself.
 function guardContents(contents) {
   contents.setWindowOpenHandler(openHandler);
+  claimPageShortcuts(contents);
+  // A page with unsaved edits cancels beforeunload. A browser asks the person then; Electron would
+  // just cancel the close, so the window's close button would do nothing.
+  contents.on("will-prevent-unload", (event) => {
+    const window = BrowserWindow.fromWebContents(contents);
+    const options = {
+      type: "warning",
+      buttons: ["닫기", "취소"],
+      defaultId: 1,
+      cancelId: 1,
+      message: "저장하지 않은 변경이 있어요.",
+      detail: "닫으면 저장하지 않은 변경이 사라져요.",
+    };
+    const choice = window ? dialog.showMessageBoxSync(window, options) : dialog.showMessageBoxSync(options);
+    if (choice === 0) event.preventDefault();
+  });
   contents.on("will-navigate", (event, url) => {
     if (!isInternal(url)) {
       event.preventDefault();
@@ -170,31 +215,6 @@ function createWindow() {
     webPreferences: { preload: path.join(import.meta.dirname, "preload.cjs") },
   });
   guardContents(mainWindow.webContents);
-  // The page claims each shortcut by cancelling its event: an open document reloads instead of the
-  // board, an open panel closes instead of the window. Unclaimed, the menu's default runs.
-  mainWindow.webContents.on("before-input-event", (event, input) => {
-    const shortcut = pageShortcutOf(input);
-    if (!shortcut) return;
-    event.preventDefault();
-    if (shortcut === "reload") {
-      mainWindow.webContents
-        .executeJavaScript(
-          'if (window.dispatchEvent(new Event("agent-control:reload", { cancelable: true }))) location.reload();',
-        )
-        .catch((error) => console.warn("[sia] reload", error));
-    } else if (shortcut === "close") {
-      const closing = mainWindow;
-      closing.webContents
-        .executeJavaScript('window.dispatchEvent(new Event("agent-control:close", { cancelable: true }))')
-        .catch((error) => {
-          console.warn("[sia] close", error);
-          return true;
-        })
-        .then((unclaimed) => {
-          if (unclaimed && !closing.isDestroyed()) closing.close();
-        });
-    }
-  });
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("page-title-updated", (_event, title) => {
     const count = title.match(/^\((\d+)\)/)?.[1];

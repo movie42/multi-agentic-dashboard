@@ -25,6 +25,7 @@ function renderTree(overrides: Partial<React.ComponentProps<typeof FileTree>> = 
     onStage: vi.fn(),
     onCommitEdit: vi.fn(async () => true),
     onRemove: vi.fn(),
+    onAskFile: vi.fn(),
     ...overrides,
   };
   render(
@@ -57,5 +58,14 @@ describe("FileTree in '변경만'", () => {
   it("says so when nothing is uncommitted", () => {
     renderTree({ git: gitDecorations("/r", []), changedPaths: [] });
     expect(screen.getByText("커밋 안 한 변경이 없어요")).toBeTruthy();
+  });
+});
+
+describe("FileTree menu", () => {
+  it("asks the agent about a whole file from its right-click menu", () => {
+    const props = renderTree();
+    fireEvent.contextMenu(screen.getByRole("treeitem", { name: /notes\.md/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /에이전트에게 묻기/ }));
+    expect(props.onAskFile).toHaveBeenCalledWith("/r/notes.md");
   });
 });

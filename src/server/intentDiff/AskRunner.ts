@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { z } from "zod";
-import type { AskAnchor, AskConclusion, AskContext, AskEvent, AskThread, AskTurn } from "@/common/intentDiff/types";
+import type { AskAnchor, AskAttachment, AskConclusion, AskContext, AskEvent, AskThread, AskTurn } from "@/common/intentDiff/types";
 import type { AskStore } from "./AskStore";
 import { isMissing, parseJson, type Warn } from "./report";
 
@@ -51,6 +51,8 @@ export interface NewThreadInput {
   writerSessionId: string | null;
   chosenFresh: boolean;
   question: string;
+  /** More code sent with the first question, from other files. */
+  extra?: AskAttachment[];
 }
 
 export interface PreparedAsk {
@@ -83,20 +85,37 @@ function anchorText(anchor: AskAnchor): string {
     : `${anchor.file}:${anchor.startLine}-${anchor.endLine}`;
 }
 
-export function firstPrompt(anchor: AskAnchor, context: AskContext, question: string): string {
+function codeLines(anchor: AskAnchor, context: AskContext): (string | null)[] {
   const diff = context.diff.length > MAX_DIFF ? `${context.diff.slice(0, MAX_DIFF)}\n… (잘림)` : context.diff;
   return [
-    "diff 화면에서 코드를 리뷰하는 사람이 아래 코드에 대해 묻습니다.",
-    "파일은 고치지 말고, 코드를 읽고 확인한 내용으로 답해 주세요. 이 코드를 쓴 세션이라면 그때의 의도와 이유를 함께 설명해 주세요.",
-    "",
     `위치: \`${anchorText(anchor)}\` (${context.label})`,
     context.planItem ? `계획 항목: ${context.planItem.id} ${context.planItem.title}` : null,
     context.intents.length > 0 ? `의도 기록: ${context.intents.join(" / ")}` : null,
     "",
-    "바뀐 줄:",
+    "코드:",
     "```diff",
     diff,
     "```",
+  ];
+}
+
+function attachmentLines(attachments: AskAttachment[]): (string | null)[] {
+  return attachments.flatMap(({ anchor, context }, index) => [...(index > 0 ? [""] : []), ...codeLines(anchor, context)]);
+}
+
+/** A follow-up that brings other code into the same conversation, as the reader moves between files. */
+export function attachedPrompt(attachments: AskAttachment[], question: string): string {
+  return ["이번 질문에는 아래 코드가 붙어 있어요. 파일은 고치지 마세요.", "", ...attachmentLines(attachments), "", `질문: ${question}`]
+    .filter((line) => line !== null)
+    .join("\n");
+}
+
+export function firstPrompt(attachments: AskAttachment[], question: string): string {
+  return [
+    "편집기에서 코드를 읽는 사람이 아래 코드에 대해 묻습니다.",
+    "파일은 고치지 말고, 코드를 읽고 확인한 내용으로 답해 주세요. 이 코드를 쓴 세션이라면 그때의 의도와 이유를 함께 설명해 주세요.",
+    "",
+    ...attachmentLines(attachments),
     "",
     `질문: ${question}`,
   ]
@@ -208,6 +227,7 @@ export class AskRunner {
     const writerCwd = input.writerSessionId ? await this.sessionCwd(input.writerSessionId) : null;
     const writer = input.writerSessionId && writerCwd ? input.writerSessionId : null;
     const now = this.now();
+    const attachments = [{ anchor: input.anchor, context: input.context }, ...(input.extra ?? [])];
     const thread: AskThread = {
       id: this.newId(),
       worktreePath: input.worktreePath,
@@ -218,21 +238,22 @@ export class AskRunner {
         : { kind: "fresh", reason: input.chosenFresh ? "chosen" : input.writerSessionId ? "writer-gone" : "no-writer" },
       sessionId: this.newId(),
       cwd: writerCwd ?? input.worktreePath,
-      turns: [{ question: input.question, answer: null, error: null, askedAt: now, answeredAt: null }],
+      turns: [{ question: input.question, anchors: attachments.map((item) => item.anchor), answer: null, error: null, askedAt: now, answeredAt: null }],
       createdAt: now,
       updatedAt: now,
     };
-    const prompt = firstPrompt(input.anchor, input.context, input.question);
+    const prompt = firstPrompt(attachments, input.question);
     const resume = writer ? ["--resume", writer, "--fork-session"] : [];
     return { thread, args: ["-p", prompt, ...resume, "--session-id", thread.sessionId, ...COMMON_ARGS] };
   }
 
-  prepareFollowUp(thread: AskThread, question: string): PreparedAsk {
+  prepareFollowUp(thread: AskThread, question: string, attachments: AskAttachment[] = []): PreparedAsk {
     const now = this.now();
-    const turn: AskTurn = { question, answer: null, error: null, askedAt: now, answeredAt: null };
+    const turn: AskTurn = { question, anchors: attachments.map((item) => item.anchor), answer: null, error: null, askedAt: now, answeredAt: null };
+    const prompt = attachments.length > 0 ? attachedPrompt(attachments, question) : question;
     return {
       thread: { ...thread, turns: [...thread.turns, turn], updatedAt: now },
-      args: ["-p", question, "--resume", thread.sessionId, ...COMMON_ARGS],
+      args: ["-p", prompt, "--resume", thread.sessionId, ...COMMON_ARGS],
     };
   }
 

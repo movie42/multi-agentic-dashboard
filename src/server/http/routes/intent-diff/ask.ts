@@ -1,5 +1,5 @@
 import { services } from "@/server/container";
-import type { AskAnchor, AskContext, AskEvent, AskThreadsResponse } from "@/common/intentDiff/types";
+import type { AskAnchor, AskAttachment, AskContext, AskEvent, AskThreadsResponse } from "@/common/intentDiff/types";
 
 const MAX_QUESTION = 8000;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -25,6 +25,18 @@ function isContext(value: unknown): value is AskContext {
   return item === null || (isRecord(item) && typeof item.id === "string" && typeof item.title === "string");
 }
 
+const MAX_ATTACHMENTS = 20;
+
+/** The code sent with a question: the attachments list, or the single anchor the inline boxes send; null when malformed. */
+function attachmentsOf(body: Record<string, unknown>): AskAttachment[] | null {
+  if (Array.isArray(body.attachments)) {
+    const items = body.attachments.filter((item): item is AskAttachment => isRecord(item) && isAnchor(item.anchor) && isContext(item.context));
+    return items.length === body.attachments.length && items.length <= MAX_ATTACHMENTS ? items : null;
+  }
+  if (body.anchor === undefined && body.context === undefined) return [];
+  return isAnchor(body.anchor) && isContext(body.context) ? [{ anchor: body.anchor, context: body.context }] : null;
+}
+
 function badRequest(error: string): Response {
   return Response.json({ ok: false, error }, { status: 400 });
 }
@@ -42,18 +54,22 @@ export async function GET(request: Request) {
 }
 
 async function prepare(body: Record<string, unknown>, worktreePath: string, question: string) {
+  const attachments = attachmentsOf(body);
+  if (!attachments) return badRequest("고른 줄 정보가 올바르지 않아요");
   if (typeof body.threadId === "string") {
     const thread = await services().askStore.get(body.threadId);
     if (!thread || thread.worktreePath !== worktreePath) return badRequest("대화를 찾지 못했어요");
-    return services().askRunner.prepareFollowUp(thread, question);
+    return services().askRunner.prepareFollowUp(thread, question, attachments);
   }
-  if (!isAnchor(body.anchor) || !isContext(body.context)) return badRequest("고른 줄 정보가 올바르지 않아요");
+  const [first, ...extra] = attachments;
+  if (!first) return badRequest("붙인 코드가 없어요");
   const writer = typeof body.writerSessionId === "string" && SESSION_ID.test(body.writerSessionId) ? body.writerSessionId : null;
   const fresh = body.fresh === true;
   return await services().askRunner.prepareNewThread({
     worktreePath,
-    anchor: body.anchor,
-    context: body.context,
+    anchor: first.anchor,
+    context: first.context,
+    extra,
     writerSessionId: fresh ? null : writer,
     chosenFresh: fresh,
     question,

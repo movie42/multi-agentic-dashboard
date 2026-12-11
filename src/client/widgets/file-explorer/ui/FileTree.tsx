@@ -31,6 +31,7 @@ interface FileTreeProps {
   /** Applies a create or rename typed in the tree; resolves false to keep the input open. */
   onCommitEdit: (edit: TreeEdit, name: string) => Promise<boolean>;
   onRemove: (path: string, isDir: boolean) => void;
+  onAskFile: (path: string) => void;
 }
 
 interface MenuTarget {
@@ -178,6 +179,7 @@ export function FileTree(props: FileTreeProps) {
           onNewDir={() => startEdit({ kind: "new-dir", parent: menu.isDir ? menu.path : parentOf(menu.path) })}
           onRename={() => startEdit({ kind: "rename", path: menu.path })}
           onRemove={() => onRemove(menu.path, menu.isDir)}
+          onAsk={() => props.onAskFile(menu.path)}
           onClose={() => setMenu(null)}
         />
       )}

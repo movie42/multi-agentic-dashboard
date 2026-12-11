@@ -5,6 +5,7 @@ import type { AskAnchor, AskContext, AskThread } from "@/common/intentDiff/types
 import { postAction } from "@/client/shared/api/actions";
 import { useToastStore } from "@/client/shared/model/toastStore";
 import { AskBoardContext, type AskBoard } from "../model/useAskBoard";
+import { AskPanelContext } from "../model/askPanel";
 import { AskDraft, ThreadView } from "./AskThread";
 
 vi.mock("@/client/shared/api/actions", () => ({ postAction: vi.fn() }));
@@ -116,5 +117,34 @@ describe("ThreadView", () => {
     await userEvent.click(screen.getByRole("button", { name: "터미널에서 이어 가기" }));
     expect(await screen.findByText("터미널을 열 수 없어요")).toBeTruthy();
     expect(useToastStore.getState().toasts).toMatchObject([{ tone: "error", message: "터미널을 열 수 없어요" }]);
+  });
+});
+
+describe("with the window's agent panel", () => {
+  it("hands a new question's lines to the panel instead of asking under them", () => {
+    const pick = vi.fn();
+    render(
+      <AskBoardContext value={boardWith(vi.fn())}>
+        <AskPanelContext value={{ pick, focus: vi.fn() }}>
+          <AskDraft anchor={anchor} context={context} onClose={() => {}} />
+        </AskPanelContext>
+      </AskBoardContext>,
+    );
+    expect(pick).toHaveBeenCalledWith({ anchor, context });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("shows a saved thread as a link that opens it in the panel", async () => {
+    const focus = vi.fn();
+    render(
+      <AskBoardContext value={boardWith(vi.fn())}>
+        <AskPanelContext value={{ pick: vi.fn(), focus }}>
+          <ThreadView thread={thread} />
+        </AskPanelContext>
+      </AskBoardContext>,
+    );
+    expect(screen.queryByText("이유")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /질문 1/ }));
+    expect(focus).toHaveBeenCalledWith("t-1");
   });
 });

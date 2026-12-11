@@ -10,6 +10,9 @@ const execFileAsync = promisify(execFile);
 const ROOT_CANDIDATES = ["origin/develop", "develop", "origin/main", "main", "origin/master", "master"];
 const UNTRACKED_LIMIT_BYTES = 256 * 1024;
 const MAX_BUFFER = 64 * 1024 * 1024;
+/** Past this many changed files the diff, highlighting and attribution stop finishing in time; usually build output that escaped .gitignore. */
+const MAX_DIFF_FILES = 1000;
+const COUNT = new Intl.NumberFormat("ko-KR");
 
 export async function git(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync("git", ["-C", cwd, ...args], {
@@ -199,10 +202,7 @@ function looksBinary(buffer: Buffer): boolean {
   return buffer.subarray(0, 8000).includes(0);
 }
 
-async function untrackedFiles(top: string): Promise<FileDiff[]> {
-  const listed = await tryGit(top, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  if (!listed) return [];
-  const names = listed.split("\0").filter(Boolean);
+async function untrackedFiles(top: string, names: string[]): Promise<FileDiff[]> {
   const diffs = await Promise.all(
     names.map(async (file): Promise<FileDiff | null> => {
       const full = path.join(top, file);
@@ -234,12 +234,34 @@ async function untrackedFiles(top: string): Promise<FileDiff[]> {
   return diffs.filter((diff): diff is FileDiff => diff !== null);
 }
 
-export async function loadFileDiffs(range: DiffRange): Promise<FileDiff[]> {
-  const args = ["diff", "-M", "--no-color", "--no-ext-diff", "-U3", range.base];
-  if (range.head) args.push(range.head);
-  const tracked = parseUnifiedDiff(await git(range.worktreePath, args));
+function tooManyFiles(paths: string[], limit: number): Error {
+  const byFolder = new Map<string, number>();
+  for (const file of paths) {
+    const folder = file.split("/")[0] ?? file;
+    byFolder.set(folder, (byFolder.get(folder) ?? 0) + 1);
+  }
+  const top = [...byFolder]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 3)
+    .map(([folder, count]) => `${folder} ${COUNT.format(count)}개`)
+    .join(", ");
+  return new Error(
+    `변경된 파일이 ${COUNT.format(paths.length)}개라 diff를 불러오지 않았어요 (한도 ${COUNT.format(limit)}개). 파일이 많은 곳: ${top}. 빌드 결과물이면 .gitignore에 넣어 주세요.`,
+  );
+}
+
+export async function loadFileDiffs(range: DiffRange, maxFiles = MAX_DIFF_FILES): Promise<FileDiff[]> {
+  const revs = range.head ? [range.base, range.head] : [range.base];
+  const [changed, untracked] = await Promise.all([
+    git(range.worktreePath, ["diff", "-M", "--name-only", "-z", ...revs]),
+    range.head ? Promise.resolve("") : tryGit(range.worktreePath, ["ls-files", "--others", "--exclude-standard", "-z"]),
+  ]);
+  const untrackedNames = (untracked ?? "").split("\0").filter(Boolean);
+  const paths = [...changed.split("\0").filter(Boolean), ...untrackedNames];
+  if (paths.length > maxFiles) throw tooManyFiles(paths, maxFiles);
+  const tracked = parseUnifiedDiff(await git(range.worktreePath, ["diff", "-M", "--no-color", "--no-ext-diff", "-U3", ...revs]));
   if (range.head) return tracked;
-  return [...tracked, ...(await untrackedFiles(range.worktreePath))];
+  return [...tracked, ...(await untrackedFiles(range.worktreePath, untrackedNames))];
 }
 
 /**

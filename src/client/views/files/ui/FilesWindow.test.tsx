@@ -1,19 +1,62 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import type { IntentDiffQuery } from "@/client/entities/intent-diff";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useExplorerTabs } from "@/client/features/browse-files";
+import type { WorkingFile } from "@/common/gitGraph/types";
+import { CLOSE_EVENT } from "@/client/shared/lib/closeLayers";
 import { FilesWindow } from "./FilesWindow";
 
 vi.mock("@/client/widgets/git-graph", () => ({
   GitGraphView: ({ worktreePath }: { worktreePath: string }) => <p data-testid="graph">{`graph=${worktreePath}`}</p>,
 }));
 
-vi.mock("@/client/widgets/intent-diff", () => ({
-  IntentDiffView: ({ query }: { query: IntentDiffQuery }) => <p data-testid="reading">{`base=${query.base ?? "branch-root"}`}</p>,
+vi.mock("@/client/widgets/intent-diff", async () => {
+  const { AskBoardContext } = await import("@/client/features/ask-about-diff");
+  const board = { threads: [], live: {}, ask: async () => {}, conclude: async () => {}, reload: () => {}, writerOf: () => null };
+  return {
+  ChangesReading: ({ children, initialRange }: { children: React.ReactNode; initialRange: string }) => (
+    <AskBoardContext value={board}>
+      <div data-testid="reading" data-range={initialRange}>
+        {children}
+      </div>
+    </AskBoardContext>
+  ),
+  ChangesSidebar: ({ classic, onOpenDiff, onOpenItem }: { classic: React.ReactNode; onOpenDiff: (file: string) => void; onOpenItem: (key: string, title: string) => void }) => (
+    <div>
+      <button type="button" onClick={() => onOpenDiff("src/a.ts")}>
+        side-diff
+      </button>
+      <button type="button" onClick={() => onOpenDiff("src/b.ts")}>
+        side-diff-b
+      </button>
+      <button type="button" onClick={() => onOpenItem("item:P1-1", "P1-1 목록 계산")}>
+        side-item
+      </button>
+      {classic}
+    </div>
+  ),
+  ReadingItem: ({ itemKey }: { itemKey: string }) => <p data-testid="item">{itemKey}</p>,
+  };
+});
+
+vi.mock("@/client/widgets/file-explorer/ui/DiffEditorTab", () => ({
+  DiffEditorTab: ({ file, onSelectLines }: { file: string; onSelectLines?: (selection: { startLine: number; endLine: number; text: string }) => void }) => (
+    <div>
+      <p data-testid="diff">{`diff=${file}`}</p>
+      <button type="button" onClick={() => onSelectLines?.({ startLine: 2, endLine: 3, text: "const b = 2;\nconst c = 3;" })}>
+        drag-lines
+      </button>
+    </div>
+  ),
 }));
 
-function renderWindow(range: "working" | "branch", view: "files" | "changes" = "changes") {
-  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+function renderWindow(view: "files" | "changes" | "graph", range: "working" | "branch" = "working", files: WorkingFile[] = []) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      url.startsWith("/api/git-graph/working?") ? Promise.resolve(Response.json({ ok: true, tree: { headSha: null, files } })) : new Promise(() => {}),
+    ),
+  );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <FilesWindow worktreePath="/r" view={view} range={range} />
@@ -21,27 +64,118 @@ function renderWindow(range: "working" | "branch", view: "files" | "changes" = "
   );
 }
 
-describe("FilesWindow '변경' side", () => {
-  it("reads 커밋 안 한 변경 against HEAD", () => {
-    renderWindow("working");
-    expect(screen.getByTestId("reading").textContent).toBe("base=HEAD");
+beforeEach(() => {
+  useExplorerTabs.setState({ tabs: [], active: null });
+});
+
+describe("FilesWindow activity bar", () => {
+  it("opens without a git graph tab", () => {
+    renderWindow("files");
+    expect(screen.queryByRole("tab", { name: /깃 그래프/ })).toBeNull();
+    expect(screen.queryByTestId("graph")).toBeNull();
   });
 
-  it("redraws '변경 읽기' for the range picked: 브랜치 전체 reads from where the branch left its root", () => {
-    renderWindow("working");
-    fireEvent.click(screen.getByRole("button", { name: "브랜치 전체" }));
-    expect(screen.getByTestId("reading").textContent).toBe("base=branch-root");
-    fireEvent.click(screen.getByRole("button", { name: "커밋 안 한 변경" }));
-    expect(screen.getByTestId("reading").textContent).toBe("base=HEAD");
+  it("shows the git graph from its icon, and the 파일 icon brings the tabs back", () => {
+    renderWindow("files");
+    fireEvent.click(screen.getByRole("button", { name: "깃 그래프" }));
+    expect(screen.getByTestId("graph").textContent).toBe("graph=/r");
+    fireEvent.click(screen.getByRole("button", { name: "파일" }));
+    expect(screen.queryByTestId("graph")).toBeNull();
+    expect(screen.getByRole("tablist")).toBeTruthy();
+  });
+
+  it("opens on the git graph for view=graph", () => {
+    renderWindow("graph");
+    expect(screen.getByTestId("graph").textContent).toBe("graph=/r");
   });
 });
 
-describe("FilesWindow '파일' side", () => {
-  it("opens on the worktree's git graph as a tab that cannot be closed", () => {
-    renderWindow("working", "files");
-    const tab = screen.getByRole("tab", { name: /깃 그래프/ });
-    expect(tab.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByTestId("graph").textContent).toBe("graph=/r");
-    expect(screen.queryByRole("button", { name: "깃 그래프 닫기" })).toBeNull();
+describe("FilesWindow '변경' view", () => {
+  it("shows the changes in the sidebar without opening a tab", () => {
+    renderWindow("changes");
+    expect(screen.getByRole("button", { name: "side-diff" })).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+  });
+
+  it("opens a file's diff from the sidebar in a tab and keeps the sidebar", () => {
+    renderWindow("changes");
+    fireEvent.click(screen.getByRole("button", { name: "side-diff" }));
+    expect(screen.getByRole("tab", { name: /a\.ts/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("diff").textContent).toBe("diff=/r/src/a.ts");
+    expect(screen.getByRole("button", { name: "side-diff" })).toBeTruthy();
+  });
+
+  it("opens a plan item's reading in a tab titled with the item", () => {
+    renderWindow("changes");
+    fireEvent.click(screen.getByRole("button", { name: "side-item" }));
+    expect(screen.getByRole("tab", { name: /P1-1 목록 계산/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("item").textContent).toBe("item:P1-1");
+  });
+
+  it("hands the range in the address to the reading", () => {
+    renderWindow("changes", "branch");
+    expect(screen.getByTestId("reading").getAttribute("data-range")).toBe("branch");
+  });
+});
+
+describe("FilesWindow ⌘W", () => {
+  const pressClose = () => {
+    const event = new Event(CLOSE_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
+
+  it("closes the open tabs one at a time, then leaves the window to close", () => {
+    renderWindow("changes");
+    fireEvent.click(screen.getByRole("button", { name: "side-item" }));
+    fireEvent.click(screen.getByRole("button", { name: "side-diff" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(pressClose()).toBe(true);
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(pressClose()).toBe(true);
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+    expect(pressClose()).toBe(false);
+  });
+});
+
+describe("FilesWindow agent panel", () => {
+  it("opens and closes from the header button", () => {
+    renderWindow("files");
+    expect(screen.queryByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "에이전트" }));
+    expect(screen.getByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "에이전트 패널 닫기" }));
+    expect(screen.queryByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeNull();
+  });
+
+  it("shows the lines dragged in an editor at the top of the panel", () => {
+    renderWindow("changes");
+    fireEvent.click(screen.getByRole("button", { name: "side-diff" }));
+    fireEvent.click(screen.getByRole("button", { name: "에이전트" }));
+    fireEvent.click(screen.getByRole("button", { name: "drag-lines" }));
+    expect(screen.getByText("a.ts:2–3")).toBeTruthy();
+    expect(screen.getByText(/const c = 3;/)).toBeTruthy();
+  });
+
+  it("keeps a drag for later without opening the closed panel", () => {
+    renderWindow("changes");
+    fireEvent.click(screen.getByRole("button", { name: "side-diff" }));
+    fireEvent.click(screen.getByRole("button", { name: "drag-lines" }));
+    expect(screen.queryByText("a.ts:2–3")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "에이전트" }));
+    expect(screen.getByText("a.ts:2–3")).toBeTruthy();
+  });
+
+  it("keeps the lines dragged in two files, one card each", () => {
+    renderWindow("changes");
+    fireEvent.click(screen.getByRole("button", { name: "side-diff" }));
+    fireEvent.click(screen.getByRole("button", { name: "drag-lines" }));
+    fireEvent.click(screen.getByRole("button", { name: "side-diff-b" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "drag-lines" }).at(-1) as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "에이전트" }));
+    expect(screen.getByText("a.ts:2–3")).toBeTruthy();
+    expect(screen.getByText("b.ts:2–3")).toBeTruthy();
   });
 });

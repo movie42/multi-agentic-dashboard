@@ -9,14 +9,14 @@ import type { LineTarget } from "../model/searchIndex";
 import { FeatureMapView } from "./FeatureMapView";
 import { HunkBlock } from "./HunkBlock";
 import { FlowView, stepAnchor } from "./FlowView";
-import { HunkLookup, type HunkEntry } from "@/client/entities/intent-diff";
+import { HunkLookup, hunkLookupOf, type HunkEntry } from "@/client/entities/intent-diff";
 import { AskPlanItem } from "@/client/features/ask-about-diff";
 import { SymbolPanel } from "./SymbolPanel";
 import { AskBoardContext, useAskBoard } from "@/client/features/ask-about-diff";
 import { FixFromConclusions } from "@/client/features/fix-from-conclusions";
 import { useIntentDiff, type IntentDiffQuery } from "@/client/entities/intent-diff";
 
-const MECHANICAL_LABEL: Record<MechanicalReason, string> = {
+export const MECHANICAL_LABEL: Record<MechanicalReason, string> = {
   whitespace: "공백만",
   imports: "import 줄만",
   rename: "이름만",
@@ -66,10 +66,7 @@ interface LoadedProps {
 }
 
 function Loaded({ result, loading, onReload, fileOrder }: LoadedProps) {
-  const lookup = new Map<string, HunkEntry>();
-  for (const file of result.files) {
-    for (const hunk of file.hunks) lookup.set(hunk.id, { file, hunk, node: result.featureMap.files[file.file] ?? null });
-  }
+  const lookup = hunkLookupOf(result);
   const { range, stats } = result;
   const name = range.worktreePath.split("/").pop();
   const [storedMode, writeMode] = useStoredList("agent-control:diff-mode");
@@ -193,7 +190,7 @@ interface PlanItemBlockProps {
   flow: FlowData;
 }
 
-function PlanItemBlock({ item, flow }: PlanItemBlockProps) {
+export function PlanItemBlock({ item, flow }: PlanItemBlockProps) {
   return (
     <section id={`item-${item.id}`} className="flex scroll-mt-6 flex-col gap-4 border-t border-hair pt-5">
       <h3 className="flex flex-wrap items-baseline gap-2 text-[16px] leading-[1.45] font-semibold">
@@ -445,7 +442,7 @@ interface HunkRowProps {
   note?: string;
 }
 
-function HunkRow({ hunkId, note }: HunkRowProps) {
+export function HunkRow({ hunkId, note }: HunkRowProps) {
   const entry = use(HunkLookup).get(hunkId);
   return entry ? <HunkBlock file={entry.file} hunk={entry.hunk} precision={null} note={note} /> : null;
 }

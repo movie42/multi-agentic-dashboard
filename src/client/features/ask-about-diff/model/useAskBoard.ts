@@ -58,11 +58,12 @@ function upsert(threads: AskThread[], thread: AskThread): AskThread[] {
   return index >= 0 ? threads.map((item, at) => (at === index ? thread : item)) : [...threads, thread];
 }
 
-export function useAskBoard(worktreePath: string, result: IntentDiffResult): AskBoard {
+/** `result` is null while the diff is still loading; questions can be read before it arrives. */
+export function useAskBoard(worktreePath: string, result: IntentDiffResult | null): AskBoard {
   const [threads, setThreads] = useState<AskThread[]>([]);
   const [live, setLive] = useState<Record<string, LiveAnswer>>({});
   const [reloadKey, setReloadKey] = useState(0);
-  const spans = writerSpans(result);
+  const spans = result ? writerSpans(result) : [];
 
   useEffect(() => {
     const controller = new AbortController();
