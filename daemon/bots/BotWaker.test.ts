@@ -3,7 +3,7 @@ import { siaTemplate } from "../../src/common/bots/types.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { Orchestration } from "../orchestration/Orchestration.ts";
 import { CONTEXT_LIMIT_PERCENT } from "../../src/common/bots/thread.ts";
-import { BotWaker, ROTATE_DELAY_MS } from "./BotWaker.ts";
+import { BotWaker, ROTATE_DELAY_MS, type BotWakerDeps } from "./BotWaker.ts";
 
 const sia = siaTemplate(0);
 const user = (text: string) => JSON.stringify({ type: "user", message: { content: text } });
@@ -31,7 +31,7 @@ function session(id: string, overrides: Partial<RunnerSession> = {}): RunnerSess
   };
 }
 
-function setup(transcripts: Record<string, string> = {}) {
+function setup(transcripts: Record<string, string> = {}, extra: Partial<BotWakerDeps> = {}) {
   const sessions = new Map<string, RunnerSession>();
   const sent: Array<{ id: string; text: string }> = [];
   const launched: RunnerLaunchRequest[] = [];
@@ -62,6 +62,7 @@ function setup(transcripts: Record<string, string> = {}) {
     },
     setTimer: (work, ms) => timers.push({ work, ms }),
     copyThread: (botId) => copied.push(botId),
+    ...extra,
   });
   const set = (id: string, patch: Partial<RunnerSession>) => {
     const current = sessions.get(id);
@@ -77,6 +78,20 @@ async function awakeSia(context: ReturnType<typeof setup>): Promise<RunnerSessio
 }
 
 describe("BotWaker", () => {
+  it("records the bots folder as trusted before a sia's session starts, so Claude Code shows no trust dialog", async () => {
+    const trusted: Array<{ folder: string; launchedBefore: number }> = [];
+    const context = setup({}, { trustFolder: async (folder) => void trusted.push({ folder, launchedBefore: context.launched.length }) });
+    await context.waker.wake(sia, { prompt: "안녕", projects: [], knownProjects: [] });
+    expect(trusted).toEqual([{ folder: "/data/bots", launchedBefore: 0 }]);
+    expect(context.launched).toHaveLength(1);
+  });
+
+  it("still wakes the sia when the trust cannot be recorded", async () => {
+    const context = setup({}, { trustFolder: async () => Promise.reject(new Error("EACCES")) });
+    await context.waker.wake(sia, { prompt: "안녕", projects: [], knownProjects: [] });
+    expect(context.launched).toHaveLength(1);
+  });
+
   it("moves an idle bot into a fresh conversation that starts with the end of the last one", async () => {
     const context = setup({ s1: [user("어제 PR 정리해 줘"), assistant("세 건이에요")].join("\n") });
     const old = await awakeSia(context);

@@ -27,6 +27,7 @@ import { SessionRegistry } from "./session/SessionRegistry.ts";
 import { parseSavedSessions, restoreRequestsOf, savedSessionsOf, SESSIONS_FILE } from "./session/restore.ts";
 import { bunPtySpawner } from "./session/bunPty.ts";
 import { readShellEnv } from "./session/shellEnv.ts";
+import { claudeConfigFile, trustFolder } from "./session/workspaceTrust.ts";
 
 const port = Number(process.env.RUNNER_PORT ?? RUNNER_PORT);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -133,6 +134,12 @@ const zshIntegration = await writeZshIntegration(zshIntegrationDir).then(
 
 const spawnPty = bunPtySpawner();
 
+/** Sessions get `sessionEnv()`, so its CLAUDE_CONFIG_DIR decides which config Claude Code reads trust from. */
+async function trustForSessions(folder: string): Promise<void> {
+  const result = await trustFolder(claudeConfigFile(sessionEnv(), homedir()), folder);
+  if (result !== "already") console.log("[runner] workspace trust", folder, result);
+}
+
 const registry = new SessionRegistry({
   spawn: spawnPty,
   commandFor: (request) => commandFor(request, { claude: command, shell, baseUrl, statusLine, attachmentDirs, zshIntegration }),
@@ -219,6 +226,7 @@ const runner = createRunnerServer({
   botsFolder,
   threads: new BotThreads({ openDb: () => BotDb.open(botsDbFile), botsFolder }),
   askRun: claudeAskRun(command, sessionEnv()),
+  trustFolder: trustForSessions,
   todos: new TodoClient({ origins: process.env.AGENT_CONTROL_APP_ORIGINS?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
 });
@@ -264,6 +272,8 @@ runner.server.on("error", (error) => {
 });
 
 const saved = parseSavedSessions(await readSaved(sessionsFile, "sessions"));
+// Restored sias resume in their homes before any wake runs.
+await trustForSessions(botsFolder).catch((error: unknown) => console.warn("[runner] could not record the bots folder as trusted", error));
 
 runner.server.listen(port, "127.0.0.1", () => {
   console.log(`[runner] listening on ${baseUrl} (claude: ${command})`);
