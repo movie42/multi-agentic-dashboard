@@ -144,6 +144,18 @@ describe("SketchLayer", () => {
     expect(onItems.mock.lastCall?.[0][0]).not.toHaveProperty("parent");
   });
 
+  it("stays in its frame when dragged while the frame has shrunk away from it", () => {
+    const onItems = vi.fn();
+    const frames: SketchFrames = { origins: new Map([["project:shop", { x: 0, y: 0 }]]), frameAt: (point) => (point.y < 100 ? "project:shop" : undefined) };
+    const belowFrame: SketchItem = { ...note, y: 600, parent: { id: "project:shop", x: 0, y: 0 } };
+    const { container } = render(<Harness tool="select" initial={[belowFrame]} onItems={onItems} frames={frames} />);
+    const item = container.querySelector("[data-sketch='n1']")!;
+    fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 610, pointerId: 1 });
+    fireEvent.pointerMove(item, { clientX: 50, clientY: 640, pointerId: 1 });
+    fireEvent.pointerUp(item, { clientX: 50, clientY: 640, pointerId: 1 });
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ x: 40, y: 630, parent: { id: "project:shop", x: 0, y: 0 } })]);
+  });
+
   it("links the selected words when a URL is pasted over them, and shows the link by its name", () => {
     const onItems = vi.fn();
     const { container } = render(<Harness tool="select" initial={[{ ...note, text: "리뷰 답장" }]} onItems={onItems} />);
