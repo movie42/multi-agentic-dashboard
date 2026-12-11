@@ -138,7 +138,6 @@ function OtherContent({ file, content, mtimeMs, onOpenInEditor }: OtherContentPr
   if (content.kind === "image") {
     return (
       <div className="flex justify-center p-6">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a local file served by this app, not an optimizable asset */}
         <img src={`${rawFileUrl(file)}&v=${mtimeMs}`} alt={file} className="max-w-full border border-hair" />
       </div>
     );

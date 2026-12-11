@@ -147,7 +147,9 @@ bun install
 bun run dev
 ```
 
-http://127.0.0.1:3100 에서 열립니다. 세션 러너 데몬이 꺼져 있으면 첫 화면을 불러올 때 함께 뜹니다.
+http://127.0.0.1:3100 에서 열립니다. Vite 개발 서버가 화면을 내주고, 같은 주소의 `/api` 요청은 Hono API 서버 코드(`src/server/http`)로 넘깁니다. 화면을 고치면 새로 고침 없이 바로 반영됩니다. 세션 러너 데몬이 꺼져 있으면 첫 화면을 불러올 때 함께 뜹니다.
+
+빌드한 결과로 띄우려면 `bun run build` 뒤에 `bun run start`를 실행합니다. `bun run build`는 `dist/server`에 API 서버 묶음(`server.mjs`)과 화면 파일(`web/`)을 만듭니다.
 
 ### 데스크톱 앱으로 빌드 · 설치
 
@@ -167,7 +169,7 @@ bun run skills:install   # 대시보드가 쓰는 스킬을 ~/.claude/skills에 
 
 | 명령 | 하는 일 | 결과물 |
 |---|---|---|
-| `desktop:build` | `next build`로 서버를 단독 실행 가능한 형태로 빌드한 뒤, Electron으로 감싸 macOS 앱을 만듭니다. 앱 아이콘도 이때 생성합니다. | `dist/Agent Control-darwin-<arch>/Agent Control.app` (`<arch>`는 `arm64` 또는 `x64`) |
+| `desktop:build` | `bun run build`로 API 서버 묶음과 화면 파일을 만든 뒤, Electron으로 감싸 macOS 앱을 만듭니다. 앱 아이콘도 이때 생성합니다. | `dist/Agent Control-darwin-<arch>/Agent Control.app` (`<arch>`는 `arm64` 또는 `x64`) |
 | `desktop:install` | 실행 중인 앱을 종료하고, 빌드된 앱을 복사한 뒤 Dock에 고정합니다. 이미 고정돼 있으면 그대로 둡니다. | `~/Applications/Agent Control.app` |
 | `skills:install` | 이 저장소의 `skills/` 아래 스킬을 복사합니다. 워크트리 만들기 버튼이 쓰는 `ac-worktree`가 여기 있고, 터미널에서 `/ac-worktree`로도 쓸 수 있습니다. 예전 이름 `orca-worktree`로 깔린 스킬은 설치할 때 지웁니다. 지우려면 `skills:uninstall`. | `~/.claude/skills/<스킬 이름>/` |
 
@@ -200,16 +202,17 @@ bun run hook:uninstall
 
 ## 기술 스택
 
-Next.js 16 · React 19 · Tailwind CSS 4 · TypeScript · Electron
+React 19 · Vite 8 · Hono · Tailwind CSS 4 · TypeScript · Electron
 
 ## 구조
 
 ```
-app/                # 페이지와 로컬 API (board · actions · sessions · worktree-wizard 등)
 daemon/             # 세션 러너 데몬 — Claude · 셸 프로세스를 들고 터미널을 중계
 src/
+  client/app/       # 화면 시작 파일 — 창 주소로 화면 8개 중 하나를 고름
   client/           # 화면 (FSD: shared · entities · features · widgets · views)
   common/           # 서버와 화면이 함께 쓰는 타입 · 스키마
+  server/http/      # API 서버 (Hono) — 출처 검사, 경로 표, 경로 함수(routes/), 빌드한 화면 파일 내주기
   server/board/     # 프로젝트 · git 워크트리 · 데몬 세션으로 보드 데이터 조립
   server/projects/  # 프로젝트 목록, 워크트리 메타, 워크트리 만들기 · 지우기
   server/runner/    # 데몬 호출과 자동 실행

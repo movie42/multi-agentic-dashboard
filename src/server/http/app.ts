@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { isAllowedRequest } from "@/server/security/origin";
+import { serveWebFiles } from "./static";
 
 export interface Route {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -7,7 +8,7 @@ export interface Route {
   handler: (request: Request, params: Record<string, string>) => Response | Promise<Response>;
 }
 
-export function createApp(routes: Route[]): Hono {
+export function createApp(routes: Route[], options: { webRoot?: string } = {}): Hono {
   const app = new Hono();
 
   app.use("/api/*", async (c, next) => {
@@ -20,6 +21,8 @@ export function createApp(routes: Route[]): Hono {
   for (const route of routes) {
     app.on(route.method, route.path, (c) => route.handler(c.req.raw, c.req.param()));
   }
+
+  if (options.webRoot) serveWebFiles(app, options.webRoot);
 
   app.notFound((c) => c.json({ ok: false, error: "not found" }, 404));
   app.onError((error, c) => {

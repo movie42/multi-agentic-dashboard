@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { packager } from "@electron/packager";
@@ -7,10 +7,10 @@ import { packager } from "@electron/packager";
 const root = process.cwd();
 const dist = path.join(root, "dist");
 const stage = path.join(dist, "desktop-stage");
-const standalone = path.join(root, ".next", "standalone");
+const serverBuild = path.join(root, "dist", "server");
 
 function readTokens() {
-  const css = readFileSync(path.join(root, "app", "globals.css"), "utf8");
+  const css = readFileSync(path.join(root, "src", "client", "app", "globals.css"), "utf8");
   const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
   const tokens = {};
   for (const match of rootBlock.matchAll(/(--[\w-]+):\s*([^;]+);/g)) tokens[match[1]] = match[2].trim();
@@ -45,22 +45,17 @@ function buildIcon() {
   return icns;
 }
 
-if (!existsSync(path.join(standalone, "server.js"))) {
-  throw new Error("missing .next/standalone/server.js — run `next build` with output: \"standalone\" first");
+if (!existsSync(path.join(serverBuild, "server.mjs"))) {
+  throw new Error("missing dist/server/server.mjs — run `bun run build` first");
 }
 
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
-cpSync(standalone, path.join(stage, "server"), { recursive: true });
-cpSync(path.join(root, ".next", "static"), path.join(stage, "server", ".next", "static"), { recursive: true });
-if (existsSync(path.join(root, "public"))) {
-  cpSync(path.join(root, "public"), path.join(stage, "server", "public"), { recursive: true });
-}
-const runtimeDir = path.join("node_modules", "next", "dist", "compiled", "next-server");
-for (const file of readdirSync(path.join(root, runtimeDir))) {
-  if (file.endsWith(".runtime.prod.js")) {
-    cpSync(path.join(root, runtimeDir, file), path.join(stage, "server", runtimeDir, file));
-  }
+cpSync(serverBuild, path.join(stage, "server"), { recursive: true });
+// The bundle leaves typescript out: the symbol lookup reads its lib.*.d.ts files from disk, next to the package.
+const typescriptDir = path.join("node_modules", "typescript");
+for (const entry of ["package.json", "lib"]) {
+  cpSync(path.join(root, typescriptDir, entry), path.join(stage, "server", typescriptDir, entry), { recursive: true });
 }
 cpSync(path.join(root, "desktop", "main.mjs"), path.join(stage, "main.mjs"));
 cpSync(path.join(root, "desktop", "pageShortcut.mjs"), path.join(stage, "pageShortcut.mjs"));

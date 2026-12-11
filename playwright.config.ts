@@ -20,7 +20,7 @@ export default defineConfig({
       env: runnerEnv(),
     },
     {
-      command: `bunx next dev -H 127.0.0.1 -p ${E2E_PORT}`,
+      command: `bunx vite --port ${E2E_PORT}`,
       url: `http://127.0.0.1:${E2E_PORT}`,
       reuseExistingServer: false,
       timeout: 120_000,

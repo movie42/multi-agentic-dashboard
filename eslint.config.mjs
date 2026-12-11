@@ -1,6 +1,9 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import jsxA11y from "eslint-plugin-jsx-a11y";
+import react from "eslint-plugin-react";
+import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
+import tseslint from "typescript-eslint";
 
 const CLIENT_LAYERS = ["shared", "entities", "features", "widgets", "views"];
 const SLICED = ["entities", "features", "widgets", "views"];
@@ -62,9 +65,32 @@ const testFiles = ["**/*.test.ts", "**/*.test.tsx", "test/**", "e2e/**"];
 
 const routeServerMessage = "src/server/http/routes is the HTTP entry: call services() from @/server/container; move server internals behind a service method.";
 
+// The React, hooks and accessibility rules eslint-config-next turned on, without its Next-only rules.
+const reactRules = {
+  files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
+  plugins: { react, "react-hooks": reactHooks, "jsx-a11y": jsxA11y },
+  languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  settings: { react: { version: "detect" } },
+  rules: {
+    ...react.configs.recommended.rules,
+    ...reactHooks.configs.recommended.rules,
+    "react/no-unknown-property": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/prop-types": "off",
+    "react/jsx-no-target-blank": "off",
+    "jsx-a11y/alt-text": ["warn", { elements: ["img"] }],
+    "jsx-a11y/aria-props": "warn",
+    "jsx-a11y/aria-proptypes": "warn",
+    "jsx-a11y/aria-unsupported-elements": "warn",
+    "jsx-a11y/role-has-required-aria-props": "warn",
+    "jsx-a11y/role-supports-aria-props": "warn",
+  },
+};
+
 const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+  ...tseslint.configs.recommended,
+  { rules: { "@typescript-eslint/no-unused-vars": "warn", "@typescript-eslint/no-unused-expressions": "warn" } },
+  reactRules,
   strictness,
   { files: testFiles, rules: { "@typescript-eslint/consistent-type-assertions": "off", "no-restricted-syntax": "off" } },
   { files: ["**/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
@@ -88,8 +114,7 @@ const eslintConfig = defineConfig([
       { group: ["@/client", "@/client/*"], message: "API routes never import browser code; it would land in the server bundle." },
     ],
   ),
-  restrict(["proxy.ts"], [{ group: ["@/server/*", "!@/server/security", "!@/server/security/*"], message: "proxy.ts only runs the request checks in @/server/security." }]),
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "dist/**", "e2e/.tmp/**"]),
+  globalIgnores(["build/**", "dist/**", "e2e/.tmp/**"]),
 ]);
 
 export default eslintConfig;
