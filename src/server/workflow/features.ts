@@ -1,4 +1,3 @@
-import "server-only";
 import type { FeatureRowSummary, FeatureSummary, PullRequestInfo, SharedWait } from "@/common/workflow/types";
 import type { FeatureRowJson, FeatureSharedJson } from "./schema";
 

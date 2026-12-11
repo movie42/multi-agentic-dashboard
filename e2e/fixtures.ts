@@ -82,7 +82,7 @@ export function runnerEnv(): Record<string, string> {
 export function serverEnv(): Record<string, string> {
   return {
     RUNNER_PORT: String(RUNNER_PORT),
-    NEXT_PUBLIC_RUNNER_ORIGIN: `http://127.0.0.1:${RUNNER_PORT}`,
+    VITE_RUNNER_ORIGIN: `http://127.0.0.1:${RUNNER_PORT}`,
     PROJECTS_FILE: path.join(ROOT, "share", "projects.json"),
     WORKTREE_META_FILE: path.join(ROOT, "share", "worktrees.json"),
     TODO_FILE: path.join(ROOT, "share", "todos.json"),

@@ -1,4 +1,3 @@
-import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SessionBookmark } from "@/common/sessions/types";

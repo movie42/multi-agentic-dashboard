@@ -2,6 +2,24 @@
 
 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다. `package.json`의 `version`이 데스크톱 앱(Agent Control.app) 버전으로 그대로 들어갑니다.
 
+## [1.0.0] - 2026-12-11
+
+Next.js를 걷어내고 화면과 API 서버를 나눴습니다.
+
+### 바뀜
+
+- 화면은 Vite로 빌드합니다. 창 주소를 보고 화면 8개 중 하나를 불러옵니다.
+- API 54개는 Hono로 만든 Node 서버가 받습니다. 주소와 응답은 그대로입니다.
+- 데스크톱 앱은 서버 묶음 하나가 화면 파일과 API를 같이 내줍니다.
+- `bun run dev`는 Vite 개발 서버를 띄웁니다. 주소는 전과 같은 `127.0.0.1:3100`이고, API도 같은 주소에서 받습니다.
+- `bun run build`는 `dist/server`에 서버 묶음과 화면 파일을 만듭니다. `bun run start`는 그 묶음을 띄웁니다.
+- e2e가 화면에 넘기는 데몬 주소 환경 변수가 `NEXT_PUBLIC_RUNNER_ORIGIN`에서 `VITE_RUNNER_ORIGIN`으로 바뀌었습니다.
+- 개발 서버의 세션 캐시 기본 위치가 `.next/cache/agent-control`에서 `node_modules/.cache/agent-control`로 바뀌었습니다.
+
+### 삭제
+
+- `next`, `eslint-config-next`, `server-only` 패키지와 `next.config.ts`, `proxy.ts`, `app/` 폴더
+
 ## [0.1.0] - 2026-11-03
 
 첫 버전.
@@ -17,4 +35,5 @@
 - 알림, Dock 개수 표시, ⌘K 검색 팔레트, 키보드 단축키
 - Electron 데스크톱 앱, `⌃⌥Space`로 열기 · 숨기기
 
+[1.0.0]: https://github.com/movie42/multi-agentic-dashboard/releases/tag/v1.0.0
 [0.1.0]: https://github.com/movie42/multi-agentic-dashboard/releases/tag/v0.1.0

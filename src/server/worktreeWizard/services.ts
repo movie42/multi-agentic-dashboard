@@ -1,4 +1,3 @@
-import "server-only";
 import { createWorktree } from "./create";
 import { answerWizard, startWizard } from "./run";
 

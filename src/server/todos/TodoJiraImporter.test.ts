@@ -4,8 +4,6 @@ import type { TodoBoard } from "@/common/todos/types";
 import { issuesOfSearch } from "@/server/workflow/JiraInfo";
 import { TodoJiraImporter } from "./TodoJiraImporter";
 
-vi.mock("server-only", () => ({}));
-
 function memoryStore(initial: TodoBoard) {
   const box = { board: initial };
   return {

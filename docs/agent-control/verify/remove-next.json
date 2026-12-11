@@ -1,0 +1,208 @@
+{
+  "task": "remove-next",
+  "date": "2026-12-11",
+  "agent": "claude",
+  "head": "935dc1c",
+  "commands": [
+    {
+      "command": "bunx tsc --noEmit",
+      "exit": 0
+    },
+    {
+      "command": "bun run test",
+      "exit": 1
+    },
+    {
+      "command": "bun run lint",
+      "exit": 0
+    }
+  ],
+  "items": [
+    {
+      "id": "P1-1",
+      "verdict": "pass",
+      "evidence": "`src/server/http/app.ts`의 `createApp`이 `Hono` 앱을 만들고, `/api/*` 미들웨어에서 `isAllowedRequest`로 출처를 검사해 실패하면 403을 돌려준다(app.ts:14-18). `package.json`에 `hono`와 `@hono/node-server`가 들어 있다."
+    },
+    {
+      "id": "P1-2",
+      "verdict": "pass",
+      "evidence": "`src/server/http/main.ts`가 `serverAddress(process.env)`로 주소를 읽고 `@hono/node-server`의 `serve`로 서버를 띄운다. `address.ts`의 기본값은 `PORT`가 없으면 3100, `HOSTNAME`이 없으면 127.0.0.1이다."
+    },
+    {
+      "id": "P1-V",
+      "verdict": "fail",
+      "evidence": "`bunx tsc --noEmit`(exit 0)과 `bun run lint`(exit 0, 경고 8건)는 통과했다. `bun run test`는 exit 1로 실패했다: `fileOverlaps.test.ts`의 `changedFiles` 테스트에서 임시 저장소 commit을 전역 tdd gate hook이 막았다. 코드 결함이 아니라 환경 문제로 보인다."
+    },
+    {
+      "id": "P2-1",
+      "verdict": "pass",
+      "evidence": "`src/server/http/routes/` 아래에 경로 함수 파일(board.ts, files/*, git-graph/* 등)이 있다. `src/server/http/routes.ts`가 이 파일들을 import해 경로 표로 묶는다. `test/todosRoute.test.ts`도 있다."
+    },
+    {
+      "id": "P2-2",
+      "verdict": "pass",
+      "evidence": "`src`, `test`, `vitest.config.mts`, `package.json` 어디에서도 `server-only`가 검색되지 않는다. `test/stubs` 폴더는 삭제됐다."
+    },
+    {
+      "id": "P2-3",
+      "verdict": "pass",
+      "evidence": "`src/server/http/routes/board.ts`의 `GET`이 보드를 불러오기 전에 `services().workflow.jira.requestRefresh()`를 호출한다. 이전에 이 일을 하던 `proxy.ts`는 삭제됐다."
+    },
+    {
+      "id": "P2-V",
+      "verdict": "fail",
+      "evidence": "tsc와 lint는 exit 0으로 통과했다. `bun run test`는 tdd gate hook 때문에 `fileOverlaps.test.ts` 1건이 실패해 exit 1이다."
+    },
+    {
+      "id": "P3-1",
+      "verdict": "pass",
+      "evidence": "`vite.config.mts`에 react, babel(React Compiler), tailwind, `@hono/vite-dev-server` 플러그인이 설정돼 있다. `index.html`이 `/src/client/app/main.tsx`를 불러오고, `src/vite-env.d.ts`와 `public/favicon.ico`도 있다."
+    },
+    {
+      "id": "P3-2",
+      "verdict": "pass",
+      "evidence": "`src/client/app/pages.tsx`의 `resolvePage`가 `url.pathname`을 보고 /diff, /doc, /files, /graph, /runner, /session, /settings, 대시보드 중 하나를 고른다. `pages.test.tsx`도 있고, 테스트 실행에서 실패 목록에 들지 않았다."
+    },
+    {
+      "id": "P3-3",
+      "verdict": "pass",
+      "evidence": "`FilesContent`, `DiffContent`, `DocContent`, `GraphContent`는 `URLSearchParams` prop을 받아 직접 `.get()`한다. `Dashboard.tsx:193`은 `window.location.search`를 읽는다. `next/navigation` 참조는 없다."
+    },
+    {
+      "id": "P3-4",
+      "verdict": "pass",
+      "evidence": "`runnerApi.ts:4`가 `import.meta.env.VITE_RUNNER_ORIGIN`을 읽는다. `e2e/fixtures.ts:85`가 `VITE_RUNNER_ORIGIN`을 넘긴다. `NEXT_PUBLIC` 참조는 남아 있지 않다."
+    },
+    {
+      "id": "P3-V",
+      "verdict": "fail",
+      "evidence": "tsc와 lint는 exit 0이다. `bun run test`는 hook 때문에 1건이 실패해 exit 1이다."
+    },
+    {
+      "id": "P4-1",
+      "verdict": "pass",
+      "evidence": "`src/server/http/static.ts`의 `serveWebFiles`가 `/api`가 아닌 요청에 파일을 내준다. 맞는 파일이 없으면 `index.html`을 `no-cache`로 내준다. `main.ts`는 `webRoot`를 `createApp`에 넘긴다."
+    },
+    {
+      "id": "P4-2",
+      "verdict": "pass",
+      "evidence": "`package.json`의 `dev`는 `vite`, `build`는 `vite build --ssr src/server/http/main.ts && vite build`, `start`는 `node dist/server/server.mjs`다. `src/server/http/dev.ts`가 개발 서버용 앱을 내보낸다."
+    },
+    {
+      "id": "P4-3",
+      "verdict": "pass",
+      "evidence": "`scripts/build-desktop.mjs`가 `dist/server/server.mjs`를 확인한 뒤 패키징한다. `desktop/main.mjs:84`는 `utilityProcess.fork`로 `server.mjs`를 띄운다."
+    },
+    {
+      "id": "P4-4",
+      "verdict": "pass",
+      "evidence": "`playwright.config.ts`가 `bunx vite`로 서버를 띄운다. `.gitignore`에서 `.next` 항목이 빠지고 `/dist/`가 들어갔다. `sessions/paths.ts:7` 캐시 경로는 `node_modules/.cache/agent-control`이다. eslint와 tsconfig에서도 Next 설정이 빠졌다."
+    },
+    {
+      "id": "P4-5",
+      "verdict": "pass",
+      "evidence": "`next.config.ts`, `proxy.ts`, `app/`가 없다. `package.json`에 `next`, `eslint-config-next`, `server-only`가 없다. `public/`에는 `favicon.ico`만 남았다."
+    },
+    {
+      "id": "P4-6",
+      "verdict": "pass",
+      "evidence": "`package.json`의 `version`이 `1.0.0`이다. `CHANGELOG.md`에 `[1.0.0] - 2026-12-11` 항목이 있다."
+    },
+    {
+      "id": "P4-7",
+      "verdict": "pass",
+      "evidence": "`README.md:150`은 Vite 개발 서버와 Hono API(`src/server/http`)를 설명하고, `README.md:205` 기술 목록은 `Vite 8 · Hono`다."
+    },
+    {
+      "id": "P4-V",
+      "verdict": "fail",
+      "evidence": "`bun run test`가 hook 때문에 1건이 실패해 exit 1이다. `bun run e2e`와 `bun run desktop:build`는 허용된 명령이 아니라서 확인하지 못했다."
+    },
+    {
+      "id": "P5-1",
+      "verdict": "pass",
+      "evidence": "`Frames.tsx:77-142`가 `worktree.jira`의 키와 상태를 `frame-jira` 칩으로 그린다. URL이 있으면 칩을 버튼으로 만들고, 누르면 `window.open`을 호출한다. `Frames.test.tsx`도 있다."
+    },
+    {
+      "id": "P5-2",
+      "verdict": "pass",
+      "evidence": "`container.ts:200`의 `jiraSite`는 설정의 `jira.site`가 없으면 `workflow.jira.siteUrl()`을 쓴다. 이 메서드는 `JiraInfo.ts:148`에 있다."
+    },
+    {
+      "id": "P5-V",
+      "verdict": "unknown",
+      "evidence": "tsc와 lint는 통과했고 test는 hook 때문에 exit 1이다. 설치한 앱에서 칩을 눌러 이슈가 열리는지는 실제 앱과 Jira 계정이 있어야 확인할 수 있다."
+    },
+    {
+      "id": "V1",
+      "verdict": "unknown",
+      "evidence": "실행 중인 데스크톱 앱이나 브라우저 화면에서 보드 창을 띄워 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V2",
+      "verdict": "unknown",
+      "evidence": "실제 데몬과 에이전트 세션에 터미널 입력을 넣어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V3",
+      "verdict": "unknown",
+      "evidence": "실행 중인 화면에서 파일을 열고 고치고 저장해 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V4",
+      "verdict": "unknown",
+      "evidence": "실행 중인 화면에서 변경 읽기 창을 열어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V5",
+      "verdict": "unknown",
+      "evidence": "실행 중인 화면에서 문서 창을 열어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V6",
+      "verdict": "unknown",
+      "evidence": "실행 중인 화면에서 깃 그래프 창을 열어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V7",
+      "verdict": "unknown",
+      "evidence": "실행 중인 화면에서 설정을 바꾸고 다시 열어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V8",
+      "verdict": "unknown",
+      "evidence": "데몬이 떠 있는 상태에서 러너 창을 열어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V9",
+      "verdict": "unknown",
+      "evidence": "설치한 데스크톱 앱을 껐다 켜 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V10",
+      "verdict": "unknown",
+      "evidence": "데스크톱 앱에서 실제 알림을 눌러 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V11",
+      "verdict": "unknown",
+      "evidence": "데몬을 끈 상태에서 보드 창을 열어 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V12",
+      "verdict": "unknown",
+      "evidence": "코드상 `routes/board.ts`의 `GET`이 `requestRefresh()`를 호출한다. 실제 갱신 여부는 Jira 계정과 실행 중인 앱이 있어야 확인할 수 있다."
+    },
+    {
+      "id": "V13",
+      "verdict": "unknown",
+      "evidence": "`bun run dev`를 띄우고 화면 코드를 고쳐 HMR이 반영되는지 봐야 확인할 수 있다."
+    },
+    {
+      "id": "V14",
+      "verdict": "unknown",
+      "evidence": "`package.json`의 `version`은 1.0.0이다. 앱 정보 창에 실제로 그렇게 표시되는지는 빌드해 설치한 앱에서 확인해야 한다."
+    }
+  ],
+  "cost": 0.461759
+}

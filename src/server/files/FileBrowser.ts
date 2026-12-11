@@ -1,4 +1,3 @@
-import "server-only";
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { DirEntry, FileContent, FileStat } from "@/common/files/types";

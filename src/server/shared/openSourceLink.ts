@@ -1,4 +1,3 @@
-import "server-only";
 import { appUrlOf } from "@/common/sourceLinks/sourceLinks";
 import type { ExecFileFn } from "./ports";
 

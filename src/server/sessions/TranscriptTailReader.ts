@@ -1,4 +1,3 @@
-import "server-only";
 import { stat } from "node:fs/promises";
 import { LRUCache } from "lru-cache";
 import { readTail } from "./transcriptFile";

@@ -33,18 +33,28 @@ afterEach(() => {
 });
 
 describe("useBoard", () => {
-  it("renders the server snapshot first, then replaces it with the fetched board", async () => {
+  it("loads the board from /api/board on first render", async () => {
     const fetchMock = vi.fn(() => respond({ ok: true, board: snapshot(2) }));
     vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useBoard(snapshot(1)), { wrapper: wrapper() });
-    expect(result.current.data?.fetchedAt).toBe(1);
+    const { result } = renderHook(() => useBoard(), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.data?.fetchedAt).toBe(2));
     expect(fetchMock).toHaveBeenCalledWith("/api/board", expect.objectContaining({ cache: "no-store" }));
   });
 
-  it("keeps the last board and exposes the error when a poll fails", async () => {
+  it("exposes the error when the first load fails, with no board to show", async () => {
     vi.stubGlobal("fetch", vi.fn(() => respond({ ok: false, error: "보드 응답 없음" })));
-    const { result } = renderHook(() => useBoard(snapshot(1)), { wrapper: wrapper() });
+    const { result } = renderHook(() => useBoard(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.error?.message).toBe("보드 응답 없음"));
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("keeps the last board and exposes the error when a poll fails", async () => {
+    const replies = [{ ok: true, board: snapshot(1) }, { ok: false, error: "보드 응답 없음" }];
+    vi.stubGlobal("fetch", vi.fn(() => respond(replies.shift())));
+    const { result } = renderHook(() => useBoard(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.data?.fetchedAt).toBe(1));
+    expect(result.current.error).toBeNull();
+    await act(() => result.current.refetch());
     await waitFor(() => expect(result.current.error?.message).toBe("보드 응답 없음"));
     expect(result.current.data?.fetchedAt).toBe(1);
   });
@@ -52,7 +62,7 @@ describe("useBoard", () => {
   it("refetches as soon as the session runner reports a change, without waiting for the next poll", async () => {
     const fetchMock = vi.fn(() => respond({ ok: true, board: snapshot(2) }));
     vi.stubGlobal("fetch", fetchMock);
-    const { rerender } = renderHook(() => useBoard(snapshot(1)), { wrapper: wrapper() });
+    const { rerender } = renderHook(() => useBoard(), { wrapper: wrapper() });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     runner.connection = { state: "online", sessions: [] };
     rerender();
@@ -70,14 +80,14 @@ describe("useBoard", () => {
     expect(BOARD_POLL_MS).toBe(3000);
   });
 
-  it("leaves out shells that live inside another shell's tabs or panes", () => {
+  it("leaves out shells that live inside another shell's tabs or panes", async () => {
     const shell = (id: string) => ({ id, agentType: "shell" }) as unknown as BoardSnapshot["agents"][number];
     useShellGroupStore.setState({
       groups: [{ tabs: [{ tree: { kind: "leaf", sessionId: "a" }, focusId: "a", zoomedId: null }, { tree: { kind: "leaf", sessionId: "b" }, focusId: "b", zoomedId: null }], active: 0 }],
     });
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     const board = { ...snapshot(1), agents: [shell("a"), shell("b"), shell("c")] };
-    const { result } = renderHook(() => useBoard(board), { wrapper: wrapper() });
-    expect(result.current.data?.agents.map((agent) => agent.id)).toEqual(["a", "c"]);
+    vi.stubGlobal("fetch", vi.fn(() => respond({ ok: true, board })));
+    const { result } = renderHook(() => useBoard(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.data?.agents.map((agent) => agent.id)).toEqual(["a", "c"]));
   });
 });

@@ -2,12 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 import { DiffTab } from "@/client/widgets/intent-diff";
 import type { ActionRequest } from "@/common/actions/schema";
 import type {
   AgentCard,
-  BoardSnapshot,
   ProjectSummary,
   WorktreeSummary,
 } from "@/common/board/types";
@@ -188,15 +186,11 @@ export function DashboardLoading() {
   );
 }
 
-interface DashboardProps {
-  initialBoard?: BoardSnapshot | null;
-}
-
-export function Dashboard({ initialBoard = null }: DashboardProps) {
-  const boardQuery = useBoard(initialBoard);
+export function Dashboard() {
+  const boardQuery = useBoard();
   const board = boardQuery.data ?? null;
   const error = boardQuery.error ? errorMessage(boardQuery.error) : null;
-  const scope = workspaceScopeOf(useSearchParams());
+  const scope = workspaceScopeOf(new URLSearchParams(window.location.search));
   const prefs = useWorkspacePrefs(scope);
   // A window opened on one sidebar page shows only that page: no sidebar, and it never moves off it.
   const pageWindow = scope?.kind === "page";

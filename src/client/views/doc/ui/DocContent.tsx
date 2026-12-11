@@ -2,17 +2,14 @@ import { isViewableDoc } from "@/client/features/view-doc";
 import { DocWindow } from "./DocWindow";
 import { FileWindow } from "./FileWindow";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
 interface DocContentProps {
-  searchParams: SearchParams;
+  searchParams: URLSearchParams;
 }
 
-export async function DocContent({ searchParams }: DocContentProps) {
-  const { path, file } = await searchParams;
-  const fileTarget = Array.isArray(file) ? file[0] : file;
+export function DocContent({ searchParams }: DocContentProps) {
+  const fileTarget = searchParams.get("file");
   if (fileTarget?.startsWith("/")) return <FileWindow file={fileTarget} />;
-  const target = Array.isArray(path) ? path[0] : path;
+  const target = searchParams.get("path");
   if (!target || !isViewableDoc(target)) {
     return (
       <p className="px-5 py-10 text-[14px] text-muted">

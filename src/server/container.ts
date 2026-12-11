@@ -1,4 +1,3 @@
-import "server-only";
 import { readRunningSubagents } from "@/server/sessions/subagents";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -197,7 +196,8 @@ function createServices(): Services {
       return sessions.map((session) => ({ ...session, conversationId: session.conversationId ?? live.get(session.id) ?? null }));
     },
     workflow,
-    jiraSite: async () => (await settings.read()).jira.site,
+    // Without a site in settings, links go to the site acli is signed in to, the one statuses are read from.
+    jiraSite: async () => (await settings.read()).jira.site ?? (await workflow.jira.siteUrl()),
     sessions: {
       transcriptOf: (cwd, sessionId) => sessionTranscripts.read(cwd, sessionId),
       sessionRefOf: (file, size) => sessionTitles.refOf(file, size),

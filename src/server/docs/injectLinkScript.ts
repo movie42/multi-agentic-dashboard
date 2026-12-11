@@ -1,5 +1,3 @@
-import "server-only";
-
 // Sites like Figma and Jira refuse to render inside an iframe, so links leaving the dashboard's
 // origin are reopened through window.open, which the desktop shell hands to the default browser.
 // flow feature indexes link other worktrees' pages as file:// URLs, which an http page may not

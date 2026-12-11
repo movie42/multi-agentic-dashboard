@@ -1,4 +1,3 @@
-import "server-only";
 import type { WorktreeSummary } from "@/common/board/types";
 import type { ConductorScopeKind } from "@/common/orchestration/types";
 import type { RunnerLaunchRequest, RunnerSession } from "@/common/runner/types";

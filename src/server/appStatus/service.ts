@@ -1,4 +1,3 @@
-import "server-only";
 import { APP_BUILD_COMMAND, type AppBuildInfo, type AppStatus, type BranchStatus } from "@/common/appStatus/types";
 import { RUNNER_PORT } from "@/common/runner/types";
 import type { RunnerClient } from "@/server/runner/RunnerClient";

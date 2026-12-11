@@ -1,4 +1,3 @@
-import "server-only";
 import path from "node:path";
 import type { AgentCard, AgentState, Artifact, SubagentRun, WorktreeSummary } from "@/common/board/types";
 import type { RunnerSession } from "@/common/runner/types";

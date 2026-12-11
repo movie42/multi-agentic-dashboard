@@ -1,15 +1,11 @@
 import { GitGraphView } from "@/client/widgets/git-graph";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
 interface GraphContentProps {
-  searchParams: SearchParams;
+  searchParams: URLSearchParams;
 }
 
-export async function GraphContent({ searchParams }: GraphContentProps) {
-  const params = await searchParams;
-  const raw = params.path;
-  const worktreePath = (Array.isArray(raw) ? raw[0] : raw) || null;
+export function GraphContent({ searchParams }: GraphContentProps) {
+  const worktreePath = searchParams.get("path");
   if (!worktreePath) {
     return (
       <p className="text-[14px] text-muted">

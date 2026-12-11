@@ -1,4 +1,3 @@
-import "server-only";
 import { appSettingsSchema, type AppSettingsValue } from "@/common/settings/schema";
 import type { Report } from "@/server/shared/fallback";
 import { JsonFile } from "@/server/shared/JsonFile";

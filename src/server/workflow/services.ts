@@ -1,4 +1,3 @@
-import "server-only";
 import { nodeExecFile, nodeFileSystem, type ReportFn } from "@/server/shared/ports";
 import { FeatureDocReader } from "./FeatureDocReader";
 import { FlowDocReader } from "./FlowDocReader";

@@ -4,15 +4,13 @@ import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { TodoResponse } from "@/common/todos/types";
 
-vi.mock("next/server", () => ({ connection: async () => undefined }));
-
 let file = "";
-let route: typeof import("../app/api/todos/route");
+let route: typeof import("@/server/http/routes/todos");
 
 beforeAll(async () => {
   file = path.join(await mkdtemp(path.join(tmpdir(), "todos-route-")), "todos.json");
   vi.stubEnv("TODO_FILE", file);
-  route = await import("../app/api/todos/route");
+  route = await import("@/server/http/routes/todos");
 });
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>

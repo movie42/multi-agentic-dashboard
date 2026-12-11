@@ -81,7 +81,7 @@ function startServer() {
   fs.mkdirSync(userData, { recursive: true });
   const log = fs.createWriteStream(path.join(userData, "server.log"), { flags: "a" });
 
-  serverProcess = utilityProcess.fork(path.join(serverDir, "server.js"), [], {
+  serverProcess = utilityProcess.fork(path.join(serverDir, "server.mjs"), [], {
     cwd: serverDir,
     serviceName: "Agent Control Server",
     env: {

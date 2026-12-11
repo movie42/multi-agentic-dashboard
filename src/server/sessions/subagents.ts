@@ -1,4 +1,3 @@
-import "server-only";
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { SubagentRun } from "@/common/board/types";

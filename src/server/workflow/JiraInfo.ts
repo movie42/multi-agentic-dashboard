@@ -1,4 +1,3 @@
-import "server-only";
 import { LRUCache } from "lru-cache";
 import { z } from "zod";
 import type { JiraIssueInfo } from "@/common/workflow/types";

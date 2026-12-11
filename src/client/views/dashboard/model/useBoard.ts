@@ -2,12 +2,11 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { BoardSnapshot } from "@/common/board/types";
 import { boardKeys, boardQueryOptions } from "@/client/entities/board";
 import { useRunnerSessions } from "@/client/entities/runner";
 import { hiddenIdsOf, useShellGroupStore } from "@/client/features/shell-multiplexer";
 
-export function useBoard(initialBoard: BoardSnapshot | null = null) {
+export function useBoard() {
   const queryClient = useQueryClient();
   const runner = useRunnerSessions();
   const groups = useShellGroupStore((state) => state.groups);
@@ -22,7 +21,6 @@ export function useBoard(initialBoard: BoardSnapshot | null = null) {
   const hidden = hiddenIdsOf(groups);
   return useQuery({
     ...boardQueryOptions(),
-    initialData: initialBoard ?? undefined,
     select: (snapshot) => (hidden.size === 0 ? snapshot : { ...snapshot, agents: snapshot.agents.filter((agent) => !hidden.has(agent.id)) }),
   });
 }

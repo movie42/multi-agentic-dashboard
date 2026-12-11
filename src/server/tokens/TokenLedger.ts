@@ -1,4 +1,3 @@
-import "server-only";
 import { z } from "zod";
 import { addTokens, ZERO_TOKENS, type TokenCounts, type TokenTally } from "@/common/tokens/types";
 import type { Report } from "@/server/shared/fallback";

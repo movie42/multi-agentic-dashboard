@@ -66,12 +66,24 @@ function useHeadWidth(spare: number, onMeasure: ((width: number) => void) | unde
   return { leftRef, rightRef };
 }
 
+const JIRA_CHIP = "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-bg px-1.5 py-0.5 font-semibold shadow-[inset_0_0_0_1px_var(--hair)]";
+
 /** A worktree as a dashed frame; dragging its header moves every session in it. */
 export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, empty, onOpen, onOpenDoc, onMeasureHead }: ClusterFrameProps) {
   const [flowMenu, setFlowMenu] = useState<MenuPoint | null>(null);
   const { leftRef, rightRef } = useHeadWidth(HEAD_SPARE, onMeasureHead);
   const current = steps?.findIndex((step) => step.status === "now" || step.status === "ask") ?? -1;
   const pr = worktree.pullRequest.kind === "found" ? worktree.pullRequest : null;
+  const { jira } = worktree;
+  const jiraStatus = jira.kind === "found" ? jira.status : jira.kind === "unknown" ? "조회 실패" : null;
+  const jiraChip =
+    jira.kind !== "not-applicable" && jiraStatus ? (
+      <>
+        <span className="font-mono text-[10px] opacity-60">Jira</span>
+        <span>{`${jira.key} · ${jiraStatus}`}</span>
+      </>
+    ) : null;
+  const jiraUrl = jira.kind !== "not-applicable" ? jira.url : null;
   const flowDocs = flowDocsOf(worktree.flowTasks[0]);
   // Many frames share the canvas, so they check less often than the worktree panel does.
   const changeCount = useUncommittedCount(worktree.path, 10_000);
@@ -114,6 +126,22 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
               {worktree.isMain ? "MAIN" : "WORKTREE"}
             </button>
             <span className="font-bold whitespace-nowrap">{worktree.name}</span>
+            {jiraChip &&
+              (jiraUrl ? (
+                <button
+                  type="button"
+                  data-testid="frame-jira"
+                  onClick={() => window.open(jiraUrl, "_blank", "noopener")}
+                  title="Jira 이슈를 브라우저로 열기"
+                  className={`${JIRA_CHIP} hover:bg-fg hover:text-bg`}
+                >
+                  {jiraChip}
+                </button>
+              ) : (
+                <span data-testid="frame-jira" className={JIRA_CHIP}>
+                  {jiraChip}
+                </span>
+              ))}
             {flowDocs.length > 0 ? (
               <button
                 type="button"

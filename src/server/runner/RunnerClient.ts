@@ -1,4 +1,3 @@
-import "server-only";
 import { runnerResponseSchema } from "@/common/runner/schema";
 import type { RunnerInputRequest, RunnerLaunchRequest, RunnerPermissionAnswer, RunnerSession } from "@/common/runner/types";
 import type { LinkKind } from "@/common/orchestration/types";

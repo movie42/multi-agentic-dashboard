@@ -1,4 +1,3 @@
-import "server-only";
 import { DICTATION_HANDLE } from "@/common/runner/types";
 
 export interface VoiceTerminal {

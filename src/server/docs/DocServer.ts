@@ -1,4 +1,3 @@
-import "server-only";
 import { readFile, realpath } from "node:fs/promises";
 import { isMissingPath } from "@/server/shared/ports";
 import { resolveDocPath } from "./docPath";

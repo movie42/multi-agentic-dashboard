@@ -1,4 +1,3 @@
-import "server-only";
 import path from "node:path";
 
 const CONTENT_TYPES: Record<string, string> = {

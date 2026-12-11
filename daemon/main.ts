@@ -34,13 +34,13 @@ const command = process.env.RUNNER_CLAUDE_BIN ?? "claude";
 const allowedOrigins = process.env.RUNNER_ALLOWED_ORIGINS?.split(",").map((origin) => origin.trim()) ?? DEFAULT_ALLOWED_ORIGINS;
 
 const DROPPED_ENV =
-  /^(ORCA_|__NEXT_PRIVATE_|NODE_ENV$|CLAUDECODE$|CLAUDE_PID$|CLAUDE_CODE_(ENTRYPOINT|CHILD_SESSION|SESSION_ID|SESSION_ATTENDED|EXECPATH|MESSAGING_SOCKET|MESSAGING_TOKEN)$)/;
+  /^(ORCA_|NODE_ENV$|CLAUDECODE$|CLAUDE_PID$|CLAUDE_CODE_(ENTRYPOINT|CHILD_SESSION|SESSION_ID|SESSION_ATTENDED|EXECPATH|MESSAGING_SOCKET|MESSAGING_TOKEN)$)/;
 
 const shell = process.env.SHELL ?? "/bin/zsh";
 const dataDir = process.env.AGENT_CONTROL_DATA_DIR ?? path.join(homedir(), ".local", "share", "agent-control");
 const usageFile = process.env.RUNNER_USAGE_FILE ?? path.join(dataDir, RUNNER_USAGE_FILE);
 const statusLine = { node: process.execPath, script: path.join(import.meta.dirname, "statusline.mjs") };
-// Must match ATTACHMENT_DIR in app/api/attachments/route.ts; both run as the same user, so tmpdir() agrees.
+// Must match ATTACHMENT_DIR in src/server/http/routes/attachments.ts; both run as the same user, so tmpdir() agrees.
 const attachmentDir = path.join(tmpdir(), "agent-control", "attachments");
 mkdir(attachmentDir, { recursive: true }).catch((error: unknown) => console.warn("[daemon] attachment folder", error));
 // macOS tmpdir() is /var/folders/..., a symlink into /private/var; Claude may report either spelling.

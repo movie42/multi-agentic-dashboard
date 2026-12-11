@@ -1,4 +1,3 @@
-import "server-only";
 import type { RunnerSession } from "@/common/runner/types";
 import type { Project } from "@/server/projects/ProjectRegistry";
 import type { BoardWorktree } from "./boardCards";

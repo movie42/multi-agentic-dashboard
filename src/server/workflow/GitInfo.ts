@@ -1,4 +1,3 @@
-import "server-only";
 import path from "node:path";
 import { LRUCache } from "lru-cache";
 import type { PullRequestInfo, WorkflowMode } from "@/common/workflow/types";
