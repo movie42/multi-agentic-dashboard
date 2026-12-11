@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build --ssr src/server/http/main.ts && vite build",
-    "start": "node dist/server/server.mjs",
+    "start": "PORT=3100 HOSTNAME=127.0.0.1 node dist/server/server.mjs",
     "daemon": "bun daemon/main.ts",
     "lint": "eslint",
     "desktop:build": "bun run build && node scripts/build-desktop.mjs",

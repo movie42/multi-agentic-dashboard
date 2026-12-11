@@ -27,6 +27,11 @@ describe("createApp with built web files", () => {
     expect(await response.text()).toBe("console.log('main')");
   });
 
+  it("answers a missing file such as a previous build's asset with 404, not index.html", async () => {
+    const response = await createApp([], { webRoot }).request("http://127.0.0.1:3199/assets/old-abc123.js", { headers: LOCAL_HOST });
+    expect(response.status).toBe(404);
+  });
+
   it("answers an unknown /api/ address with a JSON 404, not index.html", async () => {
     const response = await createApp([], { webRoot }).request("http://127.0.0.1:3199/api/nope", { headers: LOCAL_HOST });
     expect(response.status).toBe(404);
