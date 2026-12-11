@@ -270,15 +270,16 @@ export interface AskTurn {
   error: string | null;
   askedAt: number;
   answeredAt: number | null;
+  /** Every fix agreed so far, as the agent listed it with this answer; missing when the answer did not touch the list. */
+  fixes?: AskFix[];
 }
 
-export interface AskConclusion {
+/** A change the person and the agent agreed on in the conversation; kept so a new conversation can pick it up. */
+export interface AskFix {
+  /** What to change, with the file and function. */
   text: string;
-  /** The answering session's judgment, which the person may flip. */
-  needsChange: boolean;
-  draftedAt: number;
-  confirmedAt: number | null;
-  sentAt: number | null;
+  /** Already changed in this conversation. */
+  done: boolean;
 }
 
 /** A conversation about some lines, held by its own Claude session so the original stays untouched. */
@@ -294,7 +295,6 @@ export interface AskThread {
   /** Where the session lives; `claude --resume` only finds a session from its own directory. */
   cwd: string;
   turns: AskTurn[];
-  conclusion?: AskConclusion | null;
   createdAt: number;
   updatedAt: number;
 }

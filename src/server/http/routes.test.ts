@@ -54,7 +54,6 @@ const BEFORE = [
   "GET /api/git-graph/working",
   "GET /api/health",
   "POST /api/hooks/permission",
-  "POST /api/intent-diff/ask/conclusion",
   "GET /api/intent-diff/ask",
   "POST /api/intent-diff/ask",
   "POST /api/intent-diff/highlight",

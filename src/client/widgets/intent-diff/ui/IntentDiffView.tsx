@@ -13,7 +13,6 @@ import { HunkLookup, hunkLookupOf, type HunkEntry } from "@/client/entities/inte
 import { AskPlanItem } from "@/client/features/ask-about-diff";
 import { SymbolPanel } from "./SymbolPanel";
 import { AskBoardContext, useAskBoard } from "@/client/features/ask-about-diff";
-import { FixFromConclusions } from "@/client/features/fix-from-conclusions";
 import { useIntentDiff, type IntentDiffQuery } from "@/client/entities/intent-diff";
 
 export const MECHANICAL_LABEL: Record<MechanicalReason, string> = {
@@ -119,14 +118,6 @@ function Loaded({ result, loading, onReload, fileOrder }: LoadedProps) {
               </button>
             ))}
           </div>
-          <span className="text-[13px]">
-            <FixFromConclusions
-              worktreePath={range.worktreePath}
-              threads={askBoard.threads}
-              markSent={(threadIds) => askBoard.conclude({ type: "sent", threadIds })}
-              onReload={onReload}
-            />
-          </span>
           </div>
         </header>
 

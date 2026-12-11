@@ -12,7 +12,7 @@ vi.mock("@/client/widgets/git-graph", () => ({
 
 vi.mock("@/client/widgets/intent-diff", async () => {
   const { AskBoardContext } = await import("@/client/features/ask-about-diff");
-  const board = { threads: [], live: {}, ask: async () => {}, conclude: async () => {}, reload: () => {}, writerOf: () => null };
+  const board = { threads: [], live: {}, ask: async () => {}, reload: () => {}, writerOf: () => null };
   return {
   ChangesReading: ({ children, initialRange }: { children: React.ReactNode; initialRange: string }) => (
     <AskBoardContext value={board}>

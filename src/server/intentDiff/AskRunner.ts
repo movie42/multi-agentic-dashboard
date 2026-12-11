@@ -6,7 +6,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { z } from "zod";
-import type { AskAnchor, AskAttachment, AskConclusion, AskContext, AskEvent, AskThread, AskTurn } from "@/common/intentDiff/types";
+import { FIX_MARK_CLOSE, FIX_MARK_OPEN, visibleAnswer } from "@/common/intentDiff/fixMark";
+import type { AskAnchor, AskAttachment, AskContext, AskEvent, AskFix, AskThread, AskTurn } from "@/common/intentDiff/types";
 import type { AskStore } from "./AskStore";
 import { isMissing, parseJson, type Warn } from "./report";
 
@@ -23,7 +24,9 @@ const COMMON_ARGS = [
   "--model",
   ASK_MODEL,
   "--tools",
-  "Read,Grep,Glob",
+  "Read,Grep,Glob,Edit,Write",
+  "--permission-mode",
+  "acceptEdits",
   "--strict-mcp-config",
   "--mcp-config",
   '{"mcpServers":{}}',
@@ -32,6 +35,11 @@ const COMMON_ARGS = [
   "--verbose",
   "--include-partial-messages",
 ];
+
+/** COMMON_ARGS plus the rules every ask session runs under. */
+function askArgs(): string[] {
+  return [...COMMON_ARGS, "--append-system-prompt", ASK_RULES];
+}
 
 export function resolveClaudeBin(exists: (file: string) => boolean = existsSync): string {
   return (
@@ -105,7 +113,7 @@ function attachmentLines(attachments: AskAttachment[]): (string | null)[] {
 
 /** A follow-up that brings other code into the same conversation, as the reader moves between files. */
 export function attachedPrompt(attachments: AskAttachment[], question: string): string {
-  return ["이번 질문에는 아래 코드가 붙어 있어요. 파일은 고치지 마세요.", "", ...attachmentLines(attachments), "", `질문: ${question}`]
+  return ["이번 질문에는 아래 코드가 붙어 있어요.", "", ...attachmentLines(attachments), "", `질문: ${question}`]
     .filter((line) => line !== null)
     .join("\n");
 }
@@ -113,7 +121,7 @@ export function attachedPrompt(attachments: AskAttachment[], question: string): 
 export function firstPrompt(attachments: AskAttachment[], question: string): string {
   return [
     "편집기에서 코드를 읽는 사람이 아래 코드에 대해 묻습니다.",
-    "파일은 고치지 말고, 코드를 읽고 확인한 내용으로 답해 주세요. 이 코드를 쓴 세션이라면 그때의 의도와 이유를 함께 설명해 주세요.",
+    "코드를 읽고 확인한 내용으로 답해 주세요. 이 코드를 쓴 세션이라면 그때의 의도와 이유를 함께 설명해 주세요.",
     "",
     ...attachmentLines(attachments),
     "",
@@ -123,23 +131,27 @@ export function firstPrompt(attachments: AskAttachment[], question: string): str
     .join("\n");
 }
 
-export const CONCLUSION_PROMPT = [
-  "지금까지 이 코드에 대해 나눈 대화를 결론 하나로 정리해 주세요. 파일은 고치지 마세요.",
-  "결론은 이 코드를 고칠 다른 세션에게 그대로 넘길 지시예요. 무엇을 어떻게 바꿀지 한두 문장으로, 파일과 함수 이름을 넣어 써 주세요.",
-  "대화 결과 바꿀 필요가 없다면 needsChange를 false로 하고, 왜 그대로 두는지 한 문장으로 써 주세요.",
-  "다른 말 없이 JSON 한 줄만 답해 주세요: {\"needsChange\": true, \"conclusion\": \"...\"}",
+/** Rules every ask session runs under, appended to its system prompt so a resumed session keeps them too. */
+export const ASK_RULES = [
+  "당신은 코드를 읽는 사람과 대화하는 에이전트예요.",
+  "사용자가 고치자고 확정하기 전에는 파일을 고치지 말고, 바꿀 방법을 제안만 해 주세요.",
+  "사용자가 고치자고 확정한 것만 Edit와 Write로 고쳐 주세요.",
+  `사용자와 고치기로 합의한 목록이 생기거나 바뀌면, 답 맨 끝에 한 줄로 ${FIX_MARK_OPEN}{"fixes":[{"text":"...","done":false}]}${FIX_MARK_CLOSE} 를 붙여 주세요.`,
+  "목록에는 지금까지 합의한 것을 모두 넣어요. text에는 파일과 함수 이름을 넣어 무엇을 바꿀지 한 문장으로 써요. 이 대화에서 이미 고쳤으면 done을 true로 해요.",
+  "사용자가 합의를 거두면 그 항목을 빼고 다시 붙여요. 목록이 바뀌지 않았으면 붙이지 마세요.",
 ].join("\n");
 
-const draftSchema = z.object({ needsChange: z.boolean(), conclusion: z.string().trim().min(1) });
+const fixMarkSchema = z.object({ fixes: z.array(z.object({ text: z.string().trim().min(1), done: z.boolean() })) });
 
-export function parseConclusionDraft(answer: string): { needsChange: boolean; conclusion: string } | null {
-  const start = answer.indexOf("{");
-  const end = answer.lastIndexOf("}");
-  if (start < 0 || end < start) return null;
-  const parsed = parseJson(answer.slice(start, end + 1));
-  if (!parsed.ok) return null;
-  const draft = draftSchema.safeParse(parsed.value);
-  return draft.success ? draft.data : null;
+/** The answer without its fix mark, and the fixes the mark lists; null fixes when the answer has no readable mark. */
+export function splitFixes(answer: string): { answer: string; fixes: AskFix[] | null } {
+  const start = answer.lastIndexOf(FIX_MARK_OPEN);
+  if (start < 0) return { answer, fixes: null };
+  const end = answer.indexOf(FIX_MARK_CLOSE, start);
+  const body = answer.slice(start + FIX_MARK_OPEN.length, end < 0 ? undefined : end);
+  const parsed = parseJson(body);
+  const mark = parsed.ok ? fixMarkSchema.safeParse(parsed.value) : null;
+  return { answer: visibleAnswer(answer), fixes: mark?.success ? mark.data.fixes : null };
 }
 
 export function cwdFromHead(head: string): string | null {
@@ -244,7 +256,7 @@ export class AskRunner {
     };
     const prompt = firstPrompt(attachments, input.question);
     const resume = writer ? ["--resume", writer, "--fork-session"] : [];
-    return { thread, args: ["-p", prompt, ...resume, "--session-id", thread.sessionId, ...COMMON_ARGS] };
+    return { thread, args: ["-p", prompt, ...resume, "--session-id", thread.sessionId, ...askArgs()] };
   }
 
   prepareFollowUp(thread: AskThread, question: string, attachments: AskAttachment[] = []): PreparedAsk {
@@ -253,19 +265,8 @@ export class AskRunner {
     const prompt = attachments.length > 0 ? attachedPrompt(attachments, question) : question;
     return {
       thread: { ...thread, turns: [...thread.turns, turn], updatedAt: now },
-      args: ["-p", prompt, "--resume", thread.sessionId, ...COMMON_ARGS],
+      args: ["-p", prompt, "--resume", thread.sessionId, ...askArgs()],
     };
-  }
-
-  async draftConclusion(thread: AskThread): Promise<AskConclusion> {
-    const outcome = await this.runClaude(["-p", CONCLUSION_PROMPT, "--resume", thread.sessionId, ...COMMON_ARGS], thread.cwd, () => {});
-    if (outcome.error || outcome.answer === null) throw new Error(outcome.error ?? "결론 초안을 받지 못했어요");
-    const draft = parseConclusionDraft(outcome.answer);
-    if (!draft) {
-      this.deps.warn("ask", new Error("conclusion draft unreadable"), { threadId: thread.id, answer: outcome.answer.slice(0, 200) });
-      throw new Error("결론 초안을 읽지 못했어요");
-    }
-    return { text: draft.conclusion, needsChange: draft.needsChange, draftedAt: this.now(), confirmedAt: null, sentAt: null };
   }
 
   async run(prepared: PreparedAsk, emit: (event: AskEvent) => void): Promise<void> {
@@ -279,9 +280,14 @@ export class AskRunner {
     const saved = appended ?? (await this.deps.store.save(prepared.thread));
     emit({ type: "thread", thread: saved });
     const outcome = await this.runClaude(prepared.args, saved.cwd, emit);
+    const marked = outcome.answer === null ? null : splitFixes(outcome.answer);
+    const answered = { ...outcome, answer: marked?.answer ?? outcome.answer, ...(marked?.fixes ? { fixes: marked.fixes } : {}) };
+    if (marked && !marked.fixes && outcome.answer?.includes(FIX_MARK_OPEN)) {
+      this.deps.warn("ask", new Error("fix mark unreadable"), { threadId: saved.id, answer: outcome.answer.slice(-300) });
+    }
     const [finished = saved] = await this.deps.store.update([saved.id], (current) => ({
       ...current,
-      turns: current.turns.map((turn) => (isPendingTurn(turn, asked) ? { ...turn, ...outcome, answeredAt: this.now() } : turn)),
+      turns: current.turns.map((turn) => (isPendingTurn(turn, asked) ? { ...turn, ...answered, answeredAt: this.now() } : turn)),
       updatedAt: this.now(),
     }));
     emit(outcome.error ? { type: "error", error: outcome.error, thread: finished } : { type: "done", thread: finished });

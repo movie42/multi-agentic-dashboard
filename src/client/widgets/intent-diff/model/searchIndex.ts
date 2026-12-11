@@ -85,7 +85,7 @@ export function buildSearchIndex(result: IntentDiffResult, threads: AskThread[],
     ),
   );
   const asked = threads.map((thread) => {
-    const text = [...thread.turns.flatMap((turn) => [turn.question, turn.answer ?? ""]), thread.conclusion?.text ?? ""].join(" ");
+    const text = thread.turns.flatMap((turn) => [turn.question, turn.answer ?? "", ...(turn.fixes ?? []).map((fix) => fix.text)]).join(" ");
     const first = thread.turns[0]?.question ?? thread.label;
     const target: SearchTarget =
       thread.anchor.kind === "step"

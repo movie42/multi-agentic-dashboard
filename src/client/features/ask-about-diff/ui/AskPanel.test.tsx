@@ -32,7 +32,7 @@ function threadOn(id: string, file: string, updatedAt: number): AskThread {
 const ask = vi.fn<AskBoard["ask"]>(async () => {});
 const loadFile = vi.fn(async () => wholeFile);
 const onRemovePick = vi.fn();
-const board = (threads: AskThread[] = []): AskBoard => ({ threads, live: {}, ask, conclude: async () => {}, reload: () => {}, writerOf: () => null });
+const board = (threads: AskThread[] = []): AskBoard => ({ threads, live: {}, ask, reload: () => {}, writerOf: () => null });
 
 function renderPanel(props: Partial<React.ComponentProps<typeof AskPanel>> = {}, threads: AskThread[] = []) {
   render(
@@ -105,5 +105,37 @@ describe("AskPanel, a chat like a browser agent's", () => {
     await userEvent.click(screen.getByRole("button", { name: "새 대화" }));
     expect(screen.queryByText("t1 답")).toBeNull();
     expect(screen.getByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeTruthy();
+  });
+
+  it("marks the fixes agreed in an answer and carries them into a new conversation", async () => {
+    const marked: AskThread = {
+      ...threadOn("t1", "src/z.ts", 1),
+      turns: [
+        { question: "t1 질문", anchors: [{ kind: "lines", file: "src/z.ts", startLine: 1, endLine: 1 }], answer: "t1 답", error: null, askedAt: 1, answeredAt: 2 },
+        {
+          question: "고쳐 줘",
+          anchors: [{ kind: "lines", file: "src/y.ts", startLine: 4, endLine: 6 }],
+          answer: "고쳤어요",
+          error: null,
+          askedAt: 3,
+          answeredAt: 4,
+          fixes: [
+            { text: "src/z.ts의 load에서 빈 배열을 먼저 돌려준다", done: true },
+            { text: "src/y.ts의 save에 재시도를 넣는다", done: false },
+          ],
+        },
+      ],
+    };
+    renderPanel({ picks: [], currentFile: null, focusId: "t1" }, [marked]);
+    expect(screen.getByText("src/z.ts의 load에서 빈 배열을 먼저 돌려준다")).toBeTruthy();
+    expect(screen.getByText("고침")).toBeTruthy();
+    expect(screen.getByText("고칠 것")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "표시 들고 새 대화" }));
+    const [input] = ask.mock.calls[0] ?? [];
+    expect(input).toMatchObject({ writerSessionId: null, fresh: true });
+    expect(input?.threadId).toBeUndefined();
+    expect(input?.question).toContain("src/y.ts의 save에 재시도를 넣는다");
+    expect(input?.question).toContain("고침");
+    expect(input?.attachments?.map((item) => item.anchor.file)).toEqual(["src/z.ts", "src/y.ts"]);
   });
 });

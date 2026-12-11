@@ -1443,6 +1443,41 @@
               ]
             },
             {
+              "id": "P8-6",
+              "title": "대화에서 합의한 수정에 자동 표시, 표시 들고 새 대화",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "대화가 길어지거나 맥락을 잃어도, 고치기로 한 것을 새 대화로 이어 갈 수 있게 한다."
+                ],
+                [
+                  "결정",
+                  "사용자가 결론 정리 · 수정하기 묶음을 없애라고 했어요(대화 12/11). 한 대화 안에서 고치면 되기 때문이에요"
+                ],
+                [
+                  "결정",
+                  "패널 에이전트가 Edit · Write로 파일을 고쳐요. 사용자가 고치자고 확정한 것만 고쳐요. 사용자가 이 방식을 골랐어요"
+                ],
+                [
+                  "결정",
+                  "에이전트가 답 끝에 합의 목록을 붙여요. 서버가 그 목록을 읽어 답마다 '고침' 또는 '고칠 것' 표시로 남겨요"
+                ],
+                [
+                  "결정",
+                  "표시는 보험이에요. '표시 들고 새 대화'를 누르면 표시와 코드 위치를 새 세션에 넘겨요"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/intentDiff/AskRunner.ts</code> · <code>src/common/intentDiff/fixMark.ts</code> · <code>src/client/features/ask-about-diff/ui/AskPanel.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/server/intentDiff/AskRunner.test.ts</code> · <code>src/server/intentDiff/AskStore.test.ts</code> · <code>src/client/features/ask-about-diff/ui/AskPanel.test.tsx</code>"
+                ]
+              ]
+            },
+            {
               "id": "P8-V",
               "title": "검증: test · tsc · lint 통과, /files 창에서 드래그 → 패널 → 질문을 헤드리스로 확인",
               "done": true,
@@ -1589,23 +1624,23 @@
             },
             "P8": {
               "red": {
-                "at": "2026-12-11 15:59:39",
-                "ts": 1796972379.29762,
-                "cmd": "npx vitest run --project node --project dom src/server/intentDiff/AskRunner.test.ts src/client/features/ask-about-diff/ui/AskPanel.test.tsx src/client/views/files/ui/FilesWindow.test.tsx",
+                "at": "2026-12-11 16:13:55",
+                "ts": 1796973235.1924071,
+                "cmd": "npx vitest run --project node --project dom src/server/intentDiff/AskRunner.test.ts src/server/intentDiff/AskStore.test.ts src/client/features/ask-about-diff/ui/AskPanel.test.tsx",
                 "files": [
                   "src/server/intentDiff/AskRunner.test.ts",
-                  "src/client/features/ask-about-diff/ui/AskPanel.test.tsx",
-                  "src/client/views/files/ui/FilesWindow.test.tsx"
+                  "src/server/intentDiff/AskStore.test.ts",
+                  "src/client/features/ask-about-diff/ui/AskPanel.test.tsx"
                 ]
               },
               "green": {
-                "at": "2026-12-11 16:00:49",
-                "ts": 1796972449.8064399,
-                "cmd": "npx vitest run --project node --project dom src/server/intentDiff/AskRunner.test.ts src/client/features/ask-about-diff/ui/AskPanel.test.tsx src/client/views/files/ui/FilesWindow.test.tsx",
+                "at": "2026-12-11 16:16:26",
+                "ts": 1796973386.69975,
+                "cmd": "npx vitest run --project node --project dom src/server/intentDiff/AskRunner.test.ts src/server/intentDiff/AskStore.test.ts src/client/features/ask-about-diff/ui/AskPanel.test.tsx",
                 "files": [
                   "src/server/intentDiff/AskRunner.test.ts",
-                  "src/client/features/ask-about-diff/ui/AskPanel.test.tsx",
-                  "src/client/views/files/ui/FilesWindow.test.tsx"
+                  "src/server/intentDiff/AskStore.test.ts",
+                  "src/client/features/ask-about-diff/ui/AskPanel.test.tsx"
                 ]
               }
             }

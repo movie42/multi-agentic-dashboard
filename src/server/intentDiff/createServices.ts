@@ -1,9 +1,7 @@
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import type { ConclusionRequest } from "@/common/intentDiff/conclusion";
-import type { AskThread, SymbolLookup } from "@/common/intentDiff/types";
-import { concludeAsk } from "@/server/intentDiff/conclusions";
+import type { SymbolLookup } from "@/common/intentDiff/types";
 import { buildIntentDiff, type IntentDiffRequest } from "@/server/intentDiff/build";
 import { missingOr, reportAnd } from "@/server/shared/fallback";
 import { readBlobs, git } from "@/server/intentDiff/gitDiff";
@@ -55,13 +53,6 @@ export function createIntentDiffServices({ projectDirOf, warn: reportWarning }: 
   return {
     askStore,
     askRunner,
-    concludeAsk: (request: ConclusionRequest): Promise<AskThread[]> =>
-      concludeAsk(request, {
-        get: (id) => askStore.get(id),
-        update: (ids, change) => askStore.update(ids, change),
-        draft: (thread) => askRunner.draftConclusion(thread),
-        now: Date.now,
-      }),
     snapshotLog,
     transcriptLoader,
     languageServices,

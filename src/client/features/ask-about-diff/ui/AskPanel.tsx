@@ -5,11 +5,11 @@ import { postAction } from "@/client/shared/api/actions";
 import { formatClock } from "@/client/shared/lib/format";
 import { toastError } from "@/client/shared/model/toastStore";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
-import type { AskAnchor, AskThread } from "@/common/intentDiff/types";
+import { visibleAnswer } from "@/common/intentDiff/fixMark";
+import type { AskAnchor, AskAttachment, AskFix, AskThread } from "@/common/intentDiff/types";
 import type { AskPick } from "../model/askPanel";
 import { AskBoardContext, type AskBoard } from "../model/useAskBoard";
 import { AnswerMarkdown } from "./AnswerMarkdown";
-import { ConclusionBox } from "./ConclusionBox";
 
 const REVIEW_QUESTION = "이 코드를 리뷰해 줘. 버그, 놓친 경우, 더 단순하게 쓸 수 있는 곳을 짚어 줘.";
 const PREVIEW_LINES = 4;
@@ -41,6 +41,41 @@ function rangeText(anchor: AskAnchor): string {
 
 function titleOf(thread: AskThread): string {
   return thread.turns[0]?.question ?? thread.label;
+}
+
+/** Turns saved before attachments carry no anchors; the first one was always about the thread's lines. */
+function anchorsOf(thread: AskThread, index: number): AskAnchor[] {
+  return thread.turns[index]?.anchors ?? (index === 0 ? [thread.anchor] : []);
+}
+
+function fixLabel(fix: AskFix): string {
+  return fix.done ? "고침" : "고칠 것";
+}
+
+/**
+ * What a new conversation needs to pick up where a long or lost one stopped: the agreed fixes, and every piece of
+ * code the old one was about. The new session reads the files itself, so the code goes as locations only.
+ */
+function carryOver(thread: AskThread, fixes: AskFix[]): { question: string; attachments: AskAttachment[] } {
+  const seen = new Set<string>();
+  const anchors = thread.turns
+    .flatMap((_turn, index) => anchorsOf(thread, index))
+    .filter((anchor) => {
+      const key = `${anchor.file}:${anchor.startLine}-${anchor.endLine}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  return {
+    question: [
+      "이전 대화에서 고치기로 합의한 것을 이어서 진행해요.",
+      "",
+      ...fixes.map((fix, index) => `${index + 1}. [${fixLabel(fix)}] ${fix.text}`),
+      "",
+      "붙인 위치는 이전 대화에서 본 코드예요. 남은 것부터 이어서 도와줘.",
+    ].join("\n"),
+    attachments: anchors.map((anchor) => ({ anchor, context: { label: anchor.file, planItem: null, intents: [], diff: "" } })),
+  };
 }
 
 /**
@@ -78,6 +113,14 @@ export function AskPanel({ picks, onRemovePick, onClearPicks, focusId, currentFi
       setChosen(thread.id);
       onClearPicks();
     });
+  };
+
+  const carry = async (thread: AskThread, fixes: AskFix[]) => {
+    try {
+      await board.ask({ ...carryOver(thread, fixes), writerSessionId: null, fresh: true }, (started) => setChosen(started.id));
+    } catch (error) {
+      toastError("ask carry", error, { threadId: thread.id });
+    }
   };
 
   return (
@@ -147,7 +190,7 @@ export function AskPanel({ picks, onRemovePick, onClearPicks, focusId, currentFi
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
         {active ? (
-          <Conversation thread={active} board={board} />
+          <Conversation thread={active} board={board} onCarry={(fixes) => void carry(active, fixes)} />
         ) : (
           <p className="m-auto text-center text-[12px] text-muted">코드에 대해 무엇이든 물어보세요.</p>
         )}
@@ -182,12 +225,15 @@ export function AskPanel({ picks, onRemovePick, onClearPicks, focusId, currentFi
 interface ConversationProps {
   thread: AskThread;
   board: AskBoard;
+  /** Opens a new conversation that picks up these fixes. */
+  onCarry: (fixes: AskFix[]) => void;
 }
 
-function Conversation({ thread, board }: ConversationProps) {
+function Conversation({ thread, board, onCarry }: ConversationProps) {
   const live = board.live[thread.id];
   const last = thread.turns.at(-1);
   const waiting = last?.answer === null && last.error === null;
+  const fixes = thread.turns.findLast((turn) => turn.fixes !== undefined)?.fixes ?? [];
   const continueInTerminal = () => {
     postAction({
       type: "resume-session",
@@ -199,8 +245,7 @@ function Conversation({ thread, board }: ConversationProps) {
   return (
     <div className="flex flex-col gap-4">
       {thread.turns.map((turn, index) => {
-        // Turns saved before attachments carry no anchors; the first one was always about the thread's lines.
-        const attached = turn.anchors ?? (index === 0 ? [thread.anchor] : []);
+        const attached = anchorsOf(thread, index);
         return (
           <div key={turn.askedAt} className="flex flex-col gap-1.5">
             <div className="flex max-w-[90%] flex-col items-end gap-1 self-end">
@@ -216,13 +261,29 @@ function Conversation({ thread, board }: ConversationProps) {
               <p className="rounded-xl bg-tint-2 px-3 py-1.5 text-[13px] whitespace-pre-wrap">{turn.question}</p>
             </div>
             {turn.answer !== null ? (
-              <AnswerMarkdown text={turn.answer} />
+              <>
+                <AnswerMarkdown text={turn.answer} />
+                {turn.fixes && turn.fixes.length > 0 && (
+                  <ul aria-label="고치기로 한 것" className="flex flex-col gap-1 rounded-lg border border-hair px-2.5 py-2 text-[12px]">
+                    {turn.fixes.map((fix) => (
+                      <li key={fix.text} className="flex items-start gap-2">
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-px text-[11px] font-semibold ${fix.done ? "bg-tint-2 text-fg" : "bg-tint text-muted"}`}
+                        >
+                          {fixLabel(fix)}
+                        </span>
+                        <span>{fix.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             ) : turn.error !== null ? (
               <p className="text-[12px] text-accent">답을 받지 못했어요: {turn.error}</p>
             ) : index === thread.turns.length - 1 && live ? (
               <div className="text-[13px] leading-[1.6]">
                 {live.tools.length > 0 && <p className="mb-1 font-mono text-[11px] text-muted">{live.tools.at(-1)}</p>}
-                {live.text ? <AnswerMarkdown text={live.text} live /> : <p className="text-[12px] text-muted">세션 기록을 읽는 중…</p>}
+                {live.text ? <AnswerMarkdown text={visibleAnswer(live.text)} live /> : <p className="text-[12px] text-muted">세션 기록을 읽는 중…</p>}
               </div>
             ) : (
               <p className="text-[12px] text-muted">
@@ -235,15 +296,17 @@ function Conversation({ thread, board }: ConversationProps) {
           </div>
         );
       })}
-      <ConclusionBox thread={thread} waiting={waiting} conclude={board.conclude} />
       {!waiting && (
-        <button
-          type="button"
-          onClick={continueInTerminal}
-          className="self-start text-[12px] text-muted underline decoration-faint underline-offset-[3px] hover:text-fg"
-        >
-          터미널에서 이어 가기
-        </button>
+        <div className="flex flex-wrap gap-3 text-[12px]">
+          {fixes.length > 0 && (
+            <button type="button" onClick={() => onCarry(fixes)} className="rounded-full border border-hair px-2.5 py-0.5 text-muted hover:text-fg">
+              표시 들고 새 대화
+            </button>
+          )}
+          <button type="button" onClick={continueInTerminal} className="text-muted underline decoration-faint underline-offset-[3px] hover:text-fg">
+            터미널에서 이어 가기
+          </button>
+        </div>
       )}
     </div>
   );

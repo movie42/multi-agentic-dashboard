@@ -57,8 +57,7 @@ const thread: AskThread = {
   target: { kind: "fresh", reason: "chosen" },
   sessionId: "s",
   cwd: "/w",
-  turns: [{ question: "왜 3초야?", answer: "대시보드 반응 속도 때문", error: null, askedAt: 1, answeredAt: 2 }],
-  conclusion: { text: "상수로 빼요", needsChange: true, draftedAt: 3, confirmedAt: null, sentAt: null },
+  turns: [{ question: "왜 3초야?", answer: "대시보드 반응 속도 때문", error: null, askedAt: 1, answeredAt: 2, fixes: [{ text: "상수로 빼요", done: false }] }],
   createdAt: 1,
   updatedAt: 2,
 };
@@ -85,7 +84,7 @@ describe("searchIndex", () => {
     expect(searchIndex(index, "폴링 주기")).toEqual([expect.objectContaining({ group: "plan", target: { anchor: "item-P1-1", line: null, needsPlan: true } })]);
   });
 
-  it("finds a thread by its question, answer or conclusion and goes to its line", () => {
+  it("finds a thread by its question, answer or fix mark and goes to its line", () => {
     for (const query of ["3초", "반응 속도", "상수로"]) {
       expect(searchIndex(index, query).find((hit) => hit.group === "thread")?.target.line).toEqual({ file: "src/board.ts", line: 2, side: "new" });
     }

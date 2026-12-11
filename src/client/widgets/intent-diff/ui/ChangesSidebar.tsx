@@ -2,7 +2,6 @@
 
 import { use, useState } from "react";
 import { FileIcon } from "@/client/entities/files";
-import { FixFromConclusions } from "@/client/features/fix-from-conclusions";
 import { baseName } from "@/client/shared/lib/paths";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import type { WorkingFile } from "@/common/gitGraph/types";
@@ -49,7 +48,7 @@ export function ChangesSidebar({ workingFiles, classic, onOpenDiff, onOpenItem, 
   const mode: SideMode = storedMode[0] === "feature" || storedMode[0] === "classic" ? storedMode[0] : "plan";
   const [chip, setChip] = useState<StatChip | null>(null);
   if (!reading) return null;
-  const { state, range, setRange, reload, askBoard, worktreePath } = reading;
+  const { state, range, setRange, reload } = reading;
   const result = state.result;
 
   /** Uncommitted files can be staged; a file only in commits has nothing to stage. */
@@ -193,12 +192,6 @@ export function ChangesSidebar({ workingFiles, classic, onOpenDiff, onOpenItem, 
                 </button>
               ))}
             </div>
-            <FixFromConclusions
-              worktreePath={worktreePath}
-              threads={askBoard.threads}
-              markSent={(threadIds) => askBoard.conclude({ type: "sent", threadIds })}
-              onReload={reload}
-            />
           </>
         )}
       </div>

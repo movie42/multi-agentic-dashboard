@@ -4,10 +4,7 @@ import { createContext, startTransition, use, useActionState, useEffect, useStat
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import type { AskAnchor, AskContext, AskTarget, AskThread } from "@/common/intentDiff/types";
-import { isSent } from "@/common/intentDiff/conclusion";
-import { formatClock } from "@/client/shared/lib/format";
 import { AnswerMarkdown } from "./AnswerMarkdown";
-import { ConclusionBox } from "./ConclusionBox";
 import { AskPanelContext } from "../model/askPanel";
 import { AskBoardContext } from "../model/useAskBoard";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
@@ -151,7 +148,7 @@ export function AskDraft({ anchor, context, onClose }: DraftProps) {
 
 interface ThreadViewProps {
   thread: AskThread;
-  /** Overrides the default, which opens a thread whose fix was not sent yet. */
+  /** Starts folded when false. */
   initiallyOpen?: boolean;
 }
 
@@ -160,7 +157,7 @@ export function ThreadView({ thread, initiallyOpen }: ThreadViewProps) {
   const board = use(AskBoardContext);
   const panel = use(AskPanelContext);
   const inside = use(InsideAskPanel);
-  const [open, setOpen] = useState(() => initiallyOpen ?? !isSent(thread.conclusion));
+  const [open, setOpen] = useState(initiallyOpen ?? true);
   const [terminalError, setTerminalError] = useState<string | null>(null);
   if (!board) return null;
   if (panel && !inside) {
@@ -205,7 +202,6 @@ export function ThreadView({ thread, initiallyOpen }: ThreadViewProps) {
         <span className="font-semibold text-fg">질문 {thread.turns.length}</span>
         <span>{anchorText(thread.anchor)}</span>
         <span>· {targetText(thread.target)}</span>
-        {isSent(thread.conclusion) && thread.conclusion?.sentAt != null && <span>· 수정 보냄 · {formatClock(thread.conclusion.sentAt)}</span>}
       </button>
       {open && (
         <div className="flex flex-col gap-3 border-t border-hair px-3 py-3">
@@ -231,7 +227,6 @@ export function ThreadView({ thread, initiallyOpen }: ThreadViewProps) {
               )}
             </div>
           ))}
-          <ConclusionBox thread={thread} waiting={waiting} conclude={board.conclude} />
           {!waiting && (
             <QuestionBox placeholder="이어서 묻기 (⌘↵ 보내기)" submitLabel="이어 묻기" scope="ask" notice={terminalError} onSubmit={followUp}>
               <button type="button" onClick={continueInTerminal} className="text-muted underline decoration-faint underline-offset-[3px] hover:text-fg">

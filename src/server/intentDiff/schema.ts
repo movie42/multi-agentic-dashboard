@@ -10,20 +10,16 @@ const askTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fresh"), reason: z.enum(["chosen", "no-writer", "writer-gone"]) }),
 ]);
 
+const askFixSchema = z.object({ text: z.string(), done: z.boolean() });
+
 const askTurnSchema = z.object({
   question: z.string(),
+  anchors: z.array(askAnchorSchema).optional(),
   answer: z.string().nullable(),
   error: z.string().nullable(),
   askedAt: z.number(),
   answeredAt: z.number().nullable(),
-});
-
-const askConclusionSchema = z.object({
-  text: z.string(),
-  needsChange: z.boolean(),
-  draftedAt: z.number(),
-  confirmedAt: z.number().nullable(),
-  sentAt: z.number().nullable(),
+  fixes: z.array(askFixSchema).optional(),
 });
 
 export const askThreadSchema = z.object({
@@ -35,7 +31,6 @@ export const askThreadSchema = z.object({
   sessionId: z.string(),
   cwd: z.string(),
   turns: z.array(askTurnSchema),
-  conclusion: askConclusionSchema.nullish(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
