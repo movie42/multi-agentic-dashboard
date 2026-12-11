@@ -1,18 +1,11 @@
 import { FilesWindow } from "./FilesWindow";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-function first(value: string | string[] | undefined): string | null {
-  return (Array.isArray(value) ? value[0] : value) || null;
-}
-
 interface FilesContentProps {
-  searchParams: SearchParams;
+  searchParams: URLSearchParams;
 }
 
-export async function FilesContent({ searchParams }: FilesContentProps) {
-  const params = await searchParams;
-  const worktreePath = first(params.path);
+export function FilesContent({ searchParams }: FilesContentProps) {
+  const worktreePath = searchParams.get("path");
   if (!worktreePath) {
     return (
       <p className="p-8 text-[14px] text-muted">
@@ -24,8 +17,8 @@ export async function FilesContent({ searchParams }: FilesContentProps) {
     <FilesWindow
       key={worktreePath}
       worktreePath={worktreePath}
-      view={first(params.view) === "changes" ? "changes" : "files"}
-      range={first(params.range) === "branch" ? "branch" : "working"}
+      view={searchParams.get("view") === "changes" ? "changes" : "files"}
+      range={searchParams.get("range") === "branch" ? "branch" : "working"}
     />
   );
 }

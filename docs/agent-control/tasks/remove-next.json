@@ -385,13 +385,13 @@
               "보드 화면이 처음 뜰 때 보드 API를 불러 그린다. 실패하면 전과 같은 빈 보드 안내를 보인다",
               "화면마다 창 제목이 전과 같다"
             ],
-            "file": "src/client/app/pages.test.ts"
+            "file": "src/client/app/pages.test.tsx"
           },
           "items": [
             {
               "id": "P3-1",
               "title": "Vite 설정과 시작 파일",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -400,6 +400,10 @@
                 [
                   "결정",
                   "Next 레이아웃이 넣던 것을 그대로 옮긴다: Pretendard 글꼴 링크, <code>lang=\"ko\"</code>, body 클래스, 알림 토스트, 쿼리 공급자, 파비콘."
+                ],
+                [
+                  "결정",
+                  "전역 CSS는 <code>src/client/app/globals.css</code>로 옮겼다. 파비콘은 Vite가 그대로 내주는 <code>public/favicon.ico</code>로 옮겼다.<br>React 컴파일러는 Next와 같은 Babel 플러그인을 쓴다."
                 ],
                 [
                   "결정",
@@ -414,7 +418,7 @@
             {
               "id": "P3-2",
               "title": "주소로 화면 고르기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -425,6 +429,10 @@
                   "라우터 라이브러리를 넣지 않는다. 화면이 8개이고 화면 사이 이동은 새 창으로 한다.<br>화면은 필요할 때 불러온다."
                 ],
                 [
+                  "결정",
+                  "테스트 파일은 <code>pages.test.tsx</code>다. 화면을 실제로 그려서 확인하려고 DOM 테스트로 썼다."
+                ],
+                [
                   "파일",
                   "<code>src/client/app/pages.ts</code><br><code>app/</code>"
                 ]
@@ -433,7 +441,7 @@
             {
               "id": "P3-3",
               "title": "화면이 주소의 값을 직접 읽기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -444,6 +452,10 @@
                   "보드 API를 읽는 기존 쿼리 <code>src/client/entities</code>"
                 ],
                 [
+                  "결정",
+                  "대시보드는 서버가 넘기던 첫 보드 없이 보드 API로 그린다. <code>useBoard</code>의 첫 보드 인자를 지우고 그 테스트를 고쳤다."
+                ],
+                [
                   "파일",
                   "<code>src/client/views/files/ui/FilesContent.tsx</code><br><code>src/client/views/diff/ui/DiffContent.tsx</code><br><code>src/client/views/doc/ui/DocContent.tsx</code><br><code>src/client/views/graph/ui/GraphContent.tsx</code><br><code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
                 ]
@@ -452,7 +464,7 @@
             {
               "id": "P3-4",
               "title": "데몬 주소 환경 변수를 Vite 방식으로",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -471,7 +483,7 @@
             {
               "id": "P3-V",
               "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
-              "done": false
+              "done": true
             }
           ]
         },
@@ -672,6 +684,24 @@
                 "cmd": "bunx vitest run --project node src/server/http/routes.test.ts",
                 "files": [
                   "src/server/http/routes.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-11 10:21:14",
+                "ts": 1796952074.0060291,
+                "cmd": "bunx vitest run --project dom src/client/app/pages.test.tsx",
+                "files": [
+                  "src/client/app/pages.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-11 10:21:45",
+                "ts": 1796952105.017906,
+                "cmd": "bunx vitest run --project dom src/client/app/pages.test.tsx",
+                "files": [
+                  "src/client/app/pages.test.tsx"
                 ]
               }
             }

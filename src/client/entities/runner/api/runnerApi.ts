@@ -1,7 +1,7 @@
 import { RUNNER_PORT, type RunnerSession } from "@/common/runner/types";
 import { errorField } from "@/client/shared/api/json";
 
-export const RUNNER_HTTP = process.env.NEXT_PUBLIC_RUNNER_ORIGIN ?? `http://127.0.0.1:${RUNNER_PORT}`;
+export const RUNNER_HTTP = import.meta.env.VITE_RUNNER_ORIGIN ?? `http://127.0.0.1:${RUNNER_PORT}`;
 export const RUNNER_WS = RUNNER_HTTP.replace(/^http/, "ws");
 
 const OFFLINE_MESSAGE = "세션 러너 데몬에 연결하지 못했어요. 터미널에서 bun run daemon을 실행해 주세요.";

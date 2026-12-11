@@ -1,18 +1,11 @@
 import { IntentDiffView } from "@/client/widgets/intent-diff";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-function first(value: string | string[] | undefined): string | null {
-  return (Array.isArray(value) ? value[0] : value) || null;
-}
-
 interface DiffContentProps {
-  searchParams: SearchParams;
+  searchParams: URLSearchParams;
 }
 
-export async function DiffContent({ searchParams }: DiffContentProps) {
-  const params = await searchParams;
-  const worktreePath = first(params.path);
+export function DiffContent({ searchParams }: DiffContentProps) {
+  const worktreePath = searchParams.get("path");
   if (!worktreePath) {
     return (
       <p className="text-[14px] text-muted">
@@ -21,6 +14,6 @@ export async function DiffContent({ searchParams }: DiffContentProps) {
     );
   }
   return (
-    <IntentDiffView query={{ worktreePath, base: first(params.base), head: first(params.head), task: first(params.task) }} />
+    <IntentDiffView query={{ worktreePath, base: searchParams.get("base") || null, head: searchParams.get("head") || null, task: searchParams.get("task") || null }} />
   );
 }

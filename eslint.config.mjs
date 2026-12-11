@@ -61,7 +61,6 @@ const strictness = {
 const testFiles = ["**/*.test.ts", "**/*.test.tsx", "test/**", "e2e/**"];
 
 const routeServerMessage = "src/server/http/routes is the HTTP entry: call services() from @/server/container; move server internals behind a service method.";
-const appServerMessage = "app/ is the HTTP entry: call services() from @/server/container; move server internals behind a service method.";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -76,10 +75,10 @@ const eslintConfig = defineConfig([
   ),
   ...layerRules,
   restrict(
-    ["app/**"],
+    ["src/client/app/**"],
     [
-      { group: ["@/server/*", "!@/server/container"], message: appServerMessage },
-      { group: ["@/client/*", "!@/client/views", "!@/client/views/*", "!@/client/shared", "!@/client/shared/ui", "!@/client/shared/ui/*"], message: "Page files assemble @/client/views and app-wide pieces in @/client/shared/ui only." },
+      ...clientBase,
+      { group: ["@/client/*", "!@/client/views", "!@/client/views/*", "!@/client/shared", "!@/client/shared/ui", "!@/client/shared/ui/*"], message: "The app entry assembles @/client/views and app-wide pieces in @/client/shared/ui only." },
     ],
   ),
   restrict(
