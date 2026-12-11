@@ -1,0 +1,759 @@
+{
+  "id": "remove-next",
+  "title": "Next를 걷어내고 Vite 화면과 가벼운 API 서버로 교체",
+  "type": "기능 수정",
+  "branch": "feat/remove-next",
+  "links": [],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "범위 확정",
+      "conclusion": [
+        "Next는 이 앱에서 화면 8개를 내려 주고 API 54개를 받는 일만 해요. 서버 액션과 캐시 기능은 쓰지 않아요.",
+        "화면은 Vite로 빌드한 정적 파일로 바꿔요. API는 Hono로 만든 Node 서버가 받아요.",
+        "API를 데몬에 합치지 않아요. 데몬을 다시 시작하면 실행 중인 에이전트 세션이 모두 끝나기 때문이에요.",
+        "Electron과 데몬은 바꾸지 않아요."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "자 앱이 근본적으로 한번 더 바뀌는 시점이 왔다. v2.0으로 업데이트 시점인듯(지금 1.0인가?)",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "next위에서 돌아가는걸 다른 방법으로 변경할수 있을까? 검토 필요해 가벼운 방법으로 진행할수 있는지 궁금해",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "rex의 동작 방법을 흉내내면 어떨까 싶은데",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "electront말고 tauri로 변경할수 있어?",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "그냥 electron 유지하는걸로 하자.",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "next는 제거해줘",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "2.0.0이라고 부르기엔 그렇게 큰변화는 아니네 1.0.0으로 올리자",
+              "source": "대화 12/11"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "API 54개를 Hono 서버로 옮기기",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "화면 8개를 Vite 화면으로 옮기기",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "개발 · 빌드 · 데스크톱 빌드 · e2e 명령 교체",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "Next 패키지와 설정 파일 삭제",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "API를 데몬에 합치기",
+              "안 함",
+              "데몬 실행 코드 <code>src/server/runner/spawnDaemon.ts:28</code><br>데몬은 앱과 따로 살아서 세션을 지킨다"
+            ],
+            [
+              "Electron을 Tauri로 교체",
+              "안 함",
+              "대화 12/11<br>macOS의 Tauri는 Chromium이 아니라 시스템 WebKit으로 화면을 그린다"
+            ],
+            [
+              "화면 동작과 API 응답 모양 변경",
+              "안 함",
+              "대화 12/11"
+            ],
+            [
+              "데몬 API를 부르는 CLI",
+              "안 함",
+              "대화 12/11<br>Rex의 CLI처럼 나중에 따로 만든다"
+            ],
+            [
+              "앱 버전을 1.0.0으로 올리기",
+              "함",
+              "대화 12/11<br>지금 버전 <code>package.json</code>의 0.1.0"
+            ],
+            [
+              "파일 탐색기 편집기 작업",
+              "안 함",
+              "[[explorer-editor-vscode]]<br>이 작업이 끝난 뒤 시작한다"
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "API 경로",
+              "Next의 경로 파일 47개가 요청 54종을 받아요.<br>각 파일은 서버 서비스를 부르는 얇은 어댑터예요.",
+              "같은 함수를 Hono 경로 표에 등록해요.<br>요청과 응답 모양은 그대로예요.",
+              "API 경로 파일 <code>app/api/files/read/route.ts:5</code>"
+            ],
+            [
+              "요청 출처 검사",
+              "Next의 요청 가로채기 파일이 다른 출처의 API 요청을 막아요.",
+              "같은 검사를 Hono 미들웨어로 옮겨요.",
+              "요청 가로채기 파일 <code>proxy.ts:4</code>"
+            ],
+            [
+              "보드 첫 화면",
+              "Next 서버가 보드 데이터를 읽어 화면에 넣어 줘요.",
+              "화면이 보드 API를 불러 읽어요.",
+              "보드 페이지 <code>app/page.tsx:7</code>"
+            ],
+            [
+              "Jira 상태 새로고침",
+              "보드 페이지를 열거나 새로고침할 때마다 Next 서버가 Jira 상태 새로고침을 요청해요.",
+              "보드 API를 읽을 때 같은 요청을 해요.",
+              "보드 페이지 <code>app/page.tsx:9</code>"
+            ],
+            [
+              "데몬 자동 실행",
+              "보드 데이터를 읽다가 데몬이 꺼져 있으면 서버가 데몬을 띄워요.",
+              "바꾸지 않아요. 같은 서버 코드가 새 서버에서도 돌아요.",
+              "러너 클라이언트 조립 <code>src/server/container.ts:160</code>"
+            ],
+            [
+              "화면의 데몬 주소",
+              "화면이 Next 환경 변수 <code>NEXT_PUBLIC_RUNNER_ORIGIN</code>으로 데몬 주소를 받아요.",
+              "Vite 환경 변수 <code>VITE_RUNNER_ORIGIN</code>으로 바꿔요.",
+              "러너 API <code>src/client/entities/runner/api/runnerApi.ts:4</code>"
+            ],
+            [
+              "공통 HTML",
+              "Next 레이아웃이 Pretendard 글꼴, <code>lang=\"ko\"</code>, 알림 토스트, 쿼리 공급자를 모든 화면에 넣어요.",
+              "같은 것을 <code>index.html</code>과 화면 시작 파일에 넣어요.",
+              "레이아웃 <code>app/layout.tsx:11</code>"
+            ],
+            [
+              "나머지 화면 7개",
+              "Next 페이지가 주소의 값을 읽어 클라이언트 화면에 넘겨요.",
+              "화면이 주소의 값을 직접 읽어요.",
+              "세션 페이지 <code>app/session/page.tsx:7</code>"
+            ],
+            [
+              "데스크톱 앱",
+              "Electron이 Next 서버 묶음 <code>server.js</code>를 띄워요.",
+              "Electron이 새 API 서버 묶음을 띄워요. 띄우는 방식은 같아요.",
+              "Electron 메인 <code>desktop/main.mjs:84</code>"
+            ],
+            [
+              "린트 설정",
+              "Next의 린트 규칙 묶음을 써요.",
+              "React와 TypeScript 규칙 묶음으로 바꿔요.",
+              "린트 설정 <code>eslint.config.mjs:2</code>"
+            ],
+            [
+              "설정 파일과 문서",
+              "타입 설정, git 제외 목록, README가 Next를 전제로 써 있어요.",
+              "Next 항목을 지우고 새 명령으로 고쳐요.",
+              "타입 설정 <code>tsconfig.json:24</code><br>README <code>README.md:170</code>"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "여정 그림은 제품 영역 전체의 기능 맵 작업에 쓴다. 이 작업은 화면 동작을 바꾸지 않아서 그리지 않았다."
+          }
+        }
+      }
+    },
+    "tasks": {
+      "status": "now",
+      "summary": "구현 중",
+      "conclusion": [
+        "Hono 서버가 출처 검사와 API 54개를 맡아요 [[P1]] [[P2]].",
+        "화면은 Vite가 빌드하고, 주소를 보고 화면 8개 중 하나를 불러와요 [[P3]].",
+        "개발 · 빌드 · 데스크톱 빌드 · e2e 명령을 바꾸고 Next를 지워요 [[P4]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · API 서버 뼈대",
+          "tests": {
+            "core": "API 서버가 허용한 출처의 요청만 받고, 없는 경로에는 JSON 404를 돌려준다.",
+            "items": [
+              "다른 출처에서 온 <code>/api</code> 요청은 403과 <code>forbidden origin</code>을 받는다",
+              "같은 출처에서 온 요청은 경로 함수까지 간다",
+              "등록되지 않은 <code>/api</code> 경로는 JSON 404를 받는다",
+              "경로 함수가 던진 오류는 500 응답이 되고 서버는 계속 동작한다",
+              "서버는 환경 변수 <code>PORT</code>, <code>HOSTNAME</code>의 주소에서 뜬다. 없으면 <code>127.0.0.1:3100</code>이다"
+            ],
+            "file": "src/server/http/app.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "Hono 앱과 출처 검사 미들웨어",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "Next가 하던 요청 받기와 출처 검사를 새 서버가 맡는다."
+                ],
+                [
+                  "결정",
+                  "서버 틀은 Hono를 쓴다. Hono는 표준 <code>Request</code> · <code>Response</code>를 그대로 쓰는 작은 서버 라이브러리다.<br>지금 경로 함수가 같은 표준 모양이라 고칠 곳이 적다."
+                ],
+                [
+                  "재사용",
+                  "출처 검사 <code>src/server/security/origin.ts</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/app.ts</code><br><code>package.json</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "서버 시작 파일과 주소 읽기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "데스크톱 앱이 넘겨주는 포트와 주소에서 서버가 뜬다."
+                ],
+                [
+                  "결정",
+                  "포트 3100(개발)과 3199(데스크톱)를 그대로 둔다. 데몬의 허용 출처와 봇이 이 두 포트를 쓴다."
+                ],
+                [
+                  "결정",
+                  "주소를 읽는 함수는 <code>src/server/http/address.ts</code>에 둔다.<br><code>main.ts</code>는 import되면 바로 서버를 띄운다. 그래서 테스트가 <code>main.ts</code>를 import할 수 없다."
+                ],
+                [
+                  "재사용",
+                  "데몬 허용 출처 <code>daemon/guard.ts:4</code><br>봇 할 일 클라이언트 <code>daemon/bots/todoClient.ts:5</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/main.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "작업 전부터 실패하는 테스트가 1개 있다: <code>src/server/projects/fileOverlaps.test.ts</code>.<br>원인은 코드가 아니라 전역 git 훅이다. 훅이 테스트 안의 임시 저장소 커밋을 TDD 기록이 없다고 막는다.<br>이 작업에서 고치지 않는다. 검증에서 이 테스트 1개는 통과 기준에서 뺀다."
+                ],
+                [
+                  "결정",
+                  "<code>bunx tsc --noEmit</code>의 오류 9개는 모두 <code>app/</code> 안에 있다. Next가 만들어 주는 <code>PageProps</code> 타입이 이 워크트리에 없어서 생긴다.<br>P4에서 <code>app/</code>을 지우면 함께 사라진다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · API 54개 옮기기",
+          "tests": {
+            "core": "옮기기 전의 모든 API 주소와 메서드가 새 서버에 등록되어 있다.",
+            "items": [
+              "옮기기 전 목록의 주소 · 메서드 54개가 모두 경로 표에 있다",
+              "경로 표에 목록에 없는 주소가 없다",
+              "<code>GET /api/files/read</code>는 <code>path</code>가 없으면 400을 받는다",
+              "<code>GET /api/doc/<경로></code>는 여러 단계 경로를 문서 경로 하나로 읽는다",
+              "<code>GET /api/health</code>가 200을 받는다",
+              "<code>GET /api/board</code>를 부르면 Jira 상태 새로고침을 요청한다"
+            ],
+            "file": "src/server/http/routes.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "경로 함수를 <code>src/server/http/routes</code>로 옮기기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "API 주소와 응답을 하나도 바꾸지 않고 Next 의존만 뗀다."
+                ],
+                [
+                  "결정",
+                  "함수 본문은 그대로 옮긴다. 바꾸는 것은 세 가지다: Next의 <code>connection()</code> 호출 삭제, <code>request.nextUrl</code>을 <code>new URL(request.url)</code>로 교체, 경로 변수를 Hono 방식으로 읽기."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/routes/</code><br><code>src/server/http/routes.ts</code><br><code>app/api/</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "서버 코드의 <code>server-only</code> import 삭제",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "이 패키지는 Next 전용 표식이다. Next가 없으면 뜻이 없다."
+                ],
+                [
+                  "결정",
+                  "화면 코드가 서버 코드를 import하지 못하게 막는 일은 지금 있는 린트 규칙이 계속 맡는다."
+                ],
+                [
+                  "패턴",
+                  "린트의 계층 규칙 <code>eslint.config.mjs</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/</code><br><code>test/stubs/server-only.ts</code><br><code>vitest.config.mts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "Jira 새로고침 요청을 보드 API로 옮기기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "보드를 열거나 새로고침할 때 Jira 상태가 갱신되는 동작을 지킨다."
+                ],
+                [
+                  "재사용",
+                  "Jira 새로고침 요청 <code>src/server/workflow/JiraInfo.ts:121</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/routes/board.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 화면을 Vite로",
+          "tests": {
+            "core": "주소마다 전과 같은 화면이 뜨고, 화면이 주소의 값을 직접 읽는다.",
+            "items": [
+              "주소 8개가 각각 전과 같은 화면으로 간다. 모르는 주소는 보드로 간다",
+              "<code>/diff</code>에 <code>path</code>만 있으면 <code>/files</code>의 변경 보기 주소로 바꾼다",
+              "<code>/diff</code>에 <code>base</code>, <code>head</code>, <code>task</code> 중 하나가 있으면 변경 읽기 화면에 머문다",
+              "<code>/session?id=a&id=b</code>는 세션 두 개를 연다",
+              "보드 화면이 처음 뜰 때 보드 API를 불러 그린다. 실패하면 전과 같은 빈 보드 안내를 보인다",
+              "화면마다 창 제목이 전과 같다"
+            ],
+            "file": "src/client/app/pages.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "Vite 설정과 시작 파일",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Next 없이 화면을 빌드하고 띄운다."
+                ],
+                [
+                  "결정",
+                  "Next 레이아웃이 넣던 것을 그대로 옮긴다: Pretendard 글꼴 링크, <code>lang=\"ko\"</code>, body 클래스, 알림 토스트, 쿼리 공급자, 파비콘."
+                ],
+                [
+                  "결정",
+                  "React 컴파일러와 Tailwind는 Vite 플러그인으로 붙인다. 지금 쓰는 <code>@/</code> 경로 별칭을 그대로 둔다."
+                ],
+                [
+                  "파일",
+                  "<code>vite.config.ts</code><br><code>index.html</code><br><code>src/client/app/main.tsx</code><br><code>app/globals.css</code><br><code>package.json</code><br><code>app/layout.tsx</code><br><code>app/providers.tsx</code><br><code>app/favicon.ico</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "주소로 화면 고르기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "창마다 주소가 다르다. 주소를 보고 화면 하나를 불러온다."
+                ],
+                [
+                  "결정",
+                  "라우터 라이브러리를 넣지 않는다. 화면이 8개이고 화면 사이 이동은 새 창으로 한다.<br>화면은 필요할 때 불러온다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/app/pages.ts</code><br><code>app/</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "화면이 주소의 값을 직접 읽기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Next 페이지가 넘겨주던 값을 화면이 스스로 읽는다."
+                ],
+                [
+                  "재사용",
+                  "보드 API를 읽는 기존 쿼리 <code>src/client/entities</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/views/files/ui/FilesContent.tsx</code><br><code>src/client/views/diff/ui/DiffContent.tsx</code><br><code>src/client/views/doc/ui/DocContent.tsx</code><br><code>src/client/views/graph/ui/GraphContent.tsx</code><br><code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-4",
+              "title": "데몬 주소 환경 변수를 Vite 방식으로",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "e2e가 가짜 데몬 주소를 화면에 넘기는 방법을 지킨다."
+                ],
+                [
+                  "결정",
+                  "<code>NEXT_PUBLIC_RUNNER_ORIGIN</code>을 <code>VITE_RUNNER_ORIGIN</code>으로 바꾼다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/entities/runner/api/runnerApi.ts</code><br><code>e2e/fixtures.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 실행과 빌드 교체, Next 삭제",
+          "tests": {
+            "core": "빌드한 서버 하나가 화면 파일과 API를 같이 내준다.",
+            "items": [
+              "<code>/files</code> 같은 화면 주소는 <code>index.html</code>을 받는다",
+              "<code>/assets/</code> 아래 파일은 그 파일을 받는다",
+              "<code>/api/</code> 아래 없는 주소는 <code>index.html</code>이 아니라 JSON 404를 받는다"
+            ],
+            "file": "src/server/http/static.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "서버가 빌드한 화면 파일도 내주기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "데스크톱 앱에서 서버 하나가 화면과 API를 같이 맡는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/static.ts</code><br><code>src/server/http/main.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "개발 · 빌드 · 시작 명령 교체",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "명령 이름은 그대로 두고 안에서 부르는 도구만 바꾼다."
+                ],
+                [
+                  "결정",
+                  "개발할 때는 Vite 개발 서버가 API 서버 코드도 같이 띄운다. 주소는 지금과 같은 <code>127.0.0.1:3100</code>이다.<br>먼저 <code>@hono/vite-dev-server</code>를 쓴다. Vite 8과 맞지 않으면 같은 일을 하는 Vite 플러그인을 직접 쓴다."
+                ],
+                [
+                  "파일",
+                  "<code>package.json</code><br><code>vite.config.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-3",
+              "title": "데스크톱 빌드 스크립트 교체",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Electron이 띄우는 서버 묶음을 Next 묶음에서 새 서버 묶음으로 바꾼다."
+                ],
+                [
+                  "결정",
+                  "서버 묶음에 <code>typescript</code> 패키지의 <code>lib/*.d.ts</code>를 같이 넣는다. 변경 읽기의 심볼 찾기가 이 파일을 디스크에서 읽는다."
+                ],
+                [
+                  "파일",
+                  "<code>scripts/build-desktop.mjs</code><br><code>desktop/main.mjs</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-4",
+              "title": "e2e · 린트 · 타입 설정 · git 제외 목록 교체",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "테스트와 린트가 Next 없이 돈다."
+                ],
+                [
+                  "결정",
+                  "타입 설정에서 Next 플러그인, <code>next-env.d.ts</code>, <code>.next</code> 타입 경로를 지운다.<br>git 제외 목록에서 <code>/.next/</code>, <code>/out/</code>, <code>next-env.d.ts</code>를 지운다. Vite 결과물은 이미 제외된 <code>dist/</code> 아래에 둔다."
+                ],
+                [
+                  "파일",
+                  "<code>playwright.config.ts</code><br><code>eslint.config.mjs</code><br><code>tsconfig.json</code><br><code>.gitignore</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-5",
+              "title": "Next 패키지와 파일 삭제",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "남은 Next 흔적을 지운다."
+                ],
+                [
+                  "결정",
+                  "데몬이 세션에 넘기지 않으려고 거르는 <code>__NEXT_PRIVATE_</code> 환경 변수 패턴도 지운다.<br><code>public/</code>의 그림 4개는 어디서도 쓰지 않아서 지운다."
+                ],
+                [
+                  "결정",
+                  "<code>AGENTS.md</code>의 Next 안내 블록은 Next 개발 서버가 써넣은 것이다. Next와 함께 지운다."
+                ],
+                [
+                  "파일",
+                  "<code>package.json</code><br><code>next.config.ts</code><br><code>proxy.ts</code><br><code>app/</code><br><code>AGENTS.md</code><br><code>public/</code><br><code>daemon/main.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-6",
+              "title": "앱 버전을 1.0.0으로 올리기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Next를 걷어낸 구조 변경을 첫 정식 버전으로 구분한다."
+                ],
+                [
+                  "결정",
+                  "사람이 대화 12/11에 버전을 1.0.0으로 정했다. 2.0.0은 변화에 비해 크다고 했다."
+                ],
+                [
+                  "결정",
+                  "<code>CHANGELOG.md</code>에 1.0.0 항목을 쓴다. Next 제거와 실행 명령 변경을 적는다."
+                ],
+                [
+                  "파일",
+                  "<code>package.json</code><br><code>CHANGELOG.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-7",
+              "title": "README를 새 구조로 고치기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "README의 실행 방법과 기술 목록이 실제와 같다."
+                ],
+                [
+                  "결정",
+                  "고칠 곳은 세 군데다: 데스크톱 빌드 설명, 개발 서버 설명, 기술 목록."
+                ],
+                [
+                  "파일",
+                  "<code>README.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과, <code>bun run e2e</code> 통과, <code>bun run desktop:build</code> 성공",
+              "done": false
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-11 10:17:17",
+                "ts": 1796951837.223572,
+                "cmd": "bunx vitest run --project node src/server/http/app.test.ts",
+                "files": [
+                  "src/server/http/app.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-11 10:17:30",
+                "ts": 1796951850.106827,
+                "cmd": "bunx vitest run --project node src/server/http/app.test.ts",
+                "files": [
+                  "src/server/http/app.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "status": "wait",
+      "summary": "검증 전",
+      "conclusion": [
+        "데스크톱 앱에서 창 8종, 세션 유지, 데몬 자동 실행을 직접 확인해요.",
+        "개발 서버에서 화면 수정이 바로 반영되는지 확인해요."
+      ],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "items": [
+            {
+              "id": "V1",
+              "title": "보드 창이 뜨고 프로젝트와 세션 카드가 보인다",
+              "done": false
+            },
+            {
+              "id": "V2",
+              "title": "세션 창에서 터미널에 글자를 치면 에이전트가 받는다",
+              "done": false
+            },
+            {
+              "id": "V3",
+              "title": "파일 탐색기 창에서 파일을 열고 고치고 저장한다",
+              "done": false
+            },
+            {
+              "id": "V4",
+              "title": "변경 읽기 창이 변경 파일과 diff를 보인다",
+              "done": false
+            },
+            {
+              "id": "V5",
+              "title": "문서 창이 flow 문서를 보인다",
+              "done": false
+            },
+            {
+              "id": "V6",
+              "title": "깃 그래프 창이 커밋을 보인다",
+              "done": false
+            },
+            {
+              "id": "V7",
+              "title": "설정 창에서 값을 바꾸면 저장된다",
+              "done": false
+            },
+            {
+              "id": "V8",
+              "title": "러너 창이 세션 목록을 보인다",
+              "done": false
+            },
+            {
+              "id": "V9",
+              "title": "데스크톱 앱을 껐다 켜도 실행 중이던 세션이 남아 있다",
+              "done": false
+            },
+            {
+              "id": "V10",
+              "title": "알림을 누르면 그 에이전트가 열린다",
+              "done": false
+            },
+            {
+              "id": "V11",
+              "title": "데몬을 끈 상태에서 보드 창을 열면 데몬이 뜬다",
+              "done": false
+            },
+            {
+              "id": "V12",
+              "title": "보드 창을 새로고침하면 Jira 상태가 갱신된다",
+              "done": false
+            },
+            {
+              "id": "V13",
+              "title": "개발 서버 <code>bun run dev</code>에서 화면 코드를 고치면 창에 바로 반영된다",
+              "done": false
+            },
+            {
+              "id": "V14",
+              "title": "데스크톱 앱 정보 창의 버전이 1.0.0이다",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "bugs",
+          "type": "checklist",
+          "items": []
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "앱이 Next 없이 같은 화면과 같은 API로 동작한다. 앱이 가벼워지고 Monaco 같은 브라우저 라이브러리를 넣기 쉬워진다.",
+      "state": "confirmed",
+      "basis": "대화 12/11"
+    }
+  ]
+}
