@@ -12,6 +12,10 @@ export const switchBranchSchema = z.discriminatedUnion("kind", [
 
 export type SwitchBranchRequest = z.infer<typeof switchBranchSchema>;
 
+export const syncBranchSchema = z.object({ worktreePath: absolutePath, remoteBranch: refName });
+
+export type SyncBranchRequest = z.infer<typeof syncBranchSchema>;
+
 export const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
 
 export const stageSchema = z.object({

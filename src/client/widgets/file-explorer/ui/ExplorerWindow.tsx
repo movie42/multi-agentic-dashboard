@@ -3,12 +3,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { boardQueryOptions } from "@/client/entities/board";
-import { fileKeys, FileIcon, runFileOperation } from "@/client/entities/files";
+import { fileKeys, FileIcon, filesHref, runFileOperation } from "@/client/entities/files";
 import { gitGraphKeys, postStage, workingTreeQueryOptions } from "@/client/entities/git-graph";
 import { gitDecorations, hasDirtyTabUnder, QuickOpenDialog, useExplorerTabs, type ExplorerTab } from "@/client/features/browse-files";
 import { useCloseLayer, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { baseName, parentOf, relativeTo } from "@/client/shared/lib/paths";
 import { toastError } from "@/client/shared/model/toastStore";
+import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { ResizeHandle } from "@/client/shared/ui/ResizeHandle";
 import { ChangeList } from "./ChangeList";
 import { DiffEditorTab } from "./DiffEditorTab";
@@ -26,6 +27,15 @@ interface ExplorerWindowProps {
   initialRange: ChangeRange;
   /** The '변경 읽기' screen for a range; it shows `fileOrder` as its '파일 순서' reading. */
   renderChanges: (range: ChangeRange, fileOrder: React.ReactNode) => React.ReactNode;
+  /** The worktree's git graph, shown as the window's first tab. */
+  renderGraph: (actions: GraphActions) => React.ReactNode;
+}
+
+export interface GraphActions {
+  /** Opens a changed file, relative to the worktree, beside its diff where it can be edited. */
+  onOpenDiff: (file: string) => void;
+  /** Moves this window to another worktree of the repo. */
+  onChangeBase: (worktreePath: string) => void;
 }
 
 const SIDE_MIN = 200;
@@ -39,7 +49,7 @@ function writeUrl(view: ExplorerView, range: ChangeRange) {
 }
 
 /** One worktree in a VS Code-like window: files and their changes on the left, tabs on the right. */
-export function ExplorerWindow({ worktreePath, initialView, initialRange, renderChanges }: ExplorerWindowProps) {
+export function ExplorerWindow({ worktreePath, initialView, initialRange, renderChanges, renderGraph }: ExplorerWindowProps) {
   const [view, setViewState] = useState(initialView);
   const [range, setRangeState] = useState(initialRange);
   const [side, setSide] = useState<"tree" | "search">("tree");
@@ -69,7 +79,15 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
     writeUrl(view, next);
   };
 
+  useEffect(() => {
+    const previous = useExplorerTabs.getState().active;
+    open({ kind: "graph", path: worktreePath }, { preview: false });
+    if (previous) activate(previous);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- store actions are stable
+  }, [worktreePath]);
+
   const closeTab = (tab: ExplorerTab) => {
+    if (tab.kind === "graph") return;
     if (tab.dirty && !window.confirm(`${baseName(tab.path)}에 저장하지 않은 변경이 있어요. 닫으면 변경이 사라져요.`)) return;
     close(tab.id);
   };
@@ -283,6 +301,13 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
                     tab.id === active ? "bg-bg text-fg" : "text-muted hover:text-fg"
                   }`}
                 >
+                  {tab.kind === "graph" ? (
+                    <>
+                      <span className="[&_svg]:size-3.5">{ACTION_ICONS.graph}</span>
+                      <span className="font-semibold">깃 그래프</span>
+                    </>
+                  ) : (
+                    <>
                   <FileIcon name={baseName(tab.path)} />
                   <span className={`truncate ${tab.preview ? "italic" : ""} ${git.files.get(tab.path)?.tone === "deleted" ? "line-through" : ""}`}>
                     {baseName(tab.path)}
@@ -302,16 +327,20 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
                     ) : null}
                     <span className={tab.dirty ? "hidden group-hover:inline" : "invisible group-hover:visible"}>×</span>
                   </button>
+                    </>
+                  )}
                 </div>
               ))}
             </div>
             <div className="relative min-h-0 flex-1">
-              {tabs.length === 0 && (
-                <p className="px-6 py-10 text-[13px] text-muted">왼쪽 트리에서 파일을 고르거나 ⌘P로 이름을 찾으세요.</p>
-              )}
               {tabs.map((tab) => (
                 <div key={tab.id} className={`absolute inset-0 ${tab.id === active ? "" : "invisible"}`}>
-                  {tab.kind === "file" ? (
+                  {tab.kind === "graph" ? (
+                    renderGraph({
+                      onOpenDiff: (file) => openDiff(`${worktreePath}/${file}`, false),
+                      onChangeBase: (next) => window.location.assign(filesHref(next)),
+                    })
+                  ) : tab.kind === "file" ? (
                     <EditorTab
                       tabId={tab.id}
                       file={tab.path}
@@ -320,7 +349,7 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
                       line={jump?.tabId === tab.id ? jump.line : null}
                     />
                   ) : (
-                    <DiffEditorTab file={tab.path} root={worktreePath} active={tab.id === active} />
+                    <DiffEditorTab tabId={tab.id} file={tab.path} root={worktreePath} active={tab.id === active} />
                   )}
                 </div>
               ))}

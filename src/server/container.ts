@@ -58,6 +58,7 @@ import { readCommit, readCommitDiff } from "./gitGraph/readCommit";
 import { GRAPH_PAGE, readGraph } from "./gitGraph/readGraph";
 import { MergedReader } from "./gitGraph/readMerged";
 import { switchBranch } from "./gitGraph/switchBranch";
+import { syncBranch } from "./gitGraph/syncBranch";
 import { readWorkingDiff, readWorkingTree } from "./gitGraph/readWorkingTree";
 import { readHeadVersion, stageFiles, unstageFiles } from "./gitGraph/stage";
 import { readFileOverlaps } from "./projects/fileOverlaps";
@@ -124,6 +125,7 @@ export interface Services {
     readCommit: typeof readCommit;
     readCommitDiff: typeof readCommitDiff;
     switchBranch: typeof switchBranch;
+    syncBranch: typeof syncBranch;
     readWorkingTree: typeof readWorkingTree;
     readWorkingDiff: typeof readWorkingDiff;
     stageFiles: typeof stageFiles;
@@ -259,7 +261,7 @@ function createServices(): Services {
     fileWriter: new FileWriter({ worktreePaths: (options) => board.worktreePaths(options) }),
     searchContent,
     flowAnswers: new FlowAnswerStore({ isViewable: (file) => docs.isViewable(file) }),
-    gitGraph: { readGraph: graphReader(new MergedReader()), readCommit, readCommitDiff, switchBranch, readWorkingTree, readWorkingDiff, stageFiles, unstageFiles, readHeadVersion },
+    gitGraph: { readGraph: graphReader(new MergedReader()), readCommit, readCommitDiff, switchBranch, syncBranch, readWorkingTree, readWorkingDiff, stageFiles, unstageFiles, readHeadVersion },
     fileOverlaps: (worktreePaths) => readFileOverlaps(worktreePaths, warn),
   };
 }

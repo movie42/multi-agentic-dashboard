@@ -37,15 +37,11 @@ export function resolvePage(url: URL): ResolvedPage {
         const { FilesContent } = await import("@/client/views/files");
         return <FilesContent searchParams={params} />;
       });
-    case "/graph":
-      return page("깃 그래프", async () => {
-        const { GraphContent } = await import("@/client/views/graph");
-        return (
-          <div className="mx-auto max-w-[1600px] px-5 pt-8 md:px-10">
-            <GraphContent searchParams={params} />
-          </div>
-        );
-      });
+    case "/graph": {
+      // The git graph is now the explorer window's first tab.
+      const path = params.get("path");
+      return { kind: "redirect", to: path ? `/files?${new URLSearchParams({ path }).toString()}` : "/" };
+    }
     case "/runner":
       return page("세션 러너", async () => {
         const { RunnerView } = await import("@/client/views/runner");

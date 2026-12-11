@@ -1,6 +1,7 @@
 "use client";
 
 import { ExplorerWindow, type ChangeRange, type ExplorerView } from "@/client/widgets/file-explorer";
+import { GitGraphView } from "@/client/widgets/git-graph";
 import { IntentDiffView } from "@/client/widgets/intent-diff";
 
 interface FilesWindowProps {
@@ -9,7 +10,7 @@ interface FilesWindowProps {
   range: ChangeRange;
 }
 
-/** The explorer window with '변경 읽기' as its 변경 side; widgets cannot import each other, so they meet here. */
+/** The explorer window with '변경 읽기' as its 변경 side and the git graph as its first tab; widgets cannot import each other, so they meet here. */
 export function FilesWindow({ worktreePath, view, range }: FilesWindowProps) {
   return (
     <ExplorerWindow
@@ -19,6 +20,7 @@ export function FilesWindow({ worktreePath, view, range }: FilesWindowProps) {
       renderChanges={(current, fileOrder) => (
         <IntentDiffView key={current} query={{ worktreePath, base: current === "working" ? "HEAD" : null }} fileOrder={fileOrder} />
       )}
+      renderGraph={({ onOpenDiff, onChangeBase }) => <GitGraphView worktreePath={worktreePath} onOpenDiff={onOpenDiff} onChangeBase={onChangeBase} />}
     />
   );
 }

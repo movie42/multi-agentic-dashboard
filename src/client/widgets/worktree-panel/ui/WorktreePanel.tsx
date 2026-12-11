@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { filesHref } from "@/client/entities/files";
-import { gitGraphHref } from "@/client/entities/git-graph";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import { buildSteps } from "@/common/workflow/steps";
@@ -29,7 +28,7 @@ import { ContextMenu, MenuItem, MenuSeparator, type MenuPoint } from "@/client/s
 import { MenuGroups } from "@/client/shared/ui/MenuGroups";
 import { useScrolledPast } from "../model/useScrolledPast";
 import { useSessionOrder } from "../model/useSessionOrder";
-import { WorktreeFileButtons } from "./WorktreeFileButtons";
+import { WorktreeFilesButton } from "./WorktreeFilesButton";
 
 interface WorktreePanelProps {
   worktree: WorktreeSummary;
@@ -150,9 +149,9 @@ export function WorktreePanel({
     {
       key: "graph",
       section: "open",
-      label: "깃 그래프",
-      description: "이 워크트리를 기준으로 커밋 흐름을 새 창에서 봐요",
-      run: () => window.open(gitGraphHref(worktree.path), "_blank", "noopener"),
+      label: "파일 · 깃 그래프",
+      description: "파일 트리와 커밋 흐름을 한 창에서 봐요",
+      run: () => window.open(filesHref(worktree.path), "_blank", "noopener"),
     },
     {
       key: "session",
@@ -272,7 +271,7 @@ export function WorktreePanel({
               ▾
             </span>
           </button>
-          <WorktreeFileButtons worktreePath={worktree.path} size="strip" />
+          <WorktreeFilesButton worktreePath={worktree.path} size="strip" />
           {leadTask?.pageIndex && (
             <button
               type="button"
@@ -335,7 +334,7 @@ export function WorktreePanel({
             <h2 className="min-w-0 text-[22px] leading-[1.3] font-bold tracking-[-0.015em] break-all">{shownName}</h2>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-0.5">
-            <WorktreeFileButtons worktreePath={worktree.path} size="header" />
+            <WorktreeFilesButton worktreePath={worktree.path} size="header" />
             <button
               type="button"
               aria-label={`${worktree.name} 워크트리 메뉴`}

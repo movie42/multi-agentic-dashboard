@@ -1,0 +1,44 @@
+import { EditorView } from "@codemirror/view";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DiffEditorTab } from "./DiffEditorTab";
+
+const FILE = "/repo/src/a.ts";
+
+describe("DiffEditorTab", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("edits the working side of the side-by-side diff and saves it with ⌘S", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.startsWith("/api/git-graph/working/base")) return Response.json({ ok: true, content: "const a = 0;\n" });
+      if (url.startsWith("/api/files/stat")) return Response.json({ ok: true, stat: { path: FILE, mtimeMs: 1 } });
+      if (url.startsWith("/api/files/read")) {
+        return Response.json({ ok: true, path: FILE, size: 13, mtimeMs: 1, content: { kind: "text", source: "const a = 1;\n", lines: [], language: "ts" } });
+      }
+      if (url === "/api/files/write") return Response.json({ ok: true, mtimeMs: 2 });
+      return new Promise<Response>(() => undefined);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DiffEditorTab tabId="diff:/repo/src/a.ts" file={FILE} root="/repo" active />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.querySelectorAll(".cm-mergeView .cm-content")).toHaveLength(2));
+    await waitFor(() => expect(container.querySelectorAll(".cm-content")[1]?.textContent).toContain("const a = 1;"));
+    const [original, working] = container.querySelectorAll<HTMLElement>(".cm-content");
+    if (!original || !working) throw new Error("editors missing");
+    expect(original.getAttribute("contenteditable")).toBe("false");
+    expect(working.getAttribute("contenteditable")).toBe("true");
+    EditorView.findFromDOM(working)?.dispatch({ changes: { from: 0, insert: "// edited\n" } });
+    fireEvent.keyDown(working, { key: "s", code: "KeyS", ctrlKey: true });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/files/write",
+        expect.objectContaining({ body: JSON.stringify({ path: FILE, content: "// edited\nconst a = 1;\n", mtimeMs: 1 }) }),
+      ),
+    );
+  });
+});

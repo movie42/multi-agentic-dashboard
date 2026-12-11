@@ -37,9 +37,10 @@ interface WorkingTreeDetailProps {
   worktreePath: string;
   files: WorkingFile[];
   onClose: () => void;
+  onOpenDiff: (file: string) => void;
 }
 
-export function WorkingTreeDetail({ worktreePath, files, onClose }: WorkingTreeDetailProps) {
+export function WorkingTreeDetail({ worktreePath, files, onClose, onOpenDiff }: WorkingTreeDetailProps) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l border-hair pl-5 text-[13px]">
@@ -62,7 +63,16 @@ export function WorkingTreeDetail({ worktreePath, files, onClose }: WorkingTreeD
               {group.map((file) => {
                 const key = `${state}:${file.path}`;
                 return (
-                  <li key={key}>
+                  <li key={key} className="group relative">
+                    {file.status !== "D" && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDiff(file.path)}
+                        className="absolute top-0.5 right-1 hidden rounded px-1.5 text-[11px] text-muted group-hover:block hover:bg-tint-2 hover:text-fg"
+                      >
+                        나란히 편집
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-expanded={open === key}

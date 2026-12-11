@@ -1,20 +1,13 @@
 "use client";
 
-import { gotoLine } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { basicSetup } from "codemirror";
-import { useEffect, useEffectEvent, useReducer, useRef } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { FileContent } from "@/common/files/types";
-import { fileKeys, fileReadQueryOptions, fileStatQueryOptions, rawFileUrl, saveFile } from "@/client/entities/files";
-import { gitGraphKeys } from "@/client/entities/git-graph";
+import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl } from "@/client/entities/files";
 import { useExplorerTabs } from "@/client/features/browse-files";
+import { CodeEditor } from "@/client/features/edit-file";
 import { postAction } from "@/client/shared/api/actions";
 import { relativeTo } from "@/client/shared/lib/paths";
 import { toastError } from "@/client/shared/model/toastStore";
-import { codeTheme, loadLanguage, usePrefersDark } from "../lib/codeMirror";
-import { bufferReducer, initialBuffer } from "../model/buffer";
 
 const LINK = "underline decoration-faint underline-offset-[3px] hover:decoration-current";
 
@@ -34,6 +27,7 @@ export function EditorTab({ tabId, file, root, active, line }: EditorTabProps) {
   const read = useQuery({ ...fileReadQueryOptions(file, stat.data?.mtimeMs ?? null), placeholderData: keepPreviousData });
   const content = read.data?.content ?? null;
   const crumbs = relativeTo(root, file).split("/");
+  const setDirty = useExplorerTabs((state) => state.setDirty);
 
   const openInEditor = async () => {
     try {
@@ -63,136 +57,16 @@ export function EditorTab({ tabId, file, root, active, line }: EditorTabProps) {
       ) : !content || !read.data ? (
         <p className="px-5 py-8 text-[13px] text-muted">불러오는 중…</p>
       ) : content.kind === "text" || content.kind === "markdown" ? (
-        <CodeEditor tabId={tabId} file={file} root={root} disk={{ content: content.source, mtimeMs: read.data.mtimeMs }} line={line} />
+        <CodeEditor
+          file={file}
+          root={root}
+          disk={{ content: content.source, mtimeMs: read.data.mtimeMs }}
+          line={line}
+          onDirtyChange={(dirty) => setDirty(tabId, dirty)}
+        />
       ) : (
         <OtherContent file={file} content={content} mtimeMs={read.data.mtimeMs} onOpenInEditor={() => void openInEditor()} />
       )}
-    </div>
-  );
-}
-
-interface CodeEditorProps {
-  tabId: string;
-  file: string;
-  root: string;
-  disk: { content: string; mtimeMs: number };
-  line: number | null;
-}
-
-function CodeEditor({ tabId, file, root, disk, line }: CodeEditorProps) {
-  const [buffer, dispatch] = useReducer(bufferReducer, initialBuffer);
-  const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const themeRef = useRef(new Compartment());
-  const dark = usePrefersDark();
-  const queryClient = useQueryClient();
-  const setDirty = useExplorerTabs((state) => state.setDirty);
-
-  const save = async (overwrite: boolean) => {
-    const text = viewRef.current?.state.doc.toString() ?? buffer.text;
-    try {
-      const result = await saveFile(file, text, overwrite ? null : (buffer.baseline?.mtimeMs ?? null));
-      if (result.ok) {
-        dispatch({ type: "saved", content: text, mtimeMs: result.mtimeMs });
-        queryClient.setQueryData(fileKeys.stat(file), { path: file, mtimeMs: result.mtimeMs });
-        void queryClient.invalidateQueries({ queryKey: gitGraphKeys.working(root) });
-      } else if (result.conflict) dispatch({ type: "conflict" });
-      else toastError("save-file", new Error(result.error), { file });
-    } catch (error) {
-      toastError("save-file", error, { file });
-    }
-  };
-
-  useEffect(() => {
-    dispatch({ type: "loaded", content: disk.content, mtimeMs: disk.mtimeMs });
-  }, [disk.content, disk.mtimeMs]);
-
-  useEffect(() => {
-    setDirty(tabId, buffer.dirty);
-  }, [tabId, buffer.dirty, setDirty]);
-
-  const onEdit = useEffectEvent((text: string) => dispatch({ type: "edited", text }));
-  const onSaveKey = useEffectEvent(() => void save(false));
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const language = new Compartment();
-    const view = new EditorView({
-      parent: host,
-      state: EditorState.create({
-        doc: "",
-        extensions: [
-          keymap.of([
-            { key: "Mod-s", preventDefault: true, run: () => (onSaveKey(), true) },
-            { key: "Ctrl-g", preventDefault: true, run: gotoLine },
-          ]),
-          basicSetup,
-          language.of([]),
-          themeRef.current.of(codeTheme(false)),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !update.transactions.some((transaction) => transaction.isUserEvent("flow.replace"))) {
-              onEdit(update.state.doc.toString());
-            }
-          }),
-        ],
-      }),
-    });
-    viewRef.current = view;
-    void loadLanguage(view, language, file);
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-    };
-  }, [file]);
-
-  useEffect(() => {
-    viewRef.current?.dispatch({ effects: themeRef.current.reconfigure(codeTheme(dark)) });
-  }, [dark]);
-
-  // Text from disk replaces the document but keeps the cursor and scroll where the person left them.
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view || buffer.replace === 0) return;
-    const current = view.state.doc.toString();
-    if (current === buffer.text) return;
-    const head = Math.min(view.state.selection.main.head, buffer.text.length);
-    const scrollTop = view.scrollDOM.scrollTop;
-    view.dispatch({ changes: { from: 0, to: current.length, insert: buffer.text }, selection: { anchor: head }, userEvent: "flow.replace" });
-    view.scrollDOM.scrollTop = scrollTop;
-  }, [buffer.replace, buffer.text]);
-
-  const loaded = buffer.replace > 0;
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view || line === null || !loaded) return;
-    const target = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
-    view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: "center" }) });
-    view.focus();
-  }, [line, loaded]);
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {buffer.conflict && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-hair bg-ask/15 px-3 py-1.5 text-[12px]">
-          <span className="font-semibold">연 뒤에 디스크의 파일이 바뀌어서 저장하지 않았어요.</span>
-          <button type="button" onClick={() => void save(true)} className={LINK}>
-            내 내용으로 덮어쓰기
-          </button>
-          <button type="button" onClick={() => dispatch({ type: "take-disk" })} className={LINK}>
-            디스크 내용 불러오기 (내 변경 버림)
-          </button>
-        </div>
-      )}
-      {!buffer.conflict && buffer.external && (
-        <div role="status" className="flex flex-wrap items-center gap-3 border-b border-hair bg-tint px-3 py-1.5 text-[12px]">
-          <span>저장하지 않은 변경이 있는 동안 디스크의 파일이 바뀌었어요.</span>
-          <button type="button" onClick={() => dispatch({ type: "take-disk" })} className={LINK}>
-            디스크 내용 불러오기 (내 변경 버림)
-          </button>
-        </div>
-      )}
-      <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
     </div>
   );
 }

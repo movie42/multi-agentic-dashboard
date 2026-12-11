@@ -4,7 +4,7 @@ import type { WorkingFile, WorkingFileState } from "@/common/gitGraph/types";
 import { FileIcon } from "@/client/entities/files";
 import { gitDecorations } from "@/client/features/browse-files";
 import { baseName } from "@/client/shared/lib/paths";
-import { GIT_TONE_TEXT } from "../lib/codeMirror";
+import { GIT_TONE_TEXT } from "../lib/gitTone";
 
 const GROUPS: { state: WorkingFileState; label: string }[] = [
   { state: "conflicted", label: "충돌" },

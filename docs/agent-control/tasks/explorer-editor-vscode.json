@@ -1,0 +1,1059 @@
+{
+  "id": "explorer-editor-vscode",
+  "title": "파일 탐색기 편집기를 VS Code 편집기와 같게",
+  "type": "기능 개발",
+  "branch": "feat/explorer-editor-vscode",
+  "links": [
+    {
+      "label": "Orca (참고 제품)",
+      "url": "https://github.com/stablyai/orca"
+    },
+    {
+      "label": "Paseo (참고 제품)",
+      "url": "https://github.com/getpaseo/paseo"
+    }
+  ],
+  "intent": [
+    {
+      "text": "편집기 기능은 VS Code와 같고, 에이전트와 문서 편집은 같은 창 안에서 함께 쓴다.",
+      "state": "confirmed",
+      "basis": "대화 12/11 · [[R1-Q1]]",
+      "was": [
+        "사람이 VS Code를 따로 열지 않고 대시보드 안에서 코드를 읽고, 고치고, 리팩터한다."
+      ]
+    },
+    {
+      "text": "사람이 코드를 읽다가 그 줄에 대한 의견을 에이전트에게 바로 보낸다.",
+      "state": "confirmed",
+      "basis": "대화 12/11 · [[R1-Q5]]"
+    }
+  ],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "범위 확정",
+      "conclusion": [
+        "지금 편집기에는 언어 서버가 없어요. 그래서 심볼 이름 바꾸기, 정의로 이동, 오류 밑줄이 동작하지 않아요.",
+        "편집기 본체와 언어 서버 실행 방식은 [[R1-Q1]]에서 정했어요.",
+        "코드 탐색, 리팩터, 오류 표시, 자동 완성, 포맷을 이 작업에서 넣어요.",
+        "코드 줄에서 에이전트에게 의견 보내기를 이 작업에서 넣어요.",
+        "창 기능 세 가지와 꾸며진 마크다운 편집도 이 작업에서 넣어요."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "파일 탐색기 기능 -> vscode와 동일하게 만드는게 목표였을텐데...? 왜 리펙토링 기능을 뺐지? vscode에서 되는 에디터 기능은 다 들어가야해",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "에이전트 기능과 문서 편집 기능이 동시에 있으면 좋겠고(오르카처럼) 코드에서 바로 에이전트에게 의견을 보낼수 있으면 좋겠는데 그러니까 vscode이면서 vscode가 아닌거지",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "언어 서버는 확장 가능해야해",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "+를 github 코드 리뷰 기능처럼 드래그해서 의견을 쓸수도 있게 수정해줘",
+              "source": "대화 12/11"
+            },
+            {
+              "text": "추천대로 해줘.",
+              "source": "대화 12/11"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "편집기 본체를 Monaco로 교체",
+              "함",
+              "[[R1-Q1]]"
+            ],
+            [
+              "코드 탐색: 정의로 이동, 참조 찾기, 마우스를 올리면 타입 보기",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "리팩터: 심볼 이름 바꾸기(F2), 리팩터 메뉴, 빠른 수정",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "오류 표시: 타입 오류와 린트 오류 밑줄",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "자동 완성, 자동 import, 문서 포맷",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "편집 동작: 명령 팔레트, 미니맵, 찾아 바꾸기, 다중 커서",
+              "함",
+              "대화 12/11"
+            ],
+            [
+              "언어 서버: TypeScript · JavaScript, CSS · HTML · JSON, ESLint, Tailwind CSS",
+              "함",
+              "[[R1-Q2]]"
+            ],
+            [
+              "창 기능: 문제 패널, 아웃라인, 편집기 나누기",
+              "함",
+              "[[R1-Q3]]"
+            ],
+            [
+              "여러 파일을 고치는 리팩터의 저장 방식",
+              "함",
+              "[[R1-Q4]]"
+            ],
+            [
+              "VS Code 확장, 디버거",
+              "안 함",
+              "[[R1-Q1]]"
+            ],
+            [
+              "코드 줄에서 에이전트에게 의견 보내기",
+              "함",
+              "대화 12/11 · [[R1-Q5]]"
+            ],
+            [
+              "마크다운을 꾸며진 문서 위에서 편집, 코드 보기와 전환",
+              "함",
+              "[[R1-Q6]]"
+            ],
+            [
+              "언어 서버 목록을 설정으로 늘리기",
+              "함",
+              "대화 12/11 · [[R1-Q2]]"
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "편집기 탭",
+              "CodeMirror 6 기본 구성이에요.<br>문법 색, 찾기, 줄 이동, 저장만 돼요.",
+              "편집기 본체를 Monaco로 바꿔요([[R1-Q1]]).",
+              "편집기 탭 <code>src/client/widgets/file-explorer/ui/EditorTab.tsx:130</code>"
+            ],
+            [
+              "변경 비교 탭",
+              "CodeMirror의 좌우 비교 보기를 읽기 전용으로 써요.",
+              "편집기 본체와 같은 것으로 맞춰요.",
+              "변경 비교 탭 <code>src/client/widgets/file-explorer/ui/DiffEditorTab.tsx:92</code>"
+            ],
+            [
+              "파일 저장 서버",
+              "서버가 파일을 연 시각과 디스크의 수정 시각을 비교해요.<br>다르면 저장을 거절해요.",
+              "리팩터가 고치는 여러 파일도 같은 검사를 거쳐요.",
+              "파일 저장 서비스 <code>src/server/files/FileWriter.ts:48</code>"
+            ],
+            [
+              "데몬",
+              "데몬의 웹소켓은 터미널 연결만 받아요.",
+              "언어 서버와 편집기를 잇는 웹소켓 경로를 더해요.",
+              "데몬 서버 <code>daemon/server.ts:850</code>"
+            ],
+            [
+              "세션에 보내기",
+              "트리의 우클릭 메뉴가 파일 경로만 세션 입력창에 넣어요.<br>편집기 안에서는 보낼 수 없어요.",
+              "편집기에서 고른 줄과 의견을 세션 입력창에 넣어요.",
+              "트리 우클릭 메뉴 <code>src/client/widgets/file-explorer/ui/FileContextMenu.tsx:50</code>"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "여정 그림은 제품 영역 전체의 기능 맵 작업에 쓴다. 이 작업은 편집기 한 곳을 바꾸는 작업이라 그리지 않았다."
+          }
+        }
+      }
+    },
+    "grill": {
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/11",
+          "from": "대화 12/11 · 지금 편집기에 없는 VS Code 기능",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "편집기 본체를 무엇으로 바꿀까요",
+              "said": "vscode에서 되는 에디터 기능은 다 들어가야해",
+              "intent": "이 답이 'VS Code와 같다'의 범위를 정해요. 잘못 고르면 다 만든 뒤에도 VS Code에서 되던 기능이 빠져 있어요.",
+              "body": "지금 편집기는 CodeMirror예요. CodeMirror는 글자 편집기라서 심볼 이름 바꾸기나 정의로 이동을 스스로 계산하지 못해요. 이런 기능은 언어 서버가 계산해요. 언어 서버는 프로젝트 파일을 분석해서 정의, 참조, 리팩터를 알려 주는 별도 프로세스예요.<br><br>후보는 세 가지예요.<br><b>후보 A</b>는 편집기를 Monaco로 바꾸고 데몬이 워크트리마다 언어 서버를 실행해요. Monaco는 VS Code가 쓰는 편집기 본체예요. 명령 팔레트, 미니맵, 이름 바꾸기 입력창, 참조 미리보기가 VS Code와 같은 모양으로 나와요. 지금 있는 트리, 탭, 저장 충돌 확인, 세션에 보내기는 그대로 써요. VS Code 확장과 디버거는 못 써요.<br><b>후보 B</b>는 openvscode-server를 워크트리마다 실행하고 창 안에 통째로 넣어요. openvscode-server는 브라우저에서 도는 VS Code 전체예요. 확장과 디버거까지 전부 돼요. 대신 워크트리마다 무거운 프로세스가 떠요. 지금 만든 트리, 탭, 변경 읽기, 세션에 보내기와는 연결되지 않아요.<br><b>후보 C</b>는 CodeMirror를 두고 언어 서버만 붙여요. 바꾸는 코드가 가장 적어요. 명령 팔레트와 미니맵은 없어요. 리팩터 메뉴는 직접 만들어야 해요.",
+              "recommendation": "후보 A를 추천해요. 편집기 기능은 VS Code와 같아지고, 지금 만든 탐색기 창은 버리지 않아요.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "후보 A · Monaco + 언어 서버. 편집기는 VS Code와 같고 확장 · 디버거는 없어요"
+                },
+                {
+                  "value": "b",
+                  "label": "후보 B · VS Code 전체를 창에 넣기. 확장까지 되지만 지금 탐색기 창과 따로 움직여요"
+                },
+                {
+                  "value": "c",
+                  "label": "후보 C · CodeMirror 유지 + 언어 서버. 명령 팔레트 · 미니맵이 없어요"
+                }
+              ],
+              "recommended": "a",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "copy": "",
+                "note": "에이전트 기능과 문서 편집 기능이 동시에 있으면 좋겠고(오르카처럼) 코드에서 바로 에이전트에게 의견을 보낼수 있으면 좋겠는데 그러니까 vscode이면서 vscode가 아닌거지",
+                "followUp": ""
+              },
+              "decision": [
+                "편집기 본체를 Monaco로 바꿔요.",
+                "데몬이 워크트리마다 언어 서버를 실행해요.",
+                "지금 있는 트리, 탭, 세션 연동은 그대로 써요.",
+                "VS Code 확장과 디버거는 넣지 않아요."
+              ],
+              "reason": {
+                "text": "에이전트 기능과 편집기가 한 창에 같이 있어야 한다. VS Code 전체를 따로 넣는 후보는 에이전트와 연결되지 않는다.",
+                "by": "recommended"
+              },
+              "appliedTo": "plan 범위 표, 지금 구조 표"
+            },
+            {
+              "id": "Q2",
+              "title": "어떤 언어에 언어 서버를 붙일까요",
+              "said": "vscode에서 되는 에디터 기능은 다 들어가야해",
+              "intent": "언어 서버가 없는 언어의 파일은 문법 색만 나와요. 자주 여는 파일에서 이름 바꾸기와 오류 밑줄이 안 나오면 VS Code와 다르게 느껴져요.",
+              "body": "언어 서버는 언어마다 따로 있어요. 데몬은 그 종류의 파일을 처음 열 때 해당 언어 서버를 실행해요. 언어 서버 하나는 프로세스 하나예요. 붙이는 언어가 많을수록 워크트리마다 메모리를 더 써요.<br><br>VS Code에서는 ESLint 오류 밑줄과 Tailwind 클래스 자동 완성이 확장으로 동작해요. 여기서는 각각의 언어 서버를 따로 붙여야 같은 기능이 나와요.",
+              "recommendation": "TypeScript · JavaScript, CSS · HTML · JSON, ESLint, Tailwind CSS를 모두 붙여요. 프론트엔드 프로젝트에서 VS Code가 보여 주던 것과 같아져요.",
+              "options": [
+                {
+                  "value": "ts",
+                  "label": "TypeScript · JavaScript만"
+                },
+                {
+                  "value": "web",
+                  "label": "TypeScript · JavaScript + CSS · HTML · JSON + ESLint 오류 밑줄"
+                },
+                {
+                  "value": "all",
+                  "label": "위 전부 + Tailwind CSS 클래스 자동 완성"
+                }
+              ],
+              "recommended": "all",
+              "answer": {
+                "choice": "all",
+                "why": "",
+                "copy": "",
+                "note": "언어 서버는 확장 가능해야해",
+                "followUp": ""
+              },
+              "decision": [
+                "TypeScript · JavaScript, CSS · HTML · JSON, ESLint, Tailwind CSS 언어 서버를 붙여요.",
+                "언어 서버 목록은 설정에 둬요. 설정에 한 줄을 더하면 새 언어 서버가 붙어요.",
+                "데몬은 그 종류의 파일을 처음 열 때 해당 언어 서버를 실행해요."
+              ],
+              "reason": {
+                "text": "언어 서버는 확장 가능해야해",
+                "by": "user"
+              },
+              "appliedTo": "plan 범위 표"
+            },
+            {
+              "id": "Q3",
+              "title": "편집기 밖의 창 기능은 어디까지 넣을까요",
+              "said": "vscode에서 되는 에디터 기능은 다 들어가야해",
+              "intent": "문제 패널, 아웃라인, 편집기 나누기는 VS Code에서 편집기가 아니라 창이 맡아요. Monaco만 넣으면 이 세 가지는 생기지 않아요.",
+              "body": "세 가지를 따로 만들어야 해요.<br><b>문제 패널</b>은 워크트리의 오류와 경고를 한 목록으로 보여 줘요. 줄을 누르면 그 파일의 그 줄이 열려요.<br><b>아웃라인</b>은 지금 파일의 함수와 타입 목록이에요. ⌘⇧O 심볼 이동도 같은 데이터를 써요.<br><b>편집기 나누기</b>는 탭을 좌우로 나눠 두 파일을 같이 보는 기능이에요.",
+              "recommendation": "세 가지를 모두 넣어요. 리팩터 뒤에 생긴 오류를 문제 패널에서 바로 확인할 수 있어요.",
+              "options": [
+                {
+                  "value": "none",
+                  "label": "넣지 않아요. 편집기 안의 기능만 넣어요"
+                },
+                {
+                  "value": "panels",
+                  "label": "문제 패널과 아웃라인을 넣어요"
+                },
+                {
+                  "value": "all",
+                  "label": "문제 패널, 아웃라인, 편집기 나누기를 모두 넣어요"
+                }
+              ],
+              "recommended": "all",
+              "answer": {
+                "choice": "all",
+                "why": "",
+                "copy": "",
+                "note": "추천대로 해줘.",
+                "followUp": ""
+              },
+              "decision": [
+                "문제 패널을 넣어요. 워크트리의 오류와 경고를 한 목록으로 보여 줘요.",
+                "아웃라인과 ⌘⇧O 심볼 이동을 넣어요.",
+                "편집기를 좌우로 나눌 수 있어요."
+              ],
+              "reason": {
+                "text": "리팩터 뒤에 생긴 오류를 문제 패널에서 바로 확인한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "plan 범위 표"
+            },
+            {
+              "id": "Q4",
+              "title": "여러 파일을 고치는 리팩터는 어떻게 저장할까요",
+              "said": "왜 리펙토링 기능을 뺐지?",
+              "intent": "심볼 이름 바꾸기는 열지 않은 파일도 고쳐요. 에이전트가 같은 파일을 고치는 중이면 사람이 모르는 사이에 서로의 내용을 덮어쓸 수 있어요.",
+              "body": "VS Code의 기본 동작은 이래요. 탭으로 열린 파일은 저장 안 한 변경으로 남아요. 열지 않은 파일은 바로 디스크에 저장돼요. 바뀔 파일 목록은 ⇧Enter를 눌러야 미리 보여 줘요.<br><br>이 대시보드에서는 에이전트가 같은 워크트리의 파일을 동시에 고쳐요. 그래서 지난 작업은 파일을 연 뒤 디스크가 바뀌었으면 저장을 멈추고 물어보게 만들었어요([[explorer-scm#R1-Q2]]).",
+              "recommendation": "VS Code 기본 동작과 같게 해요. 다만 탭으로 열린 파일 중 디스크가 바뀐 파일이 있으면 리팩터 전체를 멈추고 물어봐요.",
+              "options": [
+                {
+                  "value": "vscode",
+                  "label": "VS Code와 같게. 열린 탭은 저장 안 한 변경으로, 닫힌 파일은 바로 저장해요"
+                },
+                {
+                  "value": "preview",
+                  "label": "항상 바뀔 파일 목록을 먼저 보여 줘요. 적용을 눌러야 저장해요"
+                }
+              ],
+              "recommended": "vscode",
+              "answer": {
+                "choice": "vscode",
+                "why": "",
+                "copy": "",
+                "note": "추천대로 해줘.",
+                "followUp": ""
+              },
+              "decision": [
+                "열린 탭의 파일은 저장 안 한 변경으로 남아요.",
+                "열지 않은 파일은 바로 디스크에 저장해요.",
+                "열린 탭 중 디스크가 바뀐 파일이 있으면 리팩터 전체를 멈추고 물어봐요."
+              ],
+              "reason": {
+                "text": "리팩터 동작은 VS Code와 같게 두고, 에이전트가 고친 내용을 모르고 덮어쓰는 일만 막는다.",
+                "by": "recommended"
+              },
+              "appliedTo": "plan 범위 표"
+            },
+            {
+              "id": "Q5",
+              "title": "코드에서 에이전트에게 의견을 어떻게 보낼까요",
+              "said": "에이전트 기능과 문서 편집 기능이 동시에 있으면 좋겠고(오르카처럼) 코드에서 바로 에이전트에게 의견을 보낼수 있으면 좋겠는데 그러니까 vscode이면서 vscode가 아닌거지",
+              "intent": "사람이 코드를 읽다가 생긴 의견을 채팅창으로 옮겨 적으면 파일과 줄 번호를 손으로 써야 해요. 보내는 방식에 따라 에이전트가 의견을 하나씩 받을지 모아서 받을지가 달라져요.",
+              "body": "지금은 트리의 우클릭 메뉴가 파일 경로만 세션 입력창에 넣어요. 편집기 안에서는 보낼 방법이 없어요.<br><br>새로 넣을 동작은 이래요. 사람이 편집기에서 줄을 고르고 의견을 써요. 편집기가 파일 경로, 줄 범위, 의견을 묶어 세션 입력창에 넣어요. 사람이 입력창에서 확인하고 보내요. 그 워크트리에 세션이 여러 개면 보낼 세션을 고르고, 없으면 새 세션을 열어요.<br><br>정할 것은 한 번에 하나씩 보낼지, 여러 줄에 달아 두고 모아서 보낼지예요. 모아 보내기는 GitHub의 코드 리뷰와 같은 방식이에요. 의견을 단 줄 옆에 표시가 남고, 위쪽 버튼이 달아 둔 의견을 한 메시지로 보내요.<br><br>참고 제품 Orca는 모아 보내기 방식이에요. 바뀐 줄에 메모를 남기고, 모은 메모를 에이전트에게 보내요.",
+              "recommendation": "모아 보내기를 넣고, 의견 하나를 바로 보내는 버튼도 같이 둬요. 에이전트가 바꾼 파일을 훑으면서 의견을 여러 개 다는 경우가 많아요.",
+              "options": [
+                {
+                  "value": "one",
+                  "label": "하나씩. 줄을 고르고 의견을 쓰면 바로 세션 입력창에 들어가요"
+                },
+                {
+                  "value": "batch",
+                  "label": "모아 보내기 + 바로 보내기. 여러 줄에 의견을 달아 두고 한 메시지로 보낼 수 있어요"
+                }
+              ],
+              "recommended": "batch",
+              "answer": {
+                "choice": "batch",
+                "why": "",
+                "copy": "",
+                "note": "+를 github 코드 리뷰 기능처럼 드래그해서 의견을 쓸수도 있게 수정해줘",
+                "followUp": ""
+              },
+              "decision": [
+                "줄 번호 옆에 마우스를 올리면 + 버튼이 나와요.",
+                "+ 버튼을 누르면 그 줄에 의견을 써요. + 버튼을 위아래로 끌면 여러 줄을 묶어 의견을 써요.",
+                "의견을 여러 개 달아 두고 한 메시지로 보낼 수 있어요.",
+                "의견 하나를 바로 보내는 버튼도 있어요.",
+                "의견은 파일 경로, 줄 범위와 함께 세션 입력창에 들어가요."
+              ],
+              "reason": {
+                "text": "+를 github 코드 리뷰 기능처럼 드래그해서 의견을 쓸수도 있게 수정해줘",
+                "by": "user"
+              },
+              "appliedTo": "plan 범위 표"
+            },
+            {
+              "id": "Q6",
+              "title": "문서 편집은 어떤 모양이어야 하나요",
+              "said": "에이전트 기능과 문서 편집 기능이 동시에 있으면 좋겠고(오르카처럼) 코드에서 바로 에이전트에게 의견을 보낼수 있으면 좋겠는데 그러니까 vscode이면서 vscode가 아닌거지",
+              "intent": "Orca에는 마크다운을 꾸며진 모양 그대로 고치는 편집기가 있어요. 같은 것을 원하는지에 따라 문서용 편집기를 하나 더 넣을지가 정해져요.",
+              "body": "Orca는 편집기가 두 개예요. 코드는 Monaco로 고쳐요. 마크다운은 꾸며진 문서 위에서 바로 고쳐요. Orca는 이 문서 편집기를 'Rich markdown editor'라고 불러요.<br><br>지금 탐색기는 마크다운 파일을 코드 글자 그대로 편집해요. 문서 패널은 마크다운을 꾸며서 보여 주지만 고칠 수는 없어요.<br><br>Orca와 같게 하려면 문서용 편집기를 따로 넣어야 해요. 문서용 편집기는 저장할 때 마크다운 글자를 다시 써요. 그래서 표 정렬이나 줄바꿈 같은 원래 서식이 바뀔 수 있어요.",
+              "recommendation": "Orca처럼 꾸며진 문서 위에서 고치게 하고, 탭 위 버튼으로 코드 보기와 오갈 수 있게 해요. 서식이 바뀌면 안 되는 파일은 코드 보기로 고쳐요.",
+              "options": [
+                {
+                  "value": "rich",
+                  "label": "Orca처럼. 꾸며진 문서 위에서 고치고, 버튼으로 코드 보기와 오가요"
+                },
+                {
+                  "value": "split",
+                  "label": "마크다운을 왼쪽에서 글자로 고치고 오른쪽 미리보기가 바로 바뀌어요"
+                },
+                {
+                  "value": "other",
+                  "label": "다른 뜻이에요. 메모에 적을게요"
+                }
+              ],
+              "recommended": "rich",
+              "answer": {
+                "choice": "rich",
+                "why": "",
+                "copy": "",
+                "note": "추천대로 해줘.",
+                "followUp": ""
+              },
+              "decision": [
+                "마크다운 파일은 꾸며진 문서 위에서 고쳐요.",
+                "탭 위 버튼으로 코드 보기와 오가요.",
+                "서식이 바뀌면 안 되는 파일은 코드 보기로 고쳐요."
+              ],
+              "reason": {
+                "text": "Orca와 같은 문서 편집을 쓰고, 원래 서식을 지켜야 할 때는 코드 보기로 피한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "plan 범위 표"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "ask",
+      "summary": "계획 승인 대기 · remove-next 뒤에 시작",
+      "conclusion": [
+        "언어 서버는 설정의 목록으로 다뤄요 [[P1]]. 데몬이 탐색기 창마다 언어 서버를 실행하고 창이 닫히면 끝내요 [[P2]].",
+        "편집기는 Monaco로 바꾸고 언어 서버 기능을 등록해요 [[P3]] [[P4]].",
+        "문제 패널, 아웃라인, 편집기 나누기를 더해요 [[P5]].",
+        "줄 번호 옆 + 버튼으로 의견을 달아 세션 입력창에 보내요 [[P6]].",
+        "마크다운 파일은 문서 보기와 코드 보기를 오가며 고쳐요 [[P7]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 언어 서버 설정",
+          "tests": {
+            "core": "파일 이름을 주면 그 파일에 붙일 언어 서버 목록이 나온다.",
+            "items": [
+              "<code>a.tsx</code>는 TypeScript, ESLint, Tailwind CSS 언어 서버가 맡는다",
+              "<code>a.json</code>은 JSON 언어 서버만 맡는다",
+              "<code>a.py</code>는 맡는 언어 서버가 없다",
+              "설정에 더한 언어 서버가 기본 목록 뒤에 붙는다",
+              "설정의 언어 서버가 기본 목록과 같은 id면 기본 항목을 바꾼다"
+            ],
+            "file": "src/common/languageServers/match.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "언어 서버 한 개의 설정 모양과 기본 목록",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "언어 서버를 코드가 아니라 목록으로 다뤄야 설정으로 늘릴 수 있다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q2]] 기본 목록은 여섯 개다: TypeScript · JavaScript, CSS, HTML, JSON, ESLint, Tailwind CSS.<br>한 항목은 id, 맡는 파일 확장자, 실행 명령, 인자를 가진다."
+                ],
+                [
+                  "패턴",
+                  "zod 스키마를 두는 방식 <code>src/common/settings/schema.ts</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/common/languageServers/schema.ts</code><br><code>src/common/languageServers/defaults.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "파일 이름으로 언어 서버 고르기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "편집기와 데몬이 같은 규칙으로 언어 서버를 고른다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/languageServers/match.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "앱 설정에 언어 서버 목록 칸 추가",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 설정 파일에 한 줄을 더해 새 언어 서버를 붙인다."
+                ],
+                [
+                  "결정",
+                  "설정 창 화면은 이 작업에서 만들지 않는다. 사람이 <code>settings.json</code>을 직접 고친다."
+                ],
+                [
+                  "재사용",
+                  "앱 설정 저장소 <code>src/server/settings/AppSettings.ts</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/common/settings/schema.ts</code><br><code>src/server/settings/AppSettings.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-4",
+              "title": "기본 언어 서버 패키지 설치",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "데몬이 따로 설치 없이 기본 언어 서버를 실행한다."
+                ],
+                [
+                  "결정",
+                  "패키지 세 개를 더한다: <code>typescript-language-server</code>, <code>vscode-langservers-extracted</code>, <code>@tailwindcss/language-server</code>."
+                ],
+                [
+                  "파일",
+                  "<code>package.json</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 데몬이 언어 서버를 실행",
+          "tests": {
+            "core": "편집기가 웹소켓으로 보낸 메시지가 언어 서버에 닿고, 언어 서버의 답이 편집기로 돌아온다.",
+            "items": [
+              "언어 서버 출력의 <code>Content-Length</code> 머리글을 읽어 메시지 단위로 자른다",
+              "메시지 하나가 두 조각으로 나뉘어 와도 하나로 합친다",
+              "웹소켓 메시지를 <code>Content-Length</code> 머리글을 붙여 언어 서버 입력에 쓴다",
+              "등록된 워크트리가 아닌 폴더는 연결을 거절한다",
+              "설정에 없는 언어 서버 id는 연결을 거절한다",
+              "웹소켓이 닫히면 언어 서버 프로세스를 끝낸다"
+            ],
+            "file": "daemon/languageServer/languageServerSocket.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "언어 서버 입출력을 메시지 단위로 바꾸기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "언어 서버는 표준 입출력으로 말하고 편집기는 웹소켓으로 말한다. 데몬이 둘을 잇는다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/languageServer/framing.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "웹소켓 연결 하나에 언어 서버 프로세스 하나 실행",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "탐색기 창을 닫으면 그 창의 언어 서버도 끝나서 메모리가 남지 않는다."
+                ],
+                [
+                  "결정",
+                  "경로는 <code>/language-servers/<id>?root=<워크트리></code>다.<br>TypeScript 언어 서버는 워크트리에 설치된 TypeScript를 쓴다."
+                ],
+                [
+                  "패턴",
+                  "터미널 웹소켓을 받는 방식 <code>daemon/server.ts:850</code>"
+                ],
+                [
+                  "파일",
+                  "<code>daemon/languageServer/languageServerSocket.ts</code><br><code>daemon/server.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun test daemon/languageServer</code> 통과, 가짜 언어 서버 스크립트로 왕복 확인",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 편집기 쪽 언어 서버 연결",
+          "tests": {
+            "core": "언어 서버의 답을 Monaco가 쓰는 모양으로 바꾸고, 여러 파일 편집을 저장 규칙대로 나눈다.",
+            "items": [
+              "언어 서버의 위치(0부터 세는 줄)를 Monaco의 위치(1부터 세는 줄)로 바꾼다",
+              "오류 목록을 Monaco 밑줄 표시로 바꾼다. 심각도가 유지된다",
+              "자동 완성 항목, 정의 위치, 빠른 수정 항목을 Monaco 모양으로 바꾼다",
+              "여러 파일 편집에서 열린 탭의 파일은 편집기에 적용할 목록으로 간다",
+              "여러 파일 편집에서 열지 않은 파일은 디스크에 저장할 목록으로 간다",
+              "열린 탭 중 디스크가 바뀐 파일이 있으면 아무것도 적용하지 않고 그 파일을 알린다",
+              "파일을 열고, 고치고, 닫을 때 언어 서버에 알림을 순서대로 보낸다"
+            ],
+            "file": "src/client/features/language-server/lib/convert.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "언어 서버와 Monaco 사이의 모양 바꾸기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "언어 서버와 Monaco는 위치, 오류, 편집을 다른 모양으로 쓴다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/language-server/lib/convert.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "언어 서버 연결과 파일 내용 맞추기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "언어 서버가 저장 전의 편집 내용까지 알아야 오류와 자동 완성이 맞다."
+                ],
+                [
+                  "결정",
+                  "연결은 <code>vscode-ws-jsonrpc</code>와 <code>vscode-languageserver-protocol</code> 패키지로 만든다.<br>VS Code 전체를 들여오는 <code>monaco-languageclient</code>는 쓰지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/language-server/model/connection.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "여러 파일 편집을 저장 규칙대로 나누기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "심볼 이름 바꾸기가 에이전트가 고친 내용을 모르고 덮어쓰지 않는다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q4]]의 규칙을 따른다."
+                ],
+                [
+                  "재사용",
+                  "저장 충돌 검사 <code>src/server/files/FileWriter.ts:48</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/language-server/model/workspaceEdit.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 편집기를 Monaco로 교체",
+          "tests": {
+            "core": "편집기를 바꿔도 저장, 저장 충돌 확인, 저장 안 한 변경 표시가 전과 같다.",
+            "items": [
+              "기존 버퍼 테스트 <code>src/client/widgets/file-explorer/model/buffer.test.ts</code>가 그대로 통과한다",
+              "파일 경로로 Monaco 언어 id를 고른다. 모르는 확장자는 일반 글자다",
+              "같은 파일의 편집기 탭과 비교 탭이 모델 하나를 같이 쓴다",
+              "탭을 닫으면 그 파일의 모델을 지우고 언어 서버에 닫았다고 알린다"
+            ],
+            "file": "src/client/widgets/file-explorer/model/editorModels.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "Monaco 불러오기와 워커 설정",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "Monaco가 Next 빌드와 데스크톱 앱에서 뜨는지를 가장 먼저 확인한다."
+                ],
+                [
+                  "결정",
+                  "Monaco는 브라우저에서만 불러온다. 색은 VS Code의 Dark+ · Light+ 테마를 쓴다."
+                ],
+                [
+                  "결정",
+                  "[[remove-next]] 작업이 끝난 뒤 시작한다. Monaco와 워커는 Vite 설정에 붙인다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/lib/monaco.ts</code><br><code>vite.config.ts</code><br><code>package.json</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "파일마다 Monaco 모델 하나를 두는 저장소",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "정의로 이동과 이름 바꾸기는 지금 탭이 아닌 파일의 내용도 고친다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/model/editorModels.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-3",
+              "title": "편집기 탭을 Monaco로 교체",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "명령 팔레트, 미니맵, 찾아 바꾸기, 다중 커서가 VS Code와 같게 동작한다."
+                ],
+                [
+                  "재사용",
+                  "저장과 충돌 상태 <code>src/client/widgets/file-explorer/model/buffer.ts</code>"
+                ],
+                [
+                  "결정",
+                  "⌘S 저장과 ⌃G 줄 이동은 그대로 둔다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/ui/EditorTab.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-4",
+              "title": "변경 비교 탭을 Monaco 비교 편집기로 교체",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "편집기 두 종류를 같이 두면 색과 단축키가 탭마다 달라진다."
+                ],
+                [
+                  "결정",
+                  "CodeMirror 패키지를 지운다. <code>src/client/widgets/file-explorer/lib/codeMirror.ts</code>에서 깃 색 표만 남겨 옮긴다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/ui/DiffEditorTab.tsx</code><br><code>src/client/widgets/file-explorer/lib/codeMirror.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-5",
+              "title": "언어 서버 기능을 Monaco에 등록",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "정의로 이동, 참조 찾기, 타입 보기, 이름 바꾸기, 빠른 수정, 리팩터 메뉴, 자동 완성, 포맷, 오류 밑줄이 동작한다."
+                ],
+                [
+                  "결정",
+                  "다른 파일의 정의로 이동하면 그 파일을 탭으로 연다."
+                ],
+                [
+                  "재사용",
+                  "탭 저장소 <code>src/client/features/browse-files/model/explorerTabs.ts</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/lib/languageFeatures.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과, 데스크톱 앱에서 <code>.tsx</code> 파일을 열어 F2 이름 바꾸기와 F12 정의로 이동 확인",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 문제 패널, 아웃라인, 편집기 나누기",
+          "tests": {
+            "core": "오류 목록과 탭 묶음이 사람의 동작대로 바뀐다.",
+            "items": [
+              "문제 패널이 오류를 파일별로 묶고 오류를 경고보다 먼저 둔다",
+              "언어 서버가 한 파일의 오류를 빈 목록으로 보내면 그 파일이 문제 패널에서 사라진다",
+              "탭을 오른쪽으로 나누면 탭 묶음이 두 개가 되고 새 묶음이 활성이 된다",
+              "묶음의 마지막 탭을 닫으면 그 묶음이 사라진다",
+              "아웃라인이 함수와 타입을 파일에 적힌 순서와 깊이대로 보여 준다"
+            ],
+            "file": "src/client/features/browse-files/model/explorerTabs.test.ts"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "탭 저장소에 좌우 묶음 추가",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "두 파일을 나란히 본다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q3]] 묶음은 좌우 두 개까지다. 단축키는 VS Code와 같은 ⌘\\다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/browse-files/model/explorerTabs.ts</code><br><code>src/client/widgets/file-explorer/ui/ExplorerWindow.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "문제 패널",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "리팩터 뒤에 생긴 오류를 한 목록에서 보고 그 줄로 간다."
+                ],
+                [
+                  "결정",
+                  "편집기 아래에 둔다. 단축키는 VS Code와 같은 ⌘⇧M이다.<br>언어 서버가 알려 준 파일의 오류만 보인다. TypeScript 언어 서버는 열어 본 파일의 오류만 알려 준다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/language-server/model/problems.ts</code><br><code>src/client/widgets/file-explorer/ui/ProblemsPanel.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-3",
+              "title": "아웃라인과 ⌘⇧O 심볼 이동",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "긴 파일에서 함수와 타입으로 바로 간다."
+                ],
+                [
+                  "결정",
+                  "아웃라인은 트리 아래에 접을 수 있게 둔다. ⌘⇧O는 Monaco에 들어 있는 심볼 이동 창을 쓴다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/ui/OutlinePanel.tsx</code><br><code>src/client/widgets/file-explorer/lib/languageFeatures.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P6",
+          "title": "Phase 6 · 코드에서 에이전트에게 의견 보내기",
+          "tests": {
+            "core": "사람이 줄에 단 의견이 파일 경로, 줄 범위와 함께 세션 입력창에 들어간다.",
+            "items": [
+              "+ 버튼을 누르면 그 한 줄이 범위다",
+              "+ 버튼을 아래로 끌면 시작 줄부터 놓은 줄까지가 범위다. 위로 끌어도 작은 줄이 시작이다",
+              "의견 하나를 바로 보내면 <code>@경로#L10-12</code>와 의견이 입력창 초안 뒤에 붙는다",
+              "모아 둔 의견을 보내면 파일 순서, 줄 순서로 한 메시지가 된다",
+              "보낸 의견은 모아 둔 목록에서 사라진다",
+              "파일 내용이 바뀌어 줄이 밀리면 의견의 줄 범위도 따라 움직인다"
+            ],
+            "file": "src/client/features/comment-to-agent/model/comments.test.ts"
+          },
+          "items": [
+            {
+              "id": "P6-1",
+              "title": "모아 둔 의견 저장소와 메시지 만들기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "의견을 여러 줄에 달아 두고 한 번에 보낸다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q5]] 의견 한 개는 <code>@경로#L시작-끝</code> 한 줄과 의견 글로 쓴다.<br>모아 둔 의견은 창을 닫으면 사라진다."
+                ],
+                [
+                  "재사용",
+                  "세션 입력창 초안에 붙이기 <code>src/client/shared/lib/useDraft.ts:26</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/comment-to-agent/model/comments.ts</code><br><code>src/client/features/comment-to-agent/lib/message.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-2",
+              "title": "줄 번호 옆 + 버튼과 끌어서 범위 잡기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "GitHub 코드 리뷰와 같은 손동작으로 의견을 단다."
+                ],
+                [
+                  "결정",
+                  "편집기 탭과 변경 비교 탭 둘 다에 넣는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/lib/commentGutter.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-3",
+              "title": "의견 입력 상자와 보내기 버튼",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "의견을 쓴 자리에서 바로 보내거나 모아 둔다."
+                ],
+                [
+                  "결정",
+                  "버튼 글자는 “바로 보내기”, “모아 두기”, “의견 N개 보내기”, “취소”다.<br>세션이 여러 개면 보낼 세션을 고른다. 세션이 없으면 버튼을 끄고 “이 워크트리에 열린 세션이 없어요”를 보인다."
+                ],
+                [
+                  "패턴",
+                  "세션 고르기 <code>src/client/widgets/file-explorer/ui/FileContextMenu.tsx:50</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/ui/CommentBox.tsx</code><br><code>src/client/widgets/file-explorer/ui/ExplorerWindow.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · 마크다운을 꾸며진 문서 위에서 편집",
+          "tests": {
+            "core": "문서 보기에서 고친 내용과 코드 보기의 내용이 같은 파일 내용이다.",
+            "items": [
+              "문서 보기에서 글을 고치면 탭이 저장 안 한 변경 상태가 된다",
+              "문서 보기에서 코드 보기로 바꾸면 고친 내용이 마크다운 글자로 보인다",
+              "코드 보기에서 고치고 문서 보기로 바꾸면 고친 내용이 보인다",
+              "고치지 않고 보기만 바꾸면 파일 내용이 한 글자도 바뀌지 않는다",
+              "제목, 목록, 표, 코드 블록, 링크가 든 문서를 열었다 저장해도 뜻이 같다"
+            ],
+            "file": "src/client/widgets/file-explorer/ui/MarkdownTab.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "문서 편집기 넣기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "마크다운 문서를 코드 글자가 아니라 읽는 모양 그대로 고친다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q6]] 문서 편집기는 Milkdown을 쓴다. Milkdown은 마크다운을 그대로 저장 형식으로 쓰는 편집기다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/ui/RichMarkdownEditor.tsx</code><br><code>package.json</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "title": "문서 보기와 코드 보기 전환",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "서식이 바뀌면 안 되는 파일은 코드 보기로 고친다."
+                ],
+                [
+                  "결정",
+                  "마크다운 파일은 문서 보기로 먼저 열린다. 버튼 글자는 “문서”, “코드”다.<br>문서 보기에서 고치지 않은 파일은 다시 쓰지 않는다."
+                ],
+                [
+                  "재사용",
+                  "저장과 충돌 상태 <code>src/client/widgets/file-explorer/model/buffer.ts</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/ui/MarkdownTab.tsx</code><br><code>src/client/widgets/file-explorer/ui/EditorTab.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

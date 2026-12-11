@@ -13,7 +13,6 @@ vi.mock("@/client/views/dashboard", () => ({ Dashboard: show("board") }));
 vi.mock("@/client/views/diff", () => ({ DiffContent: show("diff") }));
 vi.mock("@/client/views/doc", () => ({ DocContent: show("doc") }));
 vi.mock("@/client/views/files", () => ({ FilesContent: show("files") }));
-vi.mock("@/client/views/graph", () => ({ GraphContent: show("graph") }));
 vi.mock("@/client/views/runner", () => ({ RunnerView: show("runner") }));
 vi.mock("@/client/views/session", () => ({ SessionWindow: show("session") }));
 vi.mock("@/client/views/settings", () => ({ SettingsWindow: show("settings") }));
@@ -31,7 +30,6 @@ describe("resolvePage", () => {
     ["/diff?path=/repo&base=abc", "diff", "변경 읽기 · Agent Control"],
     ["/doc?path=/repo/docs/a.html", "doc", "문서 · Agent Control"],
     ["/files?path=/repo", "files", "파일 · Agent Control"],
-    ["/graph?path=/repo", "graph", "깃 그래프 · Agent Control"],
     ["/runner", "runner", "세션 러너 · Agent Control"],
     ["/session?id=a", "session", "세션 · Agent Control"],
     ["/settings", "settings", "설정 · Agent Control"],
@@ -47,6 +45,10 @@ describe("resolvePage", () => {
       kind: "redirect",
       to: "/files?path=%2Frepo&view=changes&range=branch",
     });
+  });
+
+  it("redirects /graph to the explorer window, whose first tab is the git graph", () => {
+    expect(resolvePage(new URL("http://127.0.0.1:3100/graph?path=/repo"))).toEqual({ kind: "redirect", to: "/files?path=%2Frepo" });
   });
 
   it.each(["base=abc", "head=def", "task=APP-1"])("keeps /diff when %s is given", async (extra) => {

@@ -1,13 +1,14 @@
 "use client";
 
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BOARD_POLL_MS, boardQueryOptions } from "@/client/entities/board";
-import { gitGraphHref, gitGraphKeys, gitGraphQueryOptions, workingTreeQueryOptions } from "@/client/entities/git-graph";
-import { useToastStore } from "@/client/shared/model/toastStore";
+import { gitGraphKeys, gitGraphQueryOptions, postSwitchBranch, postSyncBranch, workingTreeQueryOptions } from "@/client/entities/git-graph";
+import { toastError, useToastStore } from "@/client/shared/model/toastStore";
 import type { MenuPoint } from "@/client/shared/ui/ContextMenu";
 import { Spinner } from "@/client/shared/ui/Spinner";
-import type { GraphCommit } from "@/common/gitGraph/types";
+import type { GraphCommit, GraphRef } from "@/common/gitGraph/types";
+import { doubleClickAction, rowDoubleClickAction, type DoubleClickAction } from "../model/doubleClick";
 import { layoutGraph } from "../model/layout";
 import { AgentComposer } from "./AgentComposer";
 import { CommitDetail } from "./CommitDetail";
@@ -21,25 +22,21 @@ const GRAPH_REFRESH_WHILE_WORKING_MS = 10_000;
 const baseName = (worktreePath: string) => worktreePath.split("/").filter(Boolean).at(-1) ?? worktreePath;
 
 interface GitGraphViewProps {
-  /** The worktree the window opens on; the viewer can move to any other worktree of the repo. */
   worktreePath: string;
-}
-
-export function GitGraphView({ worktreePath }: GitGraphViewProps) {
-  const [base, setBase] = useState(worktreePath);
-  const changeBase = (next: string) => {
-    setBase(next);
-    window.history.replaceState(null, "", gitGraphHref(next));
-  };
-  return <WorktreeGraph key={base} worktreePath={base} onChangeBase={changeBase} />;
-}
-
-interface WorktreeGraphProps {
-  worktreePath: string;
+  /** The viewer picked another worktree of the repo from the graph. */
   onChangeBase: (worktreePath: string) => void;
+  /** Opens a changed file, given relative to the worktree, where it can be edited next to its diff. */
+  onOpenDiff: (file: string) => void;
 }
 
-function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
+const syncMessage = (remoteBranch: string, result: { branch: string; updated: boolean; worktreePath: string | null }) =>
+  !result.updated
+    ? `${result.branch}은(는) 이미 ${remoteBranch}와 같아요`
+    : result.worktreePath === null
+      ? `${result.branch}을(를) ${remoteBranch}까지 옮겼어요 (체크아웃한 워크트리 없음)`
+      : `${result.branch}을(를) ${remoteBranch}까지 fast-forward했어요`;
+
+export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff }: GitGraphViewProps) {
   const queryClient = useQueryClient();
   const [composerOpen, setComposerOpen] = useState(false);
   const [attached, setAttached] = useState<GraphCommit[]>([]);
@@ -53,6 +50,19 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
   const workingTree = useQuery(workingTreeQueryOptions(worktreePath));
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ at: MenuPoint; commit: GraphCommit } | null>(null);
+  const runAction = useMutation({
+    mutationFn: async (action: DoubleClickAction): Promise<string> => {
+      if (action.kind === "sync") return syncMessage(action.remoteBranch, await postSyncBranch({ worktreePath, remoteBranch: action.remoteBranch }));
+      const branch = await postSwitchBranch({ kind: "local", worktreePath, branch: action.branch });
+      return `이 워크트리를 ${branch}(으)로 전환했어요`;
+    },
+    onSuccess: (message) => useToastStore.getState().show(message),
+    onError: (error) => toastError("git-graph-double-click", error),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: gitGraphKeys.graph(worktreePath) });
+      void queryClient.invalidateQueries({ queryKey: gitGraphKeys.working(worktreePath) });
+    },
+  });
   const askAbout = (commit: GraphCommit) => {
     setAttached((current) => (current.some((each) => each.sha === commit.sha) ? current : [...current, commit]));
     setComposerOpen(true);
@@ -79,7 +89,6 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
   const checkedOut = first?.checkedOut ?? {};
   const localBranches = new Set(commits.flatMap((commit) => commit.refs.filter((ref) => ref.kind === "branch").map((ref) => ref.name)));
   const worktrees = first?.worktrees ?? [];
-  const repoName = baseName(worktrees[0]?.path ?? worktreePath);
   const worktreesAt = (sha: string) =>
     worktrees
       .filter((worktree) => worktree.headSha === sha)
@@ -92,9 +101,8 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: gitGraphKeys.graph(worktreePath) });
 
   return (
-    <div className="flex h-[calc(100vh-3rem)] flex-col gap-4 pb-4">
+    <div className="flex h-full min-h-0 flex-col gap-3 px-4 pt-3 pb-2">
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="text-[24px] leading-tight font-bold tracking-[-0.015em]">{repoName}</h1>
         <label className="flex items-baseline gap-1.5 text-[12px] text-muted">
           기준 워크트리
           <select
@@ -117,7 +125,14 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
         {changedCount > 0 && <span className="text-[12px] text-ask">커밋 안 한 변경 {changedCount}개</span>}
         {workingCount > 0 && <span className="text-[12px] text-now">작업 중인 세션 {workingCount}</span>}
         <span className="ml-auto flex items-center gap-3 text-[12px] text-muted">
-          <span>줄을 우클릭하면 브랜치를 바꾸거나 에이전트에게 물을 수 있어요</span>
+          {runAction.isPending ? (
+            <span className="inline-flex items-center gap-1.5 text-fg">
+              <Spinner />
+              {runAction.variables.kind === "sync" ? `${runAction.variables.remoteBranch} 동기화 중…` : `${runAction.variables.branch}(으)로 전환 중…`}
+            </span>
+          ) : (
+            <span>브랜치를 더블 클릭하면 origin과 동기화하거나 전환해요 · 우클릭하면 메뉴</span>
+          )}
           <button
             type="button"
             aria-pressed={composerOpen}
@@ -137,7 +152,6 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
           </button>
         </span>
       </header>
-      <p className="-mt-3 font-mono text-[12px] break-all text-muted">{worktreePath}</p>
 
       <div className={`grid min-h-0 flex-1 gap-0 ${selected ? "grid-cols-[minmax(0,1fr)_380px]" : "grid-cols-1"}`}>
         <div role="grid" aria-label="커밋 그래프" className="min-h-0 overflow-auto pb-10">
@@ -165,6 +179,12 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
                 onPickWorktree={onChangeBase}
                 merged={merged}
                 onJump={jumpTo}
+                onDoubleClick={(decoration: GraphRef | null) => {
+                  if (commit === workingRow || runAction.isPending) return;
+                  const context = { checkedOut };
+                  const action = decoration ? doubleClickAction(decoration, context) : rowDoubleClickAction(commit.refs, context);
+                  if (action) runAction.mutate(action);
+                }}
               />
             );
           })}
@@ -181,7 +201,7 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
           )}
         </div>
         {selected === WORKING_SHA && (
-          <WorkingTreeDetail worktreePath={worktreePath} files={workingFiles} onClose={() => setSelected(null)} />
+          <WorkingTreeDetail worktreePath={worktreePath} files={workingFiles} onClose={() => setSelected(null)} onOpenDiff={onOpenDiff} />
         )}
         {selected && selected !== WORKING_SHA && (
           <CommitDetail key={selected} worktreePath={worktreePath} sha={selected} onClose={() => setSelected(null)} onSelectParent={setSelected} />
@@ -205,6 +225,7 @@ function WorktreeGraph({ worktreePath, onChangeBase }: WorktreeGraphProps) {
           context={{ worktreePath, checkedOut, localBranches, dirtyCount: trackedChanges, workingCount }}
           onClose={() => setMenu(null)}
           onAskAgent={() => askAbout(menu.commit)}
+          onSync={(remoteBranch) => runAction.mutate({ kind: "sync", remoteBranch })}
           onSwitched={(branch) => {
             useToastStore.getState().show(`이 워크트리를 ${branch}(으)로 전환했어요`);
             void refresh();

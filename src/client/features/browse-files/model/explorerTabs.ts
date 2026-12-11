@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-export type ExplorerTabKind = "file" | "diff";
+/** `graph` is the worktree's git graph; its path is the worktree. */
+export type ExplorerTabKind = "file" | "diff" | "graph";
 
 export interface ExplorerTab {
   /** `<kind>:<path>`, so a file and its diff are two tabs. */

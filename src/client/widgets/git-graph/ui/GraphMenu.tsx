@@ -22,6 +22,8 @@ interface GraphMenuProps {
   onClose: () => void;
   onSwitched: (branch: string) => void;
   onAskAgent: () => void;
+  /** Fetch the remote branch and fast-forward its local branch. */
+  onSync: (remoteBranch: string) => void;
 }
 
 type MenuView = { kind: "list" } | { kind: "confirm"; request: SwitchBranchRequest; target: string } | { kind: "new" };
@@ -30,7 +32,7 @@ const ACTION_BUTTON = "rounded-full px-3 py-1 text-[12px] leading-5 font-semibol
 
 const localNameOf = (remoteBranch: string) => remoteBranch.slice(remoteBranch.indexOf("/") + 1);
 
-export function GraphMenu({ at, commit, context, onClose, onSwitched, onAskAgent }: GraphMenuProps) {
+export function GraphMenu({ at, commit, context, onClose, onSwitched, onAskAgent, onSync }: GraphMenuProps) {
   const [view, setView] = useState<MenuView>({ kind: "list" });
   const [name, setName] = useState("");
   const switching = useMutation({
@@ -156,6 +158,20 @@ export function GraphMenu({ at, commit, context, onClose, onSwitched, onAskAgent
                 </MenuItem>
               );
             })}
+          {remotes
+            .filter((ref) => !ref.name.endsWith("/HEAD"))
+            .map((ref) => (
+              <MenuItem
+                key={`sync:${ref.name}`}
+                hint="더블 클릭"
+                onSelect={() => {
+                  onClose();
+                  onSync(ref.name);
+                }}
+              >
+                <span className="break-all">{localNameOf(ref.name)}</span>을(를) {ref.name}와 동기화
+              </MenuItem>
+            ))}
           <MenuItem
             disabled={blocked}
             onSelect={() => {
