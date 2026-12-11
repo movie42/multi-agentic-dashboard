@@ -36,7 +36,7 @@ export const BOT_PRESETS: readonly BotPreset[] = [
     label: "대시보드 개발 담당",
     name: "대시보드",
     botId: "dashboard",
-    role: "Agent Control 대시보드의 기능 · 버그를 맡아요. 데몬 재시작과 앱 재설치는 사람에게 넘겨요.",
+    role: "sia 대시보드의 기능 · 버그를 맡아요. 데몬 재시작과 앱 재설치는 사람에게 넘겨요.",
     projectPrefix: "multi-agentic-dashboard",
     assignments: DEFAULT_ASSIGNMENTS,
     triggerOn: false,

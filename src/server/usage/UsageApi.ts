@@ -4,6 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import type { UsageWindow } from "@/common/usage/types";
 import { nodeExecFile, type ExecFileFn } from "../shared/ports";
+import { appEnv } from "@/common/app/env";
 
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const SUCCESS_CACHE_MS = 10 * 60_000;
@@ -76,7 +77,7 @@ export class UsageApi {
   }
 
   read(): Promise<ApiUsage> {
-    if (process.env.AGENT_CONTROL_USAGE_API === "off") return Promise.reject(new Error("사용량 API 조회가 꺼져 있어요"));
+    if (appEnv("USAGE_API") === "off") return Promise.reject(new Error("사용량 API 조회가 꺼져 있어요"));
     const now = this.now();
     if (this.cached && now - this.cached.receivedAt < SUCCESS_CACHE_MS) return Promise.resolve(this.cached);
     if (this.failure && now < this.failure.retryAt) return Promise.reject(this.waitingError(now));

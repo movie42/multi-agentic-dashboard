@@ -67,7 +67,7 @@ export function recentExchanges(raw: string, botName: string, count: number): st
     .flatMap(({ said, notice, answer }) => (said === null ? [] : [{ said, notice, answer }]))
     .slice(-count)
     .map(({ said, notice, answer }) => {
-      const head = notice ? `- Agent Control: ${clip(said.split("\n")[0] ?? "", SAID_CHARS)}` : `- 사람: ${clip(said, SAID_CHARS)}`;
+      const head = notice ? `- sia: ${clip(said.split("\n")[0] ?? "", SAID_CHARS)}` : `- 사람: ${clip(said, SAID_CHARS)}`;
       return answer ? `${head}\n  ${botName}: ${clip(answer, ANSWER_CHARS)}` : head;
     })
     .join("\n");

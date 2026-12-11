@@ -4,7 +4,7 @@ const PROTOCOL_VERSION = "2025-06-18";
 
 export function judgeInstructions(): string {
   return [
-    "You are a judge card in an Agent Control workflow template. Read what the previous card produced, decide, and pick exactly one route.",
+    "You are a judge card in a sia workflow template. Read what the previous card produced, decide, and pick exactly one route.",
     "- Call choose_route once with the route that fits and a one-sentence reason, then end your turn.",
     "- You cannot open sessions or send messages; the template moves the work along the route you pick.",
   ].join("\n");
@@ -56,7 +56,7 @@ export function handleJudgeMessage(sessionId: string, body: unknown, runs: Templ
       return reply({
         protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : PROTOCOL_VERSION,
         capabilities: { tools: {} },
-        serverInfo: { name: "agent-control", version: "1.0.0" },
+        serverInfo: { name: "sia", version: "1.0.0" },
         instructions: judgeInstructions(),
       });
     case "ping":

@@ -3,12 +3,17 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, shel
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { isOurApp } from "./appId.mjs";
 import { pageShortcutOf } from "./pageShortcut.mjs";
 
-const PORT = Number(process.env.AGENT_CONTROL_PORT ?? 3199);
+const PORT = Number(process.env.SIA_PORT ?? process.env.AGENT_CONTROL_PORT ?? 3199);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const SUMMON_SHORTCUT = "Control+Alt+Space";
 const EXTRA_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+
+// Electron derives userData from the app name, and the app was named "Agent Control" before it became sia.
+// The old folder holds every saved board layout (localStorage) and the session cache, so it is kept.
+app.setPath("userData", path.join(app.getPath("appData"), "Agent Control"));
 
 function readRunnerConfig() {
   try {
@@ -17,15 +22,13 @@ function readRunnerConfig() {
       ? { RUNNER_RUNTIME: config.runtime, RUNNER_DAEMON_ENTRY: config.daemonEntry }
       : {};
   } catch (error) {
-    console.warn("[agent-control] no runner.json — the server cannot start the session runner daemon", error);
+    console.warn("[sia] no runner.json — the server cannot start the session runner daemon", error);
     return {};
   }
 }
 
 let serverProcess = null;
 let mainWindow = null;
-
-const APP_ID = "agent-control";
 
 // "ours" | "other" | "none". Anything answering on the port used to count as our server, so a
 // window could open another project's dev server that happened to hold the port.
@@ -39,7 +42,7 @@ function probe() {
       });
       response.on("end", () => {
         try {
-          resolve(JSON.parse(body).app === APP_ID ? "ours" : "other");
+          resolve(isOurApp(JSON.parse(body).app) ? "ours" : "other");
         } catch {
           resolve("other");
         }
@@ -83,14 +86,14 @@ function startServer() {
 
   serverProcess = utilityProcess.fork(path.join(serverDir, "server.mjs"), [], {
     cwd: serverDir,
-    serviceName: "Agent Control Server",
+    serviceName: "sia server",
     env: {
       ...process.env,
       NODE_ENV: "production",
       PORT: String(PORT),
       HOSTNAME: "127.0.0.1",
       PATH: [...EXTRA_PATH, process.env.PATH ?? ""].join(":"),
-      AGENT_CONTROL_CACHE_DIR: userData,
+      SIA_CACHE_DIR: userData,
       ...readRunnerConfig(),
     },
     stdio: "pipe",
@@ -98,7 +101,7 @@ function startServer() {
   serverProcess.stdout.pipe(log);
   serverProcess.stderr.pipe(log);
   serverProcess.on("exit", (code) => {
-    console.log("[agent-control] server exited", code);
+    console.log("[sia] server exited", code);
     serverProcess = null;
   });
 }
@@ -132,7 +135,7 @@ function openHandler({ url }) {
   }
   // A board window scoped to a project (?repo=) or a sidebar page (?page=), from "새 창에서 열기".
   if (pathname === "/" && ["repo", "page"].some((key) => new URL(url).searchParams.has(key))) {
-    return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, title: "Agent Control" } };
+    return { action: "allow", overrideBrowserWindowOptions: { ...APP_WINDOW, title: "sia" } };
   }
   // Size and position come from the window.open features of a tab dragged out of the doc panel.
   if (pathname === "/doc") {
@@ -162,7 +165,7 @@ function createWindow() {
     height: 960,
     minWidth: 900,
     minHeight: 600,
-    title: "Agent Control",
+    title: "sia",
     show: false,
     webPreferences: { preload: path.join(import.meta.dirname, "preload.cjs") },
   });
@@ -178,13 +181,13 @@ function createWindow() {
         .executeJavaScript(
           'if (window.dispatchEvent(new Event("agent-control:reload", { cancelable: true }))) location.reload();',
         )
-        .catch((error) => console.warn("[agent-control] reload", error));
+        .catch((error) => console.warn("[sia] reload", error));
     } else if (shortcut === "close") {
       const closing = mainWindow;
       closing.webContents
         .executeJavaScript('window.dispatchEvent(new Event("agent-control:close", { cancelable: true }))')
         .catch((error) => {
-          console.warn("[agent-control] close", error);
+          console.warn("[sia] close", error);
           return true;
         })
         .then((unclaimed) => {
@@ -208,7 +211,7 @@ function focusFirstCard() {
     .executeJavaScript(
       'if (!document.activeElement || document.activeElement === document.body) document.querySelector("[data-card]")?.focus();',
     )
-    .catch((error) => console.warn("[agent-control] focus card", error));
+    .catch((error) => console.warn("[sia] focus card", error));
 }
 
 function revealWindow() {
@@ -277,7 +280,7 @@ if (!app.requestSingleInstanceLock()) {
     if (state !== "ours") {
       const holder = state === "other" ? await portHolder() : null;
       dialog.showErrorBox(
-        "Agent Control",
+        "sia",
         state === "other"
           ? `포트 ${PORT}을 다른 프로그램${holder ? ` ${holder}` : ""}이 쓰고 있어서 대시보드 서버를 띄우지 못했어요. 그 프로그램을 끄고 다시 실행하세요.`
           : `대시보드 서버를 시작하지 못했어요. 로그: ${path.join(app.getPath("userData"), "server.log")}`,
@@ -287,7 +290,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     createWindow();
     if (!globalShortcut.register(SUMMON_SHORTCUT, toggleWindow)) {
-      console.warn("[agent-control] could not register", SUMMON_SHORTCUT);
+      console.warn("[sia] could not register", SUMMON_SHORTCUT);
     }
   });
 

@@ -1,6 +1,13 @@
 # Changelog
 
-버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다. `package.json`의 `version`이 데스크톱 앱(Agent Control.app) 버전으로 그대로 들어갑니다.
+버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다. `package.json`의 `version`이 데스크톱 앱(sia.app) 버전으로 그대로 들어갑니다.
+
+## [1.0.1] - 2026-12-11
+
+### 변경
+
+- 앱 이름을 Agent Control에서 sia로 바꿈: 앱 번들 `sia.app`, 창 제목, MCP 서버 이름 `sia`(도구는 `mcp__sia__*`), 데몬 메시지 접두 `[sia]`, 환경 변수 `SIA_*`
+- 데이터 폴더 `~/.local/share/agent-control`, 앱 데이터 폴더(`Agent Control`), 번들 ID, 스킬 이름 `ac-worktree`, `docs/agent-control`는 아직 예전 이름 그대로 둠. 예전 접두 · 도구 이름 · 환경 변수도 계속 읽음
 
 ## [1.0.0] - 2026-12-11
 
@@ -35,5 +42,6 @@ Next.js를 걷어내고 화면과 API 서버를 나눴습니다.
 - 알림, Dock 개수 표시, ⌘K 검색 팔레트, 키보드 단축키
 - Electron 데스크톱 앱, `⌃⌥Space`로 열기 · 숨기기
 
+[1.0.1]: https://github.com/movie42/multi-agentic-dashboard/releases/tag/v1.0.1
 [1.0.0]: https://github.com/movie42/multi-agentic-dashboard/releases/tag/v1.0.0
 [0.1.0]: https://github.com/movie42/multi-agentic-dashboard/releases/tag/v0.1.0

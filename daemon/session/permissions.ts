@@ -2,7 +2,7 @@ import { ASK_USER_QUESTION, questionsOf } from "../../src/common/runner/question
 import type { RunnerPermission, RunnerPermissionAnswer, RunnerPermissionSuggestion } from "../../src/common/runner/types.ts";
 
 export const PERMISSION_HOLD_MS = 590_000;
-export const DENIED_MESSAGE = "The user denied this from the Agent Control dashboard.";
+export const DENIED_MESSAGE = "The user denied this from the sia dashboard.";
 
 export type PermissionDecision =
   | { behavior: "allow"; updatedPermissions?: RunnerPermissionSuggestion[]; updatedInput?: Record<string, unknown> }

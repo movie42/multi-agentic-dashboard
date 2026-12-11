@@ -87,12 +87,12 @@ export function serverEnv(): Record<string, string> {
     WORKTREE_META_FILE: path.join(ROOT, "share", "worktrees.json"),
     TODO_FILE: path.join(ROOT, "share", "todos.json"),
     CLAUDE_PROJECTS_DIR: path.join(ROOT, "projects"),
-    AGENT_CONTROL_ASK_FILE: path.join(ROOT, "share", "ask-threads.json"),
+    SIA_ASK_FILE: path.join(ROOT, "share", "ask-threads.json"),
     SB_FILE: path.join(ROOT, "share", "bookmarks.jsonl"),
     INTENT_DIFF_ARCHIVE_DIR: path.join(ROOT, "share", "intent-diff"),
     CURSOR_SETTINGS_FILE: path.join(ROOT, "share", "cursor-settings.json"),
-    AGENT_CONTROL_LOG_FILE: path.join(ROOT, "share", "app.log"),
-    AGENT_CONTROL_CACHE_DIR: path.join(ROOT, "share", "cache"),
-    AGENT_CONTROL_USAGE_API: "off",
+    SIA_LOG_FILE: path.join(ROOT, "share", "app.log"),
+    SIA_CACHE_DIR: path.join(ROOT, "share", "cache"),
+    SIA_USAGE_API: "off",
   };
 }

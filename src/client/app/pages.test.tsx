@@ -26,14 +26,14 @@ async function renderPage(address: string) {
 
 describe("resolvePage", () => {
   it.each([
-    ["/", "board", "Agent Control"],
-    ["/diff?path=/repo&base=abc", "diff", "변경 읽기 · Agent Control"],
-    ["/doc?path=/repo/docs/a.html", "doc", "문서 · Agent Control"],
-    ["/files?path=/repo", "files", "파일 · Agent Control"],
-    ["/runner", "runner", "세션 러너 · Agent Control"],
-    ["/session?id=a", "session", "세션 · Agent Control"],
-    ["/settings", "settings", "설정 · Agent Control"],
-    ["/nowhere", "board", "Agent Control"],
+    ["/", "board", "sia"],
+    ["/diff?path=/repo&base=abc", "diff", "변경 읽기 · sia"],
+    ["/doc?path=/repo/docs/a.html", "doc", "문서 · sia"],
+    ["/files?path=/repo", "files", "파일 · sia"],
+    ["/runner", "runner", "세션 러너 · sia"],
+    ["/session?id=a", "session", "세션 · sia"],
+    ["/settings", "settings", "설정 · sia"],
+    ["/nowhere", "board", "sia"],
   ])("sends %s to the %s page titled %s", async (address, name, title) => {
     const page = await renderPage(address);
     expect(screen.getByText(new RegExp(`^${name}`))).toBeTruthy();

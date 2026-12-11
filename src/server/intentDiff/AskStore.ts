@@ -4,9 +4,10 @@ import path from "node:path";
 import type { AskThread } from "@/common/intentDiff/types";
 import { isMissing, type Warn } from "./report";
 import { askStoreFileSchema, askThreadSchema } from "./schema";
+import { appEnv } from "@/common/app/env";
 
 export const DEFAULT_ASK_FILE =
-  process.env.AGENT_CONTROL_ASK_FILE ?? path.join(homedir(), ".local", "share", "agent-control", "ask-threads.json");
+  appEnv("ASK_FILE") ?? path.join(homedir(), ".local", "share", "agent-control", "ask-threads.json");
 
 export function threadsOf(parsed: unknown, warn: Warn, file: string): AskThread[] {
   const store = askStoreFileSchema.safeParse(parsed);

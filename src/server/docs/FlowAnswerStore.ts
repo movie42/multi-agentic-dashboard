@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { appEnv } from "@/common/app/env";
 
 /**
  * `flow.py pull` (`app_answers` in the flow skill's `scripts/browser.py`) reads this folder, so the path
  * and the file shape are a contract with that script.
  */
 export const FLOW_ANSWERS_DIR =
-  process.env.AGENT_CONTROL_FLOW_ANSWERS ?? path.join(homedir(), ".local", "share", "agent-control", "flow-answers");
+  appEnv("FLOW_ANSWERS") ?? path.join(homedir(), ".local", "share", "agent-control", "flow-answers");
 
 interface FlowAnswerStoreOptions {
   dir?: string;

@@ -36,6 +36,15 @@ describe("bot thread", () => {
     expect(isNotice("안녕")).toBe(false);
   });
 
+  it("writes daemon messages with the sia prefix and still reads ones saved under the old app name", () => {
+    expect(handoffText("check", null, null).startsWith("[sia] ")).toBe(true);
+    expect(isNotice("[sia] Time for your hourly check")).toBe(true);
+    expect(causeOf("[sia] The person approved card c1 ('제목').")).toBe("card");
+    expect(causeOf("[Agent Control] Continuing in a fresh conversation (reason: context). x")).toBe("context");
+    expect(reportOf("[sia] 세션 w1 (/repo)이 할 일을 마치고 보고했어요.\n\n끝")).toEqual({ sessionId: "w1", cwd: "/repo", kind: "done", body: "끝" });
+    expect(reportOf("[sia] 맡긴 세션 w2 (/repo)이 사람의 답을 기다려요 (AskUserQuestion).")).toEqual({ sessionId: "w2", cwd: "/repo", kind: "waiting", body: "" });
+  });
+
   it("reads the daemon's list of conversations, dropping malformed entries", () => {
     const good = { id: "c1", startedAt: 1, endedAt: 2, cause: "check", firstPrompt: null, title: "제목" };
     expect(segmentsOf({ ok: true, segments: [good, { id: "c2" }, { ...good, id: "c3", cause: "weird", title: 3 }] })).toEqual([good, { ...good, id: "c3", cause: "other", title: null }]);

@@ -136,7 +136,7 @@ export function SideNav({
       >
         <div className="flex items-center gap-2 px-2.5 py-2">
           <span className="text-[15px] font-bold text-accent">
-            Agent Control
+            sia
           </span>
           {waiting > 0 && (
             <span

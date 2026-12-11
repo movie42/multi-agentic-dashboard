@@ -5,7 +5,7 @@ import type { AgentCard, AgentState } from "@/common/board/types";
 import { parseMessage } from "@/client/shared/lib/message";
 import { desktopBridge } from "./desktopBridge";
 
-const APP_TITLE = "Agent Control";
+const APP_TITLE = "sia";
 
 const ARRIVAL_LABEL: Partial<Record<AgentState, string>> = {
   done: "내 차례",

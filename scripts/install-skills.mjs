@@ -1,4 +1,4 @@
-// Installs or removes the skills Agent Control relies on (skills/*) in ~/.claude/skills. Each skill
+// Installs or removes the skills sia relies on (skills/*) in ~/.claude/skills. Each skill
 // is copied rather than linked so it keeps working when this checkout or worktree is deleted.
 import { cpSync, existsSync, lstatSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";

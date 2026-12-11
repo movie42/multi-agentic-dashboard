@@ -30,8 +30,8 @@ const ACTIVE: ReadonlySet<TemplateRun["state"]> = new Set(["expanded", "running"
 export function cardText(run: TemplateRun, card: TemplateCard, from: Arrival | null, revisit: boolean): string {
   const intent = run.intent.trim() ? `이번 작업: ${run.intent.trim()}` : "";
   const head = revisit
-    ? `[Agent Control] 템플릿 '${run.name}'의 흐름이 '${card.title}' 카드로 돌아왔어요. 아래 내용을 반영해 이어서 해 주세요.`
-    : `[Agent Control] 템플릿 '${run.name}' · '${card.title}' 카드예요.`;
+    ? `[sia] 템플릿 '${run.name}'의 흐름이 '${card.title}' 카드로 돌아왔어요. 아래 내용을 반영해 이어서 해 주세요.`
+    : `[sia] 템플릿 '${run.name}' · '${card.title}' 카드예요.`;
   const body = revisit ? "" : card.prompt.trim();
   const picked = !from?.route?.label
     ? ""
@@ -54,7 +54,7 @@ function judgeText(run: TemplateRun, card: TemplateCard): string {
     const to = run.cards.find((item) => item.key === route.to)?.title ?? route.to;
     return `- ${route.label ?? to} → ${to}`;
   });
-  return [`판단이 끝나면 agent-control의 choose_route 도구로 다음 길 하나를 고르고 턴을 마쳐 주세요.`, ...lines].join("\n");
+  return [`판단이 끝나면 sia의 choose_route 도구로 다음 길 하나를 고르고 턴을 마쳐 주세요.`, ...lines].join("\n");
 }
 
 export class TemplateRuns {
@@ -122,7 +122,7 @@ export class TemplateRuns {
     const run = this.#runs.get(runId);
     const session = run?.current ? run.sessions[run.current] : undefined;
     if (!run || !session || !text.trim() || (run.state !== "paused" && run.state !== "running")) return { ok: false, error: "다시 보낼 카드 세션이 없어요." };
-    if (!this.#deps.deliver(session, `[Agent Control] ${text.trim()}`)) return { ok: false, error: "카드 세션이 닫혔어요." };
+    if (!this.#deps.deliver(session, `[sia] ${text.trim()}`)) return { ok: false, error: "카드 세션이 닫혔어요." };
     const trips = run.hold?.reason === "trips" ? {} : run.trips;
     return { ok: true, run: this.#put({ ...run, state: "running", hold: null, choice: null, trips }) };
   }

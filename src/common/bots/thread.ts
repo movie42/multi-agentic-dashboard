@@ -1,5 +1,7 @@
 /** Every message the daemon types into a session starts with this, so it can be told apart from a person's words. */
-export const NOTICE_PREFIX = "[Agent Control]";
+export const NOTICE_PREFIX = "[sia]";
+/** What the prefix was before the app was renamed to sia; saved threads still carry it. */
+const LEGACY_NOTICE_PREFIX = "[Agent Control]";
 
 /** Why the daemon moved a bot into a fresh conversation, or woke it from sleep with the last one's end. */
 export const ROTATE_REASONS = ["check", "context", "bot", "wake"] as const;
@@ -56,11 +58,12 @@ export interface ThreadSearchHit {
 export type HandoffCarry = { kind: "excerpt" | "note"; text: string };
 
 const HANDOFF_LEAD = `${NOTICE_PREFIX} Continuing in a fresh conversation`;
-const HANDOFF_REASON = /^\[Agent Control\] Continuing in a fresh conversation \(reason: ([a-z]+)\)/;
+const HANDOFF_REASON = /^\[(?:sia|Agent Control)\] Continuing in a fresh conversation \(reason: ([a-z]+)\)/;
 const MESSAGE = /<message>\n([\s\S]*)\n<\/message>\s*$/;
 
 export function isNotice(text: string): boolean {
-  return text.trimStart().startsWith(NOTICE_PREFIX);
+  const trimmed = text.trimStart();
+  return trimmed.startsWith(NOTICE_PREFIX) || trimmed.startsWith(LEGACY_NOTICE_PREFIX);
 }
 
 /** The first message of a fresh conversation: why it is fresh, what carries over, and the message that woke it. */
@@ -159,8 +162,8 @@ export interface WorkerReport {
   body: string;
 }
 
-const DONE_REPORT = /^\[Agent Control\] 세션 (\S+) \((.+?)\)이 할 일을 마치고 보고했어요\.?/;
-const WAITING_REPORT = /^\[Agent Control\] 맡긴 세션 (\S+) \((.+?)\)이 사람의 답을 기다려요/;
+const DONE_REPORT = /^\[(?:sia|Agent Control)\] 세션 (\S+) \((.+?)\)이 할 일을 마치고 보고했어요\.?/;
+const WAITING_REPORT = /^\[(?:sia|Agent Control)\] 맡긴 세션 (\S+) \((.+?)\)이 사람의 답을 기다려요/;
 
 /** The report in a daemon message (see reportText and waitingText in the daemon's Orchestration), or null. */
 export function reportOf(text: string): WorkerReport | null {

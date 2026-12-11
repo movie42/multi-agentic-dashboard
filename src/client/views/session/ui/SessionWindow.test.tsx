@@ -79,14 +79,14 @@ describe("SessionWindow", () => {
     show("s1");
     expect(await screen.findByText("card s1")).toBeTruthy();
     expect(screen.queryByText("card other")).toBeNull();
-    expect(document.title).toBe("환불 고치기 · wt-a · Agent Control");
+    expect(document.title).toBe("환불 고치기 · wt-a · sia");
   });
 
   it("falls back past an empty title", async () => {
     board = { fetchedAt: 0, projects: [], worktrees: [], agents: [agentCard({ id: "s1", worktreeName: "wt-a", title: "", prompt: "  " })], features: [] };
     show("s1");
     await screen.findByText("card s1");
-    expect(document.title).toBe("세션 · wt-a · Agent Control");
+    expect(document.title).toBe("세션 · wt-a · sia");
   });
 
   it("says so when the session is gone from the board", async () => {
@@ -136,7 +136,7 @@ describe("SessionWindow", () => {
     expect(visible("card s2")).toBe(false);
     fireEvent.click(screen.getByRole("tab", { name: /로그인 버그/ }));
     expect(visible("card s2")).toBe(true);
-    expect(document.title).toBe("로그인 버그 · wt-b · Agent Control");
+    expect(document.title).toBe("로그인 버그 · wt-b · sia");
     expect(window.location.search).toBe("?id=s1&id=s2");
   });
 

@@ -3,7 +3,7 @@ import { RUNNER_PORT } from "@/common/runner/types";
 import type { RunnerClient } from "@/server/runner/RunnerClient";
 import { RUNNER_BASE_URL } from "@/server/runner/spawnDaemon";
 import { DaemonRestarter, stopDaemonOnPort } from "./DaemonRestarter";
-import { agentControlRepo, readBranchStatus, readBuildInfo, readBuildJob, readDaemonSide, readRunningBuildInfo, queueBuildJob } from "./readAppStatus";
+import { siaRepo, readBranchStatus, readBuildInfo, readBuildJob, readDaemonSide, readRunningBuildInfo, queueBuildJob } from "./readAppStatus";
 
 const PROMPT_WAIT_MS = 5000;
 const PROMPT_POLL_MS = 200;
@@ -44,7 +44,7 @@ export function createAppStatusService(runner: RunnerClient): AppStatusService {
   return {
     restarter,
     async buildApp() {
-      const repoPath = agentControlRepo();
+      const repoPath = siaRepo();
       if ((await readBuildJob(repoPath)).kind === "running") throw new Error("이미 빌드가 진행 중이에요");
       await queueBuildJob(repoPath);
       return runInShell(runner, repoPath, APP_BUILD_COMMAND);
@@ -53,7 +53,7 @@ export function createAppStatusService(runner: RunnerClient): AppStatusService {
     branchStatus: (worktreePath) => readBranchStatus(worktreePath),
     runningBuild: () => readRunningBuildInfo(),
     async read() {
-      const repoPath = agentControlRepo();
+      const repoPath = siaRepo();
       const [checkout, running, installed, daemon, build] = await Promise.all([
         readBranchStatus(repoPath),
         readRunningBuildInfo(),

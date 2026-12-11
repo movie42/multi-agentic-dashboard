@@ -466,7 +466,7 @@ describe("conductor over the runner server", () => {
     expect(launched.session.orchestration.conductor.scope.projects).toEqual([folder]);
 
     const init = await (await post(`/mcp/${conductorId}`, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })).json();
-    expect(init.result.serverInfo.name).toBe("agent-control");
+    expect(init.result.serverInfo.name).toBe("sia");
     expect(init.result.instructions).toContain("report");
     expect(init.result.instructions).not.toContain("permission");
     const listed = await (await post(`/mcp/${conductorId}`, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json();

@@ -7,10 +7,10 @@ export function slackCheckPrompt(bot: BotDefinition, now: number): string {
   const time = new Date(now).toLocaleString("ko-KR", { dateStyle: "full", timeStyle: "short" });
   const channels = bot.watch.filter((watch) => watch.slackChannels.length > 0).map((watch) => `- Project ${watch.project}: ${watch.slackChannels.join(", ")}`);
   if (channels.length === 0 && !bot.readDms) {
-    return `[Agent Control] The person pressed 'check now' (${time}). No Slack channel is registered on your watch list and DMs are off. Tell the person in one line to add channels in your settings, then stop.`;
+    return `[sia] The person pressed 'check now' (${time}). No Slack channel is registered on your watch list and DMs are off. Tell the person in one line to add channels in your settings, then stop.`;
   }
   return [
-    `[Agent Control] The person pressed 'check now' (${time}). Read Slack with the connector tools only.`,
+    `[sia] The person pressed 'check now' (${time}). Read Slack with the connector tools only.`,
     "",
     ...(channels.length > 0 ? ["Registered channels, per project:", ...channels] : ["No channel is registered; read only the DMs below."]),
     ...(bot.readDms

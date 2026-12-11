@@ -1,4 +1,4 @@
-# Agent Control
+# sia
 
 여러 worktree에서 동시에 돌아가는 Claude Code 에이전트를 한 화면에서 지켜보고, 내 차례가 된 것만 골라 바로 답하는 macOS용 관제 대시보드입니다.
 
@@ -8,7 +8,7 @@
 
 ## 왜 만들었나
 
-에이전트를 worktree마다 하나씩 띄워 두면, 어느 터미널이 허락을 기다리는지, 어느 쪽이 끝났는지 알려면 탭을 하나씩 열어 봐야 합니다. Agent Control은 에이전트 세션을 직접 띄우고 그 상태를 모아서 **지금 내가 봐야 하는 것**부터 위에 올려 줍니다. 짧은 후속 지시는 카드의 입력창으로 보내고, 권한 허락과 질문 답변은 카드 안에서 여는 그 세션의 터미널에서 합니다.
+에이전트를 worktree마다 하나씩 띄워 두면, 어느 터미널이 허락을 기다리는지, 어느 쪽이 끝났는지 알려면 탭을 하나씩 열어 봐야 합니다. sia는 에이전트 세션을 직접 띄우고 그 상태를 모아서 **지금 내가 봐야 하는 것**부터 위에 올려 줍니다. 짧은 후속 지시는 카드의 입력창으로 보내고, 권한 허락과 질문 답변은 카드 안에서 여는 그 세션의 터미널에서 합니다.
 
 ## 주요 기능
 
@@ -169,11 +169,11 @@ bun run skills:install   # 대시보드가 쓰는 스킬을 ~/.claude/skills에 
 
 | 명령 | 하는 일 | 결과물 |
 |---|---|---|
-| `desktop:build` | `bun run build`로 API 서버 묶음과 화면 파일을 만든 뒤, Electron으로 감싸 macOS 앱을 만듭니다. 앱 아이콘도 이때 생성합니다. | `dist/Agent Control-darwin-<arch>/Agent Control.app` (`<arch>`는 `arm64` 또는 `x64`) |
-| `desktop:install` | 실행 중인 앱을 종료하고, 빌드된 앱을 복사한 뒤 Dock에 고정합니다. 이미 고정돼 있으면 그대로 둡니다. | `~/Applications/Agent Control.app` |
+| `desktop:build` | `bun run build`로 API 서버 묶음과 화면 파일을 만든 뒤, Electron으로 감싸 macOS 앱을 만듭니다. 앱 아이콘도 이때 생성합니다. | `dist/sia-darwin-<arch>/sia.app` (`<arch>`는 `arm64` 또는 `x64`) |
+| `desktop:install` | 실행 중인 앱을 종료하고, 빌드된 앱을 복사한 뒤 Dock에 고정합니다. 이미 고정돼 있으면 그대로 둡니다. 예전 이름의 `~/Applications/Agent Control.app`은 지우고, Dock에 남은 예전 아이콘은 직접 빼라고 안내합니다. | `~/Applications/sia.app` |
 | `skills:install` | 이 저장소의 `skills/` 아래 스킬을 복사합니다. 워크트리 만들기 버튼이 쓰는 `ac-worktree`가 여기 있고, 터미널에서 `/ac-worktree`로도 쓸 수 있습니다. 예전 이름 `orca-worktree`로 깔린 스킬은 설치할 때 지웁니다. 지우려면 `skills:uninstall`. | `~/.claude/skills/<스킬 이름>/` |
 
-앱을 실행하면 내부 서버가 `127.0.0.1:3199`에서 뜹니다. 포트를 바꾸려면 `AGENT_CONTROL_PORT` 환경 변수를 지정합니다. 코드나 `skills/`를 고친 뒤에는 `bun run desktop`을 다시 실행해야 앱과 스킬에 반영됩니다.
+앱을 실행하면 내부 서버가 `127.0.0.1:3199`에서 뜹니다. 포트를 바꾸려면 `SIA_PORT` 환경 변수를 지정합니다. 예전 이름 `AGENT_CONTROL_*` 환경 변수도 아직 읽습니다. 코드나 `skills/`를 고친 뒤에는 `bun run desktop`을 다시 실행해야 앱과 스킬에 반영됩니다.
 
 ### 세션 러너 데몬
 

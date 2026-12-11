@@ -20,7 +20,7 @@ function readTokens() {
 function buildIcon() {
   const tokens = readTokens();
   const iconDir = path.join(dist, "icon");
-  const iconset = path.join(iconDir, "AgentControl.iconset");
+  const iconset = path.join(iconDir, "sia.iconset");
   rmSync(iconDir, { recursive: true, force: true });
   mkdirSync(iconset, { recursive: true });
 
@@ -40,7 +40,7 @@ function buildIcon() {
     execFileSync("sips", ["-z", String(size), String(size), png, "--out", path.join(iconset, `icon_${size}x${size}.png`)], { stdio: "ignore" });
     execFileSync("sips", ["-z", String(size * 2), String(size * 2), png, "--out", path.join(iconset, `icon_${size}x${size}@2x.png`)], { stdio: "ignore" });
   }
-  const icns = path.join(iconDir, "AgentControl.icns");
+  const icns = path.join(iconDir, "sia.icns");
   execFileSync("iconutil", ["-c", "icns", iconset, "-o", icns]);
   return icns;
 }
@@ -59,12 +59,13 @@ for (const entry of ["package.json", "lib"]) {
 }
 cpSync(path.join(root, "desktop", "main.mjs"), path.join(stage, "main.mjs"));
 cpSync(path.join(root, "desktop", "pageShortcut.mjs"), path.join(stage, "pageShortcut.mjs"));
+cpSync(path.join(root, "desktop", "appId.mjs"), path.join(stage, "appId.mjs"));
 cpSync(path.join(root, "desktop", "preload.cjs"), path.join(stage, "preload.cjs"));
 
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 writeFileSync(
   path.join(stage, "package.json"),
-  JSON.stringify({ name: "agent-control", productName: "Agent Control", version: pkg.version, main: "main.mjs" }, null, 2),
+  JSON.stringify({ name: "sia", productName: "sia", version: pkg.version, main: "main.mjs" }, null, 2),
 );
 
 const git = (args) => {
@@ -83,10 +84,11 @@ if (commit) {
 
 /** A codesigning identity (its SHA-1 or name, as `security find-identity -v -p codesigning` lists it), from the environment or the untracked `.env.desktop`. */
 function signingIdentity() {
-  if (process.env.AGENT_CONTROL_SIGN_IDENTITY) return process.env.AGENT_CONTROL_SIGN_IDENTITY;
+  const fromEnv = process.env.SIA_SIGN_IDENTITY ?? process.env.AGENT_CONTROL_SIGN_IDENTITY;
+  if (fromEnv) return fromEnv;
   const file = path.join(root, ".env.desktop");
   if (!existsSync(file)) return null;
-  const line = readFileSync(file, "utf8").match(/^AGENT_CONTROL_SIGN_IDENTITY=(.+)$/m);
+  const line = readFileSync(file, "utf8").match(/^(?:SIA|AGENT_CONTROL)_SIGN_IDENTITY=(.+)$/m);
   return line?.[1]?.trim().replace(/^["']|["']$/g, "") || null;
 }
 
@@ -104,7 +106,7 @@ const icon = buildIcon();
 const [appPath] = await packager({
   dir: stage,
   out: dist,
-  name: "Agent Control",
+  name: "sia",
   platform: "darwin",
   arch: process.arch,
   electronVersion,
@@ -112,17 +114,18 @@ const [appPath] = await packager({
   overwrite: true,
   prune: false,
   asar: false,
+  // Kept from before the app became sia: macOS ties folder permissions and notifications to the bundle id.
   appBundleId: "local.agent-control",
   appCategoryType: "public.app-category.developer-tools",
 });
 
-const appBundle = path.join(appPath, "Agent Control.app");
+const appBundle = path.join(appPath, "sia.app");
 // The packaged binary keeps Electron's linker signature (identifier "Electron"), and macOS refuses
 // notifications whose signing identifier does not match the bundle id, so it is always re-signed.
 // macOS also ties folder permissions to the signature: an ad-hoc one is new on every build, so each
 // build asked again. A keychain certificate keeps the signature (bundle id + certificate) the same.
 const identity = signingIdentity();
-if (!identity) console.warn(`[build-desktop] no signing identity in AGENT_CONTROL_SIGN_IDENTITY or .env.desktop — ad-hoc signing, so macOS will ask for folder access again after this build`);
+if (!identity) console.warn(`[build-desktop] no signing identity in SIA_SIGN_IDENTITY or .env.desktop — ad-hoc signing, so macOS will ask for folder access again after this build`);
 execFileSync("codesign", ["--force", "--deep", "--sign", identity ?? "-", appBundle]);
 
 console.log(`built ${appBundle}`);

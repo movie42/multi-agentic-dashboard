@@ -81,16 +81,21 @@ function documentOf(name: string, input: Record<string, unknown> | undefined, fi
 }
 
 const EXIT_PLAN_MODE = "ExitPlanMode";
-const RENDER_UI = "mcp__agent-control__render_ui";
-const AGENT_CONTROL_TOOL = "mcp__agent-control__";
+// The MCP server was named agent-control before the app became sia; older transcripts carry that name.
+const APP_TOOL_PREFIXES = ["mcp__sia__", "mcp__agent-control__"];
+const appToolOf = (name: string): string | null => {
+  const prefix = APP_TOOL_PREFIXES.find((candidate) => name.startsWith(candidate));
+  return prefix ? name.slice(prefix.length) : null;
+};
 const STARTED_SESSION = /^Started (?:conductor|worker) (\S+)/;
 
-/** The card, session and topic an Agent Control tool call names; null for any other tool. */
+/** The card, session and topic a sia tool call names; null for any other tool. */
 function refsOf(name: string, input: Record<string, unknown> | undefined): ToolRefs | null {
-  if (!name.startsWith(AGENT_CONTROL_TOOL)) return null;
+  const tool = appToolOf(name);
+  if (tool === null) return null;
   const card = stringField(input, "card_id");
   const session = stringField(input, "session_id");
-  const labels = name.endsWith("__set_topic");
+  const labels = tool === "set_topic";
   return {
     cardIds: card ? [card] : [],
     sessionIds: session ? [session] : [],
@@ -252,7 +257,7 @@ function richStepOf(block: ContentBlock & { id: string; name: string }, at: numb
     const questions = questionsOf({ toolName: block.name, toolInput: input });
     return questions.length > 0 ? { kind: "question", id: block.id, at, questions, answers: null, status: "running" } : null;
   }
-  if (block.name === RENDER_UI) {
+  if (appToolOf(block.name) === "render_ui") {
     const surface = validateUiMessages(input.messages);
     const surfaceId = surface.ok ? surfaceIdOf(surface.messages) : null;
     return surface.ok && surfaceId ? { kind: "ui", id: block.id, at, surfaceId, messages: surface.messages, status: "running", action: null } : null;
