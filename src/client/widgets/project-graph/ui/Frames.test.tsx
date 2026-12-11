@@ -30,23 +30,19 @@ beforeEach(() => {
 });
 
 describe("ClusterFrame Jira status", () => {
-  it("shows the issue status beside a worktree named after the issue", () => {
+  it("shows a Jira chip with the issue key and status, even when the worktree is named after the issue", () => {
     renderFrame("COMP-798", { kind: "found", key: "COMP-798", url: null, status: "[DEV] 개발 완료" });
-    expect(screen.getByText("[DEV] 개발 완료")).toBeTruthy();
-  });
-
-  it("names the issue key too when the worktree has another name", () => {
-    renderFrame("gift-kicc", { kind: "found", key: "COMP-798", url: null, status: "진행 중" });
-    expect(screen.getByText("COMP-798 · 진행 중")).toBeTruthy();
+    const chip = screen.getByTestId("frame-jira");
+    expect(chip.textContent).toBe("JiraCOMP-798 · [DEV] 개발 완료");
   });
 
   it("says the lookup failed when Jira gave no status", () => {
     renderFrame("COMP-798", { kind: "unknown", key: "COMP-798", url: null });
-    expect(screen.getByText("Jira 조회 실패")).toBeTruthy();
+    expect(screen.getByTestId("frame-jira").textContent).toBe("JiraCOMP-798 · 조회 실패");
   });
 
   it("shows nothing about Jira for a branch without an issue key", () => {
     renderFrame("main", { kind: "not-applicable" });
-    expect(screen.queryByText(/Jira/)).toBeNull();
+    expect(screen.queryByTestId("frame-jira")).toBeNull();
   });
 });
