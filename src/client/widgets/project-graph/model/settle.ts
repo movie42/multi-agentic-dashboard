@@ -139,6 +139,8 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       ),
     );
     settleLevel([...geometry().projects.map(projectItem), ...siaItems], PROJECT_GAP);
+    // A frame with something in it is drawn around that, not at its anchor; the anchor follows, so the frame keeps its corner once it is empty.
+    geometry().projects.forEach((project) => anchors.set(projectKey(project.repo), { x: project.rect.x, y: project.rect.y }));
   } else {
     const frames = geometry();
     settleLevel(

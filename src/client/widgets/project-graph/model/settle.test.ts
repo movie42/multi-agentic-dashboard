@@ -193,6 +193,18 @@ describe("settleLayout", () => {
     expect(spacing(projectRectOf(frames, "webview"), projectRectOf(frames, "canceler"))).toBeGreaterThanOrEqual(PROJECT_GAP);
   });
 
+  it("keeps a project frame's corner where it was when its last worktree closes", () => {
+    const stale = { [projectKey("shop")]: { x: 5000, y: -900 }, [clusterId("/p/shop-a")]: { x: 100, y: 100 }, s1: { x: 120, y: 160 } };
+    const open = settle(allCanvas(), stale);
+    const corner = open.frames.projects.find((project) => project.repo === "shop")!.rect;
+    const saved = { ...stale, ...Object.fromEntries(missingPins(stale, open.settled.positions, open.settled.anchors, new Set())) };
+
+    const others = [session("w1", "/p/web-a", "web")];
+    const closed: Canvas = { graph: buildGraph(others, [worktree("/p/web-a", "web")], [], [], others, { repos: ["shop", "web"] }), projectFrames: true };
+    const empty = settle(closed, saved).frames.projects.find((project) => project.repo === "shop")!.rect;
+    expect({ x: empty.x, y: empty.y }).toEqual({ x: corner.x, y: corner.y });
+  });
+
   it("leaves conductors side by side in the auto layout although they sit closer than the frame gap", () => {
     const lead = (id: string) =>
       agentCard({

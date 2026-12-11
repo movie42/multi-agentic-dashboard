@@ -180,12 +180,17 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     sketch.change((stored) => {
       const before = new Map(stored.map((item) => [item.id, item]));
       const shownNow = stored.map((item) => placed(item, frames.origins));
+      const shownBefore = new Map(shownNow.map((item) => [item.id, item]));
       const next = change(shownNow);
       if (next === shownNow) return stored;
       return next.map((item) => {
-        if (moved.has(item.id)) return adopt(item, frames.frameAt(centerOf(item)), frames.origins);
         const parent = before.get(item.id)?.parent;
-        return parent ? unplaced(item, parent, frames.origins) : item;
+        if (!moved.has(item.id)) return parent ? unplaced(item, parent, frames.origins) : item;
+        const frame = frames.frameAt(centerOf(item));
+        const was = shownBefore.get(item.id);
+        // A frame that shrank away from its item still owns it: only a drag that starts inside the frame can take it out.
+        const shrunkAway = parent && was && frames.origins.has(parent.id) && frames.frameAt(centerOf(was)) !== parent.id;
+        return !frame && shrunkAway ? unplaced(item, parent, frames.origins) : adopt(item, frame, frames.origins);
       });
     });
   const live = new Set(items.map((item) => item.id));
