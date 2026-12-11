@@ -1,4 +1,3 @@
-import "server-only";
 import { spawn } from "node:child_process";
 import { existsSync, openSync } from "node:fs";
 import os from "node:os";

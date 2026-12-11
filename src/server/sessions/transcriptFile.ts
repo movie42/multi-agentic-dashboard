@@ -1,4 +1,3 @@
-import "server-only";
 import { open } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 import { titlesIn, type SessionTitles } from "./summarize";

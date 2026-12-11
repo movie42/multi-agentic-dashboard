@@ -1,4 +1,3 @@
-import "server-only";
 import path from "node:path";
 import type { RunnerLaunchRequest, RunnerSession } from "@/common/runner/types";
 import { errorField, type ExecFileFn, type ReportFn } from "@/server/shared/ports";

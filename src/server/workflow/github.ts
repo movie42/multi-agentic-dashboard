@@ -1,4 +1,3 @@
-import "server-only";
 import type { PullRequestInfo, WorkflowMode } from "@/common/workflow/types";
 import { pullRequestListSchema } from "./schema";
 

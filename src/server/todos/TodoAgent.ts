@@ -1,4 +1,3 @@
-import "server-only";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";

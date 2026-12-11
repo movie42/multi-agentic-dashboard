@@ -1,4 +1,3 @@
-import "server-only";
 import type { DaemonRestartState } from "@/common/appStatus/types";
 import { nodeExecFile, type ExecFileFn } from "@/server/shared/ports";
 

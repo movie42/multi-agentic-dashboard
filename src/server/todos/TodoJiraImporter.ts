@@ -1,4 +1,3 @@
-import "server-only";
 import { randomUUID } from "node:crypto";
 import { applyJiraParents, cardsAwaitingParent, jiraImportDue, mergeIssues, noteStatusChanges } from "@/common/todos/jiraImport";
 import type { TodoJiraParent } from "@/common/todos/types";

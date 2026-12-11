@@ -1,4 +1,3 @@
-import "server-only";
 import { readRunningSubagents } from "@/server/sessions/subagents";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";

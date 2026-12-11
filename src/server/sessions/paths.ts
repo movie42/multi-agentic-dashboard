@@ -1,4 +1,3 @@
-import "server-only";
 import { homedir } from "node:os";
 import path from "node:path";
 

@@ -18,7 +18,7 @@ function restrict(files, patterns) {
 }
 
 const clientBase = [
-  { group: ["@/server", "@/server/*", "server-only"], message: "Client code cannot import server code; share types through @/common." },
+  { group: ["@/server", "@/server/*"], message: "Client code cannot import server code; share types through @/common." },
   { group: ["node:*"], message: "Client code runs in the browser." },
   deepSliceImport,
 ];
@@ -60,6 +60,7 @@ const strictness = {
 
 const testFiles = ["**/*.test.ts", "**/*.test.tsx", "test/**", "e2e/**"];
 
+const routeServerMessage = "src/server/http/routes is the HTTP entry: call services() from @/server/container; move server internals behind a service method.";
 const appServerMessage = "app/ is the HTTP entry: call services() from @/server/container; move server internals behind a service method.";
 
 const eslintConfig = defineConfig([
@@ -71,7 +72,7 @@ const eslintConfig = defineConfig([
   restrict(["src/server/**"], [{ group: ["@/client", "@/client/*"], message: "Server code cannot import client code." }]),
   restrict(
     ["src/common/**"],
-    [{ group: ["@/server", "@/server/*", "@/client", "@/client/*", "node:*", "server-only"], message: "@/common is shared by server and client and imports neither." }],
+    [{ group: ["@/server", "@/server/*", "@/client", "@/client/*", "node:*"], message: "@/common is shared by server and client and imports neither." }],
   ),
   ...layerRules,
   restrict(
@@ -82,9 +83,9 @@ const eslintConfig = defineConfig([
     ],
   ),
   restrict(
-    ["app/api/**"],
+    ["src/server/http/routes/**"],
     [
-      { group: ["@/server/*", "!@/server/container"], message: appServerMessage },
+      { group: ["@/server/*", "!@/server/container"], message: routeServerMessage },
       { group: ["@/client", "@/client/*"], message: "API routes never import browser code; it would land in the server bundle." },
     ],
   ),

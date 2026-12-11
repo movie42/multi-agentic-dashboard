@@ -301,7 +301,7 @@
             {
               "id": "P2-1",
               "title": "경로 함수를 <code>src/server/http/routes</code>로 옮기기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -312,6 +312,10 @@
                   "함수 본문은 그대로 옮긴다. 바꾸는 것은 세 가지다: Next의 <code>connection()</code> 호출 삭제, <code>request.nextUrl</code>을 <code>new URL(request.url)</code>로 교체, 경로 변수를 Hono 방식으로 읽기."
                 ],
                 [
+                  "결정",
+                  "경로 파일 이름은 API 주소를 그대로 따른다: <code>/api/files/read</code>는 <code>routes/files/read.ts</code>다.<br>경로 파일만 <code>@/server/container</code>를 부르게 하는 린트 규칙도 새 폴더로 옮겼다."
+                ],
+                [
                   "파일",
                   "<code>src/server/http/routes/</code><br><code>src/server/http/routes.ts</code><br><code>app/api/</code>"
                 ]
@@ -320,7 +324,7 @@
             {
               "id": "P2-2",
               "title": "서버 코드의 <code>server-only</code> import 삭제",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -343,7 +347,7 @@
             {
               "id": "P2-3",
               "title": "Jira 새로고침 요청을 보드 API로 옮기기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -362,7 +366,7 @@
             {
               "id": "P2-V",
               "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과",
-              "done": false
+              "done": true
             }
           ]
         },
@@ -650,6 +654,24 @@
                 "cmd": "bunx vitest run --project node src/server/http/app.test.ts",
                 "files": [
                   "src/server/http/app.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-11 10:18:30",
+                "ts": 1796951910.515392,
+                "cmd": "bunx vitest run --project node src/server/http/routes.test.ts",
+                "files": [
+                  "src/server/http/routes.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-11 10:18:50",
+                "ts": 1796951930.0729449,
+                "cmd": "bunx vitest run --project node src/server/http/routes.test.ts",
+                "files": [
+                  "src/server/http/routes.test.ts"
                 ]
               }
             }

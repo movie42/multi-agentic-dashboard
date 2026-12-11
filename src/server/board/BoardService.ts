@@ -1,4 +1,3 @@
-import "server-only";
 import type { AgentCard, Artifact, SubagentRun, BoardSnapshot, ProjectSummary, WorktreeSummary } from "@/common/board/types";
 import type { RunnerSession } from "@/common/runner/types";
 import type { SessionBookmark, SessionRef } from "@/common/sessions/types";

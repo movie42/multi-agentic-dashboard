@@ -1,4 +1,3 @@
-import "server-only";
 import { isMissingPath, type ExecFileFn, type ReportFn } from "@/server/shared/ports";
 import type { Project } from "./ProjectRegistry";
 

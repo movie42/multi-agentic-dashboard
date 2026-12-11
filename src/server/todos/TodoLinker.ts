@@ -1,4 +1,3 @@
-import "server-only";
 import type { BoardSnapshot } from "@/common/board/types";
 import { archiveDue, linkSessions, linkWorktrees, type LinkableSession } from "@/common/todos/linking";
 import type { ScannedSession } from "@/server/sessions/summarize";

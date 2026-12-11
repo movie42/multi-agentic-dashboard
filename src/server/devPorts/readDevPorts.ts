@@ -1,4 +1,3 @@
-import "server-only";
 import type { DevPort } from "@/common/devPorts/types";
 import { RUNNER_PORT } from "@/common/runner/types";
 import { nodeExecFile, type ExecFileFn } from "@/server/shared/ports";

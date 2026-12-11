@@ -1,5 +1,3 @@
-import "server-only";
-
 export type Warn = (scope: string, error: unknown, context?: Record<string, unknown>) => void;
 
 export function isMissing(error: unknown): boolean {

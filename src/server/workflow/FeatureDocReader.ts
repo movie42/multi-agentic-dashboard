@@ -1,4 +1,3 @@
-import "server-only";
 import path from "node:path";
 import { LRUCache } from "lru-cache";
 import type { FeatureSummary } from "@/common/workflow/types";

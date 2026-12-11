@@ -1,11 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AgentCard, BoardSnapshot, WorktreeSummary } from "@/common/board/types";
 import { defaultBoard, NEW_CARD_FIELDS } from "@/common/todos/board";
 import type { TodoBoard } from "@/common/todos/types";
 import type { ScannedSession } from "@/server/sessions/summarize";
 import { TodoLinker } from "./TodoLinker";
-
-vi.mock("server-only", () => ({}));
 
 function memoryStore(initial: TodoBoard) {
   const box = { board: initial };

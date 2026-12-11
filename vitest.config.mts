@@ -4,7 +4,6 @@ import { defineConfig } from "vitest/config";
 
 const alias = {
   "@": path.resolve(import.meta.dirname, "src"),
-  "server-only": path.resolve(import.meta.dirname, "test/stubs/server-only.ts"),
 };
 
 const env = { AGENT_CONTROL_LOG_FILE: path.join(os.tmpdir(), "agent-control-vitest", "app.log") };

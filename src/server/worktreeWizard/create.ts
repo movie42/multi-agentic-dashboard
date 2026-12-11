@@ -1,4 +1,3 @@
-import "server-only";
 import type { WizardOrigin, WizardTemplate, WorktreePlan } from "@/common/worktreeWizard/types";
 import { services } from "@/server/container";
 
