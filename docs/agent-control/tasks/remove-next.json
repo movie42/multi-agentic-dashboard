@@ -3,7 +3,12 @@
   "title": "Next를 걷어내고 Vite 화면과 가벼운 API 서버로 교체",
   "type": "기능 수정",
   "branch": "feat/remove-next",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #31",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/31"
+    }
+  ],
   "stages": {
     "plan": {
       "status": "done",
@@ -220,16 +225,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "Next가 하던 요청 받기와 출처 검사를 새 서버가 맡는다."
-                ],
-                [
                   "결정",
                   "서버 틀은 Hono를 쓴다. Hono는 표준 <code>Request</code> · <code>Response</code>를 그대로 쓰는 작은 서버 라이브러리다.<br>지금 경로 함수가 같은 표준 모양이라 고칠 곳이 적다."
-                ],
-                [
-                  "재사용",
-                  "출처 검사 <code>src/server/security/origin.ts</code>"
                 ],
                 [
                   "파일",
@@ -243,20 +240,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "데스크톱 앱이 넘겨주는 포트와 주소에서 서버가 뜬다."
-                ],
-                [
                   "결정",
                   "포트 3100(개발)과 3199(데스크톱)를 그대로 둔다. 데몬의 허용 출처와 봇이 이 두 포트를 쓴다."
                 ],
                 [
                   "결정",
                   "주소를 읽는 함수는 <code>src/server/http/address.ts</code>에 둔다.<br><code>main.ts</code>는 import되면 바로 서버를 띄운다. 그래서 테스트가 <code>main.ts</code>를 import할 수 없다."
-                ],
-                [
-                  "재사용",
-                  "데몬 허용 출처 <code>daemon/guard.ts:4</code><br>봇 할 일 클라이언트 <code>daemon/bots/todoClient.ts:5</code>"
                 ],
                 [
                   "파일",
@@ -305,10 +294,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "API 주소와 응답을 하나도 바꾸지 않고 Next 의존만 뗀다."
-                ],
-                [
                   "결정",
                   "함수 본문은 그대로 옮긴다. 바꾸는 것은 세 가지다: Next의 <code>connection()</code> 호출 삭제, <code>request.nextUrl</code>을 <code>new URL(request.url)</code>로 교체, 경로 변수를 Hono 방식으로 읽기."
                 ],
@@ -328,16 +313,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "이 패키지는 Next 전용 표식이다. Next가 없으면 뜻이 없다."
-                ],
-                [
                   "결정",
                   "화면 코드가 서버 코드를 import하지 못하게 막는 일은 지금 있는 린트 규칙이 계속 맡는다."
-                ],
-                [
-                  "패턴",
-                  "린트의 계층 규칙 <code>eslint.config.mjs</code>"
                 ],
                 [
                   "파일",
@@ -350,14 +327,6 @@
               "title": "Jira 새로고침 요청을 보드 API로 옮기기",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "보드를 열거나 새로고침할 때 Jira 상태가 갱신되는 동작을 지킨다."
-                ],
-                [
-                  "재사용",
-                  "Jira 새로고침 요청 <code>src/server/workflow/JiraInfo.ts:121</code>"
-                ],
                 [
                   "파일",
                   "<code>src/server/http/routes/board.ts</code>"
@@ -395,10 +364,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "Next 없이 화면을 빌드하고 띄운다."
-                ],
-                [
                   "결정",
                   "Next 레이아웃이 넣던 것을 그대로 옮긴다: Pretendard 글꼴 링크, <code>lang=\"ko\"</code>, body 클래스, 알림 토스트, 쿼리 공급자, 파비콘."
                 ],
@@ -422,10 +387,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "창마다 주소가 다르다. 주소를 보고 화면 하나를 불러온다."
-                ],
-                [
                   "결정",
                   "라우터 라이브러리를 넣지 않는다. 화면이 8개이고 화면 사이 이동은 새 창으로 한다.<br>화면은 필요할 때 불러온다."
                 ],
@@ -445,14 +406,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "Next 페이지가 넘겨주던 값을 화면이 스스로 읽는다."
-                ],
-                [
-                  "재사용",
-                  "보드 API를 읽는 기존 쿼리 <code>src/client/entities</code>"
-                ],
-                [
                   "결정",
                   "대시보드는 서버가 넘기던 첫 보드 없이 보드 API로 그린다. <code>useBoard</code>의 첫 보드 인자를 지우고 그 테스트를 고쳤다."
                 ],
@@ -467,10 +420,6 @@
               "title": "데몬 주소 환경 변수를 Vite 방식으로",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "e2e가 가짜 데몬 주소를 화면에 넘기는 방법을 지킨다."
-                ],
                 [
                   "결정",
                   "<code>NEXT_PUBLIC_RUNNER_ORIGIN</code>을 <code>VITE_RUNNER_ORIGIN</code>으로 바꾼다."
@@ -509,10 +458,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "데스크톱 앱에서 서버 하나가 화면과 API를 같이 맡는다."
-                ],
-                [
                   "결정",
                   "<code>bun run build</code>가 서버 묶음을 <code>dist/server/server.mjs</code>에, 화면 파일을 <code>dist/server/web/</code>에 만든다.<br><code>index.html</code>은 <code>Cache-Control: no-cache</code>로 내준다. 예전 빌드의 파일 이름을 담은 사본이 남지 않게 하려는 것이다."
                 ],
@@ -527,10 +472,6 @@
               "title": "개발 · 빌드 · 시작 명령 교체",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "명령 이름은 그대로 두고 안에서 부르는 도구만 바꾼다."
-                ],
                 [
                   "결정",
                   "개발할 때는 Vite 개발 서버가 API 서버 코드도 같이 띄운다. 주소는 지금과 같은 <code>127.0.0.1:3100</code>이다.<br>먼저 <code>@hono/vite-dev-server</code>를 쓴다. Vite 8과 맞지 않으면 같은 일을 하는 Vite 플러그인을 직접 쓴다."
@@ -551,10 +492,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "Electron이 띄우는 서버 묶음을 Next 묶음에서 새 서버 묶음으로 바꾼다."
-                ],
-                [
                   "결정",
                   "서버 묶음에 <code>typescript</code> 패키지의 <code>lib/*.d.ts</code>를 같이 넣는다. 변경 읽기의 심볼 찾기가 이 파일을 디스크에서 읽는다."
                 ],
@@ -574,10 +511,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "테스트와 린트가 Next 없이 돈다."
-                ],
-                [
                   "결정",
                   "타입 설정에서 Next 플러그인, <code>next-env.d.ts</code>, <code>.next</code> 타입 경로를 지운다.<br>git 제외 목록에서 <code>/.next/</code>, <code>/out/</code>, <code>next-env.d.ts</code>를 지운다. Vite 결과물은 이미 제외된 <code>dist/</code> 아래에 둔다."
                 ],
@@ -596,10 +529,6 @@
               "title": "Next 패키지와 파일 삭제",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "남은 Next 흔적을 지운다."
-                ],
                 [
                   "결정",
                   "데몬이 세션에 넘기지 않으려고 거르는 <code>__NEXT_PRIVATE_</code> 환경 변수 패턴도 지운다.<br><code>public/</code>의 그림 4개는 어디서도 쓰지 않아서 지운다."
@@ -624,10 +553,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "Next를 걷어낸 구조 변경을 첫 정식 버전으로 구분한다."
-                ],
-                [
                   "결정",
                   "사람이 대화 12/11에 버전을 1.0.0으로 정했다. 2.0.0은 변화에 비해 크다고 했다."
                 ],
@@ -646,10 +571,6 @@
               "title": "README를 새 구조로 고치기",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "README의 실행 방법과 기술 목록이 실제와 같다."
-                ],
                 [
                   "결정",
                   "고칠 곳은 세 군데다: 데스크톱 빌드 설명, 개발 서버 설명, 기술 목록."
@@ -698,16 +619,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "사람이 워크트리 화면에 거의 들어가지 않는다. 캔버스에서 Jira 상태를 바로 본다."
-                ],
-                [
                   "결정",
                   "사람이 대화 12/11에 요청했다. Jira 상태는 전에는 워크트리 화면의 머리글에만 있었다.<br>칩 모양은 세션 카드의 Jira 칩과 같다."
-                ],
-                [
-                  "재사용",
-                  "세션 카드 칩 모양 <code>src/client/features/open-source-links/ui/SourceLinks.tsx:27</code>"
                 ],
                 [
                   "파일",
@@ -721,16 +634,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "칩을 누르면 Jira 이슈가 브라우저로 열린다."
-                ],
-                [
                   "결정",
                   "설정 창의 Jira 기본 주소가 비어 있으면 <code>acli</code>가 로그인한 사이트를 쓴다. 상태도 이 사이트에서 읽는다.<br>세션 카드의 Jira 칩도 같은 링크로 열린다."
-                ],
-                [
-                  "재사용",
-                  "acli 사이트 읽기 <code>src/server/workflow/JiraInfo.ts:148</code>"
                 ],
                 [
                   "파일",
@@ -945,10 +850,42 @@
       ]
     },
     "done": {
-      "status": "wait",
-      "summary": "리뷰 전",
-      "conclusion": [],
+      "status": "done",
+      "summary": "PR #31",
+      "conclusion": [
+        "PR #31 \"Next를 걷어내고 화면은 Vite, API는 Hono 서버로 교체 (1.0.0)\"을 main 대상으로 열었어요.",
+        "사람이 할 일은 PR 리뷰와 머지예요. 구현 화면 표는 비워 두었어요."
+      ],
       "blocks": [
+        {
+          "slot": "changes",
+          "type": "text",
+          "title": "API 서버를 Next에서 Hono로",
+          "html": "<ul><li><code>src/server/http/app.ts</code> — Hono 앱이 <code>/api</code> 요청마다 출처를 검사하고, 없는 주소는 JSON 404, 경로 함수가 던진 오류는 500으로 응답</li><li><code>src/server/http/routes/</code> — Next 경로 파일 47개(API 54개)를 주소 그대로 옮김. <code>connection()</code> 삭제, <code>request.nextUrl</code>을 <code>new URL(request.url)</code>로 교체</li><li><code>src/server/http/routes.ts</code> — 주소 · 메서드 · 경로 함수를 한 표로 등록. 옮기기 전 54개와 같은지 테스트로 확인</li><li><code>GET /api/board</code> — Next 첫 화면이 하던 Jira 상태 새로고침 요청을 넘겨받음</li><li><code>server-only</code> 패키지와 import 삭제. 화면 코드가 서버 코드를 불러오지 못하게 막는 일은 기존 린트 규칙이 맡음</li></ul>"
+        },
+        {
+          "slot": "changes",
+          "type": "text",
+          "title": "화면을 Vite로",
+          "html": "<ul><li><code>src/client/app/pages.tsx</code> — 창 주소를 보고 화면 8개 중 하나를 불러옴. 라우터 라이브러리 없음, 모르는 주소는 보드로 감</li><li><code>/diff</code>에 <code>path</code>만 있으면 <code>/files</code>의 변경 보기로 보내는 동작을 그대로 옮김</li><li>파일 · 변경 읽기 · 문서 · 깃 그래프 화면 — Next가 넘겨주던 주소 값을 <code>URLSearchParams</code>로 직접 읽음</li><li>대시보드 — 서버가 넘기던 첫 보드 없이 보드 API로 그림. <code>useBoard</code>의 첫 보드 인자 삭제</li><li>데몬 주소 환경 변수 <code>NEXT_PUBLIC_RUNNER_ORIGIN</code> → <code>VITE_RUNNER_ORIGIN</code></li></ul>"
+        },
+        {
+          "slot": "changes",
+          "type": "text",
+          "title": "실행 · 빌드 · 데스크톱 앱",
+          "html": "<ul><li><code>bun run dev</code> — Vite 개발 서버가 화면을 내주고 <code>/api</code>는 Hono 앱으로 넘김. 주소는 전과 같은 <code>127.0.0.1:3100</code></li><li><code>bun run build</code> — <code>dist/server</code>에 서버 묶음 <code>server.mjs</code>와 화면 파일 <code>web/</code>을 만듦. 서버 묶음이 화면 파일도 내주고, 없는 파일은 404</li><li><code>scripts/build-desktop.mjs</code> — Electron이 Next 묶음 대신 <code>server.mjs</code>를 띄움. 심볼 찾기가 디스크에서 읽는 <code>typescript</code>의 <code>lib/*.d.ts</code>를 함께 복사</li><li>린트 — Next 설정이 켜던 React · 훅 · 접근성 · TypeScript 규칙을 직접 설정. <code>@next/next</code> 규칙만 빠짐</li><li><code>next</code>, <code>eslint-config-next</code>, <code>next.config.ts</code>, <code>proxy.ts</code>, <code>app/</code>, <code>AGENTS.md</code> 삭제. 버전 1.0.0, CHANGELOG · README 갱신</li></ul>"
+        },
+        {
+          "slot": "changes",
+          "type": "text",
+          "title": "캔버스에서 Jira 상태 보기",
+          "html": "<ul><li>캔버스의 워크트리 틀 머리글 — <code>Jira 키 · 상태</code> 칩을 붙임. 누르면 이슈가 브라우저로 열림</li><li><code>src/server/container.ts</code> — 설정의 Jira 기본 주소가 비어 있으면 <code>acli</code>가 로그인한 사이트로 링크를 만듦. 세션 카드의 Jira 칩도 같은 링크로 열림</li></ul>"
+        },
+        {
+          "slot": "notes",
+          "type": "text",
+          "html": "<ul><li>Next 제거를 검증하면서 설치한 앱을 쓰다가 함께 요청된 변경입니다. Next 제거와 따로 되돌릴 수 있게 커밋을 나눠 두었습니다.</li></ul>"
+        },
         {
           "slot": "pr",
           "type": "checklist",
@@ -1001,11 +938,17 @@
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "vault": "2026-12-11 · 업무일지"
+        }
+      }
     }
   },
   "intent": [
@@ -1014,5 +957,6 @@
       "state": "confirmed",
       "basis": "대화 12/11"
     }
-  ]
+  ],
+  "pruned": "2026-12-11"
 }
