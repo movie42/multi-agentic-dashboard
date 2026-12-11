@@ -65,6 +65,8 @@ export interface RunnerServerOptions {
   readAnswer?: (body: unknown) => Promise<string | null>;
   /** Every worktree of the git project a folder belongs to; git is asked when left out. */
   worktreesOf?: (folder: string) => Promise<string[]>;
+  /** Records a folder as trusted in Claude Code's config; sias' sessions open in folders made for them. */
+  trustFolder?: (folder: string) => Promise<unknown>;
 }
 
 export interface RunnerServer {
@@ -220,6 +222,7 @@ export function createRunnerServer({
   askRun,
   info,
   readAnswer = lastAnswerOf,
+  trustFolder,
   worktreesOf = projectWorktreeLister(),
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
@@ -257,6 +260,7 @@ export function createRunnerServer({
     botsFolder,
     bot: (id) => bots.get(id),
     allBots: () => bots.list(),
+    ...(trustFolder ? { trustFolder } : {}),
     ...(threads ? { copyThread: (botId: string) => void threads.index(botId).catch((error: unknown) => console.warn("[bots] could not copy the thread", botId, error)) } : {}),
   });
   const checkNow = (bot: BotDefinition): Promise<RunnerSession> => {

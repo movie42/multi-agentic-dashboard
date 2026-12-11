@@ -25,6 +25,8 @@ export interface BotWakerDeps {
   setTimer?: (work: () => Promise<void>, ms: number) => void;
   /** Asks the app server to copy the bot's transcripts into its database. */
   copyThread?: (botId: string) => void;
+  /** Records a folder as trusted in Claude Code's config, so a sia's session in a new home opens without the trust dialog. */
+  trustFolder?: (folder: string) => Promise<unknown>;
 }
 
 export interface WakeRequest {
@@ -55,6 +57,7 @@ export class BotWaker {
       transcripts: claudeTranscripts,
       setTimer: (work, ms) => void setTimeout(() => void work().catch((error: unknown) => console.error("[bots] rotation failed", error)), ms),
       copyThread: () => {},
+      trustFolder: async () => {},
       ...deps,
     };
   }
@@ -70,6 +73,7 @@ export class BotWaker {
       return awake;
     }
     const home = botHomeOf(this.#deps.botsFolder, bot.id);
+    await this.#trustBotsFolder();
     const carry = this.#excerpt(bot, await this.#deps.transcripts.latest(home));
     const role = await this.#deps.role(bot, home, await this.#deps.allBots());
     // Another wake may have opened the bot while this one read its files; hand the words to that session instead.
@@ -94,6 +98,7 @@ export class BotWaker {
     const was = old ? orchestration.conductor(old.id) : null;
     if (!old || !was || !orchestration.isFree(old.id)) return null;
     const home = botHomeOf(this.#deps.botsFolder, bot.id);
+    await this.#trustBotsFolder();
     const carry: HandoffCarry | null = extra.note?.trim() ? { kind: "note", text: extra.note } : this.#excerpt(bot, await this.#deps.transcripts.of(old));
     const role = await this.#deps.role(bot, home, await this.#deps.allBots());
     if (!orchestration.isFree(old.id) || this.awake(bot.id)?.id !== old.id) return null;
@@ -126,6 +131,11 @@ export class BotWaker {
       const bot = await this.#deps.bot(botId);
       if (bot && this.awake(botId)?.id === sessionId) await this.rotate(bot, pending.reason, { note: pending.note });
     }, ROTATE_DELAY_MS);
+  }
+
+  /** Trust on the bots folder covers every sia's home under it, the ones made after this call included. */
+  async #trustBotsFolder(): Promise<void> {
+    await this.#deps.trustFolder(this.#deps.botsFolder).catch((error: unknown) => console.warn("[bots] could not record the bots folder as trusted", error));
   }
 
   #excerpt(bot: BotDefinition, transcript: string | null): HandoffCarry | null {
