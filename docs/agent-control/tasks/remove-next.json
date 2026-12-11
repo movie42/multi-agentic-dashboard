@@ -193,7 +193,8 @@
       "conclusion": [
         "Hono 서버가 출처 검사와 API 54개를 맡아요 [[P1]] [[P2]].",
         "화면은 Vite가 빌드하고, 주소를 보고 화면 8개 중 하나를 불러와요 [[P3]].",
-        "개발 · 빌드 · 데스크톱 빌드 · e2e 명령을 바꾸고 Next를 지웠어요 [[P4]]. e2e 실패 8개는 작업 전부터 있었어요."
+        "개발 · 빌드 · 데스크톱 빌드 · e2e 명령을 바꾸고 Next를 지웠어요 [[P4]]. e2e 실패 8개는 작업 전부터 있었어요.",
+        "캔버스의 워크트리 틀에 Jira 칩을 붙였어요. 칩을 누르면 이슈가 열려요 [[P5]]."
       ],
       "blocks": [
         {
@@ -675,6 +676,80 @@
               ]
             }
           ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 캔버스에서 Jira 상태 보기",
+          "tests": {
+            "core": "캔버스의 워크트리 틀 머리글이 Jira 키와 상태를 칩으로 보인다.",
+            "items": [
+              "Jira 상태가 있으면 칩이 <code>Jira 키 · 상태</code>를 보인다",
+              "조회에 실패하면 칩이 <code>조회 실패</code>를 보인다",
+              "브랜치에 Jira 키가 없으면 칩이 없다"
+            ],
+            "file": "src/client/widgets/project-graph/ui/Frames.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "워크트리 틀 머리글의 Jira 칩",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 워크트리 화면에 거의 들어가지 않는다. 캔버스에서 Jira 상태를 바로 본다."
+                ],
+                [
+                  "결정",
+                  "사람이 대화 12/11에 요청했다. Jira 상태는 전에는 워크트리 화면의 머리글에만 있었다.<br>칩 모양은 세션 카드의 Jira 칩과 같다."
+                ],
+                [
+                  "재사용",
+                  "세션 카드 칩 모양 <code>src/client/features/open-source-links/ui/SourceLinks.tsx:27</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/Frames.tsx</code><br><code>src/client/widgets/project-graph/ui/Frames.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "Jira 기본 주소가 없을 때 acli 사이트로 링크 만들기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "칩을 누르면 Jira 이슈가 브라우저로 열린다."
+                ],
+                [
+                  "결정",
+                  "설정 창의 Jira 기본 주소가 비어 있으면 <code>acli</code>가 로그인한 사이트를 쓴다. 상태도 이 사이트에서 읽는다.<br>세션 카드의 Jira 칩도 같은 링크로 열린다."
+                ],
+                [
+                  "재사용",
+                  "acli 사이트 읽기 <code>src/server/workflow/JiraInfo.ts:148</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/container.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bun run test</code>, <code>bunx tsc --noEmit</code>, <code>bun run lint</code> 통과, 설치한 앱에서 칩을 눌러 이슈가 열림",
+              "done": true,
+              "rows": [
+                [
+                  "확인",
+                  "사람이 설치한 앱에서 칩을 눌러 이슈가 열리는 것을 봤다."
+                ]
+              ]
+            }
+          ]
         }
       ],
       "ext": {
@@ -838,7 +913,13 @@
             {
               "id": "V13",
               "title": "개발 서버 <code>bun run dev</code>에서 화면 코드를 고치면 창에 바로 반영된다",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "확인",
+                  "헤드리스 브라우저로 개발 서버의 설정 화면을 열었다. 문구를 고치자 새로고침 없이 바뀌었고 페이지 상태가 남았다."
+                ]
+              ]
             },
             {
               "id": "V14",
