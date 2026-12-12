@@ -20,4 +20,11 @@ describe("startCanvasAgent", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: false, error: "작업 폴더가 없는 에이전트가 있어요." }), { status: 500 }))));
     await expect(startCanvasAgent({ items: [agent("a")], change: () => undefined }, "a")).rejects.toThrow("작업 폴더");
   });
+
+  it("writes the sessions that did start, then throws the reason the rest did not", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true, started: { a: "s1" }, error: "러너가 거절했어요" })))));
+    const state = { items: [agent("a"), agent("b")] as SketchItem[] };
+    await expect(startCanvasAgent({ items: state.items, change: (edit) => (state.items = edit(state.items)) }, "a")).rejects.toThrow("러너가 거절했어요");
+    expect(state.items.map((item) => (item.kind === "agent" ? item.sessionId : null))).toEqual(["s1", null]);
+  });
 });

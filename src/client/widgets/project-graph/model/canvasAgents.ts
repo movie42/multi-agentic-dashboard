@@ -9,4 +9,5 @@ export async function startCanvasAgent(sketch: Pick<Sketch, "items" | "change">,
   if (!body.ok) throw new Error(body.error);
   const { started } = body;
   sketch.change((items) => items.map((item) => (item.kind === "agent" && started[item.id] ? { ...item, sessionId: started[item.id] ?? null } : item)));
+  if (body.error) throw new Error(body.error);
 }

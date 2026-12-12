@@ -403,6 +403,8 @@ export class Orchestration {
 
   /** UserPromptSubmit: a prompt the daemon did not write means a person took over, so bounce counts start over. */
   onPrompt(id: string): void {
+    // A pick belongs to the turn it was made in; a turn that never stopped must not choose the next one's branch.
+    this.#choices.delete(id);
     if (this.#inflight.has(id)) {
       this.#inflight.delete(id);
       return;
@@ -421,10 +423,9 @@ export class Orchestration {
     if (from) {
       const fedBy = this.#links.find((link) => link.id === this.#fedBy.get(id)) ?? null;
       this.#fedBy.delete(id);
-      this.#links
-        .filter((link) => (link.kind === "report" || link.kind === "next") && link.from === id && !link.paused)
-        .filter((link) => !link.label || link.label === picked)
-        .forEach((link) => this.#fire(link, from, answer, fedBy));
+      const leaving = this.#links.filter((link) => (link.kind === "report" || link.kind === "next") && link.from === id && !link.paused);
+      if (picked === undefined && leaving.some((link) => link.label)) console.warn("[orchestration] turn ended without choose_branch; labelled lines held", id);
+      leaving.filter((link) => !link.label || link.label === picked).forEach((link) => this.#fire(link, from, answer, fedBy));
     }
     if (picked !== undefined) this.#choices.delete(id);
     this.flush(id);

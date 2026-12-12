@@ -19,7 +19,13 @@ const parent = z.object({ id: z.string().min(1), x: finite, y: finite }).optiona
 const box = { id: z.string().min(1), x: finite, y: finite, w: finite.positive(), h: finite.positive(), color: sketchColorSchema, parent };
 
 export const sketchItemSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("note"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT) }),
+  z.object({
+    kind: z.literal("note"),
+    ...box,
+    text: z.string().max(SKETCH_TEXT_LIMIT),
+    /** When a canvas agent last wrote its answer here; a save from a board older than that keeps the answer. */
+    answeredAt: z.number().int().nonnegative().optional(),
+  }),
   z.object({ kind: z.literal("text"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT) }),
   z.object({ kind: z.literal("rect"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT).optional() }),
   z.object({ kind: z.literal("ellipse"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT).optional() }),

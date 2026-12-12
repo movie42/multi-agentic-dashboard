@@ -3,11 +3,11 @@ import type { SecretRef } from "@/common/runner/types";
 
 const SERVICE = "sia-canvas";
 
-type Run = (args: string[]) => { status: number | null; stdout: string };
+type Run = (args: string[], input?: string) => { status: number | null; stdout: string };
 
-/** macOS `security` CLI; argv instead of a shell, so a value never goes through shell quoting. */
-const security: Run = (args) => {
-  const result = spawnSync("/usr/bin/security", args, { encoding: "utf8" });
+/** macOS `security` CLI, run without a shell; `input` goes to its stdin. */
+const security: Run = (args, input) => {
+  const result = spawnSync("/usr/bin/security", args, { encoding: "utf8", ...(input === undefined ? {} : { input }) });
   return { status: result.status, stdout: result.stdout ?? "" };
 };
 
@@ -18,7 +18,9 @@ export class Keychain {
   constructor(private readonly run: Run = security) {}
 
   set(ref: SecretRef, value: string): void {
-    const result = this.run(["add-generic-password", "-U", "-s", SERVICE, "-a", account(ref), "-w", value]);
+    // The value goes through `security -i` on stdin, hex-encoded, so no process list shows it and no quoting can break it.
+    const hex = Buffer.from(value, "utf8").toString("hex");
+    const result = this.run(["-i"], `add-generic-password -U -s ${SERVICE} -a ${account(ref)} -X ${hex}\n`);
     if (result.status !== 0) throw new Error(`키체인에 ${ref.key}를 저장하지 못했어요`);
   }
 

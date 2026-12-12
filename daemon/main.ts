@@ -238,7 +238,7 @@ const runner = createRunnerServer({
   todos: new TodoClient({ origins: appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
   canvas: {
-    afterTurn: (id, answer) => sketches.update((boards) => writeAnswer(boards, id, answer)),
+    afterTurn: (id, answer) => sketches.update((boards) => writeAnswer(boards, id, answer, Date.now())),
     read: async (id) => canvasText(await sketches.all(), id),
   },
 });

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { SketchItem } from "@/common/sketch/types";
 import { SketchStore } from "./SketchStore";
 
-const note = (id: string): SketchItem => ({ kind: "note", id, x: 0, y: 0, w: 100, h: 80, color: "yellow", text: id });
+const note = (id: string): Extract<SketchItem, { kind: "note" }> => ({ kind: "note", id, x: 0, y: 0, w: 100, h: 80, color: "yellow", text: id });
 
 async function setup(initial?: string) {
   const dir = await mkdtemp(path.join(tmpdir(), "sketches-"));
@@ -55,5 +55,22 @@ describe("SketchStore", () => {
     const before = await readFile(file, "utf8");
     await sketches.update(() => null);
     expect(await readFile(file, "utf8")).toBe(before);
+  });
+
+  it("keeps an answer the daemon wrote over a save made from the board before it", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    await sketches.write("/repo", [note("out"), note("b")]);
+    await sketches.update((boards) => ({ ...boards, "/repo": (boards["/repo"] ?? []).map((item) => (item.id === "out" ? { ...item, text: "에이전트 답", answeredAt: 2000 } : item)) }));
+    await sketches.write("/repo", [{ ...note("out"), text: "옛 내용" }, { ...note("b"), text: "사람이 고침" }]);
+    expect(await sketches.read("/repo")).toEqual([{ ...note("out"), text: "에이전트 답", answeredAt: 2000 }, { ...note("b"), text: "사람이 고침" }]);
+  });
+
+  it("lets a person edit an answer once their board has it", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    await sketches.write("/repo", [{ ...note("out"), text: "에이전트 답", answeredAt: 2000 }]);
+    await sketches.write("/repo", [{ ...note("out"), text: "고친 답", answeredAt: 2000 }]);
+    expect(await sketches.read("/repo")).toEqual([{ ...note("out"), text: "고친 답", answeredAt: 2000 }]);
   });
 });

@@ -7,6 +7,18 @@ import { isMissing, parseJson, type Report } from "../shared/fallback";
 type SketchFile = { boards: Record<string, SketchItem[]> };
 
 /** Every canvas's memos and drawings in one file on this machine, so the Dock app and browsers share them. */
+/**
+ * A board saved from the client wins, except over an answer the daemon wrote after that board was read:
+ * a note whose stored answer is newer than the saved one keeps the stored text.
+ */
+function keepAnswers(stored: SketchItem[], incoming: SketchItem[]): SketchItem[] {
+  const answers = new Map(stored.flatMap((item) => (item.kind === "note" && item.answeredAt !== undefined ? [[item.id, item] as const] : [])));
+  return incoming.map((item) => {
+    const answer = item.kind === "note" ? answers.get(item.id) : undefined;
+    return item.kind === "note" && answer?.answeredAt !== undefined && answer.answeredAt > (item.answeredAt ?? 0) ? { ...item, text: answer.text, answeredAt: answer.answeredAt } : item;
+  });
+}
+
 export class SketchStore {
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -28,7 +40,8 @@ export class SketchStore {
     return this.serialized(async () => {
       const { boards } = await this.load();
       const rest = Object.fromEntries(Object.entries(boards).filter(([name]) => name !== key));
-      await this.save({ boards: items.length > 0 ? { ...rest, [key]: items } : rest });
+      const kept = keepAnswers(boards[key] ?? [], items);
+      await this.save({ boards: kept.length > 0 ? { ...rest, [key]: kept } : rest });
     });
   }
 

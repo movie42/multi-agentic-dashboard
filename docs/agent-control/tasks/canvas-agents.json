@@ -1389,6 +1389,92 @@
               "rows": []
             }
           ]
+        },
+        {
+          "slot": "phase",
+          "id": "P7",
+          "title": "Phase 7 · 코드 리뷰 반영",
+          "tests": {
+            "core": "비밀 값이 명령줄에 나오지 않고, 시작 · 갈래 · 결과 쓰기가 실패나 경합에도 흐름을 잃지 않아요.",
+            "items": [
+              "키체인 값은 표준 입력으로만 넘겨요",
+              "판단이 아닌 에이전트의 화살표 이름은 줄에 붙이지 않아요",
+              "시작 도중 실패해도 시작한 세션 id를 돌려주고 이어요",
+              "데몬이 쓴 답을 그 전 보드의 저장이 덮지 않아요",
+              "비밀 값은 세션이 가진 환경 변수를 바꾸지 않아요",
+              "멈추지 않은 턴의 판단은 다음 턴에 남지 않아요"
+            ],
+            "file": "src/server/secrets/Keychain.test.ts · src/server/canvas/CanvasAgents.test.ts · src/server/sketches/SketchStore.test.ts"
+          },
+          "items": [
+            {
+              "id": "P7-1",
+              "done": true,
+              "title": "키체인 값을 표준 입력으로 넘기기",
+              "rows": [
+                [
+                  "의도",
+                  "저장하는 동안 다른 프로세스가 <code>ps</code>로 값을 읽지 못하게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/secrets/Keychain.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "done": true,
+              "title": "시작 실패와 갈래 이름 처리",
+              "rows": [
+                [
+                  "의도",
+                  "시작한 에이전트가 캔버스에서 사라지거나, 이름 붙은 화살표가 조용히 막히지 않게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/canvas/CanvasAgents.ts</code> · <code>daemon/orchestration/Orchestration.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-3",
+              "done": true,
+              "title": "결과 메모 쓰기 경합 막기",
+              "rows": [
+                [
+                  "의도",
+                  "데몬이 쓴 답이 자동 저장에 덮이지 않게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/canvas/canvasBoard.ts</code> · <code>src/server/sketches/SketchStore.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-4",
+              "done": true,
+              "title": "비밀 값 환경 변수 우선순위",
+              "rows": [
+                [
+                  "의도",
+                  "비밀 값 이름이 PATH 같은 변수를 바꿔 세션을 깨지 않게 해요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/SessionRegistry.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "done": true,
+              "title": "검증: bun run test · tsc --noEmit · bun run lint 통과",
+              "rows": []
+            }
+          ],
+          "type": "checklist"
         }
       ],
       "ext": {
@@ -1518,6 +1604,36 @@
                 "cmd": "npx vitest run --project node test/installSkills.test.ts",
                 "files": [
                   "test/installSkills.test.ts"
+                ]
+              }
+            },
+            "P7": {
+              "red": {
+                "at": "2026-12-12 17:10:13",
+                "ts": 1797063013.757628,
+                "cmd": "npx vitest run src/server/secrets/Keychain.test.ts src/server/canvas/CanvasAgents.test.ts src/server/sketches/SketchStore.test.ts daemon/canvas/canvasBoard.test.ts daemon/orchestration/Orchestration.test.ts daemon/session/SessionRegistry.test.ts src/client/widgets/project-graph/model/canvasAgents.test.ts",
+                "files": [
+                  "src/server/secrets/Keychain.test.ts",
+                  "src/server/canvas/CanvasAgents.test.ts",
+                  "src/server/sketches/SketchStore.test.ts",
+                  "daemon/canvas/canvasBoard.test.ts",
+                  "daemon/orchestration/Orchestration.test.ts",
+                  "daemon/session/SessionRegistry.test.ts",
+                  "src/client/widgets/project-graph/model/canvasAgents.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:11:07",
+                "ts": 1797063067.446079,
+                "cmd": "npx vitest run src/server/secrets/Keychain.test.ts src/server/canvas/CanvasAgents.test.ts src/server/sketches/SketchStore.test.ts daemon/canvas/canvasBoard.test.ts daemon/orchestration/Orchestration.test.ts daemon/session/SessionRegistry.test.ts src/client/widgets/project-graph/model/canvasAgents.test.ts",
+                "files": [
+                  "src/server/secrets/Keychain.test.ts",
+                  "src/server/canvas/CanvasAgents.test.ts",
+                  "src/server/sketches/SketchStore.test.ts",
+                  "daemon/canvas/canvasBoard.test.ts",
+                  "daemon/orchestration/Orchestration.test.ts",
+                  "daemon/session/SessionRegistry.test.ts",
+                  "src/client/widgets/project-graph/model/canvasAgents.test.ts"
                 ]
               }
             }

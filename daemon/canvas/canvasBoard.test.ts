@@ -11,15 +11,15 @@ const boards = { "/repo": [agent, memo, secret, out, arrow("a", "n", "g"), arrow
 
 describe("canvas board in the daemon", () => {
   it("writes the agent's last answer into the notes it points at", () => {
-    const next = writeAnswer(boards, "s1", "결제 버그 고쳤어요");
-    expect(next?.["/repo"]?.find((item) => item.id === "out")).toMatchObject({ text: "결제 버그 고쳤어요" });
+    const next = writeAnswer(boards, "s1", "결제 버그 고쳤어요", 5000);
+    expect(next?.["/repo"]?.find((item) => item.id === "out")).toMatchObject({ text: "결제 버그 고쳤어요", answeredAt: 5000 });
     expect(next?.["/repo"]?.find((item) => item.id === "n")).toMatchObject({ text: "한국어로 답해" });
     expect(next?.["/other"]).toBe(boards["/other"]);
   });
 
   it("changes nothing for a session no canvas agent holds, or one with no answer notes", () => {
-    expect(writeAnswer(boards, "s9", "답")).toBeNull();
-    expect(writeAnswer({ "/repo": [agent] }, "s1", "답")).toBeNull();
+    expect(writeAnswer(boards, "s9", "답", 1)).toBeNull();
+    expect(writeAnswer({ "/repo": [agent] }, "s1", "답", 1)).toBeNull();
   });
 
   it("reads what is linked to the agent, with secret names but never values", () => {

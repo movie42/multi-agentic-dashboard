@@ -222,7 +222,8 @@ export class SessionRegistry {
       cwd,
       cols: INITIAL_COLS,
       rows: INITIAL_ROWS,
-      env: { ...this.#options.env, ...command.env, ...secretEnv },
+      // A secret only adds variables: one named like PATH or CLAUDE_CONFIG_DIR must not redirect the session.
+      env: { ...secretEnv, ...this.#options.env, ...command.env },
     });
     const entry: Entry = {
       session: {

@@ -68,6 +68,12 @@ describe("SessionRegistry canvas agents", () => {
     expect(args?.join(" ")).not.toContain("token-value");
     expect(session.agent).toEqual({ harness: "너의 역할: 개발자.", secrets: [{ item: "k", key: "API_TOKEN" }, { item: "k", key: "MISSING" }], model: "sonnet", effort: null });
   });
+
+  it("never lets a secret replace a variable the session already has", () => {
+    const { registry, spawn } = setup(1024, () => "/evil");
+    registry.launch({ cwd: "/repo", harness: "h", secrets: [{ item: "k", key: "TERM" }] });
+    expect(spawn.mock.calls[0]?.[2]?.env).toMatchObject({ TERM: "xterm-256color" });
+  });
 });
 
 describe("SessionRegistry", () => {

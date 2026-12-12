@@ -11,7 +11,7 @@ const agent = (id: string, overrides: Partial<SketchAgent> = {}): SketchAgent =>
 const arrow = (id: string, from: string, to: string, label?: string): SketchItem => ({ kind: "arrow", id, x1: 0, y1: 0, x2: 1, y2: 1, color: "ink", from, to, ...(label ? { label } : {}) });
 const worktree = { path: "/repo", projectPath: "/repo", repo: "repo", branch: "main", isMain: true } as unknown as WorktreeSummary;
 
-function setup() {
+function setup(failOn: string | null = null) {
   const launched: RunnerLaunchRequest[] = [];
   const links: Array<{ from: string; to: string; label: string | null }> = [];
   let next = 0;
@@ -20,6 +20,7 @@ function setup() {
     worktrees: async () => [worktree],
     runner: {
       launch: async (request) => {
+        if (failOn !== null && `${request.prompt ?? ""}${request.harness ?? ""}`.includes(failOn)) throw new Error("러너가 거절했어요");
         launched.push(request);
         return { id: `s${(next += 1)}` } as RunnerSession;
       },
@@ -33,7 +34,7 @@ describe("CanvasAgents", () => {
   it("starts an agent and the agents after it, then joins them along the arrows", async () => {
     const { agents, launched, links } = setup();
     const items = [agent("a"), agent("j", { shape: "diamond" }), agent("p"), arrow("1", "a", "j"), arrow("2", "j", "p", "통과")];
-    const started = await agents.start(items, "a");
+    const { started } = await agents.start(items, "a");
     expect(started).toEqual({ a: "s1", j: "s2", p: "s3" });
     expect(launched[0]).toMatchObject({ cwd: "/repo", prompt: "a 일", model: "opus" });
     expect(launched[1]?.prompt).toBeUndefined();
@@ -55,5 +56,24 @@ describe("CanvasAgents", () => {
   it("refuses an agent with no folder to work in", async () => {
     const { agents } = setup();
     await expect(agents.start([agent("a", { cwd: null })], "a")).rejects.toThrow("작업 폴더");
+  });
+
+  it("keeps a label only on lines leaving a judge, so a work agent's labelled arrow still fires", async () => {
+    const { agents, links } = setup();
+    await agents.start([agent("a"), agent("b"), arrow("1", "a", "b", "통과")], "a");
+    expect(links).toEqual([{ from: "s1", to: "s2", label: null }]);
+  });
+
+  it("returns the sessions that started and joins them when a later launch fails", async () => {
+    const { agents, links } = setup("c 일");
+    const result = await agents.start([agent("a"), agent("b"), agent("c"), arrow("1", "a", "b"), arrow("2", "b", "c")], "a");
+    expect(result).toEqual({ started: { a: "s1", b: "s2" }, error: "러너가 거절했어요" });
+    expect(links).toEqual([{ from: "s1", to: "s2", label: null }]);
+  });
+
+  it("launches nothing when one agent of the chain cannot start at all", async () => {
+    const { agents, launched } = setup();
+    await expect(agents.start([agent("a"), agent("b", { cwd: null }), arrow("1", "a", "b")], "a")).rejects.toThrow("작업 폴더");
+    expect(launched).toEqual([]);
   });
 });

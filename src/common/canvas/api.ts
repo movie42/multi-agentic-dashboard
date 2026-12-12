@@ -5,7 +5,7 @@ import { secretKeySchema, sketchItemsSchema } from "@/common/sketch/schema";
 
 export const canvasStartSchema = z.object({ items: sketchItemsSchema, itemId: z.string().min(1) });
 /** Each started canvas agent's session id, by item id. */
-export type CanvasStartResponse = { ok: true; started: Record<string, string> } | { ok: false; error: string };
+export type CanvasStartResponse = { ok: true; started: Record<string, string>; error?: string } | { ok: false; error: string };
 
 export const rolesPutSchema = z.object({ roles: rolesSchema });
 export type RolesResponse = { ok: true; roles: AgentRole[] } | { ok: false; error: string };

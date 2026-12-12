@@ -53,12 +53,14 @@ function setup(ids: string[] = ["c", "a", "b"]) {
 
 describe("Orchestration judge branches", () => {
   it("fires only the labelled line the judge chose, once", () => {
-    const { orchestration, sent, runTurn } = setup(["j", "pass", "fail"]);
+    const { orchestration, sent, setStatus, runTurn } = setup(["j", "pass", "fail"]);
     orchestration.connect("j", "pass", "next", null, "통과");
     orchestration.connect("j", "fail", "next", null, "실패");
     expect(orchestration.branchesOf("j")).toEqual(["통과", "실패"]);
+    orchestration.onPrompt("j");
     expect(orchestration.choose("j", "실패")).toBe(true);
-    runTurn("j", "테스트 2개 실패");
+    setStatus("j", "idle");
+    orchestration.onStop("j", "테스트 2개 실패");
     expect(sent.map((item) => item.id)).toEqual(["fail"]);
     runTurn("j", "다시 봤어요");
     expect(sent.map((item) => item.id)).toEqual(["fail"]);
@@ -68,6 +70,14 @@ describe("Orchestration judge branches", () => {
     const { orchestration } = setup(["j", "pass"]);
     orchestration.connect("j", "pass", "next", null, "통과");
     expect(orchestration.choose("j", "보류")).toBe(false);
+  });
+
+  it("forgets a pick from a turn that never stopped, so the next turn fires no branch on it", () => {
+    const { orchestration, sent, runTurn } = setup(["j", "pass"]);
+    orchestration.connect("j", "pass", "next", null, "통과");
+    orchestration.choose("j", "통과");
+    runTurn("j", "다시 시작했어요");
+    expect(sent).toEqual([]);
   });
 });
 

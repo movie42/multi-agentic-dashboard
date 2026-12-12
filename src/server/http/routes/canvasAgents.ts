@@ -5,8 +5,8 @@ export async function POST(request: Request) {
   const parsed = canvasStartSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ ok: false, error: "invalid canvas agent" } satisfies CanvasStartResponse, { status: 400 });
   try {
-    const started = await services().canvasAgents.start(parsed.data.items, parsed.data.itemId);
-    return Response.json({ ok: true, started } satisfies CanvasStartResponse);
+    const result = await services().canvasAgents.start(parsed.data.items, parsed.data.itemId);
+    return Response.json({ ok: true, ...result } satisfies CanvasStartResponse);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[canvas-agents]", message);
