@@ -51,6 +51,26 @@ function setup(ids: string[] = ["c", "a", "b"]) {
   return { orchestration, sessions, sent, clock, setStatus, runTurn };
 }
 
+describe("Orchestration judge branches", () => {
+  it("fires only the labelled line the judge chose, once", () => {
+    const { orchestration, sent, runTurn } = setup(["j", "pass", "fail"]);
+    orchestration.connect("j", "pass", "next", null, "통과");
+    orchestration.connect("j", "fail", "next", null, "실패");
+    expect(orchestration.branchesOf("j")).toEqual(["통과", "실패"]);
+    expect(orchestration.choose("j", "실패")).toBe(true);
+    runTurn("j", "테스트 2개 실패");
+    expect(sent.map((item) => item.id)).toEqual(["fail"]);
+    runTurn("j", "다시 봤어요");
+    expect(sent.map((item) => item.id)).toEqual(["fail"]);
+  });
+
+  it("refuses a branch name no line carries", () => {
+    const { orchestration } = setup(["j", "pass"]);
+    orchestration.connect("j", "pass", "next", null, "통과");
+    expect(orchestration.choose("j", "보류")).toBe(false);
+  });
+});
+
 describe("Orchestration records", () => {
   it("marks a conductor and shows the delegate line as the worker's parent", () => {
     const { orchestration, sessions } = setup();

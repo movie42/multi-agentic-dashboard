@@ -54,6 +54,8 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
     effort: z.enum(AGENT_EFFORTS).nullable(),
     /** The runner session once started. */
     sessionId: z.string().min(1).nullable(),
+    /** The folder it works in, taken from the frame it was put in. */
+    cwd: z.string().min(1).nullable().optional(),
   }),
   z.object({ kind: z.literal("pen"), id: z.string().min(1), points: z.array(z.tuple([finite, finite])).min(1).max(SKETCH_POINT_LIMIT), color: sketchColorSchema, parent }),
 ]);

@@ -70,7 +70,7 @@ function linkOf(value: unknown): OrchestrationLink | null {
   const raw = record(value);
   if (!raw) return null;
   const kind = LINK_KINDS.find((item) => item === raw.kind);
-  const { id, from, to, prompt, trips, paused, createdAt } = raw;
+  const { id, from, to, prompt, trips, paused, createdAt, label } = raw;
   if (!kind || typeof id !== "string" || typeof from !== "string" || typeof to !== "string") return null;
   return {
     id,
@@ -81,6 +81,7 @@ function linkOf(value: unknown): OrchestrationLink | null {
     trips: typeof trips === "number" ? trips : 0,
     paused: paused === true,
     createdAt: typeof createdAt === "number" ? createdAt : 0,
+    ...(typeof label === "string" && label ? { label } : {}),
   };
 }
 
@@ -141,6 +142,8 @@ export class Orchestration {
   #answers = new Map<string, string>();
   #queues = new Map<string, Pending[]>();
   #fedBy = new Map<string, string>();
+  /** The branch a judge agent picked this turn; its labelled lines fire only the picked one. */
+  #choices = new Map<string, string>();
   #inflight = new Map<string, number>();
   #deps: Required<OrchestrationDeps>;
 
@@ -318,10 +321,23 @@ export class Orchestration {
   }
 
   /** A delegate `prompt` is sent to `to` right away; report / next prompts wait for `from` to stop. */
-  connect(from: string, to: string, kind: LinkKind, prompt: string | null = null): OrchestrationLink | null {
+  connect(from: string, to: string, kind: LinkKind, prompt: string | null = null, label: string | null = null): OrchestrationLink | null {
     if (from === to || !this.#deps.get(from) || !this.#deps.get(to)) return null;
-    const existing = this.#links.find((link) => link.from === from && link.to === to && link.kind === kind);
-    const link: OrchestrationLink = existing ?? { id: this.#deps.newId(), kind, from, to, prompt, trips: 0, paused: false, createdAt: this.#deps.now() };
+    const found = this.#links.find((link) => link.from === from && link.to === to && link.kind === kind);
+    const relabelled = found && label !== null && found.label !== label ? { ...found, label } : null;
+    if (relabelled) this.#replace(relabelled);
+    const existing = relabelled ?? found;
+    const link: OrchestrationLink = existing ?? {
+      id: this.#deps.newId(),
+      kind,
+      from,
+      to,
+      prompt,
+      trips: 0,
+      paused: false,
+      createdAt: this.#deps.now(),
+      ...(label ? { label } : {}),
+    };
     if (!existing) {
       this.#links = [...this.#links, link];
       this.#deps.onChange();
@@ -335,6 +351,17 @@ export class Orchestration {
     }
     if (kind === "watch" && !existing && delegator) this.deliver(to, watchText(delegator, this.#deps.logUrl(from)), null);
     return link;
+  }
+
+  /** The branch names on a session's outgoing next lines: what a judge agent picks from. */
+  branchesOf(id: string): string[] {
+    return this.#links.flatMap((link) => (link.from === id && link.kind === "next" && link.label ? [link.label] : []));
+  }
+
+  choose(id: string, label: string): boolean {
+    if (!this.branchesOf(id).includes(label)) return false;
+    this.#choices.set(id, label);
+    return true;
   }
 
   disconnect(linkId: string): boolean {
@@ -388,6 +415,7 @@ export class Orchestration {
   /** Stop: the session finished a turn. Fire its report / next lines, then hand it anything queued. */
   onStop(id: string, answer: string | null): void {
     if (answer?.trim()) this.#answers.set(id, answer);
+    const picked = this.#choices.get(id);
     this.#inflight.delete(id);
     const from = this.#deps.get(id);
     if (from) {
@@ -395,8 +423,10 @@ export class Orchestration {
       this.#fedBy.delete(id);
       this.#links
         .filter((link) => (link.kind === "report" || link.kind === "next") && link.from === id && !link.paused)
+        .filter((link) => !link.label || link.label === picked)
         .forEach((link) => this.#fire(link, from, answer, fedBy));
     }
+    if (picked !== undefined) this.#choices.delete(id);
     this.flush(id);
   }
 

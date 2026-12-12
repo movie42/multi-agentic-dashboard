@@ -39,6 +39,9 @@ import * as projectOverlaps from "./routes/project-overlaps";
 import * as sessions from "./routes/sessions";
 import * as settings from "./routes/settings";
 import * as sketches from "./routes/sketches";
+import * as canvasAgents from "./routes/canvasAgents";
+import * as roles from "./routes/roles";
+import * as secrets from "./routes/secrets";
 import * as templateDraft from "./routes/template-draft";
 import * as todos from "./routes/todos";
 import * as todosAgent from "./routes/todos/agent";
@@ -91,6 +94,12 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/sessions", handler: sessions.GET },
   { method: "GET", path: "/api/settings", handler: settings.GET },
   { method: "PUT", path: "/api/settings", handler: settings.PUT },
+  { method: "POST", path: "/api/canvas-agents", handler: canvasAgents.POST },
+  { method: "GET", path: "/api/roles", handler: roles.GET },
+  { method: "PUT", path: "/api/roles", handler: roles.PUT },
+  { method: "GET", path: "/api/secrets", handler: secrets.GET },
+  { method: "PUT", path: "/api/secrets", handler: secrets.PUT },
+  { method: "DELETE", path: "/api/secrets", handler: secrets.DELETE },
   { method: "GET", path: "/api/sketches", handler: sketches.GET },
   { method: "PUT", path: "/api/sketches", handler: sketches.PUT },
   { method: "POST", path: "/api/template-draft", handler: templateDraft.POST },

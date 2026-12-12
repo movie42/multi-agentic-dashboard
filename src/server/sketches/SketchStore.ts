@@ -20,11 +20,23 @@ export class SketchStore {
     return this.serialized(async () => (await this.load()).boards[key] ?? []);
   }
 
+  all(): Promise<Record<string, SketchItem[]>> {
+    return this.serialized(async () => (await this.load()).boards);
+  }
+
   write(key: string, items: SketchItem[]): Promise<void> {
     return this.serialized(async () => {
       const { boards } = await this.load();
       const rest = Object.fromEntries(Object.entries(boards).filter(([name]) => name !== key));
       await this.save({ boards: items.length > 0 ? { ...rest, [key]: items } : rest });
+    });
+  }
+
+  /** Edits every canvas at once; `edit` returns null when nothing changes, and the file is left alone. */
+  update(edit: (boards: Record<string, SketchItem[]>) => Record<string, SketchItem[]> | null): Promise<void> {
+    return this.serialized(async () => {
+      const next = edit((await this.load()).boards);
+      if (next) await this.save({ boards: next });
     });
   }
 

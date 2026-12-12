@@ -33,7 +33,7 @@ function fakePty(): FakePty {
   return pty;
 }
 
-function setup(scrollbackLimit = 1024) {
+function setup(scrollbackLimit = 1024, secretOf?: (ref: { item: string; key: string }) => string | null) {
   const ptys: FakePty[] = [];
   const spawn = vi.fn<SpawnPty>(() => {
     const pty = fakePty();
@@ -53,9 +53,22 @@ function setup(scrollbackLimit = 1024) {
     newId: () => `s${++id}`,
     scrollbackLimit,
     onChange,
+    ...(secretOf ? { secretOf } : {}),
   });
   return { registry, spawn, ptys, onChange };
 }
+
+describe("SessionRegistry canvas agents", () => {
+  it("puts a canvas agent's secrets into the process env only and records what to restore", () => {
+    const { registry, spawn } = setup(1024, (ref) => (ref.key === "API_TOKEN" ? "token-value" : null));
+    const session = registry.launch({ cwd: "/repo", prompt: "go", harness: "너의 역할: 개발자.", secrets: [{ item: "k", key: "API_TOKEN" }, { item: "k", key: "MISSING" }], model: "sonnet" });
+    const [, args, options] = spawn.mock.calls[0] ?? [];
+    expect(options?.env).toMatchObject({ TERM: "xterm-256color", API_TOKEN: "token-value" });
+    expect(options?.env).not.toHaveProperty("MISSING");
+    expect(args?.join(" ")).not.toContain("token-value");
+    expect(session.agent).toEqual({ harness: "너의 역할: 개발자.", secrets: [{ item: "k", key: "API_TOKEN" }, { item: "k", key: "MISSING" }], model: "sonnet", effort: null });
+  });
+});
 
 describe("SessionRegistry", () => {
   it("spawns the command in the given folder with this session's arguments", () => {

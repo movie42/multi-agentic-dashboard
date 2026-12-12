@@ -29,6 +29,10 @@ import { bunPtySpawner } from "./session/bunPty.ts";
 import { readShellEnv } from "./session/shellEnv.ts";
 import { claudeConfigFile, trustFolder } from "./session/workspaceTrust.ts";
 import { appEnv } from "../src/common/app/env.ts";
+import { Keychain } from "../src/server/secrets/Keychain.ts";
+import { SKETCH_FILE } from "../src/server/sketches/paths.ts";
+import { SketchStore } from "../src/server/sketches/SketchStore.ts";
+import { canvasText, writeAnswer } from "./canvas/canvasBoard.ts";
 
 const port = Number(process.env.RUNNER_PORT ?? RUNNER_PORT);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -141,7 +145,10 @@ async function trustForSessions(folder: string): Promise<void> {
   if (result !== "already") console.log("[runner] workspace trust", folder, result);
 }
 
+const keychain = new Keychain();
+const sketches = new SketchStore(SKETCH_FILE, (scope, error) => console.warn(`[${scope}]`, error));
 const registry = new SessionRegistry({
+  secretOf: (ref) => keychain.get(ref),
   spawn: spawnPty,
   commandFor: (request) => commandFor(request, { claude: command, shell, baseUrl, statusLine, attachmentDirs, zshIntegration }),
   env: sessionEnv(),
@@ -230,6 +237,10 @@ const runner = createRunnerServer({
   trustFolder: trustForSessions,
   todos: new TodoClient({ origins: appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
+  canvas: {
+    afterTurn: (id, answer) => sketches.update((boards) => writeAnswer(boards, id, answer)),
+    read: async (id) => canvasText(await sketches.all(), id),
+  },
 });
 const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });
 const lifecycle = { restored: false };

@@ -67,6 +67,11 @@ export interface RunnerServerOptions {
   worktreesOf?: (folder: string) => Promise<string[]>;
   /** Records a folder as trusted in Claude Code's config; sias' sessions open in folders made for them. */
   trustFolder?: (folder: string) => Promise<unknown>;
+  /** The canvas file: a canvas agent's answer goes into its notes, and read_canvas reads its links. */
+  canvas?: {
+    afterTurn: (id: string, answer: string) => Promise<void>;
+    read: (id: string) => Promise<string | null>;
+  };
 }
 
 export interface RunnerServer {
@@ -224,6 +229,7 @@ export function createRunnerServer({
   readAnswer = lastAnswerOf,
   trustFolder,
   worktreesOf = projectWorktreeLister(),
+  canvas,
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
@@ -251,6 +257,9 @@ export function createRunnerServer({
     log: (id, lines) => registry.log(id, lines),
     worktreesOf,
     isDirectory,
+    ...(canvas
+      ? { canvas: { branchesOf: (id: string) => orchestration.branchesOf(id), choose: (id: string, label: string) => orchestration.choose(id, label), read: canvas.read } }
+      : {}),
   };
   const waker = new BotWaker({
     orchestration,
@@ -410,6 +419,7 @@ export function createRunnerServer({
             waker.turnEnded(id);
             void cardFacts?.turnEnded(id, answer);
             runs.onStop(id, answer).catch((error: unknown) => console.warn("[runner] template run stop failed", id, error));
+            if (answer?.trim()) canvas?.afterTurn(id, answer).catch((error: unknown) => console.warn("[runner] canvas answer not written", id, error));
           } catch (error) {
             console.warn("[runner] stop lines failed", id, error);
           }
@@ -470,9 +480,10 @@ export function createRunnerServer({
         const to = field(body, "to");
         const kind = LINK_KINDS.find((item) => item === field(body, "kind"));
         const prompt = field(body, "prompt");
+        const label = field(body, "label");
         const link =
           typeof from === "string" && typeof to === "string" && kind
-            ? orchestration.connect(from, to, kind, typeof prompt === "string" && prompt.trim() ? prompt : null)
+            ? orchestration.connect(from, to, kind, typeof prompt === "string" && prompt.trim() ? prompt : null, typeof label === "string" && label.trim() ? label.trim() : null)
             : null;
         respond(response, origin, link ? 200 : 400, link ? { ok: true } : { ok: false, error: "두 세션을 이을 수 없어요." });
         return;

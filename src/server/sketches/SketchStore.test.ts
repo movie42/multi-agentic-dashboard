@@ -45,4 +45,15 @@ describe("SketchStore", () => {
     expect(warnings).toEqual(["sketches"]);
     expect(await readdir(dir)).toEqual(["sketches.json.1000.bak"]);
   });
+
+  it("edits every canvas in one step and leaves the file alone when nothing changes", async () => {
+    const { store, file } = await setup();
+    const sketches = store();
+    await sketches.write("/a", [note("a")]);
+    await sketches.update((boards) => ({ ...boards, "/b": [note("b")] }));
+    expect(await sketches.read("/b")).toEqual([note("b")]);
+    const before = await readFile(file, "utf8");
+    await sketches.update(() => null);
+    expect(await readFile(file, "utf8")).toBe(before);
+  });
 });

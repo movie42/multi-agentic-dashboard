@@ -857,7 +857,7 @@
             {
               "id": "P2-1",
               "title": "일반 세션도 역할 하네스 · env · 모델을 받기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -884,7 +884,7 @@
             {
               "id": "P2-2",
               "title": "비밀 값 키체인 저장소와 API",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -907,7 +907,7 @@
             {
               "id": "P2-3",
               "title": "역할 표 저장소와 API",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -930,7 +930,7 @@
             {
               "id": "P2-4",
               "title": "시작 요청 만들기: 이은 메모 · 도형 글 · 섹션 내용을 하네스와 env로 합치기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -947,6 +947,10 @@
                 [
                   "재사용",
                   "세션 실행 액션 <code>actions.ts:110</code>"
+                ],
+                [
+                  "결정",
+                  "캔버스 저장은 클라이언트 한 곳에서만 해요. 시작 요청에 그림 항목을 담아 보내고, 시작한 세션 id는 응답으로 받아 클라이언트가 항목에 적어요."
                 ]
               ]
             },
@@ -961,7 +965,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/http/routes/actions.ts</code>"
+                  "<code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
                 ],
                 [
                   "결정",
@@ -970,13 +974,17 @@
                 [
                   "재사용",
                   "액션 <code>send-prompt</code>"
+                ],
+                [
+                  "결정",
+                  "새 액션 없이 기존 send-prompt 액션으로 메모 내용을 보내요. 화면 쪽은 [[P4-5]]에서 해요."
                 ]
               ]
             },
             {
               "id": "P2-6",
               "title": "에이전트 턴이 끝나면 이은 메모에 결과 쓰기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -984,7 +992,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/canvas/resultWriter.ts</code> · <code>src/server/sketches/SketchStore.ts</code>"
+                  "<code>daemon/canvas/canvasBoard.ts</code> · <code>daemon/main.ts</code> · <code>src/server/sketches/SketchStore.ts</code>"
                 ],
                 [
                   "결정",
@@ -993,13 +1001,17 @@
                 [
                   "재사용",
                   "세션 카드의 마지막 메시지 <code>AgentCard.lastMessage</code>"
+                ],
+                [
+                  "결정",
+                  "턴 끝(Stop)을 아는 데몬이 <code>sketches.json</code>의 이은 메모에 마지막 답을 써요. 캔버스는 몇 초마다 다시 읽어 반영해요."
                 ]
               ]
             },
             {
               "id": "P2-7",
               "title": "마름모 에이전트가 화살표 이름으로 갈래 고르기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1022,7 +1034,7 @@
             {
               "id": "P2-8",
               "title": "에이전트가 이어진 것을 다시 읽는 read_canvas 도구",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1382,6 +1394,24 @@
                   "src/common/sketch/schema.test.ts",
                   "src/common/sketch/wiring.test.ts",
                   "src/common/roles/roles.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-12 16:52:24",
+                "ts": 1797061944.117803,
+                "cmd": "npx vitest run --project node src/server/canvas/CanvasAgents.test.ts",
+                "files": [
+                  "src/server/canvas/CanvasAgents.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 16:52:38",
+                "ts": 1797061958.1518478,
+                "cmd": "npx vitest run --project node src/server/canvas/CanvasAgents.test.ts",
+                "files": [
+                  "src/server/canvas/CanvasAgents.test.ts"
                 ]
               }
             }

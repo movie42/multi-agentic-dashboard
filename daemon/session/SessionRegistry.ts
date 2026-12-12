@@ -1,5 +1,7 @@
 import type {
+  AgentLaunch,
   RunnerLaunchRequest,
+  SecretRef,
   RunnerPermissionAnswer,
   RunnerSession,
   RunnerSessionKind,
@@ -63,6 +65,7 @@ export interface CommandRequest {
   judge?: boolean;
   extraRole?: string;
   disallowedTools?: string[];
+  harness?: string;
 }
 
 export interface Command {
@@ -84,6 +87,8 @@ export interface RegistryOptions {
   onChange?: (sessions: RunnerSession[]) => void;
   onUsage?: (usage: RunnerUsage) => void;
   permissionHoldMs?: number;
+  /** A canvas secret's value from the keychain; null when it has none. */
+  secretOf?: (ref: SecretRef) => string | null;
 }
 
 interface HeldPermission {
@@ -154,7 +159,7 @@ export function trimChunks(chunks: string[], limit: number): string[] {
 
 export class SessionRegistry {
   #entries = new Map<string, Entry>();
-  #options: Required<Omit<RegistryOptions, "onChange" | "onUsage">> & Pick<RegistryOptions, "onChange" | "onUsage">;
+  #options: Required<Omit<RegistryOptions, "onChange" | "onUsage" | "secretOf">> & Pick<RegistryOptions, "onChange" | "onUsage" | "secretOf">;
 
   constructor(options: RegistryOptions) {
     this.#options = {
@@ -202,12 +207,22 @@ export class SessionRegistry {
       ...(claude && request.judge ? { judge: true } : {}),
       ...(conductor && request.extraRole ? { extraRole: request.extraRole } : {}),
       ...(claude && request.disallowedTools?.length ? { disallowedTools: request.disallowedTools } : {}),
+      ...(claude && request.harness ? { harness: request.harness } : {}),
     });
+    const secrets = claude ? (request.secrets ?? []) : [];
+    const secretEnv = Object.fromEntries(
+      secrets.flatMap((ref) => {
+        const value = this.#options.secretOf?.(ref) ?? null;
+        return value === null ? [] : [[ref.key, value]];
+      }),
+    );
+    const agent: AgentLaunch | null =
+      claude && (request.harness || secrets.length > 0) ? { harness: request.harness ?? "", secrets, model: request.model ?? null, effort: request.effort ?? null } : null;
     const pty = this.#options.spawn(command.file, command.args, {
       cwd,
       cols: INITIAL_COLS,
       rows: INITIAL_ROWS,
-      env: { ...this.#options.env, ...command.env },
+      env: { ...this.#options.env, ...command.env, ...secretEnv },
     });
     const entry: Entry = {
       session: {
@@ -229,6 +244,7 @@ export class SessionRegistry {
         orchestration: null,
         shell: kind === "shell" ? { integrated: false, running: null, lastExit: null, ports: [] } : null,
         title: (kind === "shell" && request.title?.trim()) || null,
+        ...(agent ? { agent } : {}),
       },
       hooked: false,
       pty,

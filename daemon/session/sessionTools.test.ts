@@ -78,3 +78,43 @@ describe("tools for a session a person opened", () => {
     expect(sessionInstructions()).toContain("ac-worktree");
   });
 });
+
+describe("canvas tools for a session started from the canvas", () => {
+  const canvas = (branches: string[]) => {
+    const chosen: string[] = [];
+    return {
+      chosen,
+      access: {
+        branchesOf: () => branches,
+        choose: (_id: string, label: string) => (branches.includes(label) ? (chosen.push(label), true) : false),
+        read: async (id: string) => (id === "me" ? "맡은 일: 테스트" : null),
+      },
+    };
+  };
+
+  it("picks a judge branch by name and refuses a name no arrow carries", async () => {
+    const { deps } = setup();
+    const { access, chosen } = canvas(["통과", "실패"]);
+    expect((await callSessionTool("me", "choose_branch", { branch: "실패", reason: "2개 실패" }, { ...deps, canvas: access })).isError).toBeUndefined();
+    expect(chosen).toEqual(["실패"]);
+    expect((await callSessionTool("me", "choose_branch", { branch: "보류", reason: "" }, { ...deps, canvas: access })).isError).toBe(true);
+  });
+
+  it("reads what the canvas links to this session", async () => {
+    const { deps } = setup();
+    const result = await callSessionTool("me", "read_canvas", {}, { ...deps, canvas: canvas([]).access });
+    expect(result.content[0]?.text).toBe("맡은 일: 테스트");
+  });
+
+  it("lists choose_branch only for a session with branches to pick", async () => {
+    const { deps } = setup();
+    const names = async (branches: string[]) => {
+      const reply = await handleSessionMessage("me", { jsonrpc: "2.0", id: 1, method: "tools/list" }, { ...deps, canvas: canvas(branches).access });
+      const tools: unknown = (reply?.result as { tools: { name: string }[] }).tools;
+      return Array.isArray(tools) ? tools.map((tool: { name: string }) => tool.name) : [];
+    };
+    expect(await names(["통과"])).toContain("choose_branch");
+    expect(await names([])).not.toContain("choose_branch");
+    expect(await names([])).toContain("read_canvas");
+  });
+});
