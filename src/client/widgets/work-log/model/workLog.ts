@@ -55,9 +55,10 @@ function groupOfStates(states: readonly SessionLinkState[]): WorkLogGroupKey {
  */
 export function buildWorkLog({ todos, agents, worktrees, now, restOf }: WorkLogInput): WorkLogGroup[] {
   const agentOfSession = new Map(agents.flatMap((agent) => (agent.session ? [[agent.session.id, agent] as const] : [])));
-  const cards = boardCards(todos).filter((card) => !card.hidden && (card.doneAt === null || now - card.doneAt < DAY));
-  const heldSessions = new Set(cards.flatMap((card) => card.sessionIds));
-  const coveredPaths = new Set(cards.flatMap((card) => (card.worktreePath ? [card.worktreePath] : [])));
+  const allCards = boardCards(todos);
+  const cards = allCards.filter((card) => !card.hidden && (card.doneAt === null || now - card.doneAt < DAY));
+  const heldSessions = new Set(allCards.flatMap((card) => card.sessionIds));
+  const coveredPaths = new Set(allCards.flatMap((card) => (card.worktreePath ? [card.worktreePath] : [])));
   const groups = new Map<WorkLogGroupKey, WorkLogEntry[]>();
   const add = (key: WorkLogGroupKey, entry: WorkLogEntry) => groups.set(key, [...(groups.get(key) ?? []), entry]);
 

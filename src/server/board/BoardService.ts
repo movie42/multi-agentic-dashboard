@@ -238,7 +238,7 @@ export class BoardService {
   private async existing(artifacts: Artifact[]): Promise<Artifact[]> {
     const checks = await Promise.all(
       artifacts.map(async (artifact) => {
-        if (artifact.kind === "artifact" || artifact.kind === "pr") return true;
+        if (artifact.kind !== "file" && artifact.kind !== "html" && artifact.kind !== "markdown") return true;
         if (artifact.target.includes("*")) return false;
         return this.options.fs.stat(artifact.target).then(
           (info) => info.isFile(),

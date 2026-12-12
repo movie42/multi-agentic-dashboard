@@ -94,4 +94,17 @@ describe("buildWorkLog", () => {
     const log = buildWorkLog(input({ agents: [session("loose", "waiting")] }));
     expect(log).toEqual([{ key: "mine", entries: [expect.objectContaining({ kind: "session", title: "세션 loose" })] }]);
   });
+
+  it("keeps the session of a hidden or long-finished to-do out of the loose lines", () => {
+    const log = buildWorkLog(
+      input({
+        todos: boardOf(
+          todoCard({ id: "hidden", title: "숨김", hidden: true, sessionIds: ["a"] }),
+          todoCard({ id: "old", title: "어제 끝남", doneAt: NOW - 25 * HOUR, sessionIds: ["b"] }),
+        ),
+        agents: [session("a", "waiting"), session("b", "working")],
+      }),
+    );
+    expect(log).toEqual([]);
+  });
 });
