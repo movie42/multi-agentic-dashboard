@@ -743,8 +743,8 @@
         "형식과 역할 표를 먼저 만들어요 [[P1]].",
         "데몬과 서버가 하네스 · env · 결과 쓰기 · 갈래 고르기를 맡아요 [[P2]].",
         "캔버스는 상태 훅 위에 도구 줄 하나와 모양 일곱 가지를 그려요 [[P3]] [[P4]].",
-        "설정 화면에 역할 탭을 더해요 [[P5]].",
-        "pstack 스킬을 설치하고 앱에서 흐름 하나를 끝까지 확인해요 [[P6]]."
+        "설정 화면에 역할 탭을 더해요 [[P5]]. pstack 스킬을 설치하고 앱에서 확인해요 [[P6]].",
+        "코드 리뷰에서 나온 비밀 값 노출 · 시작 실패 · 갈래 · 답 덮어쓰기 문제를 고쳐요 [[P7]]."
       ],
       "blocks": [
         {
@@ -776,7 +776,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/common/sketch/schema.ts</code> · <code>src/common/sketch/types.ts</code> · <code>src/common/sketch/ops.ts</code>"
+                  "<code>src/common/sketch/schema.ts</code> · <code>src/common/sketch/schema.test.ts</code> · <code>src/common/sketch/types.ts</code> · <code>src/common/sketch/wiring.ts</code> · <code>src/common/sketch/wiring.test.ts</code>"
                 ],
                 [
                   "결정",
@@ -807,7 +807,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/common/roles/types.ts</code> · <code>src/common/roles/defaults.ts</code>"
+                  "<code>src/common/roles/roles.ts</code> · <code>src/common/roles/roles.test.ts</code> · <code>src/common/roles/schema.ts</code>"
                 ],
                 [
                   "결정",
@@ -865,7 +865,7 @@
                 ],
                 [
                   "파일",
-                  "<code>daemon/session/command.ts</code> · <code>daemon/session/SessionRegistry.ts</code> · <code>daemon/session/restore.ts</code> · <code>src/common/runner/types.ts</code>"
+                  "<code>daemon/session/command.ts</code> · <code>daemon/session/command.test.ts</code> · <code>daemon/session/SessionRegistry.ts</code> · <code>daemon/session/SessionRegistry.test.ts</code> · <code>daemon/session/restore.ts</code> · <code>daemon/session/restore.test.ts</code> · <code>src/common/runner/types.ts</code>"
                 ],
                 [
                   "결정",
@@ -892,7 +892,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/secrets/Keychain.ts</code> · <code>src/server/http/routes/secrets.ts</code>"
+                  "<code>src/server/secrets/Keychain.ts</code> · <code>src/server/secrets/Keychain.test.ts</code> · <code>src/server/http/routes/secrets.ts</code> · <code>src/common/canvas/api.ts</code>"
                 ],
                 [
                   "결정",
@@ -915,7 +915,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/roles/RoleStore.ts</code> · <code>src/server/http/routes/roles.ts</code>"
+                  "<code>src/server/roles/RoleStore.ts</code> · <code>src/server/roles/RoleStore.test.ts</code> · <code>src/server/http/routes/roles.ts</code> · <code>src/server/http/routes.ts</code> · <code>src/server/http/routes.test.ts</code> · <code>src/server/container.ts</code>"
                 ],
                 [
                   "결정",
@@ -938,7 +938,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/canvas/composeLaunch.ts</code> · <code>src/server/http/routes/actions.ts</code>"
+                  "<code>src/server/canvas/composeLaunch.ts</code> · <code>src/server/canvas/composeLaunch.test.ts</code> · <code>src/server/canvas/CanvasAgents.ts</code> · <code>src/server/canvas/CanvasAgents.test.ts</code> · <code>src/server/http/routes/canvasAgents.ts</code> · <code>src/server/runner/RunnerClient.ts</code>"
                 ],
                 [
                   "결정",
@@ -992,7 +992,7 @@
                 ],
                 [
                   "파일",
-                  "<code>daemon/canvas/canvasBoard.ts</code> · <code>daemon/main.ts</code> · <code>src/server/sketches/SketchStore.ts</code>"
+                  "<code>daemon/canvas/canvasBoard.ts</code> · <code>daemon/canvas/canvasBoard.test.ts</code> · <code>daemon/main.ts</code> · <code>daemon/server.ts</code> · <code>src/server/sketches/SketchStore.ts</code> · <code>src/server/sketches/SketchStore.test.ts</code>"
                 ],
                 [
                   "결정",
@@ -1019,7 +1019,7 @@
                 ],
                 [
                   "파일",
-                  "<code>daemon/orchestration/Orchestration.ts</code> · <code>daemon/templates/judgeMcp.ts</code> · <code>src/common/orchestration/types.ts</code>"
+                  "<code>daemon/orchestration/Orchestration.ts</code> · <code>daemon/orchestration/Orchestration.test.ts</code> · <code>src/common/orchestration/types.ts</code>"
                 ],
                 [
                   "결정",
@@ -1042,7 +1042,7 @@
                 ],
                 [
                   "파일",
-                  "<code>daemon/session/sessionTools.ts</code>"
+                  "<code>daemon/session/sessionTools.ts</code> · <code>daemon/session/sessionTools.test.ts</code>"
                 ],
                 [
                   "결정",
@@ -1107,7 +1107,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/model/useSketch.ts</code> · <code>src/client/widgets/project-graph/model/useCanvasAgents.ts</code>"
+                  "<code>src/client/widgets/project-graph/model/useSketch.ts</code> · <code>src/client/widgets/project-graph/model/useSketch.test.tsx</code> · <code>src/client/widgets/project-graph/model/canvasAgents.ts</code> · <code>src/client/widgets/project-graph/model/canvasAgents.test.ts</code>"
                 ],
                 [
                   "재사용",
@@ -1152,7 +1152,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code> · <code>src/client/widgets/project-graph/ui/GraphToolbar.tsx</code> · <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasToolbar.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasToolbar.test.tsx</code> · <code>src/client/widgets/project-graph/ui/GraphToolbar.tsx</code> · <code>src/client/widgets/project-graph/ui/Legend.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
                 ],
                 [
                   "결정",
@@ -1179,7 +1179,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/AgentShape.tsx</code>"
+                  "<code>src/client/widgets/project-graph/ui/AgentShape.tsx</code> · <code>src/client/widgets/project-graph/ui/AgentShape.test.tsx</code>"
                 ],
                 [
                   "결정",
@@ -1206,7 +1206,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/AgentShape.tsx</code> · <code>src/client/widgets/project-graph/ui/NodeBox.tsx</code>"
+                  "<code>src/client/widgets/project-graph/ui/AgentShape.tsx</code>"
                 ],
                 [
                   "결정",
@@ -1229,7 +1229,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/AgentInspector.tsx</code>"
+                  "<code>src/client/widgets/project-graph/ui/AgentInspector.tsx</code> · <code>src/client/widgets/project-graph/ui/AgentInspector.test.tsx</code>"
                 ],
                 [
                   "결정",
@@ -1252,7 +1252,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                  "<code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> · <code>src/client/widgets/project-graph/ui/SketchLayer.test.tsx</code>"
                 ],
                 [
                   "결정",
@@ -1275,11 +1275,11 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/model/layout.ts</code> · <code>src/client/widgets/project-graph/model/graph.ts</code>"
+                  "<code>src/client/widgets/project-graph/model/canvasGraph.ts</code> · <code>src/client/widgets/project-graph/model/canvasGraph.test.ts</code>"
                 ],
                 [
-                  "재사용",
-                  "자동 배치 <code>layout.ts</code>"
+                  "결정",
+                  "자동 배치는 그대로 두고, 캔버스 모양이 가진 세션만 그래프에서 빼서 그려요."
                 ]
               ]
             },
@@ -1317,7 +1317,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/views/settings/ui/RolesTab.tsx</code>"
+                  "<code>src/client/views/settings/ui/RolesTab.tsx</code> · <code>src/client/views/settings/ui/RolesTab.test.tsx</code> · <code>src/client/views/settings/ui/SettingsWindow.tsx</code>"
                 ],
                 [
                   "결정",
@@ -1362,7 +1362,7 @@
                 ],
                 [
                   "파일",
-                  "<code>scripts/install-skills.mjs</code>"
+                  "<code>scripts/install-skills.mjs</code> · <code>test/installSkills.test.ts</code> · <code>vendor/pstack/</code>"
                 ],
                 [
                   "결정",
@@ -1375,10 +1375,6 @@
                 [
                   "결정",
                   "pstack은 <code>vendor/pstack</code>에 MIT 라이선스와 함께 넣었어요. 설치 스크립트가 <code>skills/</code>와 이 폴더를 함께 복사해요."
-                ],
-                [
-                  "테스트",
-                  "<code>test/installSkills.test.ts</code>"
                 ]
               ]
             },
