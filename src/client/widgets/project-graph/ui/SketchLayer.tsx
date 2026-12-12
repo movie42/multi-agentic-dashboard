@@ -5,14 +5,27 @@ import { adopt, boundsOf, capPoints, centerOf, dragBox, moveItems, penPath, plac
 import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/common/sketch/schema";
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
-import { SKETCH_COLORS } from "@/common/sketch/schema";
-import type { SketchColor, SketchItem, SketchPoint, SketchRect } from "@/common/sketch/types";
+import { SKETCH_COLORS, SKETCH_LABEL_LIMIT, secretKeySchema } from "@/common/sketch/schema";
+import type { SketchAgent, SketchArrow, SketchColor, SketchItem, SketchPoint, SketchRect, SketchSecret } from "@/common/sketch/types";
+import { arrowEnds, targetAt } from "@/common/sketch/wiring";
+import type { SecretsResponse } from "@/common/canvas/api";
+import { readJson } from "@/client/shared/api/json";
 import type { Sketch } from "../model/useSketch";
+import { AgentShape, type CanvasAgentContext } from "./AgentShape";
+import { AgentInspector } from "./AgentInspector";
 
 /** The drawing tools; 편집 (select) also picks, moves and edits what was drawn. */
-export type SketchTool = "note" | "text" | "rect" | "ellipse" | "arrow" | "pen";
+export type SketchTool = "agent" | "note" | "secret" | "text" | "rect" | "ellipse" | "arrow" | "pen" | "section";
 
 export const SKETCH_TOOLS: ReadonlyArray<{ tool: SketchTool; label: string; key: string; code: string; hint: string; icon: React.ReactNode }> = [
+  {
+    tool: "agent",
+    label: "에이전트",
+    key: "E",
+    code: "KeyE",
+    hint: "누른 자리에 빈 에이전트를 놓아요. 맡길 일을 쓰고 Enter로 시작해요",
+    icon: <path d="M8 2.5l1.4 3.1 3.1 1.4-3.1 1.4L8 11.5 6.6 8.4 3.5 7l3.1-1.4z M12 11l.6 1.4 1.4.6-1.4.6L12 15l-.6-1.4L10 13l1.4-.6z" />,
+  },
   {
     tool: "note",
     label: "메모",
@@ -21,11 +34,27 @@ export const SKETCH_TOOLS: ReadonlyArray<{ tool: SketchTool; label: string; key:
     hint: "누른 자리에 포스트잇을 붙여요",
     icon: <path d="M3 3h10v6.5L9.5 13H3z M9.5 13V9.5H13" />,
   },
+  {
+    tool: "secret",
+    label: "비밀 값",
+    key: "K",
+    code: "KeyK",
+    hint: "KEY=VALUE를 키체인에 넣고, 이은 에이전트에 환경 변수로 줘요",
+    icon: <path d="M4.5 7.5V5.5a3.5 3.5 0 0 1 7 0v2 M3.5 7.5h9v6h-9z M8 10v1.5" />,
+  },
   { tool: "text", label: "글", key: "T", code: "KeyT", hint: "누른 자리에 글을 써요", icon: <path d="M3.5 4V3h9v1 M8 3v10 M6 13h4" /> },
   { tool: "rect", label: "사각형", key: "B", code: "KeyB", hint: "끌어서 사각형을 그려요", icon: <rect x={3} y={4} width={10} height={8} rx={1} /> },
   { tool: "ellipse", label: "원", key: "O", code: "KeyO", hint: "끌어서 원을 그려요", icon: <ellipse cx={8} cy={8} rx={5.5} ry={4.5} /> },
   { tool: "arrow", label: "화살표", key: "A", code: "KeyA", hint: "끌어서 화살표를 그려요", icon: <path d="M3 13L13 3 M7.5 3H13v5.5" /> },
   { tool: "pen", label: "펜", key: "P", code: "KeyP", hint: "끌어서 손으로 그려요", icon: <path d="M3 13c1.5-3 3-4.5 4.5-3s2 1 3.5-1.5S12.5 4 13 3" /> },
+  {
+    tool: "section",
+    label: "섹션",
+    key: "F",
+    code: "KeyF",
+    hint: "끌어서 섹션을 그려요. 섹션 안 메모와 비밀 값은 섹션 안 에이전트 모두에게 가요",
+    icon: <path d="M2.5 5.5h11v8h-11z M2.5 3.5h5" />,
+  },
 ];
 
 export const isSketchTool = (tool: string): tool is SketchTool => SKETCH_TOOLS.some((entry) => entry.tool === tool);
@@ -97,7 +126,10 @@ const SWATCH: Record<SketchColor, string> = {
   gray: "bg-swatch-gray",
 };
 
-const DEFAULT_SIZE: Record<"note" | "text" | "rect" | "ellipse", { w: number; h: number }> = {
+const DEFAULT_SIZE: Record<Exclude<SketchTool, "arrow" | "pen">, { w: number; h: number }> = {
+  agent: { w: 220, h: 140 },
+  secret: { w: 220, h: 130 },
+  section: { w: 520, h: 360 },
   note: { w: 200, h: 160 },
   text: { w: 240, h: 40 },
   rect: { w: 160, h: 100 },
@@ -135,6 +167,10 @@ function drawn(gesture: Extract<Gesture, { kind: "draw" }>, id: string): SketchI
   const size = { w: Math.max(box.w, 16), h: Math.max(box.h, 16) };
   if (tool === "note") return { kind: "note", id, color: "yellow", text: "", x: box.x, y: box.y, ...size };
   if (tool === "text") return { kind: "text", id, color: "ink", text: "", x: box.x, y: box.y, ...size };
+  if (tool === "agent")
+    return { kind: "agent", id, color: "ink", x: box.x, y: box.y, ...size, shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null, cwd: null };
+  if (tool === "secret") return { kind: "secret", id, color: "gray", keys: [], x: box.x, y: box.y, ...size };
+  if (tool === "section") return { kind: "section", id, color: "gray", title: "섹션", x: box.x, y: box.y, ...size };
   return { kind: tool, id, color: "ink", x: box.x, y: box.y, ...size };
 }
 
@@ -150,6 +186,23 @@ interface SketchToolsOptions {
   /** The worktree and project frames an item can sit in; without them every item is free. */
   frames?: SketchFrames;
   newId?: () => string;
+  /** Agents on the canvas: a memo newly pointed at a running one is sent to it once. */
+  agents?: CanvasAgentContext;
+  /** The session box under a point; an arrow drawn between two of them joins them, as 잇기 did. */
+  nodeAt?: (point: SketchPoint) => string | null;
+  onConnect?: (from: string, to: string, at: SketchPoint) => void;
+}
+
+/** The words a memo gives an agent it points at. */
+const wordsOf = (item: SketchItem | undefined): string | null => (item && (item.kind === "note" || item.kind === "text") && item.text.trim() ? item.text.trim() : null);
+
+/** Takes a secret memo's values out of the keychain when the memo goes. */
+function forgetSecrets(item: SketchSecret) {
+  item.keys.forEach((key) => {
+    fetch("/api/secrets", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: item.id, key }) }).catch((error: unknown) =>
+      console.warn("[sketch] secret delete failed", key, error),
+    );
+  });
 }
 
 export interface SketchFrames {
@@ -168,7 +221,7 @@ export type SketchUi = ReturnType<typeof useSketchTools>;
  * (or project) frame belongs to it and moves when the frame moves; dropped outside, it is free.
  * Presses on items are kept from the canvas, so a memo drags without moving the view.
  */
-export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID() }: SketchToolsOptions) {
+export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect }: SketchToolsOptions) {
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -214,6 +267,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
 
   const remove = (ids: ReadonlySet<string>) => {
     if (ids.size === 0) return;
+    items.forEach((item) => {
+      if (item.kind === "secret" && ids.has(item.id)) forgetSecrets(item);
+    });
     edit((current) => current.filter((item) => !ids.has(item.id)));
     setSelected(new Set());
   };
@@ -311,10 +367,29 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
         return;
       }
       const points: PenPoint[] = [...current.points, [at.x, at.y]];
-      const item = drawn({ ...current, end: at, points: capPoints(simplify(points, 1.5 / zoom), SKETCH_POINT_LIMIT) }, newId());
+      const end = current.moved ? at : current.start;
+      const from = current.tool === "arrow" ? targetAt(current.start, items, []) : null;
+      const to = current.tool === "arrow" ? targetAt(end, items, []) : null;
+      if (current.tool === "arrow" && !from && !to && current.moved) {
+        const fromNode = nodeAt?.(current.start) ?? null;
+        const toNode = nodeAt?.(at) ?? null;
+        if (fromNode && toNode && fromNode !== toNode && onConnect) {
+          onConnect(fromNode, toNode, at);
+          onDone();
+          return;
+        }
+      }
+      const shape = drawn({ ...current, end: at, points: capPoints(simplify(points, 1.5 / zoom), SKETCH_POINT_LIMIT) }, newId());
+      const item: SketchItem =
+        shape.kind === "arrow" ? { ...shape, ...(from ? { from } : {}), ...(to && to !== from ? { to } : {}) } : shape;
       edit((current) => [...current, item], new Set([item.id]));
-      if (item.kind === "note" || item.kind === "text") setEditingId(item.id);
+      if (item.kind === "note" || item.kind === "text" || item.kind === "agent" || item.kind === "secret") setEditingId(item.id);
       else setSelected(new Set([item.id]));
+      if (item.kind === "arrow" && item.from && item.to) {
+        const target = items.find((entry) => entry.id === item.to);
+        const words = wordsOf(items.find((entry) => entry.id === item.from));
+        if (words && target?.kind === "agent" && target.sessionId) agents?.onResend(target.sessionId, words);
+      }
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
       if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids);
@@ -323,6 +398,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       edit((all) => all.map((item) => (item.id === current.id ? resizeItem(item, corner) : item)), new Set([current.id]));
     }
   };
+
+  /** Changes one item in place; the change gets the item as shown and returns it changed. */
+  const patch = (id: string, change: (item: SketchItem) => SketchItem) => edit((current) => current.map((item) => (item.id === id ? change(item) : item)));
 
   const recolor = (color: SketchColor) => edit((current) => current.map((item) => (picked.has(item.id) ? { ...item, color } : item)));
 
@@ -352,22 +430,129 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     onEdit: (id: string) => {
       if (tool === "select") setEditingId(id);
     },
+    stopEditing: () => setEditingId(null),
+    patch,
     commitText,
     recolor,
     remove: () => remove(picked),
   };
 }
 
-function Arrow({ item }: { item: Extract<SketchItem, { kind: "arrow" }> }) {
-  const angle = Math.atan2(item.y2 - item.y1, item.x2 - item.x1);
+interface ArrowProps {
+  item: SketchArrow;
+  items: SketchItem[];
+  agents: CanvasAgentContext | undefined;
+}
+
+/** An arrow; an attached end follows its box. A memo pointing at a running agent can be sent again. */
+function Arrow({ item, items, agents }: ArrowProps) {
+  const byId = new Map(items.map((entry) => [entry.id, entry]));
+  const line = arrowEnds(item, (id) => {
+    const target = byId.get(id);
+    return target ? boundsOf(target) : undefined;
+  });
+  const angle = Math.atan2(line.y2 - line.y1, line.y2 === line.y1 && line.x2 === line.x1 ? 1 : line.x2 - line.x1);
   const head = 12;
-  const wing = (offset: number) => `${item.x2 - head * Math.cos(angle + offset)} ${item.y2 - head * Math.sin(angle + offset)}`;
+  const wing = (offset: number) => `${line.x2 - head * Math.cos(angle + offset)} ${line.y2 - head * Math.sin(angle + offset)}`;
+  const mid = { x: (line.x1 + line.x2) / 2, y: (line.y1 + line.y2) / 2 };
+  const target = item.to === undefined ? undefined : byId.get(item.to);
+  const words = item.from === undefined ? null : wordsOf(byId.get(item.from));
+  const resendTo = words && target?.kind === "agent" && target.sessionId ? target.sessionId : null;
   return (
     <>
-      <line x1={item.x1} y1={item.y1} x2={item.x2} y2={item.y2} strokeWidth={14} className="stroke-transparent" />
-      <line x1={item.x1} y1={item.y1} x2={item.x2} y2={item.y2} strokeWidth={STROKE_WIDTH} strokeLinecap="round" className={STROKE[item.color]} />
-      <path d={`M ${item.x2} ${item.y2} L ${wing(0.45)} L ${wing(-0.45)} Z`} className={FILL[item.color]} />
+      <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeWidth={14} className="stroke-transparent" />
+      <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeWidth={STROKE_WIDTH} strokeLinecap="round" className={STROKE[item.color]} />
+      <path d={`M ${line.x2} ${line.y2} L ${wing(0.45)} L ${wing(-0.45)} Z`} className={FILL[item.color]} />
+      {(item.label || resendTo) && (
+        <foreignObject x={mid.x - 90} y={mid.y - 14} width={180} height={28} className="overflow-visible">
+          <div className="flex h-full items-center justify-center gap-1">
+            {item.label && <span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-semibold text-fg shadow-[inset_0_0_0_1px_var(--hair)]">{item.label}</span>}
+            {resendTo && words && agents && (
+              <button
+                type="button"
+                data-sketch-ui
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => agents.onResend(resendTo, words)}
+                className="pointer-events-auto rounded-full bg-bg px-2 py-0.5 text-[11px] font-semibold text-muted shadow-[inset_0_0_0_1px_var(--hair)] hover:text-fg"
+              >
+                다시 보내기
+              </button>
+            )}
+          </div>
+        </foreignObject>
+      )}
     </>
+  );
+}
+
+/** A secret memo shows only its key names; values live in the keychain and are typed here as KEY=VALUE lines. */
+function SecretBody({ item, editing, onKeys, onDone }: { item: SketchSecret; editing: boolean; onKeys: (keys: string[]) => void; onDone: () => void }) {
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const lines = typed.split("\n").map((line) => line.trim()).filter(Boolean);
+    const pairs = lines.map((line) => {
+      const at = line.indexOf("=");
+      return at > 0 ? { key: line.slice(0, at).trim(), value: line.slice(at + 1) } : null;
+    });
+    const valid = pairs.filter((pair): pair is { key: string; value: string } => pair !== null && secretKeySchema.safeParse(pair.key).success && pair.value.length > 0);
+    if (valid.length !== lines.length) {
+      setError("KEY=VALUE 줄만 저장해요. 키는 영문 · 숫자 · _만 써요.");
+      return;
+    }
+    try {
+      await Promise.all(
+        valid.map(async ({ key, value }) => {
+          const response = await fetch("/api/secrets", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ item: item.id, key, value }) });
+          const body = await readJson<SecretsResponse>(response);
+          if (!body.ok) throw new Error(body.error);
+        }),
+      );
+      onKeys([...new Set([...item.keys, ...valid.map((pair) => pair.key)])]);
+      setTyped("");
+      setError(null);
+      onDone();
+    } catch (failure) {
+      console.warn("[sketch] secret save failed", failure);
+      setError("키체인에 저장하지 못했어요.");
+    }
+  };
+  return (
+    <foreignObject x={item.x} y={item.y} width={item.w} height={item.h}>
+      <div className="flex h-full w-full flex-col gap-1 overflow-y-auto p-2.5 text-[12px]">
+        <span className="text-[11px] font-semibold text-muted">비밀 값</span>
+        {item.keys.map((key) => (
+          <span key={key} className="flex items-center justify-between gap-2 font-mono text-fg">
+            <span className="truncate">{key}</span>
+            <span className="text-faint">••••••</span>
+          </span>
+        ))}
+        {editing ? (
+          <>
+            <textarea
+              aria-label="비밀 값 입력"
+              autoFocus
+              rows={2}
+              value={typed}
+              placeholder="KEY=VALUE"
+              onChange={(event) => setTyped(event.target.value)}
+              onPointerDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void save();
+                else if (event.key === "Escape") onDone();
+              }}
+              className="pointer-events-auto min-h-0 flex-1 resize-none rounded-[6px] bg-tint px-1.5 py-1 font-mono text-fg outline-none [-webkit-text-security:disc]"
+            />
+            {error && <span className="text-accent">{error}</span>}
+            <button type="button" data-sketch-ui onPointerDown={(event) => event.stopPropagation()} onClick={() => void save()} className="pointer-events-auto self-end rounded-[6px] bg-fg px-2 py-0.5 font-semibold text-bg">
+              키체인에 저장
+            </button>
+          </>
+        ) : (
+          item.keys.length === 0 && <span className="text-faint">두 번 눌러 KEY=VALUE를 넣어요</span>
+        )}
+      </div>
+    </foreignObject>
   );
 }
 
@@ -458,8 +643,43 @@ function TextBody({ item, editing, onCommit }: TextBodyProps) {
   );
 }
 
-function ItemShape({ item, ui }: { item: SketchItem; ui: SketchUi }) {
+function ItemShape({ item, ui, agents }: { item: SketchItem; ui: SketchUi; agents: CanvasAgentContext | undefined }) {
   switch (item.kind) {
+    case "agent":
+      return agents ? (
+        <AgentShape
+          item={item}
+          agents={agents}
+          editing={ui.editingId === item.id && item.sessionId === null}
+          onPrompt={(prompt) => {
+            ui.stopEditing();
+            if (prompt !== item.prompt) ui.patch(item.id, (current) => (current.kind === "agent" ? { ...current, prompt: prompt.slice(0, SKETCH_TEXT_LIMIT) } : current));
+          }}
+        />
+      ) : (
+        <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={8} strokeWidth={STROKE_WIDTH} className="fill-transparent stroke-faint" />
+      );
+    case "secret":
+      return (
+        <>
+          <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={6} strokeWidth={1} className={`${NOTE_FILL[item.color]} ${STROKE[item.color]} stroke-opacity-60`} />
+          <SecretBody
+            item={item}
+            editing={ui.editingId === item.id}
+            onKeys={(keys) => ui.patch(item.id, (current) => (current.kind === "secret" ? { ...current, keys } : current))}
+            onDone={ui.stopEditing}
+          />
+        </>
+      );
+    case "section":
+      return (
+        <>
+          <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={10} strokeWidth={1.5} className="fill-tint/40 stroke-hair" />
+          <foreignObject x={item.x} y={item.y - 26} width={item.w} height={24} className="overflow-visible">
+            <span className="inline-block max-w-full truncate rounded-[6px] bg-tint px-2 py-0.5 text-[12px] font-semibold text-muted">{item.title || "섹션"}</span>
+          </foreignObject>
+        </>
+      );
     case "note":
       return (
         <>
@@ -481,7 +701,7 @@ function ItemShape({ item, ui }: { item: SketchItem; ui: SketchUi }) {
         <ellipse cx={item.x + item.w / 2} cy={item.y + item.h / 2} rx={item.w / 2} ry={item.h / 2} strokeWidth={STROKE_WIDTH} className={`fill-transparent ${STROKE[item.color]}`} />
       );
     case "arrow":
-      return <Arrow item={item} />;
+      return <Arrow item={item} items={ui.items} agents={agents} />;
     case "pen":
       return (
         <>
@@ -500,21 +720,22 @@ function union(rects: SketchRect[]): SketchRect | null {
 }
 
 /** The drawn items, under the session boxes, with the selection outline and its color bar. */
-export function SketchItems({ ui }: { ui: SketchUi }) {
+export function SketchItems({ ui, agents }: { ui: SketchUi; agents?: CanvasAgentContext }) {
   const pickedItems = ui.items.filter((item) => ui.selected.has(item.id));
   const frame = union(pickedItems.map(boundsOf));
   const pad = 4 / ui.zoom;
   const single = pickedItems.length === 1 ? pickedItems[0] : null;
   return (
     <g onPointerMove={ui.onMove} onPointerUp={ui.onUp} onPointerCancel={ui.onUp}>
-      {ui.items.map((item) => (
+      {/* Sections sit under everything drawn in them. */}
+      {[...ui.items.filter((item) => item.kind === "section"), ...ui.items.filter((item) => item.kind !== "section")].map((item) => (
         <g
           key={item.id}
           data-sketch={item.id}
           onPointerDown={(event) => ui.onItemDown(item.id, event)}
-          onDoubleClick={() => (item.kind === "note" || item.kind === "text") && ui.onEdit(item.id)}
+          onDoubleClick={() => (item.kind === "note" || item.kind === "text" || item.kind === "secret" || (item.kind === "agent" && item.sessionId === null)) && ui.onEdit(item.id)}
         >
-          <ItemShape item={item} ui={ui} />
+          <ItemShape item={item} ui={ui} agents={agents} />
         </g>
       ))}
       {frame && (
@@ -555,10 +776,36 @@ export function SketchItems({ ui }: { ui: SketchUi }) {
                   className={`h-5 w-5 rounded-full ${SWATCH[color]} aria-pressed:ring-2 aria-pressed:ring-focus aria-pressed:ring-offset-1 aria-pressed:ring-offset-bg`}
                 />
               ))}
+              {single && (single.kind === "arrow" || single.kind === "section") && (
+                <input
+                  key={single.id}
+                  aria-label={single.kind === "arrow" ? "화살표 이름" : "섹션 이름"}
+                  defaultValue={single.kind === "arrow" ? (single.label ?? "") : single.title}
+                  placeholder={single.kind === "arrow" ? "이름 (판단 갈래)" : "섹션 이름"}
+                  maxLength={SKETCH_LABEL_LIMIT}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                  onBlur={(event) => {
+                    const value = event.target.value.trim();
+                    ui.patch(single.id, (current) =>
+                      current.kind === "arrow" ? { ...current, label: value || undefined } : current.kind === "section" ? { ...current, title: value } : current,
+                    );
+                  }}
+                  className="ml-1 w-28 rounded-[6px] bg-tint px-1.5 py-0.5 text-[12px] text-fg outline-none"
+                />
+              )}
               <button type="button" onClick={ui.remove} title="지우기 (Delete)" className="ml-1 rounded-[6px] px-1.5 py-0.5 text-[12px] font-semibold text-muted hover:bg-tint">
                 지우기
               </button>
             </div>
+          </foreignObject>
+        </g>
+      )}
+      {single?.kind === "agent" && agents && !ui.dragging && (
+        <g data-sketch-ui transform={`translate(${single.x + single.w + 12 / ui.zoom} ${single.y}) scale(${1 / ui.zoom})`}>
+          <foreignObject width={272} height={360} className="overflow-visible">
+            <AgentInspector item={single satisfies SketchAgent} roles={agents.roles} onChange={(change) => ui.patch(single.id, (current) => (current.kind === "agent" ? { ...current, ...change } : current))} />
           </foreignObject>
         </g>
       )}

@@ -1,19 +1,24 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { SketchItem } from "@/common/sketch/types";
+import { DEFAULT_ROLES } from "@/common/roles/roles";
+import type { SketchAgent, SketchItem, SketchPoint } from "@/common/sketch/types";
+import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
 import { SketchCapture, type SketchFrames, SketchItems, useSketchTools, type SketchTool } from "./SketchLayer";
 
 interface HarnessProps {
   tool: SketchTool | "select";
+  agents?: CanvasAgentContext;
+  nodeAt?: (point: SketchPoint) => string | null;
+  onConnect?: (from: string, to: string) => void;
   initial?: SketchItem[];
   onDone?: () => void;
   onItems?: (items: SketchItem[]) => void;
   frames?: SketchFrames;
 }
 
-function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames }: HarnessProps) {
+function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames, agents, nodeAt, onConnect }: HarnessProps) {
   const [items, setItems] = useState(initial);
   const sketch: Sketch = {
     items,
@@ -26,10 +31,10 @@ function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames
     undo: () => undefined,
     redo: () => undefined,
   };
-  const ui = useSketchTools({ sketch, tool, zoom: 1, passive: false, toWorld: (x, y) => ({ x, y }), onDone, frames, newId: () => "new" });
+  const ui = useSketchTools({ sketch, tool, zoom: 1, passive: false, toWorld: (x, y) => ({ x, y }), onDone, frames, newId: () => "new", agents, nodeAt, onConnect });
   return (
     <svg>
-      <SketchItems ui={ui} />
+      <SketchItems ui={ui} agents={agents} />
       {tool !== "select" && <SketchCapture ui={ui} />}
     </svg>
   );
@@ -184,5 +189,75 @@ describe("SketchLayer", () => {
     box.append(" 끝");
     fireEvent.blur(box);
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ text: `[바텀시트 회고](${url})\n${url} 끝` })]);
+  });
+
+  const running: SketchAgent = { kind: "agent", id: "g", x: 400, y: 0, w: 200, h: 140, color: "ink", shape: "rect", role: null, persona: null, prompt: "일", model: null, effort: null, sessionId: "s1", cwd: "/repo" };
+  const agents = (overrides: Partial<CanvasAgentContext> = {}): CanvasAgentContext => ({
+    roles: DEFAULT_ROLES,
+    sessionOf: () => undefined,
+    folders: [],
+    folderOf: () => null,
+    onStart: vi.fn(),
+    onFolder: vi.fn(),
+    onOpen: vi.fn(),
+    onResend: vi.fn(),
+    ...overrides,
+  });
+
+  it("puts an empty agent where the agent tool clicks and opens it for the task", () => {
+    const onItems = vi.fn();
+    const { container } = render(<Harness tool="agent" onItems={onItems} agents={agents()} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 40, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(capture, { button: 0, clientX: 40, clientY: 50, pointerId: 1 });
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ kind: "agent", shape: "rect", prompt: "", sessionId: null, x: 40, y: 50 })]);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "에이전트에게 맡길 일" }));
+  });
+
+  it("draws a section with its name", () => {
+    const onItems = vi.fn();
+    const { container } = render(<Harness tool="section" onItems={onItems} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 500, clientY: 400, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 500, clientY: 400, pointerId: 1 });
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ kind: "section", title: "섹션", w: 500, h: 400 })]);
+  });
+
+  it("shows a secret memo's key names and hides every value", () => {
+    render(<Harness tool="select" initial={[{ kind: "secret", id: "k", x: 0, y: 0, w: 200, h: 120, color: "gray", keys: ["DB_PASSWORD"] }]} />);
+    expect(screen.getByText("DB_PASSWORD")).toBeTruthy();
+    expect(screen.getByText("••••••")).toBeTruthy();
+  });
+
+  it("attaches an arrow drawn from a memo to an agent, and sends the memo once to the running agent", () => {
+    const onItems = vi.fn();
+    const context = agents();
+    const { container } = render(<Harness tool="arrow" initial={[note, running]} onItems={onItems} agents={context} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 100, clientY: 80, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 450, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 450, clientY: 60, pointerId: 1 });
+    expect(onItems.mock.lastCall?.[0].at(-1)).toMatchObject({ kind: "arrow", from: "n1", to: "g" });
+    expect(context.onResend).toHaveBeenCalledWith("s1", "할 일");
+  });
+
+  it("offers 다시 보내기 on an arrow from a memo to a running agent", () => {
+    const context = agents();
+    render(<Harness tool="select" initial={[note, running, { kind: "arrow", id: "r", x1: 0, y1: 0, x2: 1, y2: 1, color: "ink", from: "n1", to: "g" }]} agents={context} />);
+    fireEvent.click(screen.getByRole("button", { name: "다시 보내기" }));
+    expect(context.onResend).toHaveBeenCalledWith("s1", "할 일");
+  });
+
+  it("joins two session boxes with an arrow drawn between them, as 잇기 did", () => {
+    const onItems = vi.fn();
+    const onConnect = vi.fn();
+    const { container } = render(<Harness tool="arrow" onItems={onItems} nodeAt={(point) => (point.x < 100 ? "a" : "b")} onConnect={onConnect} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 300, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 300, clientY: 10, pointerId: 1 });
+    expect(onConnect).toHaveBeenCalledWith("a", "b", { x: 300, y: 10 });
+    expect(onItems).not.toHaveBeenCalled();
   });
 });

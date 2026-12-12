@@ -19,7 +19,7 @@ const SIA_LINES: { label: string; dash?: string }[] = [
 
 export function Legend({ showWorktreeLines, withSia = false }: LegendProps) {
   return (
-    <div className="pointer-events-none absolute bottom-4 left-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[10px] bg-bg/90 px-3 py-2 text-[12px] text-muted shadow-[inset_0_0_0_1px_var(--hair)]">
+    <div className="pointer-events-none absolute top-4 right-4 flex max-w-[40%] flex-wrap items-center gap-x-4 gap-y-1 rounded-[10px] bg-bg/90 px-3 py-2 text-[12px] text-muted shadow-[inset_0_0_0_1px_var(--hair)]">
       {withSia &&
         SIA_LINES.map((line) => (
           <span key={line.label} className="inline-flex items-center gap-1.5">

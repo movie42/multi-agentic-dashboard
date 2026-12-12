@@ -33,7 +33,10 @@ import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customi
 import type { TemplateRun, WorkflowTemplate } from "@/common/templates/types";
 import { draftFromSelection } from "../model/templateDraft";
 import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverlays";
-import { GraphToolbar } from "./GraphToolbar";
+import { SiaButton, ViewMenu } from "./GraphToolbar";
+import { withoutCanvasAgents } from "../model/canvasGraph";
+import { startCanvasAgent } from "../model/canvasAgents";
+import { useRoles } from "@/client/entities/role";
 import { Legend } from "./Legend";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
@@ -154,6 +157,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const graph = showWorktreeLines ? built : { ...built, edges: built.edges.filter((edge) => edge.kind !== "fork" && edge.kind !== "overlap") };
   const [canvas, updateCanvas, canvasReady] = useCanvasState(canvasKey(scope));
   const sketch = useSketch(canvasKey(scope));
+  /** What the canvas lays out and draws: a session a canvas shape holds shows as that shape instead. */
+  const drawn = withoutCanvasAgents(graph, sketch.items);
+  const roles = useRoles();
+  const [agentError, setAgentError] = useState<string | null>(null);
   const worktreeAreas = useWorktreeAreas(worktrees.map((worktree) => worktree.worktreeId));
   const canvasAreas: CanvasArea[] = graph.clusters.flatMap((cluster) =>
     worktreeAreas.areasOf(cluster.worktree.worktreeId).map((area) => ({
@@ -166,8 +173,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const projectFrames = scope.kind === "all";
   const settle = (state: CanvasState, focus?: SettleFocus) =>
     settleLayout({
-      graph,
-      auto: autoLayout(graph, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
+      graph: drawn,
+      auto: autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
       saved: state.positions,
       inArea,
       sizes: state.sizes,
@@ -582,8 +589,42 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       <div className="relative min-w-0 flex-1">
         <CanvasStage
           key={stageKey}
-          graph={graph}
+          graph={drawn}
           sketch={sketch}
+          agents={{
+            roles: roles.roles,
+            sessionOf: (id) => graph.nodes.get(id),
+            folders: worktrees.map((worktree) => ({ path: worktree.path, name: `${worktree.repo} · ${worktree.name}` })),
+            onStart: (itemId, items) => {
+              setAgentError(null);
+              startCanvasAgent({ items, change: sketch.change }, itemId).catch((error: unknown) => {
+                console.warn("[canvas] agent start failed", itemId, error);
+                setAgentError(error instanceof Error ? error.message : String(error));
+              });
+            },
+            onFolder: (itemId, cwd) => sketch.change((items) => items.map((item) => (item.id === itemId && item.kind === "agent" ? { ...item, cwd } : item))),
+            onOpen: (id) => {
+              openSessionTab(id);
+              if (panelCollapsed) writePanelPref([]);
+            },
+            onResend: (sessionId, text) => void onAction({ type: "send-prompt", terminalHandle: sessionId, text }),
+          }}
+          sia={<SiaButton scope={scope} worktrees={worktrees} />}
+          viewMenu={
+            <ViewMenu
+              showAllLinks={showAllLinks}
+              showWorktreeLines={showWorktreeLines}
+              onToggleWorktreeLines={() => setShowWorktreeLines((value) => !value)}
+              onToggleRules={() => {
+                if (!showAllLinks) {
+                  showLead();
+                  setFocus(SELECTION_TAB);
+                }
+                setShowAllLinks(!showAllLinks);
+              }}
+              onTidy={tidy}
+            />
+          }
           positions={positions}
           anchors={anchors}
           areas={canvasAreas}
@@ -694,27 +735,14 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
               {counts.terminals > 0 && <> · 터미널 {counts.terminals}</>}
               {connecting && <span className="ml-2 font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</span>}
             </p>
+            {agentError && (
+              <p role="alert" className="pointer-events-auto text-[12px] text-accent">
+                에이전트를 시작하지 못했어요: {agentError}
+              </p>
+            )}
           </div>
           <Legend showWorktreeLines={showWorktreeLines} withSia={graph.sia !== null && !graph.sia.ghost} />
-          <GraphToolbar
-            scope={scope}
-            worktrees={worktrees}
-            connecting={connecting}
-            showAllLinks={showAllLinks}
-            canGroup={sameWorktree(selectedSessions) !== null}
-            showWorktreeLines={showWorktreeLines}
-            onToggleWorktreeLines={() => setShowWorktreeLines((value) => !value)}
-            onToggleConnect={() => setConnecting((value) => !value)}
-            onToggleRules={() => {
-              if (!showAllLinks) {
-                showLead();
-                setFocus(SELECTION_TAB);
-              }
-              setShowAllLinks(!showAllLinks);
-            }}
-            onGroup={areaSelected}
-            onTidy={tidy}
-          />
+
         </CanvasStage>
       </div>
       {panelCollapsed ? (

@@ -31,9 +31,12 @@ import { NodeBox, type NodeExtras } from "./NodeBox";
 import { SiaNode, siaChildren } from "./SiaNode";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
-import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, type SketchTool, useSketchTools } from "./SketchLayer";
+import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, useSketchTools } from "./SketchLayer";
+import { CanvasToolbar, POINTER_TOOLS, type PointerTool } from "./CanvasToolbar";
+import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
 import { boundsOf } from "@/common/sketch/ops";
+import type { SketchItem } from "@/common/sketch/types";
 import { keepsWheel } from "../model/wheel";
 
 const DRAG_THRESHOLD = 3;
@@ -64,9 +67,6 @@ type Gesture =
   | { kind: "end"; edge: GraphEdge; end: LineEnd };
 
 type LineEnd = "from" | "to";
-
-/** `select` edits (drag boxes, drag empty space to select several); `hand` only moves the canvas; the rest draw. */
-type PointerTool = "select" | "hand" | SketchTool;
 
 /** Smallest a worktree frame can be resized to. */
 const MIN_FRAME: Size = { w: 240, h: 120 };
@@ -117,6 +117,14 @@ interface CanvasStageProps {
   viewport: Viewport | null;
   /** Memos and drawings on this canvas. */
   sketch: Sketch;
+  /** What agent shapes need beyond the canvas; the frame a shape sits in gives its folder. */
+  agents?: Omit<CanvasAgentContext, "folderOf" | "onStart"> & {
+    /** Start the agent; `items` is the drawing with its task typed in and every waiting agent's folder filled. */
+    onStart: (itemId: string, items: SketchItem[]) => void;
+  };
+  /** The 시아 button and the 보기 menu, placed in the one toolbar. */
+  sia?: React.ReactNode;
+  viewMenu?: React.ReactNode;
   now: number;
   stepsOf: (worktree: WorktreeSummary) => WorkflowStep[] | null;
   roundDocOf: (worktree: WorktreeSummary) => string | null;
@@ -156,40 +164,6 @@ interface CanvasStageProps {
   /** A typed name, or null when the typing was given up. */
   onRenameArea: (areaId: string, name: string | null) => void;
 }
-
-const TOOL_ICON =
-  "h-4 w-4 fill-none stroke-current stroke-[1.6] [stroke-linecap:round] [stroke-linejoin:round]";
-
-const TOOLS: ReadonlyArray<{
-  tool: "select" | "hand";
-  label: string;
-  key: string;
-  hint: string;
-  icon: React.ReactNode;
-}> = [
-  {
-    tool: "select",
-    label: "편집",
-    key: "V",
-    hint: "상자를 옮기고, 빈 곳을 끌어 여러 개 골라요",
-    icon: (
-      <svg viewBox="0 0 16 16" className={TOOL_ICON} aria-hidden>
-        <path d="M3.5 2.5l9 4.2-3.9 1.2-1.3 3.9z" />
-      </svg>
-    ),
-  },
-  {
-    tool: "hand",
-    label: "이동",
-    key: "H",
-    hint: "어디를 끌어도 캔버스가 움직여요",
-    icon: (
-      <svg viewBox="0 0 16 16" className={TOOL_ICON} aria-hidden>
-        <path d="M5.5 8V3.8a1 1 0 0 1 2 0V7.5M7.5 7V3a1 1 0 0 1 2 0v4M9.5 7.2V4a1 1 0 0 1 2 0v5c0 2.8-1.8 4.5-4.2 4.5-1.6 0-2.6-.7-3.5-2L2.6 9.2a1 1 0 0 1 1.6-1.2L5.5 9.5" />
-      </svg>
-    ),
-  },
-];
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -265,7 +239,7 @@ export function CanvasStage(props: CanvasStageProps) {
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
   const rectOf = (id: string): Rect | null => {
     const point = shown.get(id);
-    return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? null);
+    return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? heldRects.get(id) ?? null);
   };
   const portRects = placePorts(graph.ports, shown, sizes);
 
@@ -290,7 +264,41 @@ export function CanvasStage(props: CanvasStageProps) {
         return project ? `project:${project.repo}` : undefined;
       })(),
   };
-  const sketchUi = useSketchTools({ sketch, tool, zoom: view.zoom, passive: spaceHeld, toWorld, frames: sketchFrames, onDone: () => setTool("select") });
+  const folderOf = (frameId: string | undefined): string | null => {
+    if (!frameId) return null;
+    const cluster = graph.clusters.find((entry) => entry.id === frameId);
+    if (cluster) return cluster.worktree.path;
+    const repo = frameId.startsWith("project:") ? frameId.slice("project:".length) : null;
+    const home = graph.clusters.filter((entry) => entry.worktree.repo === repo);
+    return (home.find((entry) => entry.worktree.isMain) ?? home[0])?.worktree.path ?? null;
+  };
+  const host = props.agents;
+  const agentContext: CanvasAgentContext | undefined = host && {
+    ...host,
+    folderOf: (item) => folderOf(item.parent?.id),
+    onStart: (itemId, prompt) => {
+      const items = sketch.items.map((item) =>
+        item.kind === "agent" && item.sessionId === null ? { ...item, prompt: item.id === itemId ? prompt : item.prompt, cwd: item.cwd ?? folderOf(item.parent?.id) } : item,
+      );
+      sketch.change(() => items);
+      host.onStart(itemId, items);
+    },
+  };
+  const nodeAt = (point: Point): string | null => [...shown].find(([id, at]) => within(point, nodeRect(at, sizeOf(id))))?.[0] ?? null;
+  const sketchUi = useSketchTools({
+    sketch,
+    tool,
+    zoom: view.zoom,
+    passive: spaceHeld,
+    toWorld,
+    frames: sketchFrames,
+    onDone: () => setTool("select"),
+    agents: agentContext,
+    nodeAt,
+    onConnect: props.onConnect,
+  });
+  /** A session a canvas shape holds is drawn as that shape, so its lines end there. */
+  const heldRects = new Map(sketchUi.items.flatMap((item): Array<[string, Rect]> => (item.kind === "agent" && item.sessionId ? [[item.sessionId, boundsOf(item)]] : [])));
 
   const fit = () => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -390,8 +398,8 @@ export function CanvasStage(props: CanvasStageProps) {
         !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
       const inPanel =
         event.target instanceof Element && event.target.closest("aside");
-      if (plain && !inPanel && event.code === "KeyV") setTool("select");
-      if (plain && !inPanel && event.code === "KeyH") setTool("hand");
+      const pointer = POINTER_TOOLS.find((entry) => entry.code === event.code);
+      if (plain && !inPanel && pointer) setTool(pointer.tool);
       const drawTool = SKETCH_TOOLS.find((entry) => entry.code === event.code);
       if (plain && !inPanel && drawTool) setTool((current) => (current === drawTool.tool ? "select" : drawTool.tool));
     };
@@ -769,7 +777,7 @@ export function CanvasStage(props: CanvasStageProps) {
               onRename={(name) => props.onRenameArea(area.id, name)}
             />
           ))}
-          <SketchItems ui={sketchUi} />
+          <SketchItems ui={sketchUi} agents={agentContext} />
           <GraphEdges
             edges={graph.edges}
             rectOf={rectOf}
@@ -876,71 +884,16 @@ export function CanvasStage(props: CanvasStageProps) {
         </g>
       </svg>
       {children}
-      <div className="absolute right-4 bottom-4 flex flex-col items-end gap-2">
-        <div
-          role="radiogroup"
-          aria-label="마우스 도구"
-          className="flex flex-col overflow-hidden rounded-[10px] bg-bg text-[13px] shadow-[inset_0_0_0_1px_var(--hair)]"
-        >
-          {TOOLS.map((option) => (
-            <button
-              key={option.tool}
-              type="button"
-              role="radio"
-              aria-checked={tool === option.tool}
-              aria-label={option.label}
-              title={`${option.label} (${option.key}) · ${option.hint}`}
-              onClick={() => setTool(option.tool)}
-              className="px-2.5 py-2 text-muted hover:bg-tint aria-checked:bg-fg aria-checked:text-bg"
-            >
-              {option.icon}
-            </button>
-          ))}
-          <span aria-hidden className="mx-2 h-px bg-hair" />
-          {SKETCH_TOOLS.map((option) => (
-            <button
-              key={option.tool}
-              type="button"
-              role="radio"
-              aria-checked={tool === option.tool}
-              aria-label={option.label}
-              title={`${option.label} (${option.key}) · ${option.hint}`}
-              onClick={() => setTool((current) => (current === option.tool ? "select" : option.tool))}
-              className="px-2.5 py-2 text-muted hover:bg-tint aria-checked:bg-fg aria-checked:text-bg"
-            >
-              <svg viewBox="0 0 16 16" className={TOOL_ICON} aria-hidden>
-                {option.icon}
-              </svg>
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-col overflow-hidden rounded-[10px] bg-bg text-[13px] shadow-[inset_0_0_0_1px_var(--hair)]">
-          <button
-            type="button"
-            onClick={() => zoomFromCenter(1.2)}
-            title="확대 (⌘ + 휠)"
-            className="px-3 py-2 hover:bg-tint"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={() => zoomFromCenter(1 / 1.2)}
-            title="축소"
-            className="px-3 py-2 hover:bg-tint"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={fit}
-            title="전체가 보이게 맞추기"
-            className="px-2 py-2 text-[11px] font-semibold hover:bg-tint"
-          >
-            {Math.round(view.zoom * 100)}%
-          </button>
-        </div>
-      </div>
+      <CanvasToolbar
+        tool={tool}
+        zoom={view.zoom}
+        onTool={setTool}
+        onZoomIn={() => zoomFromCenter(1.2)}
+        onZoomOut={() => zoomFromCenter(1 / 1.2)}
+        onFit={fit}
+        sia={props.sia}
+        view={props.viewMenu}
+      />
     </div>
   );
 }
