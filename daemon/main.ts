@@ -263,6 +263,7 @@ const runner = createRunnerServer({
       await canvasFlow.afterTurn(id, answer, picked);
     },
     read: async (id) => canvasText(await sketches.all(), id),
+    branchesOf: (id) => canvasFlow.branchesOf(id),
   },
 });
 const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });

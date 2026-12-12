@@ -66,6 +66,16 @@ export class CanvasFlow {
 
   constructor(private readonly deps: CanvasFlowDeps) {}
 
+  /** The branches a judge on the canvas picks from: the labels on its arrows. Any other agent has none. */
+  async branchesOf(sessionId: string): Promise<string[]> {
+    const boards = await this.deps.boards();
+    const found = agentOf(boards, sessionId);
+    const items = found ? boards[found.key] : undefined;
+    if (!found || !items) return [];
+    const judge = resolveAgent(await this.deps.roles(), found.agent).role.mode === "judge";
+    return judge ? [...new Set(labelsOf(items, found.agent.id))] : [];
+  }
+
   async afterTurn(sessionId: string, answer: string, picked: string | null): Promise<void> {
     const boards = await this.deps.boards();
     const found = agentOf(boards, sessionId);
@@ -117,7 +127,6 @@ export class CanvasFlow {
       model: launch.model,
       effort: launch.effort,
       harness: launch.harness,
-      ...(launch.mode === "judge" ? { judge: true } : {}),
       ...(launch.secrets.length > 0 ? { secrets: launch.secrets } : {}),
       // A conductor started here reaches its own folder; the board's worktree tree lives in the app.
       ...(launch.mode === "conductor" ? { conductor: { scope: { kind: "worktree", root: cwd, paths: [cwd], projects: [] }, knownProjects: [] } } : {}),

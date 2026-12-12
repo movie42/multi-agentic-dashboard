@@ -85,8 +85,8 @@ describe("canvas tools for a session started from the canvas", () => {
     return {
       chosen,
       access: {
-        branchesOf: () => branches,
-        choose: (_id: string, label: string) => (branches.includes(label) ? (chosen.push(label), true) : false),
+        branchesOf: async () => branches,
+        choose: async (_id: string, label: string) => (branches.includes(label) ? (chosen.push(label), true) : false),
         read: async (id: string) => (id === "me" ? "맡은 일: 테스트" : null),
       },
     };

@@ -26,8 +26,8 @@ export interface SessionToolDeps {
 }
 
 export interface CanvasToolAccess {
-  branchesOf: (id: string) => string[];
-  choose: (id: string, label: string) => boolean;
+  branchesOf: (id: string) => Promise<string[]>;
+  choose: (id: string, label: string) => Promise<boolean>;
   read: (id: string) => Promise<string | null>;
 }
 
@@ -150,8 +150,8 @@ export async function callSessionTool(sessionId: string, name: string, args: Rec
     }
     case "choose_branch": {
       const branch = arg(args, "branch");
-      const branches = deps.canvas?.branchesOf(sessionId) ?? [];
-      if (!deps.canvas?.choose(sessionId, branch)) return fail(`Pick one of: ${branches.join(", ") || "(no branches)"}.`);
+      const branches = (await deps.canvas?.branchesOf(sessionId)) ?? [];
+      if (!(await deps.canvas?.choose(sessionId, branch))) return fail(`Pick one of: ${branches.join(", ") || "(no branches)"}.`);
       return ok(`Picked '${branch}'. End your turn now; your answer goes along that arrow.`);
     }
     default:
@@ -159,8 +159,8 @@ export async function callSessionTool(sessionId: string, name: string, args: Rec
   }
 }
 
-function sessionToolsOf(sessionId: string, deps: SessionToolDeps) {
-  const branches = deps.canvas?.branchesOf(sessionId) ?? [];
+async function sessionToolsOf(sessionId: string, deps: SessionToolDeps) {
+  const branches = (await deps.canvas?.branchesOf(sessionId)) ?? [];
   return [UI_TOOL, ...SESSION_TOOLS, ...(deps.canvas ? [READ_CANVAS_TOOL] : []), ...(branches.length > 0 ? [chooseBranchTool(branches)] : [])];
 }
 
@@ -187,7 +187,7 @@ export async function handleSessionMessage(sessionId: string, body: unknown, dep
     case "ping":
       return reply({});
     case "tools/list":
-      return reply({ tools: sessionToolsOf(sessionId, deps) });
+      return reply({ tools: await sessionToolsOf(sessionId, deps) });
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
       const args = record(params.arguments) ?? {};

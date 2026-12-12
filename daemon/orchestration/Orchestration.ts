@@ -358,8 +358,9 @@ export class Orchestration {
     return this.#links.flatMap((link) => (link.from === id && link.kind === "next" && link.label ? [link.label] : []));
   }
 
-  choose(id: string, label: string): boolean {
-    if (!this.branchesOf(id).includes(label)) return false;
+  /** Records a judge's pick for this turn; `allowed` adds the labels its canvas arrows carry. */
+  choose(id: string, label: string, allowed: readonly string[] = this.branchesOf(id)): boolean {
+    if (!allowed.includes(label)) return false;
     this.#choices.set(id, label);
     return true;
   }

@@ -61,9 +61,4 @@ describe("CanvasAgents", () => {
     expect(await agents.start([agent("a")], "a")).toEqual({ started: {}, error: "러너가 거절했어요" });
   });
 
-  it("starts the diamond shape as a judge with the branch tool", async () => {
-    const { agents, launched } = setup();
-    await agents.start([agent("j", { shape: "diamond" })], "j");
-    expect(launched[0]).toMatchObject({ judge: true });
-  });
 });

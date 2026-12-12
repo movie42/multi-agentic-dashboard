@@ -58,7 +58,6 @@ export class CanvasAgents {
       model: launch.model,
       effort: launch.effort,
       harness: launch.harness,
-      ...(launch.mode === "judge" ? { judge: true } : {}),
       ...(launch.secrets.length > 0 ? { secrets: launch.secrets } : {}),
       ...(scope ? { conductor: { scope, knownProjects: boardProjects(worktrees) } } : {}),
     };

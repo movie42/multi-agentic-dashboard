@@ -147,7 +147,6 @@ describe("launchRequestOf", () => {
       "/Users/me",
     );
     expect(request).toMatchObject({ harness: "너의 역할: 개발.", secrets: [{ item: "k", key: "API_TOKEN" }], model: "haiku", effort: "low" });
-    expect(launchRequestOf({ cwd: "/repo", judge: true }, "/Users/me")).toMatchObject({ judge: true });
   });
 
   it("drops a model or effort that is not a plain name", () => {

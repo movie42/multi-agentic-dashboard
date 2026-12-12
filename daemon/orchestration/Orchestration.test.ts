@@ -72,6 +72,15 @@ describe("Orchestration judge branches", () => {
     expect(orchestration.choose("j", "보류")).toBe(false);
   });
 
+  it("takes a pick among branches the canvas names and returns it when the turn stops", () => {
+    const { orchestration, setStatus } = setup(["j"]);
+    orchestration.onPrompt("j");
+    expect(orchestration.choose("j", "통과", ["통과", "실패"])).toBe(true);
+    expect(orchestration.choose("j", "보류", ["통과", "실패"])).toBe(false);
+    setStatus("j", "idle");
+    expect(orchestration.onStop("j", "통과")).toBe("통과");
+  });
+
   it("forgets a pick from a turn that never stopped, so the next turn fires no branch on it", () => {
     const { orchestration, sent, runTurn } = setup(["j", "pass"]);
     orchestration.connect("j", "pass", "next", null, "통과");

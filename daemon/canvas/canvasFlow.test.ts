@@ -115,10 +115,12 @@ describe("CanvasFlow", () => {
     expect(delivered).toEqual([]);
   });
 
-  it("starts a judge follower with the branch tool", async () => {
-    const { flow, launched } = setup([agent("a", { sessionId: "sa" }), agent("j", { shape: "diamond" }), arrow("1", "a", "j")]);
-    await flow.afterTurn("sa", "5", null);
-    expect(launched[0]).toMatchObject({ judge: true });
+  it("gives a judge the labels of its arrows to pick from, and a work agent none", async () => {
+    const items = [agent("j", { sessionId: "sj", shape: "diamond" }), agent("w", { sessionId: "sw" }), agent("ok"), arrow("1", "j", "ok", "통과"), arrow("2", "j", "ok", "실패"), arrow("3", "w", "ok", "통과")];
+    const { flow } = setup(items);
+    expect(await flow.branchesOf("sj")).toEqual(["통과", "실패"]);
+    expect(await flow.branchesOf("sw")).toEqual([]);
+    expect(await flow.branchesOf("other")).toEqual([]);
   });
 
   it("follows the one branch a judge named in its answer when it picked none with the tool", async () => {

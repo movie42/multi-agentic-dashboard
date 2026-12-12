@@ -1829,10 +1829,10 @@
           "id": "P12",
           "title": "Phase 12 · 앱 확인에서 찾은 판단 문제",
           "tests": {
-            "core": "판단 모양 에이전트가 갈래 고르기 도구를 받고, 고른 갈래를 따라가요.",
+            "core": "판단 모양 에이전트가 보드의 화살표 이름으로 갈래를 골라요.",
             "items": [
-              "판단 에이전트의 시작 요청에 judge가 실려요",
-              "데몬이 HTTP 요청의 judge를 읽어요",
+              "판단 에이전트는 화살표 이름을 갈래 목록으로 받아요",
+              "보드의 갈래 이름으로 고른 값을 턴 끝에 돌려줘요",
               "도구 없이 답에 갈래 이름이 하나만 있으면 그 갈래로 가요"
             ],
             "file": "daemon/canvas/canvasFlow.test.ts"
@@ -1840,8 +1840,8 @@
           "items": [
             {
               "id": "P12-1",
-              "done": false,
-              "title": "판단 모드를 시작 요청에 싣기",
+              "done": true,
+              "title": "보드의 화살표 이름으로 choose_branch 목록 만들기",
               "rows": [
                 [
                   "의도",
@@ -1849,17 +1849,17 @@
                 ],
                 [
                   "결정",
-                  "앱 확인에서 판단 에이전트가 도구를 찾지 못하는 것을 보고 찾았어요."
+                  "앱 확인에서 판단 에이전트가 도구를 찾지 못하는 것을 보고 찾았어요. 캔버스가 데몬 줄을 만들지 않으니 갈래 목록을 보드에서 읽어요."
                 ],
                 [
                   "파일",
-                  "<code>src/server/canvas/CanvasAgents.ts</code> · <code>daemon/canvas/canvasFlow.ts</code> · <code>daemon/server.ts</code>"
+                  "<code>daemon/canvas/canvasFlow.ts</code> · <code>daemon/server.ts</code> · <code>daemon/session/sessionTools.ts</code> · <code>daemon/orchestration/Orchestration.ts</code>"
                 ]
               ]
             },
             {
               "id": "P12-2",
-              "done": false,
+              "done": true,
               "title": "답의 갈래 이름으로 갈래 고르기",
               "rows": [
                 [
@@ -2125,23 +2125,23 @@
             },
             "P12": {
               "red": {
-                "at": "2026-12-12 17:42:01",
-                "ts": 1797064921.208998,
-                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts src/server/canvas/CanvasAgents.test.ts daemon/server.test.ts",
+                "at": "2026-12-12 17:44:04",
+                "ts": 1797065044.815182,
+                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts daemon/orchestration/Orchestration.test.ts daemon/session/sessionTools.test.ts",
                 "files": [
                   "daemon/canvas/canvasFlow.test.ts",
-                  "src/server/canvas/CanvasAgents.test.ts",
-                  "daemon/server.test.ts"
+                  "daemon/orchestration/Orchestration.test.ts",
+                  "daemon/session/sessionTools.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-12 17:42:11",
-                "ts": 1797064931.547492,
-                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts src/server/canvas/CanvasAgents.test.ts daemon/server.test.ts",
+                "at": "2026-12-12 17:44:25",
+                "ts": 1797065065.4105768,
+                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts daemon/orchestration/Orchestration.test.ts daemon/session/sessionTools.test.ts",
                 "files": [
                   "daemon/canvas/canvasFlow.test.ts",
-                  "src/server/canvas/CanvasAgents.test.ts",
-                  "daemon/server.test.ts"
+                  "daemon/orchestration/Orchestration.test.ts",
+                  "daemon/session/sessionTools.test.ts"
                 ]
               }
             }

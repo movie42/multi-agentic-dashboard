@@ -72,6 +72,8 @@ export interface RunnerServerOptions {
   canvas?: {
     /** `picked` is the branch a judge chose this turn, or null. */
     afterTurn: (id: string, answer: string, picked: string | null) => Promise<void>;
+    /** The branch labels a canvas judge picks from. */
+    branchesOf: (id: string) => Promise<string[]>;
     read: (id: string) => Promise<string | null>;
   };
 }
@@ -205,7 +207,6 @@ export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchReq
     ...(kind !== "shell" && typeof effort === "string" && PLAIN_NAME.test(effort) ? { effort } : {}),
     ...(kind !== "shell" && typeof harness === "string" && harness.trim() ? { harness } : {}),
     ...(kind !== "shell" && secrets.length > 0 ? { secrets } : {}),
-    ...(kind !== "shell" && field(body, "judge") === true ? { judge: true } : {}),
   };
 }
 
@@ -272,6 +273,8 @@ export function createRunnerServer({
     workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? null,
     totalLimit: () => bots.totalLimit(),
   };
+  /** A judge's branches: labelled lines between sessions, and the labels on its canvas arrows. */
+  const branchesOf = async (id: string): Promise<string[]> => [...new Set([...orchestration.branchesOf(id), ...((await canvas?.branchesOf(id)) ?? [])])];
   const sessionDeps: SessionToolDeps = {
     get: (id) => registry.get(id),
     launch: (request) => registry.launch(request),
@@ -283,7 +286,13 @@ export function createRunnerServer({
     worktreesOf,
     isDirectory,
     ...(canvas
-      ? { canvas: { branchesOf: (id: string) => orchestration.branchesOf(id), choose: (id: string, label: string) => orchestration.choose(id, label), read: canvas.read } }
+      ? {
+          canvas: {
+            branchesOf,
+            choose: async (id: string, label: string) => orchestration.choose(id, label, await branchesOf(id)),
+            read: canvas.read,
+          },
+        }
       : {}),
   };
   const waker = new BotWaker({
