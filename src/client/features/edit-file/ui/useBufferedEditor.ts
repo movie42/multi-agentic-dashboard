@@ -1,5 +1,6 @@
 "use client";
 
+import { lineSelectionOf, type LineSelection } from "../lib/lineSelection";
 import type { Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,13 +17,15 @@ export interface BufferedEditorOptions {
   /** What the disk has; null for a file that is gone, which is shown but not saved. */
   disk: { content: string; mtimeMs: number } | null;
   onDirtyChange?: (dirty: boolean) => void;
+  /** The lines under the selection whenever it changes; null for a bare cursor. */
+  onSelectLines?: (selection: LineSelection | null) => void;
 }
 
 /**
  * Holds one file's unsaved text next to its disk copy and binds it to whichever CodeMirror view the caller builds:
  * the caller puts `extensionsRef.current` in that view and assigns it to `viewRef`, both inside an effect.
  */
-export function useBufferedEditor({ file, root, disk, onDirtyChange }: BufferedEditorOptions) {
+export function useBufferedEditor({ file, root, disk, onDirtyChange, onSelectLines }: BufferedEditorOptions) {
   const [buffer, dispatch] = useReducer(bufferReducer, initialBuffer);
   const viewRef = useRef<EditorView | null>(null);
   const textRef = useRef(buffer.text);
@@ -52,9 +55,16 @@ export function useBufferedEditor({ file, root, disk, onDirtyChange }: BufferedE
 
   // Built once, before the caller's own effects build a view, so views never need rebuilding when the buffer changes.
   const onSaveKey = useEffectEvent(() => void save(false));
+  const reportSelection = useEffectEvent((selection: LineSelection | null) => onSelectLines?.(selection));
   const extensionsRef = useRef<Extension[]>([]);
+  /** Also for read-only views, which leave out the editing extensions. */
+  const selectionRef = useRef<Extension>([]);
   useEffect(() => {
+    selectionRef.current = EditorView.updateListener.of((update) => {
+      if (update.selectionSet) reportSelection(lineSelectionOf(update.state));
+    });
     extensionsRef.current = [
+      selectionRef.current,
       keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (onSaveKey(), true) }]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !update.transactions.some((transaction) => transaction.isUserEvent("flow.replace"))) {
@@ -91,6 +101,7 @@ export function useBufferedEditor({ file, root, disk, onDirtyChange }: BufferedE
   return {
     buffer,
     viewRef,
+    selectionRef,
     /** The text a freshly built view starts with: the unsaved edits survive a rebuild. */
     textRef,
     extensionsRef,

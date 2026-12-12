@@ -1,13 +1,11 @@
 "use client";
 
-import { createContext, startTransition, use, useActionState, useState } from "react";
+import { createContext, startTransition, use, useActionState, useEffect, useState } from "react";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import type { AskAnchor, AskContext, AskTarget, AskThread } from "@/common/intentDiff/types";
-import { isSent } from "@/common/intentDiff/conclusion";
-import { formatClock } from "@/client/shared/lib/format";
 import { AnswerMarkdown } from "./AnswerMarkdown";
-import { ConclusionBox } from "./ConclusionBox";
+import { AskPanelContext } from "../model/askPanel";
 import { AskBoardContext } from "../model/useAskBoard";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
 
@@ -109,11 +107,22 @@ interface DraftProps {
   onClose: () => void;
 }
 
-/** A question about lines that have no conversation yet. */
+/** Set inside the window's agent panel, where questions are asked rather than handed on. */
+export const InsideAskPanel = createContext(false);
+
+/** A question about lines that have no conversation yet; with an agent panel in the window, the panel asks it. */
 export function AskDraft({ anchor, context, onClose }: DraftProps) {
   const board = use(AskBoardContext);
+  const panel = use(AskPanelContext);
+  const handOff = panel !== null && !use(InsideAskPanel);
   const [fresh, setFresh] = useState(false);
+  const { file, startLine, endLine } = anchor;
+  useEffect(() => {
+    if (handOff) panel.pick({ anchor, context });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the picked lines decide what the panel shows, not object identity
+  }, [handOff, file, startLine, endLine]);
   if (!board) return null;
+  if (handOff) return <p className="my-1 font-sans text-[12px] text-muted">오른쪽 에이전트 패널에서 물어요</p>;
   const writer = board.writerOf(anchor.file, anchor.startLine, anchor.endLine);
 
   const submit = (question: string) => board.ask({ question, anchor, context, writerSessionId: writer, fresh }, () => onClose());
@@ -139,14 +148,29 @@ export function AskDraft({ anchor, context, onClose }: DraftProps) {
 
 interface ThreadViewProps {
   thread: AskThread;
+  /** Starts folded when false. */
+  initiallyOpen?: boolean;
 }
 
-/** A saved conversation, shown under the lines it is about. */
-export function ThreadView({ thread }: ThreadViewProps) {
+/** A saved conversation, shown under the lines it is about; with an agent panel in the window, a link to it there. */
+export function ThreadView({ thread, initiallyOpen }: ThreadViewProps) {
   const board = use(AskBoardContext);
-  const [open, setOpen] = useState(() => !isSent(thread.conclusion));
+  const panel = use(AskPanelContext);
+  const inside = use(InsideAskPanel);
+  const [open, setOpen] = useState(initiallyOpen ?? true);
   const [terminalError, setTerminalError] = useState<string | null>(null);
   if (!board) return null;
+  if (panel && !inside) {
+    return (
+      <button
+        type="button"
+        onClick={() => panel.focus(thread.id)}
+        className="my-1 rounded-md bg-tint px-2 py-0.5 font-sans text-[12px] text-muted hover:bg-tint-2 hover:text-fg"
+      >
+        질문 {thread.turns.length} · {anchorText(thread.anchor)} · 패널에서 보기
+      </button>
+    );
+  }
   const live = board.live[thread.id];
   const last = thread.turns[thread.turns.length - 1];
   const waiting = last?.answer === null && last.error === null;
@@ -178,7 +202,6 @@ export function ThreadView({ thread }: ThreadViewProps) {
         <span className="font-semibold text-fg">질문 {thread.turns.length}</span>
         <span>{anchorText(thread.anchor)}</span>
         <span>· {targetText(thread.target)}</span>
-        {isSent(thread.conclusion) && thread.conclusion?.sentAt != null && <span>· 수정 보냄 · {formatClock(thread.conclusion.sentAt)}</span>}
       </button>
       {open && (
         <div className="flex flex-col gap-3 border-t border-hair px-3 py-3">
@@ -204,7 +227,6 @@ export function ThreadView({ thread }: ThreadViewProps) {
               )}
             </div>
           ))}
-          <ConclusionBox thread={thread} waiting={waiting} conclude={board.conclude} />
           {!waiting && (
             <QuestionBox placeholder="이어서 묻기 (⌘↵ 보내기)" submitLabel="이어 묻기" scope="ask" notice={terminalError} onSubmit={followUp}>
               <button type="button" onClick={continueInTerminal} className="text-muted underline decoration-faint underline-offset-[3px] hover:text-fg">

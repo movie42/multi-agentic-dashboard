@@ -1,4 +1,7 @@
+import type { ExplorerView } from "@/client/widgets/file-explorer";
 import { FilesWindow } from "./FilesWindow";
+
+const VIEWS: readonly ExplorerView[] = ["files", "search", "changes", "graph"];
 
 interface FilesContentProps {
   searchParams: URLSearchParams;
@@ -17,7 +20,7 @@ export function FilesContent({ searchParams }: FilesContentProps) {
     <FilesWindow
       key={worktreePath}
       worktreePath={worktreePath}
-      view={searchParams.get("view") === "changes" ? "changes" : "files"}
+      view={VIEWS.find((view) => view === searchParams.get("view")) ?? "files"}
       range={searchParams.get("range") === "branch" ? "branch" : "working"}
     />
   );

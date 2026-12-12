@@ -1,5 +1,6 @@
 "use client";
 
+import type { LineSelection } from "../lib/lineSelection";
 import { MergeView, unifiedMergeView } from "@codemirror/merge";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -17,25 +18,33 @@ interface MergeCodeEditorProps {
   /** The working copy on disk, edited on the right (or in the unified view); null for a deleted file. */
   disk: { content: string; mtimeMs: number } | null;
   layout: "split" | "unified";
+  /** Fold the unchanged runs; false shows the whole file. */
+  collapse: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  /** The working side's lines under the selection; null for a bare cursor. */
+  onSelectLines?: (selection: LineSelection | null) => void;
 }
 
 const COLLAPSE = { margin: 3, minSize: 6 };
 
 /** A diff whose working side is a real editor: type in it, revert a chunk from the original, save with ⌘S. */
-export function MergeCodeEditor({ file, root, original, disk, layout, onDirtyChange }: MergeCodeEditorProps) {
-  const editing = useBufferedEditor({ file, root, disk, onDirtyChange });
-  const { viewRef, textRef, extensionsRef } = editing;
+export function MergeCodeEditor({ file, root, original, disk, layout, collapse, onDirtyChange, onSelectLines }: MergeCodeEditorProps) {
+  const editing = useBufferedEditor({ file, root, disk, onDirtyChange, onSelectLines });
+  const { viewRef, textRef, extensionsRef, selectionRef } = editing;
   const hostRef = useRef<HTMLDivElement>(null);
   const dark = usePrefersDark();
   const editable = disk !== null;
 
-  // Rebuilt when the original moves (a commit) or the layout changes; the unsaved text carries over through textRef.
+  // Rebuilt when the original moves (a commit), the layout changes, or text arrives from disk: CodeMirror folds the
+  // unchanged runs only when a view is built, and a whole-document replace would unfold them. The unsaved text carries
+  // over through textRef.
+  const loads = editing.buffer.replace;
+  const collapseUnchanged = collapse ? COLLAPSE : undefined;
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const readOnly: Extension[] = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
-    const working = (language: Compartment): Extension[] => [...(editable ? extensionsRef.current : readOnly), basicSetup, language.of([]), codeTheme(dark)];
+    const working = (language: Compartment): Extension[] => [...(editable ? extensionsRef.current : [...readOnly, selectionRef.current]), basicSetup, language.of([]), codeTheme(dark)];
     const scrollTop = host.querySelector(".cm-scroller")?.scrollTop ?? 0;
     host.replaceChildren();
     const workingLanguage = new Compartment();
@@ -46,7 +55,7 @@ export function MergeCodeEditor({ file, root, original, disk, layout, onDirtyCha
         a: { doc: original, extensions: [...readOnly, basicSetup, originalLanguage.of([]), codeTheme(dark)] },
         b: { doc: textRef.current, extensions: working(workingLanguage) },
         revertControls: editable ? "a-to-b" : undefined,
-        collapseUnchanged: COLLAPSE,
+        collapseUnchanged,
         gutter: true,
       });
       viewRef.current = merge.b;
@@ -62,7 +71,7 @@ export function MergeCodeEditor({ file, root, original, disk, layout, onDirtyCha
       parent: host,
       state: EditorState.create({
         doc: textRef.current,
-        extensions: [...working(workingLanguage), unifiedMergeView({ original, mergeControls: editable, collapseUnchanged: COLLAPSE })],
+        extensions: [...working(workingLanguage), unifiedMergeView({ original, mergeControls: editable, collapseUnchanged })],
       }),
     });
     viewRef.current = view;
@@ -72,7 +81,8 @@ export function MergeCodeEditor({ file, root, original, disk, layout, onDirtyCha
       view.destroy();
       viewRef.current = null;
     };
-  }, [file, original, layout, dark, editable, extensionsRef, textRef, viewRef]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- collapseUnchanged follows collapse; loads rebuilds after a disk read
+  }, [file, original, layout, collapse, loads, dark, editable, extensionsRef, selectionRef, textRef, viewRef]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

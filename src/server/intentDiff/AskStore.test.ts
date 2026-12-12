@@ -67,15 +67,17 @@ describe("AskStore", () => {
     expect(await store.sessionIds()).toEqual(new Set(["session-a", "session-b"]));
   });
 
-  it("rewrites only the named threads in one write and keeps old threads without a conclusion readable", async () => {
+  it("rewrites only the named threads in one write and keeps each turn's attached code and fix marks", async () => {
     const file = await tempFile();
     const store = new AskStore(file, vi.fn());
     await store.save(thread("a"));
     await store.save(thread("b"));
-    const conclusion = { text: "고쳐요", needsChange: true, draftedAt: 2, confirmedAt: 3, sentAt: null };
-    const updated = await store.update(["b", "gone"], (item) => ({ ...item, conclusion }));
+    const anchor = { kind: "lines" as const, file: "src/b.ts", startLine: 2, endLine: 4 };
+    const fixes = [{ text: "src/b.ts의 load에서 빈 배열을 먼저 돌려준다", done: false }];
+    const updated = await store.update(["b", "gone"], (item) => ({ ...item, turns: item.turns.map((turn) => ({ ...turn, anchors: [anchor], fixes })) }));
     expect(updated.map((item) => item.id)).toEqual(["b"]);
-    expect((await store.get("b"))?.conclusion).toEqual(conclusion);
-    expect((await store.get("a"))?.conclusion).toBeUndefined();
+    const fresh = new AskStore(file, vi.fn());
+    expect((await fresh.get("b"))?.turns[0]).toMatchObject({ anchors: [anchor], fixes });
+    expect((await fresh.get("a"))?.turns[0]?.fixes).toBeUndefined();
   });
 });

@@ -10,8 +10,8 @@ export type IntentDiffState =
   | { status: "ready"; result: IntentDiffResult }
   | { status: "error"; error: string; result: IntentDiffResult | null };
 
-export function useIntentDiff(query: IntentDiffQuery): { state: IntentDiffState; reload: () => void } {
-  const diffQuery = useQuery({ ...intentDiffQueryOptions(query), placeholderData: keepPreviousData });
+export function useIntentDiff(query: IntentDiffQuery, enabled = true): { state: IntentDiffState; reload: () => void } {
+  const diffQuery = useQuery({ ...intentDiffQueryOptions(query), placeholderData: keepPreviousData, enabled });
   const result = diffQuery.data ?? null;
 
   const state: IntentDiffState = diffQuery.isFetching

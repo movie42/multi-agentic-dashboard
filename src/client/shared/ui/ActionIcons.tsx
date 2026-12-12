@@ -44,6 +44,12 @@ export const ACTION_ICONS = {
       <path d="M11.5 2.5V6H15M7 10h6M7 13.5h4" />
     </Icon>
   ),
+  search: (
+    <Icon>
+      <circle cx="8.5" cy="8.5" r="5" />
+      <path d="M12.3 12.3 16.5 16.5" />
+    </Icon>
+  ),
   files: (
     <Icon>
       <path d="M2.5 5a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5H11a1.5 1.5 0 0 1 1.5 1.5V8" />

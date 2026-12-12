@@ -90,7 +90,7 @@ describe("AskRunner", () => {
     expect(warn).toHaveBeenCalledWith("ask", expect.anything(), { line: "not json" });
   });
 
-  it("keeps a conclusion and a follow-up written while the answer was streaming", async () => {
+  it("keeps follow-ups written while the answer was streaming", async () => {
     const { runner, store } = await setup(vi.fn<SpawnAsk>(() => fakeChild([{ type: "result", result: "첫 답" }])));
     const first = await runner.prepareNewThread(input);
     await runner.run(first, () => {});
@@ -98,19 +98,32 @@ describe("AskRunner", () => {
     if (!thread) throw new Error("thread missing");
     const later = runner.prepareFollowUp(thread, "그럼?");
     const other = runner.prepareFollowUp(thread, "또?");
-    const conclusion = { text: "고침", needsChange: true, draftedAt: 100, confirmedAt: 100, sentAt: null };
-    await Promise.all([
-      runner.run(later, () => {}),
-      runner.run(other, () => {}),
-      store.update(["thread-1"], (current) => ({ ...current, conclusion })),
-    ]);
+    await Promise.all([runner.run(later, () => {}), runner.run(other, () => {})]);
     const saved = await store.get("thread-1");
-    expect(saved?.conclusion).toEqual(conclusion);
     expect(saved?.turns.map((turn) => [turn.question, turn.answer])).toEqual([
       ["왜?", "첫 답"],
       ["그럼?", "첫 답"],
       ["또?", "첫 답"],
     ]);
+  });
+
+  it("marks the fixes agreed in the conversation and keeps the mark out of the answer", async () => {
+    const answer = '그렇게 고칠게요. 고쳤어요.\n<agreed-fixes>{"fixes":[{"text":"src/a.ts의 load에서 빈 배열을 먼저 돌려준다","done":true}]}</agreed-fixes>';
+    const { runner, store } = await setup(vi.fn<SpawnAsk>(() => fakeChild([{ type: "result", result: answer }])));
+    const prepared = await runner.prepareNewThread(input);
+    await runner.run(prepared, () => {});
+    expect((await store.get("thread-1"))?.turns[0]).toMatchObject({
+      answer: "그렇게 고칠게요. 고쳤어요.",
+      fixes: [{ text: "src/a.ts의 load에서 빈 배열을 먼저 돌려준다", done: true }],
+    });
+  });
+
+  it("lets the agent edit files, only after the person agrees to a fix", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const { args } = await runner.prepareNewThread(input);
+    expect(args.at(args.indexOf("--tools") + 1)).toBe("Read,Grep,Glob,Edit,Write");
+    expect(args.at(args.indexOf("--permission-mode") + 1)).toBe("acceptEdits");
+    expect(args.at(args.indexOf("--append-system-prompt") + 1)).toContain("<agreed-fixes>");
   });
 
   it("forks the writer session when its transcript is found", async () => {
@@ -120,5 +133,35 @@ describe("AskRunner", () => {
     const prepared = await runner.prepareNewThread({ ...input, writerSessionId: "writer" });
     expect(prepared.thread).toMatchObject({ target: { kind: "writer", sessionId: "writer" }, cwd: "/w/sub" });
     expect(prepared.args).toEqual(expect.arrayContaining(["--resume", "writer", "--fork-session"]));
+  });
+
+  it("sends every piece of code attached to a question and keeps them on the turn", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const first = await runner.prepareNewThread(input);
+    expect(first.thread.turns[0]?.anchors).toEqual([input.anchor]);
+    const other = { anchor: { kind: "lines" as const, file: "src/other.ts", startLine: 7, endLine: 9 }, context: { label: "src/other.ts", planItem: null, intents: [], diff: " const other = 1;" } };
+    const third = { anchor: { kind: "lines" as const, file: "src/third.ts", startLine: 2, endLine: 2 }, context: { label: "src/third.ts", planItem: null, intents: [], diff: " const third = 3;" } };
+    const attached = runner.prepareFollowUp(first.thread, "둘이 어떻게 이어져?", [other, third]);
+    expect(attached.thread.turns.at(-1)).toMatchObject({ question: "둘이 어떻게 이어져?", anchors: [other.anchor, third.anchor] });
+    const prompt = attached.args[attached.args.indexOf("-p") + 1];
+    expect(prompt).toContain("src/other.ts:7-9");
+    expect(prompt).toContain("const other = 1;");
+    expect(prompt).toContain("src/third.ts:2");
+    expect(prompt).toContain("const third = 3;");
+    expect(prompt).toContain("질문: 둘이 어떻게 이어져?");
+    const plain = runner.prepareFollowUp(first.thread, "그럼?");
+    expect(plain.args[plain.args.indexOf("-p") + 1]).toBe("그럼?");
+    expect(plain.thread.turns.at(-1)?.anchors).toEqual([]);
+  });
+
+  it("starts a conversation about several pieces of code at once", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const extra = { anchor: { kind: "lines" as const, file: "src/b.ts", startLine: 4, endLine: 6 }, context: { label: "src/b.ts", planItem: null, intents: [], diff: " const b = 2;" } };
+    const prepared = await runner.prepareNewThread({ ...input, extra: [extra] });
+    expect(prepared.thread.anchor).toEqual(input.anchor);
+    expect(prepared.thread.turns[0]?.anchors).toEqual([input.anchor, extra.anchor]);
+    const prompt = prepared.args[prepared.args.indexOf("-p") + 1];
+    expect(prompt).toContain("src/b.ts:4-6");
+    expect(prompt).toContain("const b = 2;");
   });
 });

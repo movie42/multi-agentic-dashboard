@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fileReadQueryOptions, fileStatQueryOptions } from "@/client/entities/files";
 import { headVersionQueryOptions } from "@/client/entities/git-graph";
 import { useExplorerTabs } from "@/client/features/browse-files";
-import { MergeCodeEditor } from "@/client/features/edit-file";
+import { MergeCodeEditor, type LineSelection } from "@/client/features/edit-file";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { relativeTo } from "@/client/shared/lib/paths";
 
@@ -15,10 +15,11 @@ interface DiffEditorTabProps {
   file: string;
   root: string;
   active: boolean;
+  onSelectLines: (selection: LineSelection | null) => void;
 }
 
 /** HEAD on the left, the working tree on the right, as VS Code's diff editor shows a changed file; the right side is editable. */
-export function DiffEditorTab({ tabId, file, root, active }: DiffEditorTabProps) {
+export function DiffEditorTab({ tabId, file, root, active, onSelectLines }: DiffEditorTabProps) {
   const relative = relativeTo(root, file);
   const head = useQuery({ ...headVersionQueryOptions(root, relative), enabled: active });
   const stat = useQuery({ ...fileStatQueryOptions(file), enabled: active });
@@ -27,6 +28,8 @@ export function DiffEditorTab({ tabId, file, root, active }: DiffEditorTabProps)
   const read = useQuery({ ...fileReadQueryOptions(file, stat.data?.mtimeMs ?? null), placeholderData: keepPreviousData });
   const [storedLayout, writeLayout] = useStoredList("agent-control:explorer-diff-layout");
   const layout = storedLayout[0] === "unified" ? "unified" : "split";
+  const [storedExtent, writeExtent] = useStoredList("agent-control:explorer-diff-extent");
+  const whole = storedExtent[0] === "whole";
   const open = useExplorerTabs((state) => state.open);
   const setDirty = useExplorerTabs((state) => state.setDirty);
   const content = read.data?.content ?? null;
@@ -51,6 +54,19 @@ export function DiffEditorTab({ tabId, file, root, active }: DiffEditorTabProps)
             </button>
           ))}
         </div>
+        <div className="flex rounded-full bg-tint p-0.5 font-semibold">
+          {(["changes", "whole"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={(key === "whole") === whole}
+              onClick={() => writeExtent([key])}
+              className={`rounded-full px-2.5 py-0.5 leading-none ${(key === "whole") === whole ? "bg-fg text-bg" : "text-muted hover:text-fg"}`}
+            >
+              {key === "changes" ? "바뀐 부분만" : "전체 파일"}
+            </button>
+          ))}
+        </div>
         {!deleted && (
           <button type="button" onClick={() => open({ kind: "file", path: file }, { preview: false })} className={`shrink-0 ${LINK}`}>
             파일 열기
@@ -70,7 +86,9 @@ export function DiffEditorTab({ tabId, file, root, active }: DiffEditorTabProps)
           original={head.data}
           disk={deleted || !read.data ? null : { content: working, mtimeMs: read.data.mtimeMs }}
           layout={layout}
+          collapse={!whole}
           onDirtyChange={(dirty) => setDirty(tabId, dirty)}
+          onSelectLines={onSelectLines}
         />
       )}
     </div>

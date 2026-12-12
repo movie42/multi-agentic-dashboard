@@ -32,7 +32,6 @@ import * as health from "./routes/health";
 import * as hooksPermission from "./routes/hooks/permission";
 import * as intentDiff from "./routes/intent-diff";
 import * as intentDiffAsk from "./routes/intent-diff/ask";
-import * as intentDiffAskConclusion from "./routes/intent-diff/ask/conclusion";
 import * as intentDiffHighlight from "./routes/intent-diff/highlight";
 import * as intentDiffSymbol from "./routes/intent-diff/symbol";
 import * as projectCommands from "./routes/project-commands";
@@ -81,7 +80,6 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/git-graph/working", handler: gitGraphWorking.GET },
   { method: "GET", path: "/api/health", handler: health.GET },
   { method: "POST", path: "/api/hooks/permission", handler: hooksPermission.POST },
-  { method: "POST", path: "/api/intent-diff/ask/conclusion", handler: intentDiffAskConclusion.POST },
   { method: "GET", path: "/api/intent-diff/ask", handler: intentDiffAsk.GET },
   { method: "POST", path: "/api/intent-diff/ask", handler: intentDiffAsk.POST },
   { method: "POST", path: "/api/intent-diff/highlight", handler: intentDiffHighlight.POST },

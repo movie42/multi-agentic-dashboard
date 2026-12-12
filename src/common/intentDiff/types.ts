@@ -264,19 +264,22 @@ export type AskTarget =
 
 export interface AskTurn {
   question: string;
+  /** The code attached to this question; empty for a plain follow-up. Missing on turns saved before attachments. */
+  anchors?: AskAnchor[];
   answer: string | null;
   error: string | null;
   askedAt: number;
   answeredAt: number | null;
+  /** Every fix agreed so far, as the agent listed it with this answer; missing when the answer did not touch the list. */
+  fixes?: AskFix[];
 }
 
-export interface AskConclusion {
+/** A change the person and the agent agreed on in the conversation; kept so a new conversation can pick it up. */
+export interface AskFix {
+  /** What to change, with the file and function. */
   text: string;
-  /** The answering session's judgment, which the person may flip. */
-  needsChange: boolean;
-  draftedAt: number;
-  confirmedAt: number | null;
-  sentAt: number | null;
+  /** Already changed in this conversation. */
+  done: boolean;
 }
 
 /** A conversation about some lines, held by its own Claude session so the original stays untouched. */
@@ -292,7 +295,6 @@ export interface AskThread {
   /** Where the session lives; `claude --resume` only finds a session from its own directory. */
   cwd: string;
   turns: AskTurn[];
-  conclusion?: AskConclusion | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -306,11 +308,20 @@ export interface AskContext {
   diff: string;
 }
 
+/** One piece of code sent with a question. */
+export interface AskAttachment {
+  anchor: AskAnchor;
+  context: AskContext;
+}
+
 export interface AskRequest {
   worktreePath: string;
   question: string;
-  /** Continue this thread; the fields below are ignored when set. */
+  /** Continue this thread; attachments then belong to this question only, and the fields after them are ignored. */
   threadId?: string;
+  /** Code sent with the question, from one or more files; the first one names a new thread. */
+  attachments?: AskAttachment[];
+  /** A single piece of code, as the inline question boxes send it; used when attachments is missing. */
   anchor?: AskAnchor;
   context?: AskContext;
   /** The session that last changed the picked lines; null when none is known. */

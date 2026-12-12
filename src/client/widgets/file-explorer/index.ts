@@ -1,1 +1,1 @@
-export { ExplorerWindow, type ChangeRange, type ExplorerView, type GraphActions } from "./ui/ExplorerWindow";
+export { ExplorerWindow, type ChangesActions, type ExplorerView, type GraphActions } from "./ui/ExplorerWindow";

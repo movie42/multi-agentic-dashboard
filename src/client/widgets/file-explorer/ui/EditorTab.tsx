@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { FileContent } from "@/common/files/types";
 import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl } from "@/client/entities/files";
 import { useExplorerTabs } from "@/client/features/browse-files";
-import { CodeEditor } from "@/client/features/edit-file";
+import { CodeEditor, type LineSelection } from "@/client/features/edit-file";
 import { postAction } from "@/client/shared/api/actions";
 import { relativeTo } from "@/client/shared/lib/paths";
 import { toastError } from "@/client/shared/model/toastStore";
@@ -19,9 +19,10 @@ interface EditorTabProps {
   active: boolean;
   /** A line to put the cursor on, from a content search hit. */
   line: number | null;
+  onSelectLines: (selection: LineSelection | null) => void;
 }
 
-export function EditorTab({ tabId, file, root, active, line }: EditorTabProps) {
+export function EditorTab({ tabId, file, root, active, line, onSelectLines }: EditorTabProps) {
   const stat = useQuery({ ...fileStatQueryOptions(file), enabled: active });
   // The previous read stays on screen while a newer mtime loads, so the editor and its unsaved edits are not torn down.
   const read = useQuery({ ...fileReadQueryOptions(file, stat.data?.mtimeMs ?? null), placeholderData: keepPreviousData });
@@ -63,6 +64,7 @@ export function EditorTab({ tabId, file, root, active, line }: EditorTabProps) {
           disk={{ content: content.source, mtimeMs: read.data.mtimeMs }}
           line={line}
           onDirtyChange={(dirty) => setDirty(tabId, dirty)}
+          onSelectLines={onSelectLines}
         />
       ) : (
         <OtherContent file={file} content={content} mtimeMs={read.data.mtimeMs} onOpenInEditor={() => void openInEditor()} />

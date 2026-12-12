@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
-/** `graph` is the worktree's git graph; its path is the worktree. */
-export type ExplorerTabKind = "file" | "diff" | "graph";
+/** `reading` is one part of '변경 읽기' (a plan item, a feature, a bucket); its path is that part's key. */
+export type ExplorerTabKind = "file" | "diff" | "reading";
 
 export interface ExplorerTab {
   /** `<kind>:<path>`, so a file and its diff are two tabs. */
@@ -12,12 +12,14 @@ export interface ExplorerTab {
   preview: boolean;
   /** The editor holds edits not yet saved. */
   dirty: boolean;
+  /** Shown instead of the file name, for a tab that is not a file. */
+  title: string | null;
 }
 
 interface ExplorerTabsState {
   tabs: ExplorerTab[];
   active: string | null;
-  open: (target: { kind: ExplorerTabKind; path: string }, options: { preview: boolean }) => void;
+  open: (target: { kind: ExplorerTabKind; path: string; title?: string }, options: { preview: boolean }) => void;
   setDirty: (id: string, dirty: boolean) => void;
   activate: (id: string) => void;
   close: (id: string) => void;
@@ -40,7 +42,7 @@ function withoutTab(tabs: ExplorerTab[], active: string | null, id: string): Pic
 export const useExplorerTabs = create<ExplorerTabsState>()((set) => ({
   tabs: [],
   active: null,
-  open: ({ kind, path }, { preview }) =>
+  open: ({ kind, path, title }, { preview }) =>
     set((state) => {
       const id = `${kind}:${path}`;
       const existing = state.tabs.find((tab) => tab.id === id);
@@ -48,7 +50,7 @@ export const useExplorerTabs = create<ExplorerTabsState>()((set) => ({
         const tabs = preview ? state.tabs : state.tabs.map((tab) => (tab.id === id ? { ...tab, preview: false } : tab));
         return { tabs, active: id };
       }
-      const tab: ExplorerTab = { id, kind, path, preview, dirty: false };
+      const tab: ExplorerTab = { id, kind, path, preview, dirty: false, title: title ?? null };
       const previewIndex = preview ? state.tabs.findIndex((other) => other.preview && !other.dirty) : -1;
       if (previewIndex === -1) return { tabs: [...state.tabs, tab], active: id };
       return { tabs: state.tabs.map((other, index) => (index === previewIndex ? tab : other)), active: id };

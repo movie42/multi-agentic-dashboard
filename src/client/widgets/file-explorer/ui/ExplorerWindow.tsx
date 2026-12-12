@@ -3,8 +3,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { boardQueryOptions } from "@/client/entities/board";
-import { fileKeys, FileIcon, filesHref, runFileOperation } from "@/client/entities/files";
+import { fileKeys, FileIcon, fileReadQueryOptions, filesHref, runFileOperation } from "@/client/entities/files";
+import { AskPanel, AskPanelContext, type AskPick } from "@/client/features/ask-about-diff";
+import type { LineSelection } from "@/client/features/edit-file";
 import { gitGraphKeys, postStage, workingTreeQueryOptions } from "@/client/entities/git-graph";
+import type { WorkingFile } from "@/common/gitGraph/types";
 import { gitDecorations, hasDirtyTabUnder, QuickOpenDialog, useExplorerTabs, type ExplorerTab } from "@/client/features/browse-files";
 import { useCloseLayer, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { baseName, parentOf, relativeTo } from "@/client/shared/lib/paths";
@@ -17,18 +20,31 @@ import { EditorTab } from "./EditorTab";
 import { FileTree, type TreeEdit } from "./FileTree";
 import { SearchPanel } from "./SearchPanel";
 
-export type ExplorerView = "files" | "changes";
-/** 커밋 안 한 변경 (against HEAD) or 브랜치 전체 (since the branch left its root). */
-export type ChangeRange = "working" | "branch";
+/** What the activity bar shows: a sidebar beside the tabs, or the git graph over the whole window. */
+export type ExplorerView = "files" | "search" | "changes" | "graph";
 
 interface ExplorerWindowProps {
   worktreePath: string;
   initialView: ExplorerView;
-  initialRange: ChangeRange;
-  /** The '변경 읽기' screen for a range; it shows `fileOrder` as its '파일 순서' reading. */
-  renderChanges: (range: ChangeRange, fileOrder: React.ReactNode) => React.ReactNode;
-  /** The worktree's git graph, shown as the window's first tab. */
+  /** Wraps the window in what the changes sidebar and reading tabs share; `wanted` turns true the first time the changes show. */
+  wrapReading: (children: React.ReactNode, wanted: boolean) => React.ReactNode;
+  /** The '변경' sidebar. */
+  renderChangesSide: (actions: ChangesActions) => React.ReactNode;
+  /** One part of '변경 읽기', opened from the sidebar as a tab. */
+  renderReadingItem: (key: string) => React.ReactNode;
+  /** The worktree's git graph, shown when the activity bar picks it. */
   renderGraph: (actions: GraphActions) => React.ReactNode;
+}
+
+export interface ChangesActions {
+  workingFiles: readonly WorkingFile[];
+  /** The plain staged · unstaged · untracked list. */
+  classic: React.ReactNode;
+  /** A file relative to the worktree. */
+  onOpenDiff: (file: string) => void;
+  onOpenItem: (key: string, title: string) => void;
+  /** Paths relative to the worktree. */
+  onStage: (paths: string[], action: "stage" | "unstage") => void;
 }
 
 export interface GraphActions {
@@ -38,24 +54,47 @@ export interface GraphActions {
   onChangeBase: (worktreePath: string) => void;
 }
 
+const ACTIVITIES: { view: ExplorerView; label: string; icon: React.ReactNode }[] = [
+  { view: "files", label: "파일", icon: ACTION_ICONS.files },
+  { view: "search", label: "검색", icon: ACTION_ICONS.search },
+  { view: "changes", label: "변경", icon: ACTION_ICONS.diff },
+  { view: "graph", label: "깃 그래프", icon: ACTION_ICONS.graph },
+];
+
 const SIDE_MIN = 200;
+const PANEL_MIN = 280;
+
+/** What the agent panel asks about: whole lines of a file, as the unified-diff body questions carry. */
+function linesPick(file: string, selection: LineSelection): AskPick {
+  return {
+    anchor: { kind: "lines", file, startLine: selection.startLine, endLine: selection.endLine },
+    context: { label: file, planItem: null, intents: [], diff: selection.text.split("\n").map((line) => ` ${line}`).join("\n") },
+  };
+}
 const MAIN_MIN = 420;
 
-function writeUrl(view: ExplorerView, range: ChangeRange) {
+function writeUrl(view: ExplorerView) {
   const url = new URL(window.location.href);
   url.searchParams.set("view", view);
-  url.searchParams.set("range", range);
   window.history.replaceState(null, "", url);
 }
 
-/** One worktree in a VS Code-like window: files and their changes on the left, tabs on the right. */
-export function ExplorerWindow({ worktreePath, initialView, initialRange, renderChanges, renderGraph }: ExplorerWindowProps) {
+/** One worktree in a VS Code-like window: an activity bar, its sidebar, and tabs on the right. */
+export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderChangesSide, renderReadingItem, renderGraph }: ExplorerWindowProps) {
   const [view, setViewState] = useState(initialView);
-  const [range, setRangeState] = useState(initialRange);
-  const [side, setSide] = useState<"tree" | "search">("tree");
+  const [readingWanted, setReadingWanted] = useState(initialView === "changes");
   const [searchFocus, setSearchFocus] = useState(0);
-  const [changesOnly, setChangesOnly] = useState(initialView === "changes");
+  const [changesOnly, setChangesOnly] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [picks, setPicks] = useState<AskPick[]>([]);
+  /** One attachment per file: a new drag in the same file replaces it, a drag in another file adds one. */
+  const addPick = (next: AskPick) =>
+    setPicks((previous) => {
+      const at = previous.findIndex((item) => item.anchor.file === next.anchor.file);
+      return at >= 0 ? previous.map((item, index) => (index === at ? next : item)) : [...previous, next];
+    });
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [jump, setJump] = useState<{ tabId: string; line: number } | null>(null);
   const { tabs, active, open, activate, close } = useExplorerTabs();
   const queryClient = useQueryClient();
@@ -67,39 +106,58 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
   const git = gitDecorations(worktreePath, workingFiles);
   const changedPaths = [...new Set(workingFiles.map((file) => file.path))];
   const activeTab = tabs.find((tab) => tab.id === active) ?? null;
+  const currentFile = activeTab && activeTab.kind !== "reading" ? relativeTo(worktreePath, activeTab.path) : null;
+  /** A drag in an editor waits in the panel, opened or not; an empty selection keeps the last pick, as a browser agent does. */
+  const selectLines = (file: string) => (selection: LineSelection | null) => {
+    if (selection) addPick(linesPick(relativeTo(worktreePath, file), selection));
+  };
+  const askControl = {
+    pick: (next: AskPick) => {
+      addPick(next);
+      setPanelOpen(true);
+    },
+    focus: (threadId: string) => {
+      setFocusId(threadId);
+      setPanelOpen(true);
+    },
+  };
+  /** A whole file as an attachment; `file` is relative to the worktree. */
+  const loadFilePick = async (file: string): Promise<AskPick> => {
+    const { content } = await queryClient.fetchQuery({ ...fileReadQueryOptions(`${worktreePath}/${file}`, 0), staleTime: 0 });
+    if (content.kind !== "text" && content.kind !== "markdown") throw new Error("글자로 읽을 수 없는 파일은 물을 수 없어요");
+    const lines = content.source.replace(/\n$/, "").split("\n");
+    return linesPick(file, { startLine: 1, endLine: lines.length, text: lines.join("\n") });
+  };
+  const askFile = async (path: string) => {
+    try {
+      askControl.pick(await loadFilePick(relativeTo(worktreePath, path)));
+    } catch (error) {
+      toastError("ask-file", error, { path });
+    }
+  };
 
   useCloseShortcut();
 
   const setView = (next: ExplorerView) => {
     setViewState(next);
-    writeUrl(next, range);
+    if (next === "changes") setReadingWanted(true);
+    writeUrl(next);
   };
-  const setRange = (next: ChangeRange) => {
-    setRangeState(next);
-    writeUrl(view, next);
-  };
-
-  useEffect(() => {
-    const previous = useExplorerTabs.getState().active;
-    open({ kind: "graph", path: worktreePath }, { preview: false });
-    if (previous) activate(previous);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- store actions are stable
-  }, [worktreePath]);
 
   const closeTab = (tab: ExplorerTab) => {
-    if (tab.kind === "graph") return;
     if (tab.dirty && !window.confirm(`${baseName(tab.path)}에 저장하지 않은 변경이 있어요. 닫으면 변경이 사라져요.`)) return;
     close(tab.id);
   };
   useCloseLayer(activeTab !== null, () => activeTab && closeTab(activeTab));
 
+  /** The tabs are hidden behind the git graph, so opening one there moves to the view that shows them. */
   const openFile = (path: string, preview: boolean) => {
     open({ kind: "file", path }, { preview });
-    setView("files");
+    if (view === "graph") setView("files");
   };
   const openDiff = (path: string, preview: boolean) => {
     open({ kind: "diff", path }, { preview });
-    setView("files");
+    if (view === "graph") setView("changes");
   };
 
   useEffect(() => {
@@ -110,8 +168,7 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
         setQuickOpen(true);
       } else if (event.code === "KeyF" && event.shiftKey) {
         event.preventDefault();
-        setViewState("files");
-        setSide("search");
+        setViewState("search");
         setSearchFocus((value) => value + 1);
       }
     };
@@ -181,183 +238,193 @@ export function ExplorerWindow({ worktreePath, initialView, initialRange, render
     void queryClient.invalidateQueries({ queryKey: gitGraphKeys.working(worktreePath) });
   };
 
-  const sideTab = (key: "tree" | "search", label: string) => (
-    <button
-      type="button"
-      aria-pressed={side === key}
-      onClick={() => setSide(key)}
-      className={`border-b-2 px-2 py-1.5 text-[12px] font-semibold ${side === key ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg"}`}
-    >
-      {label}
-    </button>
-  );
+  const sidebar =
+    view === "files" ? (
+      <FileTree
+        root={worktreePath}
+        activeFile={activeTab?.path ?? null}
+        agents={agents}
+        git={git}
+        changedPaths={changedPaths}
+        changesOnly={changesOnly}
+        onChangesOnly={setChangesOnly}
+        onOpen={openFile}
+        onOpenDiff={openDiff}
+        onStage={(path, action) => void stage([relativeTo(worktreePath, path)], action)}
+        onCommitEdit={commitEdit}
+        onRemove={(path, isDir) => void remove(path, isDir)}
+        onAskFile={(path) => void askFile(path)}
+      />
+    ) : view === "search" ? (
+      <SearchPanel
+        root={worktreePath}
+        focusKey={searchFocus}
+        onOpen={(path, line, preview) => {
+          open({ kind: "file", path }, { preview });
+          setJump({ tabId: `file:${path}`, line });
+        }}
+      />
+    ) : (
+      renderChangesSide({
+        workingFiles,
+        classic: <ChangeList root={worktreePath} files={workingFiles} onOpenDiff={(path) => openDiff(path, true)} onStage={(paths, action) => void stage(paths, action)} />,
+        onOpenDiff: (file) => openDiff(`${worktreePath}/${file}`, true),
+        onOpenItem: (key, title) => open({ kind: "reading", path: key, title }, { preview: false }),
+        onStage: (paths, action) => void stage(paths, action),
+      })
+    );
 
-  return (
+  return wrapReading(
+    <AskPanelContext value={askControl}>
     <div className="flex h-dvh flex-col bg-bg text-fg">
       <header className="flex items-center gap-3 border-b border-hair px-3 py-1.5">
-        <div className="flex rounded-full bg-tint p-0.5 text-[12px] font-semibold">
-          {(["files", "changes"] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={view === key}
-              onClick={() => setView(key)}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 leading-none ${view === key ? "bg-fg text-bg" : "text-muted hover:text-fg"}`}
-            >
-              {key === "files" ? "파일" : "변경"}
-              {key === "changes" && git.count > 0 && <span className="rounded-full bg-ask px-1.5 text-[10px] text-st-ink">{git.count}</span>}
-            </button>
-          ))}
-        </div>
         <p className="min-w-0 truncate text-[13px]">
           <span className="font-semibold">{worktree ? `${worktree.repo} · ${worktree.name}` : baseName(worktreePath)}</span>
           {worktree?.branch && worktree.branch !== worktree.name && <span className="ml-2 font-mono text-[12px] text-muted">{worktree.branch}</span>}
         </p>
-        <span className="ml-auto shrink-0 text-[11px] text-muted">⌘P 파일 이름 · ⌘⇧F 내용 검색</span>
+        <button
+          type="button"
+          aria-pressed={panelOpen}
+          onClick={() => setPanelOpen(!panelOpen)}
+          className={`ml-auto shrink-0 rounded-md px-2.5 py-1 text-[12px] font-semibold ${panelOpen ? "bg-fg text-bg" : "text-muted hover:bg-tint hover:text-fg"}`}
+        >
+          에이전트
+        </button>
       </header>
-      {view === "changes" ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 border-b border-hair px-4 py-1.5 text-[12px]">
-            <span className="text-muted">범위</span>
-            <div className="flex rounded-full bg-tint p-0.5 font-semibold">
-              {(["working", "branch"] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={range === key}
-                  onClick={() => setRange(key)}
-                  className={`rounded-full px-2.5 py-0.5 leading-none ${range === key ? "bg-fg text-bg" : "text-muted hover:text-fg"}`}
-                >
-                  {key === "working" ? "커밋 안 한 변경" : "브랜치 전체"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto px-5 pt-6 pb-24 md:px-10">
-            {renderChanges(
-              range,
-              <ChangeList root={worktreePath} files={workingFiles} onOpenDiff={(path) => openDiff(path, false)} onStage={(paths, action) => void stage(paths, action)} />,
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          <aside className="relative flex w-[var(--explorer-side-w,280px)] shrink-0 flex-col border-r border-hair">
-            <div className="flex gap-1 border-b border-hair px-2">
-              {sideTab("tree", "탐색기")}
-              {sideTab("search", "검색")}
-            </div>
-            <div className="min-h-0 flex-1">
-              {side === "tree" ? (
-                <FileTree
-                  root={worktreePath}
-                  activeFile={activeTab?.path ?? null}
-                  agents={agents}
-                  git={git}
-                  changedPaths={changedPaths}
-                  changesOnly={changesOnly}
-                  onChangesOnly={setChangesOnly}
-                  onOpen={openFile}
-                  onOpenDiff={openDiff}
-                  onStage={(path, action) => void stage([relativeTo(worktreePath, path)], action)}
-                  onCommitEdit={commitEdit}
-                  onRemove={(path, isDir) => void remove(path, isDir)}
-                />
-              ) : (
-                <SearchPanel
-                  root={worktreePath}
-                  focusKey={searchFocus}
-                  onOpen={(path, line, preview) => {
-                    open({ kind: "file", path }, { preview });
-                    setJump({ tabId: `file:${path}`, line });
-                  }}
-                />
+      <div className="flex min-h-0 flex-1">
+        <nav aria-label="보기" className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-hair bg-tint py-2">
+          {ACTIVITIES.map((activity) => (
+            <button
+              key={activity.view}
+              type="button"
+              aria-label={activity.label}
+              aria-pressed={view === activity.view}
+              title={activity.label}
+              onClick={() => setView(activity.view)}
+              className={`relative grid size-9 place-items-center rounded-md ${view === activity.view ? "bg-bg text-fg" : "text-muted hover:text-fg"}`}
+            >
+              {activity.icon}
+              {activity.view === "changes" && git.count > 0 && (
+                <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-ask px-1 text-[10px] leading-[14px] font-semibold text-st-ink">{git.count}</span>
               )}
-            </div>
+            </button>
+          ))}
+        </nav>
+        {view === "graph" ? (
+          <main className="min-w-0 flex-1">
+            {renderGraph({
+              onOpenDiff: (file) => openDiff(`${worktreePath}/${file}`, false),
+              onChangeBase: (next) => window.location.assign(filesHref(next)),
+            })}
+          </main>
+        ) : (
+          <>
+            <aside className="relative flex w-[var(--explorer-side-w,280px)] shrink-0 flex-col border-r border-hair">
+              <div className="min-h-0 flex-1">{sidebar}</div>
+              <ResizeHandle
+                cssVar="--explorer-side-w"
+                storageKey="agent-control:explorer-side-width"
+                edge="right"
+                defaultWidth={() => 280}
+                min={SIDE_MIN}
+                max={() => window.innerWidth - MAIN_MIN}
+                label="사이드바 크기 조절"
+                className="absolute inset-y-0 -right-1"
+              />
+            </aside>
+            <main className="flex min-w-0 flex-1 flex-col">
+              <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-hair bg-tint">
+                {tabs.map((tab) => (
+                  <div
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={tab.id === active}
+                    tabIndex={0}
+                    title={tab.path}
+                    onClick={() => activate(tab.id)}
+                    onDoubleClick={() => open({ kind: tab.kind, path: tab.path }, { preview: false })}
+                    onAuxClick={(event: React.MouseEvent<HTMLDivElement>) => event.button === 1 && closeTab(tab)}
+                    className={`group flex max-w-60 shrink-0 cursor-pointer items-center gap-1.5 border-r border-hair px-3 py-1.5 text-[12px] ${
+                      tab.id === active ? "bg-bg text-fg" : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {tab.kind === "reading" ? (
+                      <span className="truncate font-semibold">{tab.title}</span>
+                    ) : (
+                      <>
+                        <FileIcon name={baseName(tab.path)} />
+                        <span className={`truncate ${tab.preview ? "italic" : ""} ${git.files.get(tab.path)?.tone === "deleted" ? "line-through" : ""}`}>
+                          {baseName(tab.path)}
+                          {tab.kind === "diff" && <span className="text-muted"> (변경)</span>}
+                        </span>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`${tab.title ?? baseName(tab.path)} 닫기`}
+                      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+                        event.stopPropagation();
+                        closeTab(tab);
+                      }}
+                      className="grid size-4 shrink-0 place-items-center rounded hover:bg-tint-2"
+                    >
+                      {tab.dirty ? <span aria-label="저장 안 함" className="size-2 rounded-full bg-fg group-hover:hidden" /> : null}
+                      <span className={tab.dirty ? "hidden group-hover:inline" : "invisible group-hover:visible"}>×</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="relative min-h-0 flex-1">
+                {tabs.length === 0 && <p className="p-8 text-[13px] text-muted">왼쪽에서 파일이나 항목을 고르면 여기에 열려요.</p>}
+                {tabs.map((tab) => (
+                  <div key={tab.id} role="tabpanel" aria-hidden={tab.id !== active} className={`absolute inset-0 ${tab.id === active ? "" : "invisible"}`}>
+                    {tab.kind === "reading" ? (
+                      <div className="h-full overflow-auto px-5 pt-6 pb-24 md:px-10">{renderReadingItem(tab.path)}</div>
+                    ) : tab.kind === "file" ? (
+                      <EditorTab
+                        tabId={tab.id}
+                        file={tab.path}
+                        root={worktreePath}
+                        active={tab.id === active}
+                        line={jump?.tabId === tab.id ? jump.line : null}
+                        onSelectLines={selectLines(tab.path)}
+                      />
+                    ) : (
+                      <DiffEditorTab tabId={tab.id} file={tab.path} root={worktreePath} active={tab.id === active} onSelectLines={selectLines(tab.path)} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </main>
+          </>
+        )}
+        {panelOpen && (
+          <aside className="relative flex w-[var(--agent-panel-w,360px)] shrink-0 flex-col border-l border-hair">
             <ResizeHandle
-              cssVar="--explorer-side-w"
-              storageKey="agent-control:explorer-side-width"
-              edge="right"
-              defaultWidth={() => 280}
-              min={SIDE_MIN}
+              cssVar="--agent-panel-w"
+              storageKey="agent-control:agent-panel-width"
+              edge="left"
+              defaultWidth={() => 360}
+              min={PANEL_MIN}
               max={() => window.innerWidth - MAIN_MIN}
-              label="사이드바 크기 조절"
-              className="absolute inset-y-0 -right-1"
+              label="에이전트 패널 크기 조절"
+              className="absolute inset-y-0 -left-1"
+            />
+            <AskPanel
+              picks={picks}
+              onRemovePick={(file) => setPicks((previous) => previous.filter((item) => item.anchor.file !== file))}
+              onClearPicks={() => setPicks([])}
+              focusId={focusId}
+              currentFile={currentFile}
+              loadFile={loadFilePick}
+              onClose={() => setPanelOpen(false)}
             />
           </aside>
-          <main className="flex min-w-0 flex-1 flex-col">
-            <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-hair bg-tint">
-              {tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={tab.id === active}
-                  tabIndex={0}
-                  title={tab.path}
-                  onClick={() => activate(tab.id)}
-                  onDoubleClick={() => open({ kind: tab.kind, path: tab.path }, { preview: false })}
-                  onAuxClick={(event: React.MouseEvent<HTMLDivElement>) => event.button === 1 && closeTab(tab)}
-                  className={`group flex max-w-60 shrink-0 cursor-pointer items-center gap-1.5 border-r border-hair px-3 py-1.5 text-[12px] ${
-                    tab.id === active ? "bg-bg text-fg" : "text-muted hover:text-fg"
-                  }`}
-                >
-                  {tab.kind === "graph" ? (
-                    <>
-                      <span className="[&_svg]:size-3.5">{ACTION_ICONS.graph}</span>
-                      <span className="font-semibold">깃 그래프</span>
-                    </>
-                  ) : (
-                    <>
-                  <FileIcon name={baseName(tab.path)} />
-                  <span className={`truncate ${tab.preview ? "italic" : ""} ${git.files.get(tab.path)?.tone === "deleted" ? "line-through" : ""}`}>
-                    {baseName(tab.path)}
-                    {tab.kind === "diff" && <span className="text-muted"> (변경)</span>}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`${baseName(tab.path)} 닫기`}
-                    onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-                      event.stopPropagation();
-                      closeTab(tab);
-                    }}
-                    className="grid size-4 shrink-0 place-items-center rounded hover:bg-tint-2"
-                  >
-                    {tab.dirty ? (
-                      <span aria-label="저장 안 함" className="size-2 rounded-full bg-fg group-hover:hidden" />
-                    ) : null}
-                    <span className={tab.dirty ? "hidden group-hover:inline" : "invisible group-hover:visible"}>×</span>
-                  </button>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="relative min-h-0 flex-1">
-              {tabs.map((tab) => (
-                <div key={tab.id} className={`absolute inset-0 ${tab.id === active ? "" : "invisible"}`}>
-                  {tab.kind === "graph" ? (
-                    renderGraph({
-                      onOpenDiff: (file) => openDiff(`${worktreePath}/${file}`, false),
-                      onChangeBase: (next) => window.location.assign(filesHref(next)),
-                    })
-                  ) : tab.kind === "file" ? (
-                    <EditorTab
-                      tabId={tab.id}
-                      file={tab.path}
-                      root={worktreePath}
-                      active={tab.id === active}
-                      line={jump?.tabId === tab.id ? jump.line : null}
-                    />
-                  ) : (
-                    <DiffEditorTab tabId={tab.id} file={tab.path} root={worktreePath} active={tab.id === active} />
-                  )}
-                </div>
-              ))}
-            </div>
-          </main>
-        </div>
-      )}
+        )}
+      </div>
       {quickOpen && <QuickOpenDialog root={worktreePath} onChoose={openFile} onClose={() => setQuickOpen(false)} />}
     </div>
+    </AskPanelContext>,
+    readingWanted,
   );
 }
