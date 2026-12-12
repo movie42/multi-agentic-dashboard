@@ -88,6 +88,8 @@ const ARTIFACT_LABEL: Record<Artifact["kind"], string> = {
   file: "FILE",
   artifact: "ARTIFACT",
   pr: "PR",
+  figma: "FIGMA",
+  notion: "NOTION",
 };
 
 type PrTone = "open" | "merged" | "muted";

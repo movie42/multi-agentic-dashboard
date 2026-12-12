@@ -71,6 +71,18 @@ export const CARD_TOOLS: ToolDefinition[] = [
     description: "Write one line on a card's activity: a summary of a related post, a change outside, a decision. Link the original when there is one.",
     inputSchema: { type: "object", properties: { card_id: CARD_ID, text: str("One Korean line"), url: str("Link to the original (optional)") }, required: ["card_id", "text"] },
   },
+  {
+    name: "set_brief",
+    description:
+      "Set the few lines on top of the person's 할 일 document: what waits on them, what the sias are doing, what finished today. Change only what moved since your last brief; the date changing is not a reason to rewrite it. An empty text clears it.",
+    inputSchema: { type: "object", properties: { text: str("Two or three short Korean lines, or empty to clear") }, required: ["text"] },
+  },
+  {
+    name: "attach_session",
+    description:
+      "Attach a session to the card it worked on when the board's own rules missed it (a session in the main worktree, a branch without the Jira key). Read the session's first request before deciding; the person can detach a wrong one.",
+    inputSchema: { type: "object", properties: { card_id: CARD_ID, session_id: str("Claude session id") }, required: ["card_id", "session_id"] },
+  },
 ];
 
 const CARD_TOOL_NAMES: ReadonlySet<string> = new Set(CARD_TOOLS.map((tool) => tool.name));
@@ -167,6 +179,15 @@ export async function callCardTool(name: string, args: Record<string, unknown>, 
         if (!text) return fail("text is required.");
         await apply({ type: "card-activity", cardId, text, ...(url ? { url } : {}) });
         return ok("Noted.");
+      }
+      case "set_brief": {
+        const text = arg(args, "text");
+        await apply({ type: "brief-set", text: text || null });
+        return ok(text ? "Set." : "Cleared.");
+      }
+      case "attach_session": {
+        await apply({ type: "session-attach", cardId, sessionId: arg(args, "session_id") });
+        return ok("Attached.");
       }
       default:
         return fail(`Unknown tool ${name}.`);

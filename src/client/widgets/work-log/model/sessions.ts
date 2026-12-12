@@ -1,14 +1,14 @@
 import type { AgentCard } from "@/common/board/types";
 import type { SessionSummary } from "@/common/sessions/types";
 
-export interface TodoSessionView {
+export interface SessionView {
   id: string;
   title: string;
   agent: AgentCard | null;
   summary: SessionSummary | null;
 }
 
-export type SessionLookup = (sessionId: string) => TodoSessionView;
+export type SessionLookup = (sessionId: string) => SessionView;
 
 export function sessionLookup(agents: readonly AgentCard[], summaries: readonly SessionSummary[]): SessionLookup {
   const agentBySession = new Map(agents.flatMap((agent) => (agent.session ? [[agent.session.id, agent] as const] : [])));

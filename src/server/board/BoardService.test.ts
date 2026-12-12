@@ -23,7 +23,7 @@ function setup(overrides: Partial<BoardServiceOptions> = {}) {
   } satisfies Pick<GitInfo, "getPullRequest" | "detectMode">;
   const sessions = {
     transcriptOf: vi.fn(async (_cwd: string, id: string) =>
-      id === "s1" ? { file: "/s/s1.jsonl", size: 1, firstPrompt: "do it", lastAssistant: "Done", linkMessages: ["See /w/report.md and /w/missing.md", "Earlier: /w/report.md"] } : null,
+      id === "s1" ? { file: "/s/s1.jsonl", size: 1, firstPrompt: "do it", lastAssistant: "Done", linkMessages: ["See /w/report.md and /w/missing.md", "Earlier: /w/report.md", "[화면](https://www.figma.com/design/AbC123/Shop) [기획](https://www.notion.so/team/Plan-0123456789abcdef0123456789abcdef)"] } : null,
     ),
     sessionRefOf: vi.fn(async () => ({ id: "s1", title: "Title", titleSource: "ai" as const, bookmark: null })),
     readBookmarks: vi.fn(async () => new Map()),
@@ -119,7 +119,11 @@ describe("BoardService.load", () => {
     ]);
     expect(snapshot.agents[0]).toMatchObject({ prompt: "do it", title: null, session: { id: "s1", title: "Title" } });
     expect(snapshot.agents.find((agent) => agent.id === "sh")?.title).toBe("dev server");
-    expect(snapshot.agents[0]?.artifacts.map((artifact) => artifact.target)).toEqual(["/w/report.md"]);
+    expect(snapshot.agents[0]?.artifacts.map((artifact) => [artifact.kind, artifact.target])).toEqual([
+      ["markdown", "/w/report.md"],
+      ["figma", "https://www.figma.com/design/AbC123/Shop"],
+      ["notion", "https://www.notion.so/team/Plan-0123456789abcdef0123456789abcdef"],
+    ]);
     expect(snapshot.agents[1]).toMatchObject({ session: null, lastMessage: null });
   });
 

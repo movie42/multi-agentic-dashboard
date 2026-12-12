@@ -80,7 +80,7 @@ function renderPage(
   chats: Record<string, ActivityStep[]> = {},
   searches: Record<string, ThreadSearchHit[]> = {},
   asks: AskThread[] = [],
-  extra: { bots?: BotDefinition[]; sessions?: Record<string, AgentCard> } = {},
+  extra: { bots?: BotDefinition[]; sessions?: Record<string, AgentCard>; members?: Record<string, AgentCard[]>; onJumpToAgent?: (agent: AgentCard) => void } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   client.setQueryData(botKeys.asks("sia"), asks);
@@ -98,6 +98,8 @@ function renderPage(
     <QueryClientProvider client={client}>
       <BotPage
         sessionOf={(botId) => extra.sessions?.[botId] ?? (botId === "sia" ? session : null)}
+        membersOf={(botId) => extra.members?.[botId] ?? []}
+        onJumpToAgent={extra.onJumpToAgent ?? (() => undefined)}
         worktrees={[]}
         now={at(18)}
         renderSteps={(steps) => <LensSteps steps={steps} />}
@@ -127,6 +129,28 @@ describe("BotPage with several sias", () => {
     await userEvent.click(within(screen.getByRole("group", { name: "시아 목록" })).getByRole("button", { name: "컴포즈" }));
     expect(screen.getByRole("heading", { name: "컴포즈" })).toBeTruthy();
     expect(screen.getByText("chat of compose-session")).toBeTruthy();
+  });
+
+  it("shows each sia's state, what she is on and her handed-out count in the list beside the chat", () => {
+    const asking = agentCard({ id: "w", state: "waiting", title: "결제 화면" });
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [siaTemplate(1), compose], members: { sia: [asking] } });
+    const list = screen.getByRole("group", { name: "시아 목록" });
+    const row = within(list).getByRole("button", { name: "sia" });
+    expect(row.textContent).toContain("결제 화면");
+    expect(row.textContent).toContain("내 차례 1");
+    expect(within(list).getByRole("button", { name: "컴포즈" }).textContent).toContain("잠듦");
+  });
+
+  it("lists the sessions a sia opened on 맡긴 일, waiting ones first, and opens one", async () => {
+    const jump = vi.fn();
+    const busy = agentCard({ id: "w1", state: "working", title: "토큰 버그" });
+    const asking = agentCard({ id: "w2", state: "waiting", title: "결제 화면" });
+    renderPage(liveSia("now"), [], {}, {}, [], { members: { sia: [busy, asking] }, onJumpToAgent: jump });
+    await userEvent.click(screen.getByRole("tab", { name: "맡긴 일 2" }));
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(["내 차례 1", "일하는 중 1"]);
+    await userEvent.click(screen.getByRole("button", { name: /결제 화면/ }));
+    expect(jump).toHaveBeenCalledWith(asking);
   });
 
   it("makes a new sia from a preset, which fills in her area", async () => {

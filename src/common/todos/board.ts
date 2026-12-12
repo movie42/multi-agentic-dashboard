@@ -32,6 +32,7 @@ export function defaultBoard(): TodoBoard {
     cards: [],
     sync: { jiraImportedAt: null, dismissedSources: [], jiraStatusSeen: {} },
     settings: { weekStartsOn: DEFAULT_WEEK_STARTS_ON },
+    brief: null,
   };
 }
 

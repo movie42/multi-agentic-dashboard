@@ -140,6 +140,12 @@ export interface TodoSettings {
   weekStartsOn: number;
 }
 
+/** What sia says about the whole 할 일 document, a few lines on top of it. */
+export interface TodoBrief {
+  text: string;
+  at: number;
+}
+
 export interface TodoBoard {
   version: 1;
   statuses: TodoStatus[];
@@ -147,6 +153,7 @@ export interface TodoBoard {
   cards: TodoCard[];
   sync: TodoSync;
   settings: TodoSettings;
+  brief: TodoBrief | null;
 }
 
 /** Anyone but me follows the status transitions and never reaches the last status. */

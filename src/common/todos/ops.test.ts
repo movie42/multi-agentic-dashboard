@@ -44,6 +44,12 @@ describe("todoOpSchema", () => {
 });
 
 describe("applyTodoOp", () => {
+  it("keeps the brief sia writes, with when she wrote it, and clears it", () => {
+    const written = run(defaultBoard(), { type: "brief-set", text: "내 차례 2개예요.\n진행 중 3개는 알아서 할게요." });
+    expect(written.brief).toEqual({ text: "내 차례 2개예요.\n진행 중 3개는 알아서 할게요.", at: 10 });
+    expect(run(written, { type: "brief-set", text: null }).brief).toBeNull();
+  });
+
   it("recolours a status and gives a new status blue", () => {
     const board = run(defaultBoard(), { type: "status-update", statusId: "st-todo", color: "yellow" }, { type: "status-create", name: "막힘" });
     expect(board.statuses.find((status) => status.id === "st-todo")?.color).toBe("yellow");
