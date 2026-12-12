@@ -1354,7 +1354,7 @@
             {
               "id": "P6-1",
               "title": "pstack 스킬 설치",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1371,6 +1371,14 @@
                 [
                   "재사용",
                   "스킬 설치 스크립트 <code>install-skills.mjs</code>"
+                ],
+                [
+                  "결정",
+                  "pstack은 <code>vendor/pstack</code>에 MIT 라이선스와 함께 넣었어요. 설치 스크립트가 <code>skills/</code>와 이 폴더를 함께 복사해요."
+                ],
+                [
+                  "테스트",
+                  "<code>test/installSkills.test.ts</code>"
                 ]
               ]
             },
@@ -1492,6 +1500,24 @@
                 "cmd": "npx vitest run src/client/views/settings/ui/RolesTab.test.tsx",
                 "files": [
                   "src/client/views/settings/ui/RolesTab.test.tsx"
+                ]
+              }
+            },
+            "P6": {
+              "red": {
+                "at": "2026-12-12 17:06:46",
+                "ts": 1797062806.058939,
+                "cmd": "npx vitest run --project node test/installSkills.test.ts",
+                "files": [
+                  "test/installSkills.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:06:56",
+                "ts": 1797062816.737174,
+                "cmd": "npx vitest run --project node test/installSkills.test.ts",
+                "files": [
+                  "test/installSkills.test.ts"
                 ]
               }
             }
