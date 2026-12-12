@@ -1309,7 +1309,7 @@
             {
               "id": "P5-1",
               "title": "역할 탭 화면",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1332,7 +1332,7 @@
             {
               "id": "P5-V",
               "title": "검증: bun run test -- settings 통과",
-              "done": false,
+              "done": true,
               "rows": []
             }
           ]
@@ -1474,6 +1474,24 @@
                   "src/client/widgets/project-graph/ui/AgentInspector.test.tsx",
                   "src/client/widgets/project-graph/ui/SketchLayer.test.tsx",
                   "src/client/widgets/project-graph/model/canvasGraph.test.ts"
+                ]
+              }
+            },
+            "P5": {
+              "red": {
+                "at": "2026-12-12 17:05:38",
+                "ts": 1797062738.972217,
+                "cmd": "npx vitest run src/client/views/settings/ui/RolesTab.test.tsx",
+                "files": [
+                  "src/client/views/settings/ui/RolesTab.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:06:07",
+                "ts": 1797062767.087111,
+                "cmd": "npx vitest run src/client/views/settings/ui/RolesTab.test.tsx",
+                "files": [
+                  "src/client/views/settings/ui/RolesTab.test.tsx"
                 ]
               }
             }
