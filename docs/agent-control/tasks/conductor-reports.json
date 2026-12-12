@@ -21,6 +21,7 @@
       ],
       "blocks": [
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P1",
           "title": "P1 · 데몬: 일꾼 권한 확인 없이 열기, 권한 위임 걷어내기",
@@ -112,6 +113,7 @@
           ]
         },
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P2",
           "title": "P2 · 앱 서버: 지휘자 실행과 액션",
@@ -135,6 +137,7 @@
           ]
         },
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P3",
           "title": "P3 · 화면",
@@ -227,8 +230,8 @@
       ],
       "blocks": [
         {
+          "slot": "pr",
           "type": "checklist",
-          "title": "PR 전",
           "items": [
             {
               "id": "D1",
@@ -288,11 +291,6 @@
               "done": false
             }
           ]
-        },
-        {
-          "type": "text",
-          "title": "서버 · 기획에 요청할 것",
-          "html": "없어요"
         }
       ]
     }

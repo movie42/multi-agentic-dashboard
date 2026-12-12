@@ -30,8 +30,7 @@
                 "why": "",
                 "note": "",
                 "followUp": "내가 원하는건 클로드 코드 음성 챗을 그냥 넣어달라는건데",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -315,7 +314,29 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P2": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P3": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P4": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P5": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            }
+          }
+        }
+      }
     },
     "done": {
       "status": "done",
@@ -389,7 +410,15 @@
           "title": "서버 · 기획에 요청할 것",
           "html": "없어요"
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "옵시디언 기록 설정이 생기기 전에 끝난 작업이라 볼트 기록이 없음"
+          }
+        }
+      }
     }
   },
   "intent": [

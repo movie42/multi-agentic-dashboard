@@ -15,6 +15,7 @@
       ],
       "blocks": [
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P1",
           "title": "Phase 1 · 토큰 세기와 누적 장부",
@@ -112,6 +113,7 @@
           ]
         },
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P2",
           "title": "Phase 2 · 총 사용 토큰 수",
@@ -182,8 +184,8 @@
       ],
       "blocks": [
         {
+          "slot": "pr",
           "type": "checklist",
-          "title": "PR 전",
           "items": [
             {
               "id": "D1",
@@ -239,11 +241,6 @@
               "done": false
             }
           ]
-        },
-        {
-          "type": "text",
-          "title": "서버 · 기획에 요청할 것",
-          "html": "없어요"
         }
       ],
       "ext": {
