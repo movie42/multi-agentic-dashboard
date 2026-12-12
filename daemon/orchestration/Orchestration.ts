@@ -415,7 +415,8 @@ export class Orchestration {
   }
 
   /** Stop: the session finished a turn. Fire its report / next lines, then hand it anything queued. */
-  onStop(id: string, answer: string | null): void {
+  /** Ends a turn: fires the lines leaving the session and returns the branch it picked, or null. */
+  onStop(id: string, answer: string | null): string | null {
     if (answer?.trim()) this.#answers.set(id, answer);
     const picked = this.#choices.get(id);
     this.#inflight.delete(id);
@@ -429,6 +430,7 @@ export class Orchestration {
     }
     if (picked !== undefined) this.#choices.delete(id);
     this.flush(id);
+    return picked ?? null;
   }
 
   /** Puts text into a session now if it is free, otherwise queues it until its next Stop. */

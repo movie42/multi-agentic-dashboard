@@ -13,7 +13,6 @@ const worktree = { path: "/repo", projectPath: "/repo", repo: "repo", branch: "m
 
 function setup(failOn: string | null = null) {
   const launched: RunnerLaunchRequest[] = [];
-  const links: Array<{ from: string; to: string; label: string | null }> = [];
   let next = 0;
   const agents = new CanvasAgents({
     roles: async () => [...DEFAULT_ROLES],
@@ -24,27 +23,26 @@ function setup(failOn: string | null = null) {
         launched.push(request);
         return { id: `s${(next += 1)}` } as RunnerSession;
       },
-      connect: async (from, to, _kind, _prompt, label) => void links.push({ from, to, label }),
+      handoff: async () => {},
     },
   });
-  return { agents, launched, links };
+  return { agents, launched };
 }
 
 describe("CanvasAgents", () => {
-  it("starts an agent and the agents after it, then joins them along the arrows", async () => {
-    const { agents, launched, links } = setup();
+  it("starts only the chosen agent; the agents after it start when their turn comes", async () => {
+    const { agents, launched } = setup();
     const items = [agent("a"), agent("j", { shape: "diamond" }), agent("p"), arrow("1", "a", "j"), arrow("2", "j", "p", "통과")];
     const { started } = await agents.start(items, "a");
-    expect(started).toEqual({ a: "s1", j: "s2", p: "s3" });
+    expect(started).toEqual({ a: "s1" });
+    expect(launched).toHaveLength(1);
     expect(launched[0]).toMatchObject({ cwd: "/repo", prompt: "a 일", model: "opus" });
-    expect(launched[1]?.prompt).toBeUndefined();
-    expect(links).toEqual([{ from: "s1", to: "s2", label: null }, { from: "s2", to: "s3", label: "통과" }]);
   });
 
-  it("joins a new agent to one already running", async () => {
-    const { agents, links } = setup();
+  it("starts an agent the arrows lead to with its own request when a person starts it", async () => {
+    const { agents, launched } = setup();
     await agents.start([agent("a", { sessionId: "old" }), agent("b"), arrow("1", "a", "b")], "b");
-    expect(links).toEqual([{ from: "old", to: "s1", label: null }]);
+    expect(launched[0]?.prompt).toBe("b 일");
   });
 
   it("starts the 둥근 끝 shape as a conductor over its worktree", async () => {
@@ -58,22 +56,8 @@ describe("CanvasAgents", () => {
     await expect(agents.start([agent("a", { cwd: null })], "a")).rejects.toThrow("작업 폴더");
   });
 
-  it("keeps a label only on lines leaving a judge, so a work agent's labelled arrow still fires", async () => {
-    const { agents, links } = setup();
-    await agents.start([agent("a"), agent("b"), arrow("1", "a", "b", "통과")], "a");
-    expect(links).toEqual([{ from: "s1", to: "s2", label: null }]);
-  });
-
-  it("returns the sessions that started and joins them when a later launch fails", async () => {
-    const { agents, links } = setup("c 일");
-    const result = await agents.start([agent("a"), agent("b"), agent("c"), arrow("1", "a", "b"), arrow("2", "b", "c")], "a");
-    expect(result).toEqual({ started: { a: "s1", b: "s2" }, error: "러너가 거절했어요" });
-    expect(links).toEqual([{ from: "s1", to: "s2", label: null }]);
-  });
-
-  it("launches nothing when one agent of the chain cannot start at all", async () => {
-    const { agents, launched } = setup();
-    await expect(agents.start([agent("a"), agent("b", { cwd: null }), arrow("1", "a", "b")], "a")).rejects.toThrow("작업 폴더");
-    expect(launched).toEqual([]);
+  it("returns why the launch failed", async () => {
+    const { agents } = setup("a 일");
+    expect(await agents.start([agent("a")], "a")).toEqual({ started: {}, error: "러너가 거절했어요" });
   });
 });

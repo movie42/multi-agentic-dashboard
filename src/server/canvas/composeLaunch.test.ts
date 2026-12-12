@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ROLES } from "@/common/roles/roles";
 import type { SketchAgent, SketchItem } from "@/common/sketch/types";
-import { agentsToStart, composeLaunch } from "./composeLaunch";
+import { composeLaunch } from "./composeLaunch";
 
 const agent = (id: string, overrides: Partial<SketchAgent> = {}): SketchAgent => ({
   kind: "agent", id, x: 0, y: 0, w: 100, h: 100, color: "ink", shape: "rect", role: null, persona: null, prompt: `${id} 일`, model: null, effort: null, sessionId: null, cwd: "/repo", ...overrides,
@@ -39,12 +39,5 @@ describe("composeLaunch", () => {
   it("runs the 둥근 끝 shape as a conductor", () => {
     const lead = agent("c", { shape: "terminal" });
     expect(composeLaunch(lead, [lead], DEFAULT_ROLES).mode).toBe("conductor");
-  });
-});
-
-describe("agentsToStart", () => {
-  it("starts the agent and every unstarted agent downstream of it, once each", () => {
-    const items = [agent("a"), agent("b"), agent("c", { sessionId: "s-c" }), agent("d"), agent("x"), arrow("1", "a", "b"), arrow("2", "b", "c"), arrow("3", "c", "d"), arrow("4", "d", "b"), arrow("5", "n", "x")];
-    expect(agentsToStart("a", items)).toEqual(["a", "b", "d"]);
   });
 });

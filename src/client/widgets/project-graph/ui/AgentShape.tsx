@@ -23,6 +23,8 @@ export interface CanvasAgentContext {
   onOpen: (sessionId: string) => void;
   /** Send a memo's words to a running session as a message. */
   onResend: (sessionId: string, text: string) => void;
+  /** Puts the agent's last answer into a session box once: a person hands the work over. */
+  onHandoff: (fromSessionId: string, toSessionId: string) => void;
 }
 
 const STATE: Record<DisplayState, { label: string; dot: string }> = {
@@ -105,8 +107,10 @@ interface AgentShapeProps {
   agents: CanvasAgentContext;
   /** Open for typing the task, right after it was placed or on a double-click. */
   editing: boolean;
-  /** The typed task, kept when typing stops without starting. */
+  /** The typed task, kept when typing stops or the agent starts; typing ends either way. */
   onPrompt: (prompt: string) => void;
+  /** The canvas color classes for the outline and its fill. */
+  tint: { stroke: string; fill: string };
 }
 
 function Running({ node }: { node: GraphNode }) {
@@ -126,7 +130,7 @@ function Running({ node }: { node: GraphNode }) {
 }
 
 /** An agent on the canvas, drawn as its shape: empty with a task box until started, then the session inside. */
-export function AgentShape({ item, agents, editing, onPrompt }: AgentShapeProps) {
+export function AgentShape({ item, agents, editing, onPrompt, tint }: AgentShapeProps) {
   const [typed, setTyped] = useState(item.prompt);
   const { role, model } = resolveAgent(agents.roles, item);
   const node = item.sessionId ? agents.sessionOf(item.sessionId) : undefined;
@@ -134,12 +138,20 @@ export function AgentShape({ item, agents, editing, onPrompt }: AgentShapeProps)
   const inset = INSET[item.shape];
   const inner = { x: item.x + item.w * inset.x, y: item.y + item.h * inset.y, w: item.w * (1 - inset.x * 2), h: item.h * (1 - inset.y * 2) };
   const start = () => {
-    if (typed.trim()) agents.onStart(item.id, typed.trim());
+    const task = typed.trim();
+    if (!task) return;
+    // The task box goes away once the agent starts, so typing ends here, not on a blur that never comes.
+    onPrompt(typed);
+    agents.onStart(item.id, task);
   };
+  const ink = item.color === "ink";
+  const outline = item.sessionId
+    ? `${ink ? "fill-bg" : tint.fill} ${tint.stroke}`
+    : `${ink ? "fill-bg stroke-faint" : `${tint.fill} ${tint.stroke}`} [stroke-dasharray:6_4]`;
   return (
     <>
       <g data-shape={item.shape}>
-        <Outline shape={item.shape} box={item} className={`fill-bg stroke-[2] ${item.sessionId ? "stroke-fg" : "stroke-faint [stroke-dasharray:6_4]"}`} />
+        <Outline shape={item.shape} box={item} className={`stroke-[2] ${outline}`} />
       </g>
       <foreignObject x={inner.x} y={inner.y} width={inner.w} height={inner.h} className="overflow-visible">
         <div className="flex h-full w-full flex-col gap-1 overflow-hidden">

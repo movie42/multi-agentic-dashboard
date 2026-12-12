@@ -59,6 +59,11 @@ export class RunnerClient {
     await this.call("/links", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ from, to, kind, prompt, ...(label ? { label } : {}) }) });
   }
 
+  /** Puts `from`'s last answer into `to` once. */
+  async handoff(from: string, to: string): Promise<void> {
+    await this.call(`/sessions/${encodeURIComponent(to)}/handoff`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ from }) });
+  }
+
   async unlink(linkId: string): Promise<void> {
     await this.call(`/links/${encodeURIComponent(linkId)}`, { method: "DELETE" });
   }

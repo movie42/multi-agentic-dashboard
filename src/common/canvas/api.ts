@@ -7,6 +7,9 @@ export const canvasStartSchema = z.object({ items: sketchItemsSchema, itemId: z.
 /** Each started canvas agent's session id, by item id. */
 export type CanvasStartResponse = { ok: true; started: Record<string, string>; error?: string } | { ok: false; error: string };
 
+export const canvasHandoffSchema = z.object({ from: z.string().min(1).max(100), to: z.string().min(1).max(100) });
+export type CanvasHandoffResponse = { ok: true } | { ok: false; error: string };
+
 export const rolesPutSchema = z.object({ roles: rolesSchema });
 export type RolesResponse = { ok: true; roles: AgentRole[] } | { ok: false; error: string };
 

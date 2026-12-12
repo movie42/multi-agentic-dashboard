@@ -3,18 +3,35 @@ import type { SketchArrow, SketchItem, SketchPoint, SketchRect } from "./types";
 
 const center = (rect: SketchRect): SketchPoint => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
 
-/** Where the line from the box's center toward `toward` leaves the box. */
-function edgePoint(rect: SketchRect, toward: SketchPoint): SketchPoint {
+/** The line a shape is drawn with, which an attached arrow end sits on. */
+export type SketchOutline = "box" | "diamond" | "ellipse";
+
+/** A box an arrow end can attach to, with the outline drawn inside it. */
+export type AttachRect = SketchRect & { outline?: SketchOutline };
+
+const ROUND_SHAPES: ReadonlySet<string> = new Set(["circle", "star", "hexagon"]);
+
+export function outlineOf(item: SketchItem): SketchOutline {
+  if (item.kind === "ellipse") return "ellipse";
+  if (item.kind !== "agent") return "box";
+  if (item.shape === "diamond") return "diamond";
+  return ROUND_SHAPES.has(item.shape) ? "ellipse" : "box";
+}
+
+/** Where the line from the shape's center toward `toward` crosses the shape's outline. */
+function edgePoint(rect: AttachRect, toward: SketchPoint): SketchPoint {
   const from = center(rect);
   const dx = toward.x - from.x;
   const dy = toward.y - from.y;
   if (dx === 0 && dy === 0) return from;
-  const scale = Math.min(dx === 0 ? Infinity : rect.w / 2 / Math.abs(dx), dy === 0 ? Infinity : rect.h / 2 / Math.abs(dy));
+  const rx = Math.abs(dx) / (rect.w / 2);
+  const ry = Math.abs(dy) / (rect.h / 2);
+  const scale = rect.outline === "diamond" ? 1 / (rx + ry) : rect.outline === "ellipse" ? 1 / Math.hypot(rx, ry) : 1 / Math.max(rx, ry);
   return { x: from.x + dx * scale, y: from.y + dy * scale };
 }
 
-/** An arrow's drawn ends: an attached end sits on its box's edge, facing the other end. */
-export function arrowEnds(arrow: SketchArrow, rectOf: (id: string) => SketchRect | undefined) {
+/** An arrow's drawn ends: an attached end sits on its shape's outline, facing the other end. */
+export function arrowEnds(arrow: SketchArrow, rectOf: (id: string) => AttachRect | undefined) {
   const fromRect = arrow.from === undefined ? undefined : rectOf(arrow.from);
   const toRect = arrow.to === undefined ? undefined : rectOf(arrow.to);
   const start = fromRect ? center(fromRect) : { x: arrow.x1, y: arrow.y1 };

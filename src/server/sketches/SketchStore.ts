@@ -9,11 +9,18 @@ type SketchFile = { boards: Record<string, SketchItem[]> };
 /** Every canvas's memos and drawings in one file on this machine, so the Dock app and browsers share them. */
 /**
  * A board saved from the client wins, except over an answer the daemon wrote after that board was read:
- * a note whose stored answer is newer than the saved one keeps the stored text.
+ * a note whose stored answer is newer than the saved one keeps the stored text, and an agent the
+ * daemon started keeps its session.
  */
 function keepAnswers(stored: SketchItem[], incoming: SketchItem[]): SketchItem[] {
   const answers = new Map(stored.flatMap((item) => (item.kind === "note" && item.answeredAt !== undefined ? [[item.id, item] as const] : [])));
+  const sessions = new Map(stored.flatMap((item) => (item.kind === "agent" && item.sessionId !== null ? [[item.id, item.sessionId] as const] : [])));
   return incoming.map((item) => {
+    if (item.kind === "agent") {
+      // The daemon starts an agent when its turn comes; a board saved before that has no session yet.
+      const started = sessions.get(item.id);
+      return item.sessionId === null && started !== undefined ? { ...item, sessionId: started } : item;
+    }
     const answer = item.kind === "note" ? answers.get(item.id) : undefined;
     return item.kind === "note" && answer?.answeredAt !== undefined && answer.answeredAt > (item.answeredAt ?? 0) ? { ...item, text: answer.text, answeredAt: answer.answeredAt } : item;
   });

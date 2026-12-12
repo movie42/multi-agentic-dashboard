@@ -47,20 +47,3 @@ export function composeLaunch(agent: SketchAgent, items: SketchItem[], roles: re
     secrets: inputs.secrets.flatMap((secret) => secret.keys.map((key) => ({ item: secret.id, key }))),
   };
 }
-
-/**
- * The agent and every unstarted agent downstream of it, each once, in the order the arrows reach them.
- * A running agent on the way is passed through, since its answer will reach the agents after it.
- */
-export function agentsToStart(startId: string, items: SketchItem[]): string[] {
-  const started = new Set(items.flatMap((item) => (item.kind === "agent" && item.sessionId !== null ? [item.id] : [])));
-  const arrows = agentArrows(items);
-  const visit = (queue: string[], seen: string[]): string[] => {
-    const [next, ...rest] = queue;
-    if (next === undefined) return seen.filter((id) => !started.has(id));
-    if (seen.includes(next)) return visit(rest, seen);
-    const after = arrows.flatMap((arrow) => (arrow.from === next && arrow.to !== undefined ? [arrow.to] : []));
-    return visit([...rest, ...after], [...seen, next]);
-  };
-  return visit([startId], []);
-}

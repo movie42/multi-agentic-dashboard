@@ -6,13 +6,12 @@ import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/comm
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
 import { SKETCH_COLORS, SKETCH_LABEL_LIMIT, secretKeySchema } from "@/common/sketch/schema";
-import type { SketchAgent, SketchArrow, SketchColor, SketchItem, SketchPoint, SketchRect, SketchSecret } from "@/common/sketch/types";
-import { arrowEnds, targetAt } from "@/common/sketch/wiring";
+import type { SketchArrow, SketchColor, SketchItem, SketchPoint, SketchRect, SketchSecret } from "@/common/sketch/types";
+import { arrowEnds, outlineOf, targetAt, type AttachRect } from "@/common/sketch/wiring";
 import type { SecretsResponse } from "@/common/canvas/api";
 import { readJson } from "@/client/shared/api/json";
 import type { Sketch } from "../model/useSketch";
 import { AgentShape, type CanvasAgentContext } from "./AgentShape";
-import { AgentInspector } from "./AgentInspector";
 
 /** The drawing tools; 편집 (select) also picks, moves and edits what was drawn. */
 export type SketchTool = "agent" | "note" | "secret" | "text" | "rect" | "ellipse" | "arrow" | "pen" | "section";
@@ -145,7 +144,20 @@ type Gesture =
   | { kind: "draw"; tool: SketchTool; start: SketchPoint; end: SketchPoint; points: PenPoint[]; moved: boolean }
   | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean }
   /** `offset` is from the pointer to the real corner, so the corner does not jump to where it was grabbed. */
-  | { kind: "resize"; id: string; corner: SketchPoint; offset: SketchPoint };
+  | { kind: "resize"; id: string; corner: SketchPoint; offset: SketchPoint }
+  /** One end of an arrow being moved; it attaches to what it is dropped on. */
+  | { kind: "end"; id: string; which: ArrowEnd; at: SketchPoint };
+
+type ArrowEnd = "from" | "to";
+
+/** The arrow with one end loose at `at`, or attached to `target`. */
+function withEnd(arrow: SketchArrow, which: ArrowEnd, at: SketchPoint, target: string | null): SketchArrow {
+  const { from, to, ...rest } = arrow;
+  const kept = which === "from" ? (to === undefined ? {} : { to }) : from === undefined ? {} : { from };
+  const moved = target === null ? {} : { [which]: target };
+  const point = which === "from" ? { x1: at.x, y1: at.y } : { x2: at.x, y2: at.y };
+  return { ...rest, ...point, ...kept, ...moved };
+}
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
@@ -188,7 +200,7 @@ interface SketchToolsOptions {
   newId?: () => string;
   /** Agents on the canvas: a memo newly pointed at a running one is sent to it once. */
   agents?: CanvasAgentContext;
-  /** The session box under a point; an arrow drawn between two of them joins them, as 잇기 did. */
+  /** The session box under a point: an arrow end attaches to it, and an arrow between two of them joins them, as 잇기 did. */
   nodeAt?: (point: SketchPoint) => string | null;
   onConnect?: (from: string, to: string, at: SketchPoint) => void;
 }
@@ -225,9 +237,13 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [typingIn, setEditingId] = useState<string | null>(null);
 
   const items = sketch.items.map((item) => placed(item, frames.origins));
+  // A started agent has no task box, so it is never being edited and drags like any item.
+  const editingId = typingIn !== null && items.some((item) => item.id === typingIn && !(item.kind === "agent" && item.sessionId !== null)) ? typingIn : null;
+  /** What an arrow end dropped at `point` attaches to: a drawn item, else a session box. */
+  const attachAt = (point: SketchPoint): string | null => targetAt(point, items, []) ?? nodeAt?.(point) ?? null;
   /** Edits shown items; the `moved` ones join the frame they now sit in, the rest keep theirs. */
   const edit = (change: (current: SketchItem[]) => SketchItem[], moved: ReadonlySet<string> = new Set()) =>
     sketch.change((stored) => {
@@ -261,6 +277,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   const shown: SketchItem[] = (() => {
     if (preview?.kind === "move" && preview.moved) return moveItems(items, preview.ids, preview.by);
     if (preview?.kind === "resize") return items.map((item) => (item.id === preview.id ? resizeItem(item, preview.corner) : item));
+    if (preview?.kind === "end") return items.map((item) => (item.id === preview.id && item.kind === "arrow" ? withEnd(item, preview.which, preview.at, null) : item));
     if (preview?.kind === "draw" && (preview.moved || preview.tool === "pen")) return [...items, drawn(preview, "draft")];
     return items;
   })();
@@ -339,6 +356,13 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     update({ kind: "resize", id, corner: { x: at.x + offset.x, y: at.y + offset.y }, offset });
   };
 
+  const onEndDown = (id: string, which: ArrowEnd, event: React.PointerEvent<SVGElement>) => {
+    if (passive || event.button !== 0) return;
+    event.stopPropagation();
+    capture(event.currentTarget, event.pointerId);
+    update({ kind: "end", id, which, at: toWorld(event.clientX, event.clientY) });
+  };
+
   const onMove = (event: React.PointerEvent<SVGElement>) => {
     const current = gesture.current;
     if (!current) return;
@@ -350,6 +374,8 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     } else if (current.kind === "move") {
       const by = { x: at.x - current.start.x, y: at.y - current.start.y };
       update({ ...current, by, moved: current.moved || Math.hypot(by.x, by.y) * zoom > DRAG_THRESHOLD });
+    } else if (current.kind === "end") {
+      update({ ...current, at });
     } else {
       update({ ...current, corner: { x: at.x + current.offset.x, y: at.y + current.offset.y } });
     }
@@ -368,9 +394,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       }
       const points: PenPoint[] = [...current.points, [at.x, at.y]];
       const end = current.moved ? at : current.start;
-      const from = current.tool === "arrow" ? targetAt(current.start, items, []) : null;
-      const to = current.tool === "arrow" ? targetAt(end, items, []) : null;
-      if (current.tool === "arrow" && !from && !to && current.moved) {
+      const fromItem = current.tool === "arrow" ? targetAt(current.start, items, []) : null;
+      const toItem = current.tool === "arrow" ? targetAt(end, items, []) : null;
+      if (current.tool === "arrow" && !fromItem && !toItem && current.moved) {
         const fromNode = nodeAt?.(current.start) ?? null;
         const toNode = nodeAt?.(at) ?? null;
         if (fromNode && toNode && fromNode !== toNode && onConnect) {
@@ -379,6 +405,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
           return;
         }
       }
+      // An end on a session box attaches to it, so an agent can point at a session that was already open.
+      const from = current.tool === "arrow" ? (fromItem ?? nodeAt?.(current.start) ?? null) : null;
+      const to = current.tool === "arrow" ? (toItem ?? (current.moved ? (nodeAt?.(end) ?? null) : null)) : null;
       const shape = drawn({ ...current, end: at, points: capPoints(simplify(points, 1.5 / zoom), SKETCH_POINT_LIMIT) }, newId());
       const item: SketchItem =
         shape.kind === "arrow" ? { ...shape, ...(from ? { from } : {}), ...(to && to !== from ? { to } : {}) } : shape;
@@ -393,6 +422,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
       if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids);
+    } else if (current.kind === "end") {
+      const target = attachAt(at);
+      edit((all) => all.map((item) => (item.id === current.id && item.kind === "arrow" ? withEnd(item, current.which, at, target === item.id ? null : target) : item)));
     } else {
       const corner = { x: at.x + current.offset.x, y: at.y + current.offset.y };
       edit((all) => all.map((item) => (item.id === current.id ? resizeItem(item, corner) : item)), new Set([current.id]));
@@ -422,9 +454,11 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     editingId,
     dragging: preview !== null,
     resizing: preview?.kind === "resize",
+    movingEnd: preview?.kind === "end",
     onCaptureDown,
     onItemDown,
     onResizeDown,
+    onEndDown,
     onMove,
     onUp,
     onEdit: (id: string) => {
@@ -438,19 +472,32 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   };
 }
 
+/** Where a session box sits on the canvas, by session id; null for anything else. */
+export type NodeRectOf = (id: string) => SketchRect | null;
+
+/** Where an arrow end attached to `id` sits: on a drawn item's outline, else on a session box. */
+function attachRect(byId: ReadonlyMap<string, SketchItem>, nodeRectOf: NodeRectOf | undefined) {
+  return (id: string): AttachRect | undefined => {
+    const target = byId.get(id);
+    if (target) return { ...boundsOf(target), outline: outlineOf(target) };
+    return nodeRectOf?.(id) ?? undefined;
+  };
+}
+
 interface ArrowProps {
   item: SketchArrow;
   items: SketchItem[];
   agents: CanvasAgentContext | undefined;
+  nodeRectOf: NodeRectOf | undefined;
 }
 
-/** An arrow; an attached end follows its box. A memo pointing at a running agent can be sent again. */
-function Arrow({ item, items, agents }: ArrowProps) {
+/**
+ * An arrow; an attached end follows its shape. A memo pointing at a running agent can be sent again,
+ * and a running agent pointing at a session box hands its last answer over when a person says so.
+ */
+function Arrow({ item, items, agents, nodeRectOf }: ArrowProps) {
   const byId = new Map(items.map((entry) => [entry.id, entry]));
-  const line = arrowEnds(item, (id) => {
-    const target = byId.get(id);
-    return target ? boundsOf(target) : undefined;
-  });
+  const line = arrowEnds(item, attachRect(byId, nodeRectOf));
   const angle = Math.atan2(line.y2 - line.y1, line.y2 === line.y1 && line.x2 === line.x1 ? 1 : line.x2 - line.x1);
   const head = 12;
   const wing = (offset: number) => `${line.x2 - head * Math.cos(angle + offset)} ${line.y2 - head * Math.sin(angle + offset)}`;
@@ -458,12 +505,15 @@ function Arrow({ item, items, agents }: ArrowProps) {
   const target = item.to === undefined ? undefined : byId.get(item.to);
   const words = item.from === undefined ? null : wordsOf(byId.get(item.from));
   const resendTo = words && target?.kind === "agent" && target.sessionId ? target.sessionId : null;
+  const source = item.from === undefined ? undefined : byId.get(item.from);
+  const handoffTo = item.to !== undefined && !target && nodeRectOf?.(item.to) ? item.to : null;
+  const handoffFrom = handoffTo && source?.kind === "agent" && source.sessionId ? source.sessionId : null;
   return (
     <>
       <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeWidth={14} className="stroke-transparent" />
       <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeWidth={STROKE_WIDTH} strokeLinecap="round" className={STROKE[item.color]} />
       <path d={`M ${line.x2} ${line.y2} L ${wing(0.45)} L ${wing(-0.45)} Z`} className={FILL[item.color]} />
-      {(item.label || resendTo) && (
+      {(item.label || resendTo || handoffFrom) && (
         <foreignObject x={mid.x - 90} y={mid.y - 14} width={180} height={28} className="overflow-visible">
           <div className="flex h-full items-center justify-center gap-1">
             {item.label && <span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-semibold text-fg shadow-[inset_0_0_0_1px_var(--hair)]">{item.label}</span>}
@@ -476,6 +526,18 @@ function Arrow({ item, items, agents }: ArrowProps) {
                 className="pointer-events-auto rounded-full bg-bg px-2 py-0.5 text-[11px] font-semibold text-muted shadow-[inset_0_0_0_1px_var(--hair)] hover:text-fg"
               >
                 다시 보내기
+              </button>
+            )}
+            {handoffFrom && handoffTo && agents && (
+              <button
+                type="button"
+                data-sketch-ui
+                title="에이전트의 마지막 답을 이 세션에 한 번 보내요"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => agents.onHandoff(handoffFrom, handoffTo)}
+                className="pointer-events-auto rounded-full bg-bg px-2 py-0.5 text-[11px] font-semibold text-muted shadow-[inset_0_0_0_1px_var(--hair)] hover:text-fg"
+              >
+                넘기기
               </button>
             )}
           </div>
@@ -643,14 +705,22 @@ function TextBody({ item, editing, onCommit }: TextBodyProps) {
   );
 }
 
-function ItemShape({ item, ui, agents }: { item: SketchItem; ui: SketchUi; agents: CanvasAgentContext | undefined }) {
+interface ItemShapeProps {
+  item: SketchItem;
+  ui: SketchUi;
+  agents: CanvasAgentContext | undefined;
+  nodeRectOf: NodeRectOf | undefined;
+}
+
+function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
   switch (item.kind) {
     case "agent":
       return agents ? (
         <AgentShape
           item={item}
           agents={agents}
-          editing={ui.editingId === item.id && item.sessionId === null}
+          editing={ui.editingId === item.id}
+          tint={{ stroke: STROKE[item.color], fill: NOTE_FILL[item.color] }}
           onPrompt={(prompt) => {
             ui.stopEditing();
             if (prompt !== item.prompt) ui.patch(item.id, (current) => (current.kind === "agent" ? { ...current, prompt: prompt.slice(0, SKETCH_TEXT_LIMIT) } : current));
@@ -701,7 +771,7 @@ function ItemShape({ item, ui, agents }: { item: SketchItem; ui: SketchUi; agent
         <ellipse cx={item.x + item.w / 2} cy={item.y + item.h / 2} rx={item.w / 2} ry={item.h / 2} strokeWidth={STROKE_WIDTH} className={`fill-transparent ${STROKE[item.color]}`} />
       );
     case "arrow":
-      return <Arrow item={item} items={ui.items} agents={agents} />;
+      return <Arrow item={item} items={ui.items} agents={agents} nodeRectOf={nodeRectOf} />;
     case "pen":
       return (
         <>
@@ -719,9 +789,16 @@ function union(rects: SketchRect[]): SketchRect | null {
   return { x, y, w: Math.max(...rects.map((rect) => rect.x + rect.w)) - x, h: Math.max(...rects.map((rect) => rect.y + rect.h)) - y };
 }
 
-/** The drawn items, under the session boxes, with the selection outline and its color bar. */
-export function SketchItems({ ui, agents }: { ui: SketchUi; agents?: CanvasAgentContext }) {
+interface SketchItemsProps {
+  ui: SketchUi;
+  agents?: CanvasAgentContext;
+  nodeRectOf?: NodeRectOf;
+}
+
+/** The drawn items, under the session boxes, with the selection outline, its color bar and an arrow's end handles. */
+export function SketchItems({ ui, agents, nodeRectOf }: SketchItemsProps) {
   const pickedItems = ui.items.filter((item) => ui.selected.has(item.id));
+  const byId = new Map(ui.items.map((item) => [item.id, item]));
   const frame = union(pickedItems.map(boundsOf));
   const pad = 4 / ui.zoom;
   const single = pickedItems.length === 1 ? pickedItems[0] : null;
@@ -735,7 +812,7 @@ export function SketchItems({ ui, agents }: { ui: SketchUi; agents?: CanvasAgent
           onPointerDown={(event) => ui.onItemDown(item.id, event)}
           onDoubleClick={() => (item.kind === "note" || item.kind === "text" || item.kind === "secret" || (item.kind === "agent" && item.sessionId === null)) && ui.onEdit(item.id)}
         >
-          <ItemShape item={item} ui={ui} agents={agents} />
+          <ItemShape item={item} ui={ui} agents={agents} nodeRectOf={nodeRectOf} />
         </g>
       ))}
       {frame && (
@@ -749,6 +826,7 @@ export function SketchItems({ ui, agents }: { ui: SketchUi; agents?: CanvasAgent
           className="pointer-events-none fill-none stroke-focus"
         />
       )}
+      {single?.kind === "arrow" && (!ui.dragging || ui.movingEnd) && <ArrowHandles arrow={single} ui={ui} rectOf={attachRect(byId, nodeRectOf)} />}
       {single && single.kind !== "arrow" && single.kind !== "pen" && (!ui.dragging || ui.resizing) && (
         <rect
           data-sketch-ui
@@ -802,14 +880,33 @@ export function SketchItems({ ui, agents }: { ui: SketchUi; agents?: CanvasAgent
           </foreignObject>
         </g>
       )}
-      {single?.kind === "agent" && agents && !ui.dragging && (
-        <g data-sketch-ui transform={`translate(${single.x + single.w + 12 / ui.zoom} ${single.y}) scale(${1 / ui.zoom})`}>
-          <foreignObject width={272} height={360} className="overflow-visible">
-            <AgentInspector item={single satisfies SketchAgent} roles={agents.roles} onChange={(change) => ui.patch(single.id, (current) => (current.kind === "agent" ? { ...current, ...change } : current))} />
-          </foreignObject>
-        </g>
-      )}
     </g>
+  );
+}
+
+/** The two end handles of a selected arrow; dragging one moves that end and attaches it where it lands. */
+function ArrowHandles({ arrow, ui, rectOf }: { arrow: SketchArrow; ui: SketchUi; rectOf: (id: string) => AttachRect | undefined }) {
+  const line = arrowEnds(arrow, rectOf);
+  const ends: Array<{ which: "from" | "to"; x: number; y: number; label: string }> = [
+    { which: "from", x: line.x1, y: line.y1, label: "화살표 시작 옮기기" },
+    { which: "to", x: line.x2, y: line.y2, label: "화살표 끝 옮기기" },
+  ];
+  return (
+    <>
+      {ends.map((end) => (
+        <circle
+          key={end.which}
+          data-sketch-ui
+          aria-label={end.label}
+          cx={end.x}
+          cy={end.y}
+          r={6 / ui.zoom}
+          strokeWidth={1.5 / ui.zoom}
+          onPointerDown={(event) => ui.onEndDown(arrow.id, end.which, event)}
+          className="cursor-move fill-bg stroke-focus"
+        />
+      ))}
+    </>
   );
 }
 

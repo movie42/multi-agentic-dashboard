@@ -17,7 +17,8 @@
         "상단 세션 도구 줄과 오른쪽 아래 그리기 도구 줄을 도구 줄 하나로 합쳐요.",
         "에이전트도 도형처럼 도구를 고르고 캔버스를 눌러 놓아요. 에이전트 모양은 순서도 도형이고, 모양이 역할을 나타내요.",
         "메모 · 도형 · 화살표 · 섹션은 에이전트와 이어져요. 에이전트는 이은 것을 읽고, 이은 메모에 결과를 써요.",
-        "모델과 추론 강도는 기본이 '자동'(역할 기본값)이고, 에이전트마다 바꿀 수 있어요."
+        "모델과 추론 강도는 기본이 '자동'(역할 기본값)이고, 에이전트마다 바꿀 수 있어요.",
+        "앱에서 써 보니 끌기 · 색 · 화살표 · 시작 시점에 문제가 있었어요. 차례가 오면 띄우는 방식과 넘기기로 고쳐요."
       ],
       "blocks": [
         {
@@ -158,6 +159,18 @@
               "템플릿 카드 종류 <code>src/common/templates/types.ts:1</code>"
             ]
           ]
+        },
+        {
+          "slot": "problem-cause",
+          "name": "앱에서 쓴 캔버스가 어색함",
+          "type": "text",
+          "html": "시작한 에이전트를 끌 수 없어요. 시작하면 입력칸이 사라져 <code>onBlur</code>가 불리지 않아요.<br>편집 상태가 남아 <code>src/client/widgets/project-graph/ui/SketchLayer.tsx:306</code>에서 끌기가 막혀요.<br>에이전트 색을 골라도 안 바뀌어요. <code>AgentShape</code>가 <code>item.color</code>를 쓰지 않아요.<br>원래 있던 세션에 화살표가 안 붙어요. <code>SketchLayer.tsx:371</code>이 세션 상자 목록에 빈 배열을 넘겨요.<br>마름모 · 원에서 선이 떠 보여요. <code>src/common/sketch/wiring.ts:7</code>이 선 끝을 네모 테두리로 계산해요.<br>그린 화살표의 끝을 옮길 수 없어요. 화살표에 끝 손잡이가 없어요.<br>시작한 뒤 그은 화살표가 무시돼요. 시작할 때 한 번만 줄을 만들어요.<br>다음 에이전트로 넘어가지 않아요. 새 폴더의 신뢰 확인 뒤 세션이 <code>waiting</code>에 머물러요.<br>신뢰에 답해도 <code>SessionStart</code> 훅이 오지 않아요.<br>화면을 끌면 페이지 글자가 선택돼요. 캔버스가 글자 선택을 막지 않아요."
+        },
+        {
+          "slot": "problem-pick",
+          "name": "앱에서 쓴 캔버스가 어색함",
+          "type": "text",
+          "html": "원인이 분명한 문제는 그대로 고쳐요. 시작 시점은 차례가 오면 띄우는 방식으로 바꿔요 [[R5-Q1]]. 원래 세션으로 가는 화살표는 사람이 누르는 넘기기로 해요 [[R5-Q3]]."
         }
       ],
       "ext": {
@@ -733,6 +746,79 @@
               "appliedTo": "[[P1-2]] · [[P4-4]]"
             }
           ]
+        },
+        {
+          "id": "R5",
+          "askedAt": "12/12",
+          "from": "앱에서 써 본 뒤 버그 보고",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "에이전트를 언제 시작할까요?",
+              "intent": "앱에서 써 본 뒤 나온 요청이에요. 화살표와 시작의 뜻을 정해요.",
+              "body": "Enter는 그 에이전트만 띄울지, 이어진 에이전트를 한꺼번에 띄울지 정해요.",
+              "options": [],
+              "answer": {
+                "choice": "차례가 오면 시작",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "Enter는 그 에이전트만 띄워요. 뒤쪽 에이전트는 앞 단계 답이 넘어올 때 그 답을 첫 메시지로 받으며 떠요."
+              ],
+              "reason": {
+                "text": "채팅에서 답했어요.",
+                "by": "user"
+              },
+              "appliedTo": "[[P9]] · [[P10]] · [[P11]]"
+            },
+            {
+              "id": "Q2",
+              "title": "화살표의 어느 부분이 이상한가요?",
+              "intent": "앱에서 써 본 뒤 나온 요청이에요. 화살표와 시작의 뜻을 정해요.",
+              "body": "이상한 부분을 골라요.",
+              "options": [],
+              "answer": {
+                "choice": "그린 뒤 끝을 못 옮김 · 선이 모양에서 떠 보임 · 이미 시작한 뒤 이어도 무시됨",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "화살표 끝을 옮길 수 있게 해요. 선은 모양의 바깥선에 붙어요. 시작한 뒤 그은 화살표도 따라가요."
+              ],
+              "reason": {
+                "text": "채팅에서 답했어요.",
+                "by": "user"
+              },
+              "appliedTo": "[[P9]] · [[P10]] · [[P11]]"
+            },
+            {
+              "id": "Q3",
+              "title": "에이전트에서 원래 세션으로 그은 화살표는 무슨 뜻인가요?",
+              "intent": "앱에서 써 본 뒤 나온 요청이에요. 화살표와 시작의 뜻을 정해요.",
+              "body": "턴마다 보낼지 정해요.",
+              "options": [],
+              "answer": {
+                "choice": "사용자가 기획 완료 후 handoff할 때 쓰는 기능",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "원래 세션으로 가는 화살표는 매 턴 보내지 않아요. 사람이 넘기기를 누를 때 에이전트의 마지막 답을 한 번 보내요."
+              ],
+              "reason": {
+                "text": "채팅에서 답했어요.",
+                "by": "user"
+              },
+              "appliedTo": "[[P9]] · [[P10]] · [[P11]]"
+            }
+          ]
         }
       ]
     },
@@ -740,11 +826,11 @@
       "status": "now",
       "summary": "구현 중",
       "conclusion": [
-        "형식과 역할 표를 먼저 만들어요 [[P1]].",
-        "데몬과 서버가 하네스 · env · 결과 쓰기 · 갈래 고르기를 맡아요 [[P2]].",
+        "형식과 역할 표를 먼저 만들어요 [[P1]]. 데몬과 서버가 하네스 · env · 결과 쓰기 · 갈래 고르기를 맡아요 [[P2]].",
         "캔버스는 상태 훅 위에 도구 줄 하나와 모양 일곱 가지를 그려요 [[P3]] [[P4]].",
         "설정 화면에 역할 탭을 더해요 [[P5]]. pstack 스킬을 설치하고 앱에서 확인해요 [[P6]].",
-        "코드 리뷰에서 나온 비밀 값 노출 · 시작 실패 · 갈래 · 답 덮어쓰기 문제를 고쳐요 [[P7]]."
+        "코드 리뷰 문제를 고쳐요 [[P7]]. 실제 앱의 데몬 요청 문제를 고쳐요 [[P8]].",
+        "데몬은 차례가 오면 띄워요 [[P9]]. 서버는 한 에이전트만 시작하고, 화면은 끌기 · 색 · 화살표를 고쳐요 [[P10]] [[P11]]."
       ],
       "blocks": [
         {
@@ -1471,6 +1557,271 @@
             }
           ],
           "type": "checklist"
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P8",
+          "title": "Phase 8 · 실제 앱에서 찾은 문제",
+          "tests": {
+            "core": "데몬이 HTTP 시작 요청의 하네스 · 비밀 값 · 모델 · 추론 강도를 버리지 않아요.",
+            "items": [
+              "하네스 · 비밀 값 · 모델 · 추론 강도를 읽어요",
+              "이름이 아닌 모델 · 추론 강도 값은 버려요"
+            ],
+            "file": "daemon/server.test.ts"
+          },
+          "items": [
+            {
+              "id": "P8-1",
+              "done": false,
+              "title": "데몬 시작 요청에서 캔버스 에이전트 필드 읽기",
+              "rows": [
+                [
+                  "의도",
+                  "캔버스 에이전트가 역할 하네스 · 비밀 값 · 모델로 실제로 시작해요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/server.ts</code> · <code>daemon/server.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "실제 앱 확인에서 세션의 <code>agent</code>가 비어 있는 것을 보고 찾았어요. 단위 테스트는 레지스트리를 바로 불러 HTTP 경로를 거치지 않았어요."
+                ]
+              ]
+            },
+            {
+              "id": "P8-V",
+              "done": false,
+              "title": "검증: bun run test 통과, 앱에서 흐름 하나를 끝까지 돌려 봄",
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P9",
+          "title": "Phase 9 · 데몬: 차례가 오면 띄우기",
+          "tests": {
+            "core": "턴이 끝나면 데몬이 보드의 화살표를 따라 뒤쪽 에이전트를 띄우거나 답을 넣어요.",
+            "items": [
+              "시작 안 한 뒤쪽 에이전트를 답과 함께 띄워요",
+              "떠 있는 뒤쪽 에이전트에 답을 넣어요",
+              "판단 에이전트는 고른 갈래만 따라가요",
+              "원래 세션으로 가는 화살표는 따라가지 않아요",
+              "신뢰 확인 창이 닫히면 세션이 idle로 돌아와요",
+              "보드 저장이 데몬이 적은 세션 id를 지우지 않아요"
+            ],
+            "file": "daemon/canvas/canvasFlow.test.ts"
+          },
+          "items": [
+            {
+              "id": "P9-1",
+              "done": false,
+              "title": "턴 끝에 화살표를 따라 뒤쪽 에이전트 띄우기",
+              "rows": [
+                [
+                  "의도",
+                  "앞 단계가 끝난 때에만 뒤쪽 에이전트가 떠요."
+                ],
+                [
+                  "결정",
+                  "[[R5-Q1]] 시작 시점을 차례가 올 때로 바꿔요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/canvas/canvasFlow.ts</code> · <code>daemon/main.ts</code> · <code>daemon/server.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-2",
+              "done": false,
+              "title": "신뢰 확인 뒤 상태 되돌리기",
+              "rows": [
+                [
+                  "의도",
+                  "새 폴더에서 띄운 세션이 다음 메시지를 받아요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/SessionRegistry.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-3",
+              "done": false,
+              "title": "보드 저장이 세션 id 지키기",
+              "rows": [
+                [
+                  "의도",
+                  "화면의 늦은 저장이 데몬이 띄운 에이전트를 잃지 않아요."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/sketches/SketchStore.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-V",
+              "done": false,
+              "title": "검증: bun run test 통과",
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P10",
+          "title": "Phase 10 · 서버: 한 에이전트만 시작하고 넘기기",
+          "tests": {
+            "core": "Enter는 그 에이전트 하나만 띄우고, 넘기기는 마지막 답을 한 번 보내요.",
+            "items": [
+              "Enter는 고른 에이전트만 띄워요",
+              "넘기기는 에이전트의 마지막 답을 원래 세션에 보내요"
+            ],
+            "file": "src/server/canvas/CanvasAgents.test.ts"
+          },
+          "items": [
+            {
+              "id": "P10-1",
+              "done": false,
+              "title": "한 에이전트만 시작",
+              "rows": [
+                [
+                  "의도",
+                  "뒤쪽 에이전트가 빈 채로 미리 뜨지 않아요."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/canvas/CanvasAgents.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P10-2",
+              "done": false,
+              "title": "넘기기 경로",
+              "rows": [
+                [
+                  "의도",
+                  "사람이 기획을 마친 때 원래 세션에 넘겨요."
+                ],
+                [
+                  "결정",
+                  "[[R5-Q3]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/routes/canvasAgents.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P10-V",
+              "done": false,
+              "title": "검증: bun run test 통과",
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P11",
+          "title": "Phase 11 · 화면: 끌기 · 색 · 화살표",
+          "tests": {
+            "core": "에이전트를 끌고 색을 바꾸고, 화살표를 모양과 세션에 붙여요.",
+            "items": [
+              "시작한 에이전트를 끌 수 있어요",
+              "에이전트에 고른 색이 보여요",
+              "화살표 끝이 세션 상자에 붙어요",
+              "화살표 끝 손잡이로 끝을 옮겨요",
+              "선 끝이 마름모 · 원 바깥선에 붙어요"
+            ],
+            "file": "src/client/widgets/project-graph/ui/SketchLayer.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P11-1",
+              "done": false,
+              "title": "시작한 에이전트 끌기와 색",
+              "rows": [
+                [
+                  "의도",
+                  "카드를 원하는 자리로 옮기고 색으로 묶어요."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> · <code>src/client/widgets/project-graph/ui/AgentShape.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P11-2",
+              "done": false,
+              "title": "화살표 끝 손잡이와 세션 상자 붙이기",
+              "rows": [
+                [
+                  "의도",
+                  "화살표를 지우지 않고 다시 이어요."
+                ],
+                [
+                  "결정",
+                  "[[R5-Q2]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> · <code>src/common/sketch/wiring.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P11-3",
+              "done": false,
+              "title": "넘기기 단추",
+              "rows": [
+                [
+                  "의도",
+                  "원래 세션으로 가는 화살표에서 사람이 넘겨요."
+                ],
+                [
+                  "결정",
+                  "[[R5-Q3]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P11-4",
+              "done": false,
+              "title": "화면 끌기 중 글자 선택 막기와 속성 패널 자리",
+              "rows": [
+                [
+                  "의도",
+                  "끌기 중 화면이 어지럽지 않아요."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P11-V",
+              "done": false,
+              "title": "검증: bun run test 통과, 앱에서 메모 → 에이전트 → 마름모 → 에이전트 → 메모를 끝까지 돌려 봄",
+              "rows": []
+            }
+          ]
         }
       ],
       "ext": {
@@ -1630,6 +1981,88 @@
                   "daemon/orchestration/Orchestration.test.ts",
                   "daemon/session/SessionRegistry.test.ts",
                   "src/client/widgets/project-graph/model/canvasAgents.test.ts"
+                ]
+              }
+            },
+            "P8": {
+              "red": {
+                "at": "2026-12-12 17:17:51",
+                "ts": 1797063471.7901142,
+                "cmd": "npx vitest run --project node daemon/server.test.ts",
+                "files": [
+                  "daemon/server.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:18:02",
+                "ts": 1797063482.3122072,
+                "cmd": "npx vitest run --project node daemon/server.test.ts",
+                "files": [
+                  "daemon/server.test.ts"
+                ]
+              }
+            },
+            "P9": {
+              "red": {
+                "at": "2026-12-12 17:30:05",
+                "ts": 1797064205.038662,
+                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts daemon/session/SessionRegistry.test.ts src/server/sketches/SketchStore.test.ts",
+                "files": [
+                  "daemon/canvas/canvasFlow.test.ts",
+                  "daemon/session/SessionRegistry.test.ts",
+                  "src/server/sketches/SketchStore.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:31:06",
+                "ts": 1797064266.8385868,
+                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts daemon/session/SessionRegistry.test.ts src/server/sketches/SketchStore.test.ts",
+                "files": [
+                  "daemon/canvas/canvasFlow.test.ts",
+                  "daemon/session/SessionRegistry.test.ts",
+                  "src/server/sketches/SketchStore.test.ts"
+                ]
+              }
+            },
+            "P10": {
+              "red": {
+                "at": "2026-12-12 17:32:00",
+                "ts": 1797064320.3273118,
+                "cmd": "npx vitest run --project node src/server/canvas/CanvasAgents.test.ts daemon/server.test.ts",
+                "files": [
+                  "src/server/canvas/CanvasAgents.test.ts",
+                  "daemon/server.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:32:46",
+                "ts": 1797064366.544215,
+                "cmd": "npx vitest run --project node src/server/canvas/CanvasAgents.test.ts daemon/server.test.ts src/server/canvas/composeLaunch.test.ts src/server/http/routes.test.ts",
+                "files": [
+                  "src/server/canvas/CanvasAgents.test.ts",
+                  "daemon/server.test.ts",
+                  "src/server/canvas/composeLaunch.test.ts",
+                  "src/server/http/routes.test.ts"
+                ]
+              }
+            },
+            "P11": {
+              "red": {
+                "at": "2026-12-12 17:34:09",
+                "ts": 1797064449.770014,
+                "cmd": "npx vitest run src/common/sketch/wiring.test.ts src/client/widgets/project-graph/ui/SketchLayer.test.tsx",
+                "files": [
+                  "src/common/sketch/wiring.test.ts",
+                  "src/client/widgets/project-graph/ui/SketchLayer.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:36:46",
+                "ts": 1797064606.482711,
+                "cmd": "npx vitest run src/common/sketch/wiring.test.ts src/client/widgets/project-graph/ui/SketchLayer.test.tsx",
+                "files": [
+                  "src/common/sketch/wiring.test.ts",
+                  "src/client/widgets/project-graph/ui/SketchLayer.test.tsx"
                 ]
               }
             }

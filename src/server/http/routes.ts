@@ -95,6 +95,7 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/settings", handler: settings.GET },
   { method: "PUT", path: "/api/settings", handler: settings.PUT },
   { method: "POST", path: "/api/canvas-agents", handler: canvasAgents.POST },
+  { method: "POST", path: "/api/canvas-agents/handoff", handler: canvasAgents.handoff },
   { method: "GET", path: "/api/roles", handler: roles.GET },
   { method: "PUT", path: "/api/roles", handler: roles.PUT },
   { method: "GET", path: "/api/secrets", handler: secrets.GET },

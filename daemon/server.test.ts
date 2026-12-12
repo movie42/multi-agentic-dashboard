@@ -38,9 +38,9 @@ function setup() {
     newId: () => "s1",
   });
   registry.launch({ cwd: "/repo" });
-  const orchestration = new Orchestration({ get: (id) => registry.get(id), send: () => {}, onChange: () => {} });
+  const orchestration = new Orchestration({ get: (id) => registry.get(id), send: (id, text) => registry.write(id, text), onChange: () => {} });
   const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder });
-  return { runner, registry, written, emit: (data: string) => emit(data) };
+  return { runner, registry, orchestration, written, emit: (data: string) => emit(data) };
 }
 
 let current: RunnerServer | null = null;
@@ -114,6 +114,24 @@ describe("runner server", () => {
   });
 });
 
+describe("handoff", () => {
+  it("puts a session's last answer into another session once", async () => {
+    const { runner, orchestration, written } = setup();
+    await listen(runner);
+    orchestration.onStop("s1", "기획을 마쳤어요");
+    const response = await fetch(`${BASE}/sessions/s1/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: "s1" }) });
+    expect(response.status).toBe(200);
+    expect(written.join("")).toContain("기획을 마쳤어요");
+  });
+
+  it("refuses a handoff before the session has answered", async () => {
+    const { runner } = setup();
+    await listen(runner);
+    const response = await fetch(`${BASE}/sessions/s1/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: "s1" }) });
+    expect(response.status).toBe(409);
+  });
+});
+
 describe("launchRequestOf", () => {
   it("opens a shell asked for at ~ in the home folder", () => {
     expect(launchRequestOf({ cwd: "~", kind: "shell" }, "/Users/me")?.cwd).toBe("/Users/me");
@@ -121,5 +139,17 @@ describe("launchRequestOf", () => {
 
   it("refuses a relative folder", () => {
     expect(launchRequestOf({ cwd: "src", kind: "shell" }, "/Users/me")).toBeNull();
+  });
+
+  it("keeps a canvas agent's harness, secrets, model and effort from the request body", () => {
+    const request = launchRequestOf(
+      { cwd: "/repo", prompt: "go", harness: "너의 역할: 개발.", secrets: [{ item: "k", key: "API_TOKEN" }, { item: "k", key: "bad key" }], model: "haiku", effort: "low" },
+      "/Users/me",
+    );
+    expect(request).toMatchObject({ harness: "너의 역할: 개발.", secrets: [{ item: "k", key: "API_TOKEN" }], model: "haiku", effort: "low" });
+  });
+
+  it("drops a model or effort that is not a plain name", () => {
+    expect(launchRequestOf({ cwd: "/repo", model: "--dangerously", effort: "a b" }, "/Users/me")).toEqual({ cwd: "/repo", kind: "claude" });
   });
 });

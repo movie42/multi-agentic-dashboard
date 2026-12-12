@@ -66,6 +66,7 @@ const BEFORE = [
   "GET /api/settings",
   "PUT /api/settings",
   "POST /api/canvas-agents",
+  "POST /api/canvas-agents/handoff",
   "GET /api/roles",
   "PUT /api/roles",
   "GET /api/secrets",

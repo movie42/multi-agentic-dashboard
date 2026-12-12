@@ -35,7 +35,7 @@ import { draftFromSelection } from "../model/templateDraft";
 import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverlays";
 import { SiaButton, ViewMenu } from "./GraphToolbar";
 import { withoutCanvasAgents } from "../model/canvasGraph";
-import { startCanvasAgent } from "../model/canvasAgents";
+import { handoffCanvasAgent, startCanvasAgent } from "../model/canvasAgents";
 import { useRoles } from "@/client/entities/role";
 import { Legend } from "./Legend";
 import { nodeTitle } from "./NodeBox";
@@ -599,7 +599,14 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
               setAgentError(null);
               startCanvasAgent({ items, change: sketch.change }, itemId).catch((error: unknown) => {
                 console.warn("[canvas] agent start failed", itemId, error);
-                setAgentError(error instanceof Error ? error.message : String(error));
+                setAgentError(`에이전트를 시작하지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+              });
+            },
+            onHandoff: (from, to) => {
+              setAgentError(null);
+              handoffCanvasAgent(from, to).catch((error: unknown) => {
+                console.warn("[canvas] handoff failed", from, to, error);
+                setAgentError(`넘기지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
               });
             },
             onFolder: (itemId, cwd) => sketch.change((items) => items.map((item) => (item.id === itemId && item.kind === "agent" ? { ...item, cwd } : item))),
@@ -737,7 +744,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             </p>
             {agentError && (
               <p role="alert" className="pointer-events-auto text-[12px] text-accent">
-                에이전트를 시작하지 못했어요: {agentError}
+                {agentError}
               </p>
             )}
           </div>

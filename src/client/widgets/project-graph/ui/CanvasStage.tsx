@@ -33,6 +33,7 @@ import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
 import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, useSketchTools } from "./SketchLayer";
 import { CanvasToolbar, POINTER_TOOLS, type PointerTool } from "./CanvasToolbar";
+import { AgentInspector } from "./AgentInspector";
 import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
 import { boundsOf } from "@/common/sketch/ops";
@@ -284,6 +285,11 @@ export function CanvasStage(props: CanvasStageProps) {
       host.onStart(itemId, items);
     },
   };
+  /** A session box's place, for an arrow end attached to it. */
+  const nodeRectOf = (id: string): Rect | null => {
+    const point = shown.get(id);
+    return point ? nodeRect(point, sizeOf(id)) : null;
+  };
   const nodeAt = (point: Point): string | null => [...shown].find(([id, at]) => within(point, nodeRect(at, sizeOf(id))))?.[0] ?? null;
   const sketchUi = useSketchTools({
     sketch,
@@ -297,6 +303,8 @@ export function CanvasStage(props: CanvasStageProps) {
     nodeAt,
     onConnect: props.onConnect,
   });
+  const picked = sketchUi.items.filter((item) => sketchUi.selected.has(item.id));
+  const inspected = picked.length === 1 && picked[0]?.kind === "agent" && !sketchUi.dragging ? picked[0] : null;
   /** A session a canvas shape holds is drawn as that shape, so its lines end there. */
   const heldRects = new Map(sketchUi.items.flatMap((item): Array<[string, Rect]> => (item.kind === "agent" && item.sessionId ? [[item.sessionId, boundsOf(item)]] : [])));
 
@@ -710,7 +718,8 @@ export function CanvasStage(props: CanvasStageProps) {
         : "cursor-default";
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-canvas">
+    // A drag on the canvas never selects the page's text.
+    <div className="relative h-full w-full overflow-hidden bg-canvas select-none">
       <svg
         ref={svgRef}
         className={`absolute inset-0 h-full w-full touch-none ${cursor}`}
@@ -777,7 +786,7 @@ export function CanvasStage(props: CanvasStageProps) {
               onRename={(name) => props.onRenameArea(area.id, name)}
             />
           ))}
-          <SketchItems ui={sketchUi} agents={agentContext} />
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} />
           <GraphEdges
             edges={graph.edges}
             rectOf={rectOf}
@@ -884,6 +893,16 @@ export function CanvasStage(props: CanvasStageProps) {
         </g>
       </svg>
       {children}
+      {inspected && agentContext && (
+        // Pinned to the canvas's side, so it never covers the agents next to the one selected.
+        <div data-sketch-ui className="absolute top-20 right-4 z-20 w-[272px]">
+          <AgentInspector
+            item={inspected}
+            roles={agentContext.roles}
+            onChange={(change) => sketchUi.patch(inspected.id, (current) => (current.kind === "agent" ? { ...current, ...change } : current))}
+          />
+        </div>
+      )}
       <CanvasToolbar
         tool={tool}
         zoom={view.zoom}

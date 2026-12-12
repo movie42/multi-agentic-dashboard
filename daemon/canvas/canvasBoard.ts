@@ -4,7 +4,7 @@ import { inputsOf, outputsOf } from "../../src/common/sketch/wiring.ts";
 
 type Boards = Record<string, SketchItem[]>;
 
-function agentOf(boards: Boards, sessionId: string): { key: string; agent: SketchAgent } | null {
+export function agentOf(boards: Boards, sessionId: string): { key: string; agent: SketchAgent } | null {
   const found = Object.entries(boards).flatMap(([key, items]) => {
     const agent = items.find((item): item is SketchAgent => item.kind === "agent" && item.sessionId === sessionId);
     return agent ? [{ key, agent }] : [];

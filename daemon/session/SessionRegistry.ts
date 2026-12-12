@@ -110,6 +110,8 @@ interface Entry {
   held: HeldPermission | null;
   interruptWatchUntil: number;
   menuOpen: boolean;
+  /** Claude asked whether to trust the folder; the answer shows only as the question leaving the screen. */
+  trustAsked: boolean;
   /** A /compact is running; its end shows only as a SessionStart with source `compact`. */
   compacting: boolean;
   modeCheck: ReturnType<typeof setTimeout> | null;
@@ -257,6 +259,7 @@ export class SessionRegistry {
       held: null,
       interruptWatchUntil: 0,
       menuOpen: false,
+      trustAsked: false,
       compacting: false,
       modeCheck: null,
       markCarry: "",
@@ -423,8 +426,11 @@ export class SessionRegistry {
     entry.screen.write(data);
     entry.listeners.forEach((listener) => listener.output(data));
     if (entry.session.kind === "shell") this.#readMarks(entry, data);
-    if (entry.session.kind === "claude" && !entry.hooked && asksForTrust(trimChunks(entry.chunks, TRUST_WINDOW).join(""))) {
+    if (entry.session.kind === "claude" && !entry.hooked && !entry.trustAsked && asksForTrust(trimChunks(entry.chunks, TRUST_WINDOW).join(""))) {
       this.#apply(entry, { event: "trust-prompt" });
+      // No hook follows the answer in every Claude Code version, so the menu check watches the question leave.
+      entry.trustAsked = true;
+      entry.menuOpen = true;
     }
     if (entry.interruptWatchUntil > this.#options.now()) void this.#checkInterrupt(entry);
     if (entry.compacting) void this.#checkCompact(entry);

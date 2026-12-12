@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowEnds, inputsOf, outputsOf, targetAt } from "./wiring";
+import { arrowEnds, inputsOf, outlineOf, outputsOf, targetAt } from "./wiring";
 import type { SketchArrow, SketchItem } from "./types";
 
 const agent: SketchItem = { kind: "agent", id: "g", x: 300, y: 0, w: 100, h: 100, color: "ink", shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null };
@@ -14,6 +14,16 @@ describe("canvas wiring", () => {
     const rects = new Map([["n", { x: 0, y: 0, w: 100, h: 100 }], ["g", { x: 300, y: 0, w: 100, h: 100 }]]);
     const ends = arrowEnds(arrow("a", "n", "g"), (id) => rects.get(id));
     expect(ends).toEqual({ x1: 100, y1: 50, x2: 300, y2: 50 });
+  });
+
+  it("starts an arrow on a diamond's or a circle's outline, not on its box", () => {
+    const loose: SketchArrow = { kind: "arrow", id: "a", x1: 0, y1: 0, x2: 150, y2: 150, color: "ink", from: "d" };
+    expect(arrowEnds(loose, () => ({ x: 0, y: 0, w: 100, h: 100, outline: "diamond" }))).toMatchObject({ x1: 75, y1: 75 });
+    const circle = arrowEnds(loose, () => ({ x: 0, y: 0, w: 100, h: 100, outline: "ellipse" }));
+    expect(circle.x1).toBeCloseTo(50 + 50 / Math.SQRT2);
+    expect(outlineOf({ ...agent, kind: "agent", shape: "diamond" } as SketchItem)).toBe("diamond");
+    expect(outlineOf({ ...agent, kind: "agent", shape: "circle" } as SketchItem)).toBe("ellipse");
+    expect(outlineOf(note)).toBe("box");
   });
 
   it("keeps the stored end of an arrow whose box is gone", () => {

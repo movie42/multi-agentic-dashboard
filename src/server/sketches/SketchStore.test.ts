@@ -73,4 +73,14 @@ describe("SketchStore", () => {
     await sketches.write("/repo", [{ ...note("out"), text: "고친 답", answeredAt: 2000 }]);
     expect(await sketches.read("/repo")).toEqual([{ ...note("out"), text: "고친 답", answeredAt: 2000 }]);
   });
+
+  it("keeps the session the daemon started for an agent over a save made before it", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    const agent: SketchItem = { kind: "agent", id: "b", x: 0, y: 0, w: 220, h: 140, color: "ink", shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null, cwd: "/repo" };
+    await sketches.write("/repo", [agent]);
+    await sketches.update((boards) => ({ ...boards, "/repo": [{ ...agent, sessionId: "s-1" }] }));
+    await sketches.write("/repo", [{ ...agent, x: 40 }]);
+    expect(await sketches.read("/repo")).toEqual([{ ...agent, x: 40, sessionId: "s-1" }]);
+  });
 });

@@ -225,6 +225,18 @@ describe("SessionRegistry", () => {
     expect(registry.get("s1")).toMatchObject({ status: "working", interrupted: false });
   });
 
+  it("goes back to idle once the trust question leaves the screen, even when no hook follows", async () => {
+    const { registry, ptys } = setup();
+    registry.launch({ cwd: "/new" });
+    ptys[0]?.emitData(" Quick safety check\r\n\r\n \u276f No, exit\r\n   Yes, I trust this folder\r\n\r\n enter to confirm\r\n");
+    expect(registry.get("s1")?.status).toBe("waiting");
+    ptys[0]?.emitData("\x1b[2J\x1b[H\u2500\u2500\u2500\u2500\u2500\u2500\r\n\u276f \r\n\u2500\u2500\u2500\u2500\u2500\u2500\r\n");
+    await vi.waitFor(() => expect(registry.get("s1")?.status).toBe("idle"));
+    ptys[0]?.emitData("more output");
+    await registry.screen("s1");
+    expect(registry.get("s1")?.status).toBe("idle");
+  });
+
   it("recognises the trust question through terminal control codes", () => {
     expect(asksForTrust("\x1b[2K\x1b[1G ❯ Yes,\x1b[1CI\x1b[1Ctrust\x1b[1Cthis\x1b[1Cfolder")).toBe(true);
     expect(asksForTrust("hello")).toBe(false);

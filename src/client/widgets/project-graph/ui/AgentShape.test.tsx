@@ -18,13 +18,16 @@ const context = (overrides: Partial<CanvasAgentContext> = {}): CanvasAgentContex
   onFolder: vi.fn(),
   onOpen: vi.fn(),
   onResend: vi.fn(),
+  onHandoff: vi.fn(),
   ...overrides,
 });
+
+const TINT = { stroke: "stroke-fg", fill: "fill-tint-2" };
 
 const draw = (item: SketchAgent, agents: CanvasAgentContext, editing = false) =>
   render(
     <svg>
-      <AgentShape item={item} agents={agents} editing={editing} onPrompt={vi.fn()} />
+      <AgentShape item={item} agents={agents} editing={editing} onPrompt={vi.fn()} tint={TINT} />
     </svg>,
   );
 
@@ -33,7 +36,7 @@ describe("AgentShape", () => {
     const { container } = render(
       <svg>
         {AGENT_SHAPES.map((shape) => (
-          <AgentShape key={shape} item={agent({ id: shape, shape })} agents={context()} editing={false} onPrompt={vi.fn()} />
+          <AgentShape key={shape} item={agent({ id: shape, shape })} agents={context()} editing={false} onPrompt={vi.fn()} tint={TINT} />
         ))}
       </svg>,
     );
