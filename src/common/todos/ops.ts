@@ -57,6 +57,9 @@ const name = z
   .refine((value) => value.trim().length > 0 && !/[\r\n]/.test(value));
 const dueDate = z.string().refine(isTodoDay, "YYYY-MM-DD calendar day required").nullable();
 const description = z.string().max(TODO_DESCRIPTION_LIMIT).refine((value) => !/[\r\n]/.test(value));
+/** A brief is a few lines, never a document of its own. */
+const BRIEF_LIMIT = 1000;
+
 const line = z
   .string()
   .max(TODO_LINE_LIMIT)
@@ -93,6 +96,7 @@ export const todoOpSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("card-move"), cardId: id, statusId: id, source: z.enum(["user", "agent", "sia"]).optional() }),
   z.object({ type: z.literal("card-activity"), cardId: id, text: line, sessionId: sessionId.optional(), url: httpUrl.optional() }),
   z.object({ type: z.literal("card-now"), cardId: id, text: line.nullable() }),
+  z.object({ type: z.literal("brief-set"), text: z.string().trim().min(1).max(BRIEF_LIMIT).nullable() }),
   z.object({
     type: z.literal("card-propose"),
     title,
@@ -241,6 +245,8 @@ export function applyTodoOp(board: TodoBoard, op: TodoOp, { now, newId, actor = 
       const entry: TodoActivity = { at: now, actor, text: op.text.trim(), sessionId: op.sessionId ?? null, url: op.url ?? null };
       return { board: updateCard(board, card.id, { activity: withActivity(card, [entry]).activity }, now) };
     }
+    case "brief-set":
+      return { board: { ...board, brief: op.text === null ? null : { text: op.text, at: now } } };
     case "card-now":
       return { board: updateCard(board, op.cardId, { nowLine: op.text === null ? null : { text: op.text.trim(), at: now } }, now) };
     case "card-restore":

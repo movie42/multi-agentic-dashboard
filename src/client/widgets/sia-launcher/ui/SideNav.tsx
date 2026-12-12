@@ -37,6 +37,10 @@ export interface OpenSia {
   state: "working" | "needs-me" | "idle";
   /** Her sessions waiting on the person. */
   waiting: number;
+  /** The session that matters most right now, by title. */
+  doing: string | null;
+  /** Sessions she handed work to. */
+  delegated: number;
   /** Her screen is the one showing. */
   active: boolean;
 }
@@ -201,21 +205,29 @@ export function SideNav({
                   type="button"
                   aria-current={sia.active ? "page" : undefined}
                   onClick={() => onOpenSia(sia.id)}
-                  className={`${ROW} ${sia.active ? "bg-tint font-semibold" : ""}`}
+                  className={`${ROW} items-start ${sia.active ? "bg-tint" : ""}`}
                 >
                   <span
                     aria-hidden
-                    className={`size-2 shrink-0 rounded-full ${STATE_DOT[sia.state]}`}
+                    className={`mt-1.5 size-2 shrink-0 rounded-full ${STATE_DOT[sia.state]}`}
                   />
-                  <span className="truncate">{sia.name}</span>
-                  {sia.waiting > 0 && (
-                    <span
-                      aria-label={`${sia.name} 내 차례 ${sia.waiting}`}
-                      className="ml-auto rounded-full bg-ask px-1.5 text-[11px] leading-5 font-bold text-bg"
-                    >
-                      {sia.waiting}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex items-center gap-2">
+                      <span className={`truncate ${sia.active ? "font-semibold" : ""}`}>{sia.name}</span>
+                      {sia.waiting > 0 && (
+                        <span
+                          aria-label={`${sia.name} 내 차례 ${sia.waiting}`}
+                          className="ml-auto rounded-full bg-ask px-1.5 text-[11px] leading-5 font-bold text-bg"
+                        >
+                          {sia.waiting}
+                        </span>
+                      )}
                     </span>
-                  )}
+                    <span className="flex items-center gap-1.5 text-[12px] text-muted">
+                      <span className="truncate">{sia.doing ?? "쉬는 중"}</span>
+                      {sia.delegated > 0 && <span className="ml-auto shrink-0">{`맡긴 일 ${sia.delegated}`}</span>}
+                    </span>
+                  </span>
                 </button>
               </li>
             ))}

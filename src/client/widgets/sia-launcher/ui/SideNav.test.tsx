@@ -18,8 +18,8 @@ function nav(overrides: Partial<React.ComponentProps<typeof SideNav>> = {}) {
       { key: "todo", label: "할 일", active: false, count: 3, run: vi.fn() },
     ],
     sias: [
-      { id: "compose", name: "컴포즈", state: "working" as const, waiting: 0, active: false },
-      { id: "slack", name: "Slack 감시", state: "needs-me" as const, waiting: 2, active: true },
+      { id: "compose", name: "컴포즈", state: "working" as const, waiting: 0, doing: "토큰 버그", delegated: 3, active: false },
+      { id: "slack", name: "Slack 감시", state: "needs-me" as const, waiting: 2, doing: null, delegated: 0, active: true },
     ],
     onOpenSia: vi.fn(),
     onAllSias: vi.fn(),
@@ -59,6 +59,14 @@ describe("SideNav", () => {
     expect(props.onOpenSia).toHaveBeenCalledWith("compose");
     fireEvent.click(screen.getByRole("button", { name: "모든 시아" }));
     expect(props.onAllSias).toHaveBeenCalled();
+  });
+
+  it("adds a second line with what the sia is on and how many sessions she handed work to", () => {
+    nav();
+    const row = screen.getByRole("button", { name: /컴포즈/ });
+    expect(row.textContent).toContain("토큰 버그");
+    expect(row.textContent).toContain("맡긴 일 3");
+    expect(screen.getByRole("button", { name: /Slack 감시/ }).textContent).toContain("쉬는 중");
   });
 
   it("says so when no sia is open", () => {

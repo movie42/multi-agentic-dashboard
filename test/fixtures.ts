@@ -1,4 +1,5 @@
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
+import type { TodoCard } from "@/common/todos/types";
 import type { FlowTaskSummary } from "@/common/workflow/types";
 
 export function agentCard(overrides: Partial<AgentCard> = {}): AgentCard {
@@ -74,6 +75,39 @@ export function worktreeSummary(overrides: Partial<WorktreeSummary> = {}): Workt
     pullRequest: { kind: "none" },
     jira: { kind: "not-applicable" },
     featureId: null,
+    ...overrides,
+  };
+}
+
+export function todoCard(overrides: Partial<TodoCard> = {}): TodoCard {
+  return {
+    id: "card-1",
+    title: "Card",
+    memo: "",
+    statusId: "st-todo",
+    jira: [],
+    links: [],
+    sessionIds: [],
+    ignoredSessionIds: [],
+    repo: null,
+    worktreePath: null,
+    hidden: false,
+    agentMovedAt: null,
+    doneSuggestedAt: null,
+    pendingLaunch: null,
+    doneAt: null,
+    archivedAt: null,
+    origin: null,
+    dueDate: null,
+    startDate: null,
+    jiraParent: null,
+    jiraParentChecked: false,
+    assignee: null,
+    kind: null,
+    nowLine: null,
+    activity: [],
+    createdAt: 0,
+    updatedAt: 0,
     ...overrides,
   };
 }

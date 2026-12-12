@@ -15,7 +15,7 @@ import { postAction } from "@/client/shared/api/actions";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { toastError } from "@/client/shared/model/toastStore";
 import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
-import { botTeam, foldWorkers, groupAgents, needsInput, openSessionWindow, expectArrival, requestDock, settleArrivals, type FoldedAgents } from "@/client/entities/agent";
+import { botTeam, siaStatus, foldWorkers, groupAgents, needsInput, openSessionWindow, expectArrival, requestDock, settleArrivals, type FoldedAgents } from "@/client/entities/agent";
 import { botsQueryOptions } from "@/client/entities/runner";
 import { InputAlerts } from "@/client/widgets/input-alerts";
 import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/command-palette";
@@ -34,7 +34,7 @@ import { SessionsPage } from "@/client/widgets/session-list";
 import { SessionTabs } from "@/client/widgets/session-tabs";
 import { StageBoard } from "@/client/widgets/stage-board";
 import { BotPage, useSiaPick, type ThreadSlots } from "@/client/widgets/bot-page";
-import { TodoBoardPage } from "@/client/widgets/todo-board";
+import { WorkLogPage } from "@/client/widgets/work-log";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
 import { canvasAgentsOf } from "../model/canvasAgents";
@@ -410,10 +410,7 @@ export function Dashboard() {
   const botCounts = { needsInput: siaMembers.filter(needsInput).length, needsMe: siaGroups.needsMe.length, working: siaGroups.working.length };
   const openSias: OpenSia[] = siaTeams.flatMap(({ bot, team }) => {
     if (!team.bot) return [];
-    const groups = groupAgents(team.members, rest.restOf);
-    const waiting = team.members.filter(needsInput).length + groups.needsMe.length;
-    const state = waiting > 0 ? "needs-me" : groups.working.length > 0 ? "working" : "idle";
-    return [{ id: bot.id, name: bot.name, state, waiting, active: prefs.showingBot && bot.id === pickedSia }];
+    return [{ id: bot.id, name: bot.name, ...siaStatus(team, rest.restOf), active: prefs.showingBot && bot.id === pickedSia }];
   });
   const focusInput = inputAgents.filter((agent) => inFocus(agent.repo));
   const allCounts = { needsInput: focusInput.length, needsMe: focusGroups.needsMe.length, working: focusGroups.working.length };
@@ -435,7 +432,7 @@ export function Dashboard() {
       run: () => prefs.selectRepo(null),
     },
     { key: "sessions", label: "지난 세션", active: prefs.showingSessions, counts: noCounts, run: prefs.openSessions, openWindow: () => openPageWindow("sessions") },
-    { key: "todo", label: "할일", active: prefs.showingTodo, counts: noCounts, run: prefs.openTodo, openWindow: () => openPageWindow("todo") },
+    { key: "todo", label: "할 일", active: prefs.showingTodo, counts: noCounts, run: prefs.openTodo, openWindow: () => openPageWindow("todo") },
     { key: "bot", label: "시아", active: prefs.showingBot, counts: botCounts, run: prefs.openBot },
     { key: "diff", label: "변경", active: prefs.showingDiff, counts: noCounts, run: prefs.openDiff, openWindow: () => openPageWindow("diff") },
   ];
@@ -572,18 +569,15 @@ export function Dashboard() {
         {prefs.showingSessions ? (
           <SessionsPage onAction={runAction} />
         ) : prefs.showingTodo ? (
-          <TodoBoardPage
-            repos={board.projects.map((project) => project.repo)}
-            agents={board.agents}
-            worktrees={board.worktrees}
-            now={board.fetchedAt}
-            modeOf={modeOfRepo}
-            onAction={runAction}
-            onJumpToAgent={jumpToAgent}
-          />
+          <WorkLogPage agents={board.agents} worktrees={board.worktrees} now={board.fetchedAt} onAction={runAction} onJumpToAgent={jumpToAgent} />
         ) : prefs.showingBot ? (
           <BotPage
             sessionOf={(botId) => botTeam(board.agents, botId).bot}
+            membersOf={(botId) => {
+              const team = botTeam(board.agents, botId);
+              return team.members.filter((agent) => agent.id !== team.bot?.id);
+            }}
+            onJumpToAgent={jumpToAgent}
             worktrees={board.worktrees}
             now={now}
             renderSession={(agent, thread) => renderCard(agent, false, "page", "card", thread)}

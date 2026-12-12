@@ -91,6 +91,7 @@ export const todoBoardSchema = z
     settings: z
       .object({ weekStartsOn: z.number().int().min(0).max(6) })
       .default({ weekStartsOn: DEFAULT_WEEK_STARTS_ON }),
+    brief: z.object({ text: z.string(), at: z.number() }).nullable().catch(null).default(null),
   })
   .transform((raw): TodoBoard => {
     const ids = raw.statuses.map((status) => status.id);
@@ -114,5 +115,6 @@ export const todoBoardSchema = z
       })),
       sync: raw.sync,
       settings: raw.settings,
+      brief: raw.brief,
     };
   });

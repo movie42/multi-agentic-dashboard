@@ -5,7 +5,7 @@ import type { FeatureSummary, FlowTaskSummary, JiraIssueInfo, PullRequestInfo, W
 
 export type AgentState = "working" | "done" | "blocked" | "waiting" | "idle";
 
-export type ArtifactKind = "html" | "markdown" | "file" | "artifact" | "pr";
+export type ArtifactKind = "html" | "markdown" | "file" | "artifact" | "pr" | "figma" | "notion";
 
 export interface Artifact {
   target: string;

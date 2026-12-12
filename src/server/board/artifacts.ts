@@ -8,10 +8,16 @@ const FILE_EXTENSION = /\.(html?|md|pdf|png|jpe?g|svg)$/i;
 
 const CLAUDE_ARTIFACT = /^https:\/\/claude\.ai\/(code\/)?artifact\//;
 const GITHUB_PR = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/;
+const FIGMA = /^https:\/\/(www\.)?figma\.com\//;
+const NOTION = /^https:\/\/([\w-]+\.)?notion\.(so|site)\//;
+
+const BARE_URL_LABEL: Partial<Record<ArtifactKind, string>> = { figma: "Figma", notion: "Notion" };
 
 function kindOf(target: string): ArtifactKind | null {
   if (CLAUDE_ARTIFACT.test(target)) return "artifact";
   if (GITHUB_PR.test(target)) return "pr";
+  if (FIGMA.test(target)) return "figma";
+  if (NOTION.test(target)) return "notion";
   if (/^https?:\/\//.test(target)) return null;
   if (/\.html?$/i.test(target)) return "html";
   if (/\.md$/i.test(target)) return "markdown";
@@ -47,7 +53,7 @@ export function extractArtifacts(message: string | null, worktreePath: string): 
   }
   const withoutLinks = message.replace(MARKDOWN_LINK, " ");
   for (const match of withoutLinks.matchAll(BARE_URL)) {
-    add(match[0], "claude.ai artifact");
+    add(match[0], BARE_URL_LABEL[kindOf(match[0]) ?? "artifact"] ?? "claude.ai artifact");
   }
   for (const [, target = ""] of withoutLinks.matchAll(BARE_PATH)) {
     add(target, path.basename(target));

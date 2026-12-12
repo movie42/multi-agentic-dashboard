@@ -56,4 +56,18 @@ describe("card tools", () => {
     await callCardTool("set_card_now", { card_id: "card-1", text: "" }, todos);
     expect(todos.board.cards[0]?.nowLine).toBeNull();
   });
+
+  it("writes the 할 일 document's brief", async () => {
+    const todos = new FakeTodos();
+    expect(text(await callCardTool("set_brief", { text: "내 차례 1개예요." }, todos))).toBe("Set.");
+    expect(todos.board.brief?.text).toBe("내 차례 1개예요.");
+  });
+
+  it("attaches a session the linking rules missed to a card", async () => {
+    const todos = new FakeTodos();
+    await callCardTool("propose_card", { title: "결제 화면", reason: "대화에서 나온 일" }, todos);
+    const session = "0b8c1a7e-1234-4abc-8def-0123456789ab";
+    expect(text(await callCardTool("attach_session", { card_id: "card-1", session_id: session }, todos))).toBe("Attached.");
+    expect(todos.board.cards[0]?.sessionIds).toEqual([session]);
+  });
 });
