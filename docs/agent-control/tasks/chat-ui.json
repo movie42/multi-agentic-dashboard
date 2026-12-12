@@ -32,9 +32,9 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
-              }
+                "copy": ""
+              },
+              "recommended": "a"
             },
             {
               "id": "Q2",
@@ -51,8 +51,7 @@
                 "why": "",
                 "note": "UI 모드일때는 이전처럼 UI로 승인 UI로 표현해줘 왜 그게 안되는건가? \n터미널로 전환도 가능해야해 그런데 내 생각에 터미널이 백그라운드에 계속 켜져있는것같은데 그게 아니라 전환이 되어야해.\n참고로 터미널도 실행할수 있게 터미널도 넣어줘 \n그리고 history는 따로 버튼이 있으면 좋겠어",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -70,8 +69,7 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -89,8 +87,7 @@
                 "why": "UI로 고를수 있게 해줘 연결된 AI가 뭔지 보고 판단도 할수 있어야해",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -108,9 +105,9 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
-              }
+                "copy": ""
+              },
+              "recommended": "a"
             },
             {
               "id": "Q6",
@@ -127,8 +124,7 @@
                 "why": "",
                 "note": "orca처럼 실행중일때 몇분마다 한번씩 갱신되는게 api호출방식이 아닌것같은데",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             }
           ]
@@ -153,9 +149,9 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
-              }
+                "copy": ""
+              },
+              "recommended": "a"
             },
             {
               "id": "Q2",
@@ -172,8 +168,7 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -191,9 +186,9 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
-              }
+                "copy": ""
+              },
+              "recommended": "a"
             }
           ]
         }
@@ -590,7 +585,35 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P2": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P3": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P4": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P5": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P6": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P7": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            }
+          }
+        }
+      }
     },
     "done": {
       "status": "done",
@@ -642,7 +665,15 @@
           "title": "서버 · 기획에 요청할 것",
           "html": "없어요"
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "옵시디언 기록 설정이 생기기 전에 끝난 작업이라 볼트 기록이 없음"
+          }
+        }
+      }
     }
   },
   "intent": [

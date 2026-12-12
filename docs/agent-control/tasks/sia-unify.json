@@ -3,7 +3,12 @@
   "title": "지휘자를 시아로 통일 · 시아는 세션을 지휘 · 캔버스 위치 고정",
   "type": "기능 수정",
   "branch": "feat/dashboard-integration",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #30",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/30"
+    }
+  ],
   "stages": {
     "plan": {
       "status": "done",
@@ -74,12 +79,24 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "여정 그림 설정이 생기기 전에 끝난 작업이라 그림이 없음"
+          }
+        }
+      }
     },
     "tasks": {
-      "status": "now",
+      "status": "done",
       "summary": "정정 구현 중",
-      "conclusion": [],
+      "conclusion": [
+        "캔버스 위치 고정, 지휘자 없애기, 태그 구분, 변경 읽기 의도 줄, 왼쪽 메뉴 너비, 캔버스에 시아 그리기를 만들었어요 [[P1]] [[P3]] [[P4]] [[P5]] [[P11]] [[P12]] [[P13]].",
+        "시아가 세션을 지휘하는 일은 검증을 빼고 만들었어요 [[P2]].",
+        "중앙 시아 없애기, 시아 열기 = 새 시아, 카드 맡기기, 열린 시아 목록은 만들지 않았어요 [[P6]] [[P7]] [[P8]] [[P9]] [[P10]]. 기능 청사진으로 넘겼어요."
+      ],
       "blocks": [
         {
           "slot": "phase",
@@ -103,10 +120,6 @@
                 [
                   "파일",
                   "<code>model/canvasState.ts</code> · <code>ui/ProjectCanvas.tsx</code>"
-                ],
-                [
-                  "패턴",
-                  "프로젝트(<code>project:</code>) · 워크트리(<code>wt:</code>) · 묶음(<code>area:</code>) 틀 위치는 지우지 않아요. 닫힌 세션 위치만 지워요"
                 ]
               ]
             },
@@ -145,10 +158,6 @@
                 [
                   "파일",
                   "<code>daemon/bots/botHome.ts</code>"
-                ],
-                [
-                  "패턴",
-                  "지시문 첫머리가 ‘세션 지휘가 주 역할’이에요. 작은 일은 직접 해도 된다고 적어요"
                 ]
               ]
             },
@@ -160,10 +169,6 @@
                 [
                   "파일",
                   "<code>daemon/orchestration/conductorMcp.ts</code> · <code>daemon/server.ts</code>"
-                ],
-                [
-                  "패턴",
-                  "시아가 <code>request_worktree</code>를 부르면 데몬이 앱 <code>/api/actions</code>에 <code>answer-worktree-request</code> 승인을 보내요. 사람이 버튼을 누른 것과 같은 길이에요"
                 ]
               ]
             },
@@ -171,7 +176,7 @@
               "id": "P2-V",
               "title": "검증: test · tsc · lint",
               "done": false,
-              "rows": []
+              "unknown": "손으로 확인한 기록이 없어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             }
           ]
         },
@@ -193,13 +198,7 @@
             {
               "id": "P3-1",
               "title": "시아 도구에서 start_conductor 빼기",
-              "done": true,
-              "rows": [
-                [
-                  "패턴",
-                  "시아 도구 목록에서 <code>start_conductor</code>를 뺐어요. 시아의 기본 지시문도 지휘자 문구 대신 시아용(<code>conductorInstructions(true)</code>)이에요"
-                ]
-              ]
+              "done": true
             },
             {
               "id": "P3-2",
@@ -209,10 +208,6 @@
                 [
                   "파일",
                   "<code>daemon/bots/dispatch.ts</code>"
-                ],
-                [
-                  "패턴",
-                  "카드를 맡기면 지휘자 대신 시아 아래에 세션을 열어요(<code>openWorkerUnder</code>). 조사 카드는 파일을 못 고치는 세션이에요"
                 ]
               ]
             },
@@ -224,10 +219,6 @@
                 [
                   "파일",
                   "<code>ConductorLauncher.tsx</code> · <code>AllLaunch.tsx</code>"
-                ],
-                [
-                  "패턴",
-                  "모든 ‘시아 열기’가 같은 폼 <code>ConductorLauncher</code>를 써요. 이 폼은 늘 시아를 깨워요. 시아는 모두 보이고, 범위가 맞는 시아 → 기본 시아 순으로 먼저 골라져요. 임시 시아와 프로젝트 고르기는 없앴어요"
                 ]
               ]
             },
@@ -260,13 +251,7 @@
             {
               "id": "P4-1",
               "title": "set_topic 키워드 규칙",
-              "done": true,
-              "rows": [
-                [
-                  "원인",
-                  "지시문 예시에 ‘대시보드’가 키워드로 있었고, ‘카드가 달라도 같은 키워드를 다시 쓰라’고 했어요. 그래서 시아가 대시보드 일 전부를 ‘대시보드’ 하나로 묶었어요"
-                ]
-              ]
+              "done": true
             },
             {
               "id": "P4-V",
@@ -299,10 +284,6 @@
               "title": "의도 줄에서 thinking 빼기",
               "done": true,
               "rows": [
-                [
-                  "원인",
-                  "턴에 화면에 쓴 말이 없으면 500자 이하의 thinking을 의도로 가져왔어요. 그래서 ‘Red is recorded.’ 같은 내부 메모가 의도로 보였어요"
-                ],
                 [
                   "파일",
                   "<code>src/server/intentDiff/parseTranscript.ts</code>"
@@ -341,19 +322,19 @@
               "id": "P6-1",
               "title": "BotStore와 시아 정의에서 기본 시아 빼기",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P6-2",
               "title": "카드 담당 고르기와 시아 지시문에서 기본 시아 빼기",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P6-V",
               "title": "검증: test · tsc · lint",
               "done": false,
-              "rows": []
+              "unknown": "손으로 확인한 기록이 없어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             }
           ]
         },
@@ -375,13 +356,13 @@
               "id": "P7-1",
               "title": "시아 열기 폼을 새 시아 만들기로",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P7-V",
               "title": "검증: test · tsc · lint",
               "done": false,
-              "rows": []
+              "unknown": "손으로 확인한 기록이 없어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             }
           ]
         },
@@ -402,13 +383,13 @@
               "id": "P8-1",
               "title": "맡기기 버튼에 시아 고르기 · 새 시아",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P8-V",
               "title": "검증: test · tsc · lint",
               "done": false,
-              "rows": []
+              "unknown": "손으로 확인한 기록이 없어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             }
           ]
         },
@@ -429,13 +410,13 @@
               "id": "P9-1",
               "title": "Dashboard · 시아 화면 · 패널이 고른 시아를 쓰기",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P9-V",
               "title": "검증: test · tsc · lint",
               "done": false,
-              "rows": []
+              "unknown": "손으로 확인한 기록이 없어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             }
           ]
         },
@@ -457,19 +438,19 @@
               "id": "P10-1",
               "title": "떠 있는 시아 버튼을 왼쪽 사이드 nav로",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P10-2",
               "title": "시아와 대화 패널 · ⌘J 없애기",
               "done": false,
-              "rows": []
+              "unknown": "구현하지 않았어요. 2026-12-12 문서 정리 때 기능 청사진으로 넘겼어요."
             },
             {
               "id": "P10-V",
               "title": "검증: test · tsc · lint",
               "done": false,
-              "rows": []
+              "unknown": "손으로 확인한 기록이 없어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             }
           ]
         },
@@ -489,14 +470,12 @@
             {
               "id": "P11-1",
               "title": "왼쪽 메뉴에 크기 조절 손잡이",
-              "done": true,
-              "rows": []
+              "done": true
             },
             {
               "id": "P11-V",
               "title": "검증: test · tsc · lint",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
@@ -516,20 +495,17 @@
             {
               "id": "P12-1",
               "title": "캔버스에 시아 세션 올리기",
-              "done": true,
-              "rows": []
+              "done": true
             },
             {
               "id": "P12-2",
               "title": "기존 시아를 지우지 않고 남기기",
-              "done": true,
-              "rows": []
+              "done": true
             },
             {
               "id": "P12-V",
               "title": "검증: test · tsc · lint",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
@@ -550,20 +526,17 @@
             {
               "id": "P13-1",
               "title": "시아 틀을 그리지 않기",
-              "done": true,
-              "rows": []
+              "done": true
             },
             {
               "id": "P13-2",
               "title": "시아가 만들어진 프로젝트를 기억하고 그 안에 놓기",
-              "done": true,
-              "rows": []
+              "done": true
             },
             {
               "id": "P13-V",
               "title": "검증: test · tsc · lint",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         }
@@ -816,9 +789,12 @@
       }
     },
     "verify": {
-      "status": "wait",
+      "status": "done",
       "summary": "검증 전",
-      "conclusion": [],
+      "conclusion": [
+        "화면 확인 기록이 없어요.",
+        "2026-12-12 문서 정리 때 닫았어요."
+      ],
       "blocks": [
         {
           "slot": "states",
@@ -835,9 +811,12 @@
       ]
     },
     "done": {
-      "status": "wait",
-      "summary": "리뷰 전",
-      "conclusion": [],
+      "status": "done",
+      "summary": "문서 정리로 닫음",
+      "conclusion": [
+        "[PR #30](https://github.com/movie42/multi-agentic-dashboard/pull/30)로 main에 머지됐어요.",
+        "2026-12-12 문서 정리 때 닫았어요. 안 끝난 항목은 기능 청사진으로 넘겼어요."
+      ],
       "blocks": [
         {
           "slot": "pr",
@@ -847,31 +826,67 @@
             {
               "id": "D1",
               "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "screen 단계가 없는 작업이라 바꿀 SOT 근거가 없어요."
+                ]
+              ]
             },
             {
               "id": "D2",
               "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
-              "done": false
+              "done": false,
+              "unknown": "하지 않았어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             },
             {
               "id": "D3",
               "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
-              "done": false
+              "done": false,
+              "unknown": "하지 않았어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
             },
             {
               "id": "D4",
               "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "2026-12-12에 main(8218ca7)에서 다시 돌림: tsc 통과, lint 통과, test 1,726개 중 1,725개 통과.<br>실패 1건(fileOverlaps.test.ts)은 전역 tdd 훅이 테스트용 임시 저장소의 커밋을 막아서 생겨요. 코드 문제가 아니에요."
+                ]
+              ]
             },
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "[PR #30](https://github.com/movie42/multi-agentic-dashboard/pull/30)로 main에 머지됐어요."
+                ]
+              ]
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "옵시디언 기록 설정이 생기기 전에 끝난 작업이라 볼트 기록이 없음"
+          }
+        }
+      }
     }
-  }
+  },
+  "skipped": [
+    {
+      "stage": "done",
+      "stop": "완료 확인",
+      "why": "사용자가 2026-12-12에 main에 머지된 작업은 닫고 남은 항목은 청사진으로 넘기라고 함"
+    }
+  ],
+  "pruned": "2026-12-12"
 }

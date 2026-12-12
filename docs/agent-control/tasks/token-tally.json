@@ -15,6 +15,7 @@
       ],
       "blocks": [
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P1",
           "title": "Phase 1 · 토큰 세기와 누적 장부",
@@ -27,10 +28,6 @@
                 [
                   "파일",
                   "<code>src/common/tokens/types.ts</code>"
-                ],
-                [
-                  "패턴",
-                  "<code>src/common/usage/types.ts</code>"
                 ]
               ]
             },
@@ -42,10 +39,6 @@
                 [
                   "파일",
                   "<code>src/server/tokens/transcriptTokens.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>src/server/sessions/paths.ts</code> <code>projectDirOf</code>"
                 ],
                 [
                   "결정",
@@ -65,14 +58,6 @@
                 [
                   "파일",
                   "<code>src/server/tokens/TokenLedger.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>src/server/shared/JsonFile.ts</code>"
-                ],
-                [
-                  "패턴",
-                  "<code>src/server/runner/TerminalAliases.ts</code>"
                 ],
                 [
                   "테스트",
@@ -106,12 +91,12 @@
             {
               "id": "P1-V",
               "title": "검증: 새 테스트와 전체 <code>bun run test</code> 통과",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P2",
           "title": "Phase 2 · 총 사용 토큰 수",
@@ -124,10 +109,6 @@
                 [
                   "파일",
                   "<code>src/client/entities/tokens/</code>"
-                ],
-                [
-                  "패턴",
-                  "<code>src/client/entities/usage/</code>"
                 ],
                 [
                   "테스트",
@@ -161,8 +142,7 @@
             {
               "id": "P2-V",
               "title": "검증: 컴포넌트 테스트 통과",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
@@ -171,19 +151,32 @@
           "title": "뺀 것",
           "html": "three.js 3D 애니메이션(닫을 때 토큰 큐브가 터졌다가 총합으로 날아가는 연출)을 만들어 화면에서 확인했지만, 사용자가 재미 요소는 빼고 총합 갱신만 남기기로 해서 <code>src/client/features/token-burst/</code>와 <code>three</code> 의존성을 지웠다."
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P2": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            }
+          }
+        }
+      }
     },
     "done": {
-      "status": "ask",
-      "summary": "PR 여부 확인 대기",
+      "status": "done",
+      "summary": "문서 정리로 닫음",
       "conclusion": [
-        "리뷰 지적 중 크리티컬 1건과 집계 누락 1건을 고쳤고, 검사는 모두 통과했어요.",
-        "커밋과 PR은 사용자 확인을 기다려요."
+        "PR 없이 main에 바로 커밋했어요(<code>59f01b2</code>).",
+        "2026-12-12 문서 정리 때 닫았어요. 안 끝난 항목은 기능 청사진으로 넘겼어요."
       ],
       "blocks": [
         {
+          "slot": "pr",
           "type": "checklist",
-          "title": "PR 전",
           "items": [
             {
               "id": "D1",
@@ -236,20 +229,23 @@
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "PR 없이 main에 바로 커밋했어요(<code>59f01b2</code>)."
+                ]
+              ]
             }
           ]
-        },
-        {
-          "type": "text",
-          "title": "서버 · 기획에 요청할 것",
-          "html": "없어요"
         }
       ],
       "ext": {
         "hyunsu": {
           "title": "옵시디언 기록",
-          "unknown": "개인 도구 저장소(Agent Control)라 볼트에 기록하지 않음"
+          "unknown": {
+            "vault": "개인 도구 저장소(Agent Control)라 볼트에 기록하지 않음"
+          }
         }
       }
     }
@@ -271,6 +267,12 @@
       "stage": "tasks",
       "stop": "계획 승인",
       "why": "이 저장소에서는 계획 승인 멈춤 없이 구현하고 끝에 보고하기로 함(메모리 flow-implement-dont-grill)"
+    },
+    {
+      "stage": "done",
+      "stop": "완료 확인",
+      "why": "사용자가 2026-12-12에 main에 머지된 작업은 닫고 남은 항목은 청사진으로 넘기라고 함"
     }
-  ]
+  ],
+  "pruned": "2026-12-12"
 }

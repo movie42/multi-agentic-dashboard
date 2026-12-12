@@ -21,6 +21,7 @@
       ],
       "blocks": [
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P1",
           "title": "P1 · 데몬: 일꾼 권한 확인 없이 열기, 권한 위임 걷어내기",
@@ -112,6 +113,7 @@
           ]
         },
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P2",
           "title": "P2 · 앱 서버: 지휘자 실행과 액션",
@@ -135,6 +137,7 @@
           ]
         },
         {
+          "slot": "phase",
           "type": "checklist",
           "id": "P3",
           "title": "P3 · 화면",
@@ -158,10 +161,6 @@
                 [
                   "파일",
                   "<code>src/client/features/conduct-sessions/ui/OrchestrationPanel.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>requestDock</code> (세션을 캔버스 패널 탭으로 여는 기존 요청) · <code>displayStateOf</code>"
                 ],
                 [
                   "테스트",
@@ -206,29 +205,39 @@
             {
               "id": "P3-V",
               "title": "검증: <code>bun run test</code> · <code>bunx tsc --noEmit</code> · <code>bun run lint</code>",
-              "done": true,
-              "rows": [
-                [
-                  "결과",
-                  "테스트 189파일 1124개 통과, tsc 통과, lint 오류 0(경고는 원래 있던 것). 개발 서버(3150)에서 전체 캔버스 지휘자 상자와 패널 목록, 일꾼 클릭으로 탭이 열리는 것까지 확인"
-                ]
-              ]
+              "done": true
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P2": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P3": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            }
+          }
+        }
+      }
     },
     "done": {
-      "status": "ask",
-      "summary": "PR 여부 확인 전",
+      "status": "done",
+      "summary": "문서 정리로 닫음",
       "conclusion": [
-        "코드 리뷰 지적 2건을 고쳤고 테스트 · 타입 검사 · 린트를 다시 통과했어요.",
-        "커밋 · PR은 사용자 확인 뒤에 해요."
+        "PR 없이 main에 바로 커밋했어요(<code>55edd46</code>).",
+        "2026-12-12 문서 정리 때 닫았어요. 안 끝난 항목은 기능 청사진으로 넘겼어요."
       ],
       "blocks": [
         {
+          "slot": "pr",
           "type": "checklist",
-          "title": "PR 전",
           "items": [
             {
               "id": "D1",
@@ -258,10 +267,6 @@
               "done": true,
               "rows": [
                 [
-                  "결과",
-                  "/code-review medium 지적 5건 — 고침 2건: 사람 답을 기다리는 일꾼 알림, 패널 목록의 보드 중복 폴링(refetchInterval: false)."
-                ],
-                [
                   "결정",
                   "일꾼이 bypass로 돌면 git push · rm -r · sudo 차단이 없어진다는 지적은 고치지 않았어요. 사용자가 요청한 동작이고, 사람이 직접 연 세션도 이미 bypass예요."
                 ],
@@ -274,27 +279,30 @@
             {
               "id": "D4",
               "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
-              "done": true,
-              "rows": [
-                [
-                  "결과",
-                  "테스트 189파일 1124개 통과, tsc 통과, lint 오류 0. flow check는 테스트 행의 실패 커밋이 없다고 알려요 — 커밋 요청 전이라 red 단계를 커밋으로 남기지 않았어요."
-                ]
-              ]
+              "done": true
             },
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "PR 없이 main에 바로 커밋했어요(<code>55edd46</code>)."
+                ]
+              ]
             }
           ]
-        },
-        {
-          "type": "text",
-          "title": "서버 · 기획에 요청할 것",
-          "html": "없어요"
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "옵시디언 기록 설정이 생기기 전에 끝난 작업이라 볼트 기록이 없음"
+          }
+        }
+      }
     }
   },
   "intent": [
@@ -314,6 +322,12 @@
       "stage": "tasks",
       "stop": "계획 승인",
       "why": "이 저장소에서 사용자는 질문·승인 정지 없이 구현까지 가길 원함 (flow-implement-dont-grill)"
+    },
+    {
+      "stage": "done",
+      "stop": "완료 확인",
+      "why": "사용자가 2026-12-12에 main에 머지된 작업은 닫고 남은 항목은 청사진으로 넘기라고 함"
     }
-  ]
+  ],
+  "pruned": "2026-12-12"
 }

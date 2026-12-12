@@ -27,8 +27,7 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -46,8 +45,7 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
+                "copy": ""
               }
             },
             {
@@ -65,9 +63,9 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
-              }
+                "copy": ""
+              },
+              "recommended": "a"
             },
             {
               "id": "Q4",
@@ -84,9 +82,9 @@
                 "why": "",
                 "note": "",
                 "followUp": "",
-                "copy": "",
-                "by": "user"
-              }
+                "copy": ""
+              },
+              "recommended": "a"
             }
           ]
         }
@@ -243,7 +241,23 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P2": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            },
+            "P3": {
+              "skip": "TDD 기록(tdd.py)이 생기기 전에 끝난 작업이라 red · green 기록이 없음"
+            }
+          }
+        }
+      }
     },
     "done": {
       "status": "done",

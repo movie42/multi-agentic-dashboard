@@ -3,7 +3,12 @@
   "title": "문서 패널에서 답한 flow 질문을 그 문서의 워크트리 세션으로 보내기",
   "type": "버그 수정",
   "branch": "feat/dashboard-integration",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #30",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/30"
+    }
+  ],
   "stages": {
     "tasks": {
       "status": "done",
@@ -33,10 +38,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "버그가 다시 생기면 테스트가 잡는다."
-                ],
-                [
                   "테스트",
                   "<code>src/client/widgets/doc-panel/lib/handOffAnswers.test.ts</code>"
                 ],
@@ -52,10 +53,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "답이 문서 워크트리 밖 폴더에서 처리되지 않는다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/doc-panel/lib/handOffAnswers.ts</code>"
                 ],
@@ -68,8 +65,7 @@
             {
               "id": "P1-V",
               "title": "검증: test · tsc · lint 통과",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         }
@@ -99,6 +95,76 @@
           }
         }
       }
+    },
+    "done": {
+      "status": "done",
+      "summary": "문서 정리로 닫음",
+      "conclusion": [
+        "[PR #30](https://github.com/movie42/multi-agentic-dashboard/pull/30)로 main에 머지됐어요.",
+        "2026-12-12 문서 정리 때 닫았어요. 안 끝난 항목은 기능 청사진으로 넘겼어요."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "screen 단계가 없는 작업이라 바꿀 SOT 근거가 없어요."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": false,
+              "unknown": "하지 않았어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": false,
+              "unknown": "하지 않았어요. main에 머지된 뒤 2026-12-12 문서 정리 때 닫았어요."
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "2026-12-12에 main(8218ca7)에서 다시 돌림: tsc 통과, lint 통과, test 1,726개 중 1,725개 통과.<br>실패 1건(fileOverlaps.test.ts)은 전역 tdd 훅이 테스트용 임시 저장소의 커밋을 막아서 생겨요. 코드 문제가 아니에요."
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "[PR #30](https://github.com/movie42/multi-agentic-dashboard/pull/30)로 main에 머지됐어요."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "옵시디언 기록 설정이 생기기 전에 끝난 작업이라 볼트 기록이 없음"
+          }
+        }
+      }
     }
   },
   "intent": [
@@ -107,5 +173,13 @@
       "state": "confirmed",
       "basis": "대화 12/10"
     }
-  ]
+  ],
+  "skipped": [
+    {
+      "stage": "done",
+      "stop": "완료 확인",
+      "why": "사용자가 2026-12-12에 main에 머지된 작업은 닫고 남은 항목은 청사진으로 넘기라고 함"
+    }
+  ],
+  "pruned": "2026-12-12"
 }
