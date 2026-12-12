@@ -114,4 +114,25 @@ describe("CanvasFlow", () => {
     expect(launched).toEqual([]);
     expect(delivered).toEqual([]);
   });
+
+  it("starts a judge follower with the branch tool", async () => {
+    const { flow, launched } = setup([agent("a", { sessionId: "sa" }), agent("j", { shape: "diamond" }), arrow("1", "a", "j")]);
+    await flow.afterTurn("sa", "5", null);
+    expect(launched[0]).toMatchObject({ judge: true });
+  });
+
+  it("follows the one branch a judge named in its answer when it picked none with the tool", async () => {
+    const items = [agent("j", { sessionId: "sj", shape: "diamond" }), agent("ok"), agent("no"), arrow("1", "j", "ok", "통과"), arrow("2", "j", "no", "실패")];
+    const { flow, board } = setup(items);
+    await flow.afterTurn("sj", "통과", null);
+    expect(board().find((item) => item.id === "ok")).toMatchObject({ sessionId: "s-1" });
+    expect(board().find((item) => item.id === "no")).toMatchObject({ sessionId: null });
+  });
+
+  it("holds both branches when the answer names both", async () => {
+    const items = [agent("j", { sessionId: "sj", shape: "diamond" }), agent("ok"), agent("no"), arrow("1", "j", "ok", "통과"), arrow("2", "j", "no", "실패")];
+    const { flow, launched } = setup(items);
+    await flow.afterTurn("sj", "통과인지 실패인지 모르겠어요", null);
+    expect(launched).toEqual([]);
+  });
 });

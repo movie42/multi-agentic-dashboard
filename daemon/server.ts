@@ -205,6 +205,7 @@ export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchReq
     ...(kind !== "shell" && typeof effort === "string" && PLAIN_NAME.test(effort) ? { effort } : {}),
     ...(kind !== "shell" && typeof harness === "string" && harness.trim() ? { harness } : {}),
     ...(kind !== "shell" && secrets.length > 0 ? { secrets } : {}),
+    ...(kind !== "shell" && field(body, "judge") === true ? { judge: true } : {}),
   };
 }
 

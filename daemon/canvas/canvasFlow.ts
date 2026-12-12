@@ -41,6 +41,15 @@ export function followersOf(items: SketchItem[], agentId: string, branch: Branch
   return targets.filter((target, index) => targets.findIndex((other) => other.id === target.id) === index);
 }
 
+const labelsOf = (items: SketchItem[], agentId: string): string[] =>
+  items.flatMap((item) => (item.kind === "arrow" && item.from === agentId && item.label?.trim() ? [item.label.trim()] : []));
+
+/** The one branch label the answer names; null when it names none or several, so no branch opens by guess. */
+export function branchNamedIn(answer: string, labels: readonly string[]): string | null {
+  const named = [...new Set(labels)].filter((label) => answer.includes(label));
+  return named.length === 1 ? (named[0] ?? null) : null;
+}
+
 /** What a follower gets: the previous agent's last answer. */
 export function handoffText(answer: string): string {
   return `[sia] 앞 단계 에이전트가 끝났어요. 마지막 답을 가지고 맡은 일을 해 주세요.\n\n앞 단계의 마지막 답:\n${answer.trim()}`;
@@ -64,7 +73,8 @@ export class CanvasFlow {
     if (!found || !items) return;
     const roles = await this.deps.roles();
     const judge = resolveAgent(roles, found.agent).role.mode === "judge";
-    const followers = followersOf(items, found.agent.id, { judge, picked });
+    const chosen = judge ? (picked ?? branchNamedIn(answer, labelsOf(items, found.agent.id))) : null;
+    const followers = followersOf(items, found.agent.id, { judge, picked: chosen });
     await Promise.all(
       followers.map(async (follower) => {
         if (follower.sessionId !== null && this.deps.alive(follower.sessionId)) {
@@ -107,6 +117,7 @@ export class CanvasFlow {
       model: launch.model,
       effort: launch.effort,
       harness: launch.harness,
+      ...(launch.mode === "judge" ? { judge: true } : {}),
       ...(launch.secrets.length > 0 ? { secrets: launch.secrets } : {}),
       // A conductor started here reaches its own folder; the board's worktree tree lives in the app.
       ...(launch.mode === "conductor" ? { conductor: { scope: { kind: "worktree", root: cwd, paths: [cwd], projects: [] }, knownProjects: [] } } : {}),

@@ -1822,6 +1822,63 @@
               "rows": []
             }
           ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P12",
+          "title": "Phase 12 · 앱 확인에서 찾은 판단 문제",
+          "tests": {
+            "core": "판단 모양 에이전트가 갈래 고르기 도구를 받고, 고른 갈래를 따라가요.",
+            "items": [
+              "판단 에이전트의 시작 요청에 judge가 실려요",
+              "데몬이 HTTP 요청의 judge를 읽어요",
+              "도구 없이 답에 갈래 이름이 하나만 있으면 그 갈래로 가요"
+            ],
+            "file": "daemon/canvas/canvasFlow.test.ts"
+          },
+          "items": [
+            {
+              "id": "P12-1",
+              "done": false,
+              "title": "판단 모드를 시작 요청에 싣기",
+              "rows": [
+                [
+                  "의도",
+                  "마름모 에이전트가 choose_branch 도구로 갈래를 골라요."
+                ],
+                [
+                  "결정",
+                  "앱 확인에서 판단 에이전트가 도구를 찾지 못하는 것을 보고 찾았어요."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/canvas/CanvasAgents.ts</code> · <code>daemon/canvas/canvasFlow.ts</code> · <code>daemon/server.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P12-2",
+              "done": false,
+              "title": "답의 갈래 이름으로 갈래 고르기",
+              "rows": [
+                [
+                  "의도",
+                  "판단 에이전트가 도구를 부르지 않아도 흐름이 멈추지 않아요."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/canvas/canvasFlow.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P12-V",
+              "done": false,
+              "title": "검증: bun run test 통과, 앱에서 흐름을 끝까지 돌려 봄",
+              "rows": []
+            }
+          ]
         }
       ],
       "ext": {
@@ -2063,6 +2120,28 @@
                 "files": [
                   "src/common/sketch/wiring.test.ts",
                   "src/client/widgets/project-graph/ui/SketchLayer.test.tsx"
+                ]
+              }
+            },
+            "P12": {
+              "red": {
+                "at": "2026-12-12 17:42:01",
+                "ts": 1797064921.208998,
+                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts src/server/canvas/CanvasAgents.test.ts daemon/server.test.ts",
+                "files": [
+                  "daemon/canvas/canvasFlow.test.ts",
+                  "src/server/canvas/CanvasAgents.test.ts",
+                  "daemon/server.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 17:42:11",
+                "ts": 1797064931.547492,
+                "cmd": "npx vitest run --project node daemon/canvas/canvasFlow.test.ts src/server/canvas/CanvasAgents.test.ts daemon/server.test.ts",
+                "files": [
+                  "daemon/canvas/canvasFlow.test.ts",
+                  "src/server/canvas/CanvasAgents.test.ts",
+                  "daemon/server.test.ts"
                 ]
               }
             }
