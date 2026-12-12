@@ -3,7 +3,16 @@
   "title": "워크트리 파일 탐색기와 깃 변경 보기",
   "type": "기능 개발",
   "branch": "feat/dashboard-integration",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #30",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/30"
+    },
+    {
+      "label": "PR #36",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/36"
+    }
+  ],
   "stages": {
     "plan": {
       "status": "done",
@@ -142,32 +151,7 @@
             {
               "id": "Q1",
               "title": "파일 탐색기를 어디서 열까요",
-              "said": "파일 탐색과 깃 변경이 너무 불편함. 깃 변경을 바로 볼수 있으면 좋겠고, 각 워크트리에서 파일 탐색기를 바로 열수 있으면 좋겠어",
               "intent": "여는 자리가 탐색기의 넓이와 쓰는 흐름을 정해요. 좁은 칸이면 VS Code처럼 트리와 파일을 나란히 보기 어려워요.",
-              "body": "지금은 워크트리 머리글의 작은 파일 아이콘을 누르면 오른쪽 문서 패널 왼쪽에 트리가 열려요(<code>WorktreePanel.tsx</code>의 <code>filesButton</code>). 문서 패널은 화면 오른쪽 일부라서 트리와 파일 보기가 함께 좁아요. 트리는 앱 전체에 하나뿐이라 워크트리를 옮기면 트리도 바뀌어요. 그래서 자리를 다시 정해야 해요.",
-              "recommendation": "깃 그래프처럼 워크트리마다 새 창을 열어요. 창 안은 VS Code처럼 왼쪽 트리와 변경 목록, 오른쪽 탭과 파일 보기예요. 넓은 화면을 쓰고, 워크트리마다 창을 따로 띄워 둘 수 있어요.",
-              "options": [
-                {
-                  "value": "window",
-                  "label": "워크트리마다 새 창 (VS Code 같은 전체 화면)"
-                },
-                {
-                  "value": "panel",
-                  "label": "지금처럼 문서 패널 안 트리 칸 (넓이만 키움)"
-                },
-                {
-                  "value": "inline",
-                  "label": "워크트리 카드 안에 트리를 펼침"
-                }
-              ],
-              "recommended": "window",
-              "answer": {
-                "choice": "window",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "워크트리마다 파일 탐색기 새 창을 열어요.",
                 "창 왼쪽은 트리, 오른쪽은 탭과 파일 보기예요.",
@@ -182,32 +166,7 @@
             {
               "id": "Q2",
               "title": "탐색기에서 파일을 고치고 만들 수 있어야 하나요",
-              "said": "파일 탐색은 VSCODE 수준의 파일 탐색을 할수 있어야함.",
               "intent": "편집을 넣으면 사람과 에이전트가 같은 파일을 동시에 고칠 수 있어요. 넣을지에 따라 만들 양과 덮어쓰기 위험이 크게 달라져요.",
-              "body": "지금 파일 보기는 읽기 전용이에요. 고치려면 '에디터로 열기'로 기본 앱을 열어요. 지난번에는 에이전트와 덮어쓰기를 피하려고 읽기 전용으로 정했어요([[file-explorer#R1-Q3]]). VS Code 수준이 편집과 파일 만들기 · 이름 바꾸기 · 지우기까지 뜻하는지 확인이 필요해요.",
-              "recommendation": "파일 편집과 저장, 새 파일 · 새 폴더 · 이름 바꾸기 · 지우기를 넣어요. 저장할 때 디스크의 파일이 연 뒤에 바뀌었으면 덮어쓰기 전에 물어봐요. 에이전트가 고친 내용을 사람이 모르고 지우는 일을 막아요.",
-              "options": [
-                {
-                  "value": "edit",
-                  "label": "편집 · 저장과 파일 만들기 · 이름 바꾸기 · 지우기"
-                },
-                {
-                  "value": "ops",
-                  "label": "편집은 빼고 파일 만들기 · 이름 바꾸기 · 지우기만"
-                },
-                {
-                  "value": "read",
-                  "label": "지금처럼 읽기 전용"
-                }
-              ],
-              "recommended": "edit",
-              "answer": {
-                "choice": "edit",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "탐색기에서 파일을 고치고 저장할 수 있어요.",
                 "새 파일 · 새 폴더 · 이름 바꾸기 · 지우기를 넣어요.",
@@ -222,17 +181,7 @@
             {
               "id": "Q3",
               "title": "파일 내용 전체 검색(⌘⇧F)도 넣을까요",
-              "said": "파일 탐색은 VSCODE 수준의 파일 탐색을 할수 있어야함.",
               "intent": "지금은 파일 이름으로만 찾을 수 있어요. 함수 이름이나 문구로 파일을 찾는 일이 잦으면 내용 검색이 없을 때 VS Code를 따로 열게 돼요.",
-              "body": "지금 ⌘P는 파일 이름만 찾아요. VS Code의 ⌘⇧F는 워크트리 전체 파일 내용에서 글자를 찾고, 맞는 줄을 파일별로 묶어 보여 줘요. 이번 범위에 넣을지 정해야 해요.",
-              "recommendation": "넣어요. 서버가 <code>git grep</code>으로 찾아서 gitignore된 파일과 node_modules는 기본으로 빼요. 결과 줄을 누르면 그 줄로 파일이 열려요.",
-              "answer": {
-                "choice": "yes",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "⌘⇧F 파일 내용 전체 검색을 넣어요.",
                 "서버가 git grep으로 찾고 gitignore된 파일은 빼요.",
@@ -247,32 +196,7 @@
             {
               "id": "Q4",
               "title": "깃 변경 아이콘을 어디에 어떻게 보일까요",
-              "said": "깃 변경은 아이콘으로 표시하고 변경사항이 없으면 띄우지 않음. staged되지 않은 파일도 다 표시해줘야함",
               "intent": "아이콘의 자리가 사람이 변경을 얼마나 빨리 알아채는지를 정해요. 아이콘이 깃 그래프 창 안에만 있으면 창을 열기 전에는 변경을 알 수 없어요.",
-              "body": "지금 커밋 안 한 변경은 깃 그래프 창 맨 위 '커밋 안 한 변경 N개' 줄에서만 보여요. 서버는 이미 staged · unstaged · untracked 파일을 모두 읽어요(<code>readWorkingTree.ts</code>의 <code>git status --porcelain -uall</code>). 아이콘을 둘 자리를 정해야 해요.",
-              "recommendation": "두 곳에 둬요. 워크트리 머리글에 변경 아이콘과 파일 수를 두고, 변경이 0개면 아이콘을 숨겨요. 아이콘을 누르면 탐색기의 변경 목록이 열려요. 탐색기 트리에도 VS Code처럼 파일 옆에 M · U · A · D 글자와 색을 붙이고, 변경이 든 폴더에는 점을 찍어요.",
-              "options": [
-                {
-                  "value": "both",
-                  "label": "워크트리 머리글 아이콘 + 트리 파일 표시"
-                },
-                {
-                  "value": "header",
-                  "label": "워크트리 머리글 아이콘만"
-                },
-                {
-                  "value": "tree",
-                  "label": "탐색기 트리 표시만"
-                }
-              ],
-              "recommended": "both",
-              "answer": {
-                "choice": "both",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "워크트리 머리글에 변경 아이콘과 파일 수를 둬요.",
                 "변경이 0개면 아이콘을 숨겨요.",
@@ -288,32 +212,7 @@
             {
               "id": "Q5",
               "title": "변경 목록에서 깃 동작도 할 수 있어야 하나요",
-              "said": "깃 변경을 바로 볼수 있으면 좋겠고",
               "intent": "보기만 할지, 스테이지 · 되돌리기 · 커밋까지 할지에 따라 실수로 에이전트 작업을 지울 위험이 달라져요.",
-              "body": "VS Code 변경 목록은 파일마다 스테이지(+), 스테이지 취소(−), 변경 버리기를 하고, 위 입력창에서 커밋해요. 요청에는 '보기'만 있어서 어디까지 넣을지 확인이 필요해요. 변경 버리기는 되돌릴 수 없어요.",
-              "recommendation": "스테이지와 스테이지 취소만 넣어요. 변경 버리기와 커밋은 빼요. 커밋은 지금처럼 에이전트에게 맡기고, 되돌릴 수 없는 버리기로 에이전트 작업을 잃는 일을 막아요.",
-              "options": [
-                {
-                  "value": "stage",
-                  "label": "스테이지 · 스테이지 취소만"
-                },
-                {
-                  "value": "view",
-                  "label": "보기만"
-                },
-                {
-                  "value": "full",
-                  "label": "스테이지 · 버리기(확인 창) · 커밋까지"
-                }
-              ],
-              "recommended": "stage",
-              "answer": {
-                "choice": "stage",
-                "why": "",
-                "note": "깃 변경 기능은 지금 현재 파일 수정 흐름대로 보여주는 탐색기와 기능 합칠것 분리해서 따로 만들지 말것",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "변경 목록에서 스테이지와 스테이지 취소만 할 수 있어요.",
                 "변경 버리기와 커밋은 넣지 않아요.",
@@ -328,32 +227,7 @@
             {
               "id": "Q6",
               "title": "변경 파일의 diff를 어떤 모양으로 볼까요",
-              "said": "깃 변경을 바로 볼수 있으면 좋겠고",
               "intent": "diff 모양이 변경을 읽는 속도를 정해요. 좁은 칸에서 좌우 비교를 하면 줄이 잘려 읽기 어려워요.",
-              "body": "지금 깃 그래프 창의 diff는 한 줄씩 위아래로 쌓는 모양(+ · − 줄)이에요. VS Code는 변경 파일을 누르면 왼쪽 원래 파일, 오른쪽 바뀐 파일을 나란히 보여 줘요.",
-              "recommendation": "변경 목록에서 파일을 누르면 탭에 좌우 비교 diff로 열어요. 탭 위 버튼으로 위아래 모양으로 바꿀 수 있어요.",
-              "options": [
-                {
-                  "value": "split",
-                  "label": "좌우 비교 기본, 위아래로 바꾸기 가능"
-                },
-                {
-                  "value": "inline",
-                  "label": "위아래 기본, 좌우로 바꾸기 가능"
-                },
-                {
-                  "value": "inline-only",
-                  "label": "지금처럼 위아래만"
-                }
-              ],
-              "recommended": "split",
-              "answer": {
-                "choice": "split",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "변경 파일은 탭에 좌우 비교 diff로 열어요.",
                 "탭 위 버튼으로 위아래 모양으로 바꿀 수 있어요."
@@ -374,32 +248,7 @@
             {
               "id": "Q1",
               "title": "탐색기 안에서 변경 파일 목록을 어떻게 보일까요",
-              "said": "깃 변경 기능은 지금 현재 파일 수정 흐름대로 보여주는 탐색기와 기능 합칠것 분리해서 따로 만들지 말것",
               "intent": "메모대로 깃 변경을 탐색기와 합치면, 바뀐 파일만 모아 보는 방법을 탐색기 안에서 정해야 해요. 모아 보기가 없으면 깊은 폴더의 변경 파일을 찾으러 트리를 다 펼쳐야 해요.",
-              "body": "트리 표시(M · U · A · D)만으로는 바뀐 파일이 여러 폴더에 흩어져 있을 때 한눈에 안 보여요. VS Code는 이 목록을 '소스 제어'라는 별도 화면에 둬요. 메모가 별도 화면을 막았으므로, 같은 트리 안에서 모아 보는 방법을 골라야 해요.",
-              "recommendation": "트리 위에 '변경만' 토글을 둬요. 켜면 트리가 바뀐 파일과 그 폴더만 남기고 다 펼쳐져요. 파일 옆 +/− 버튼으로 스테이지해요. 머리글 변경 아이콘을 누르면 이 토글이 켜진 채 창이 열려요.",
-              "options": [
-                {
-                  "value": "filter",
-                  "label": "같은 트리에 '변경만' 토글"
-                },
-                {
-                  "value": "section",
-                  "label": "트리 위에 접히는 '변경' 묶음을 하나 더 둠 (같은 사이드바)"
-                },
-                {
-                  "value": "mark",
-                  "label": "트리 표시만, 모아 보기 없음"
-                }
-              ],
-              "recommended": "filter",
-              "answer": {
-                "choice": "filter",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "탐색기 트리 위에 '변경만' 토글을 둬요.",
                 "토글을 켜면 트리에 바뀐 파일과 그 폴더만 남고 모두 펼쳐져요.",
@@ -414,28 +263,7 @@
             {
               "id": "Q2",
               "title": "문서 패널 안의 지금 파일 트리는 어떻게 할까요",
-              "said": "[[R1-Q1]] 워크트리마다 새 창",
               "intent": "새 창과 지금 문서 패널 트리가 함께 있으면 같은 일을 하는 화면이 두 개가 돼요. 메모의 '따로 만들지 말 것'과도 어긋나요.",
-              "body": "지금은 워크트리 머리글 파일 아이콘이 문서 패널 왼쪽에 트리를 열어요(<code>widgets/doc-panel/ui/files/FileTree.tsx</code>). 새 창을 만들면 이 트리를 남길지 정해야 해요. 파일 보기 · ⌘P · 우클릭 메뉴 코드는 새 창이 그대로 가져다 써요.",
-              "recommendation": "문서 패널 트리를 없애고, 파일 아이콘이 새 창을 열게 바꿔요. 화면이 하나라 헷갈리지 않아요. 문서 패널은 flow 문서와 따로 연 파일 탭만 맡아요.",
-              "options": [
-                {
-                  "value": "remove",
-                  "label": "문서 패널 트리를 없애고 새 창 하나로"
-                },
-                {
-                  "value": "keep",
-                  "label": "둘 다 남김 (패널은 빠르게 보기용)"
-                }
-              ],
-              "recommended": "remove",
-              "answer": {
-                "choice": "remove",
-                "why": "",
-                "note": "",
-                "followUp": "궁금한게 파일 탐색 기능을 VSCODE 기능을 거의 그대로 사용할수 있게 하라고 했잖아? \n그럼 기존에 있던 코드 변경을 flow 순서대로 보는 기능은 어디로 통합되는거야?",
-                "copy": ""
-              },
               "decision": [
                 "문서 패널 안의 파일 트리를 없애요.",
                 "워크트리 머리글 파일 아이콘은 새 탐색기 창을 열어요.",
@@ -457,32 +285,7 @@
             {
               "id": "Q1",
               "title": "'변경 읽기'(/diff)를 탐색기 창과 어떻게 합칠까요",
-              "said": "궁금한게 파일 탐색 기능을 VSCODE 기능을 거의 그대로 사용할수 있게 하라고 했잖아? \n그럼 기존에 있던 코드 변경을 flow 순서대로 보는 기능은 어디로 통합되는거야?",
               "intent": "메모와 되물음을 보면 깃 변경은 지금 쓰는 '변경 읽기' 화면과 한 곳에 있어야 해요. 합치는 모양에 따라 사람이 변경을 볼 때 여는 창이 하나인지 둘인지가 정해져요.",
-              "body": "되물음의 답부터 드려요. '코드 변경을 flow 순서대로 보는 기능'은 '변경 읽기' 화면이에요(<code>/diff</code>, <code>widgets/intent-diff</code>). 캔버스 메뉴 '변경 읽기'와 사이드바 '변경' 탭에서 열리고, '계획 순서'와 '기능 지도' 두 모양이 있어요. 이 화면은 브랜치 분기점부터 지금까지의 변경을 보여 줘요. 요청한 깃 변경은 커밋 안 한 파일(staged · unstaged · untracked)이라 범위가 달라요. [[R1-Q5]] 메모는 이 '변경 읽기'와 합치라는 뜻으로 다시 읽었어요. 맞는지와 합치는 모양을 골라 주세요.",
-              "recommendation": "탐색기 창 하나에 둘을 담아요. 왼쪽 트리 위에 [파일 · 변경] 전환을 두고, '변경'을 고르면 오른쪽이 지금 '변경 읽기' 화면이 돼요. '변경 읽기'에는 '파일 순서' 모양과 범위 고르기(커밋 안 한 변경 · 브랜치 전체)를 더해요. 기존 /diff 창과 사이드바 '변경' 탭은 이 창을 '변경' 상태로 열어요. 머리글 변경 아이콘은 '커밋 안 한 변경' 범위로 열어요.",
-              "options": [
-                {
-                  "value": "one-window",
-                  "label": "탐색기 창 하나에 [파일 · 변경] 전환, 변경 쪽이 '변경 읽기' 화면"
-                },
-                {
-                  "value": "link",
-                  "label": "'변경 읽기'는 창을 따로 두고, 탐색기 '변경만' 토글에서 그 창으로 가는 버튼만"
-                },
-                {
-                  "value": "into-diff",
-                  "label": "커밋 안 한 변경을 '변경 읽기' 화면 안에만 넣고, 탐색기는 트리 표시만"
-                }
-              ],
-              "recommended": "one-window",
-              "answer": {
-                "choice": "one-window",
-                "why": "",
-                "note": "",
-                "followUp": "",
-                "copy": ""
-              },
               "decision": [
                 "탐색기 창 하나에 [파일 · 변경] 전환을 둬요.",
                 "'변경'을 고르면 오른쪽이 '변경 읽기' 화면이 돼요.",
@@ -534,10 +337,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "사람이 탐색기에서 고친 내용을 저장하되, 에이전트가 그 사이 바꾼 내용을 모르고 덮어쓰지 않게 한다."
-                ],
-                [
                   "결정",
                   "[[R1-Q2]] 저장 요청에 연 시각(mtime)을 싣고, 디스크와 다르면 409로 거절해요. 지우기는 휴지통이 아니라 삭제라 확인 창을 거쳐요"
                 ],
@@ -552,14 +351,6 @@
                 [
                   "파일",
                   "<code>src/server/files/FileWriter.ts</code> · <code>app/api/files/write</code> · <code>app/api/files/op</code>"
-                ],
-                [
-                  "재사용",
-                  "경로 판정 <code>src/server/files/filePath.ts</code>"
-                ],
-                [
-                  "패턴",
-                  "서비스 등록 <code>src/server/container.ts</code>의 <code>files</code>"
                 ]
               ]
             },
@@ -569,20 +360,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "함수 이름이나 문구로 파일을 찾을 때 VS Code를 따로 열지 않게 한다."
-                ],
-                [
                   "결정",
                   "[[R1-Q3]] <code>git grep -n -I --untracked</code>로 찾아요. gitignore된 파일은 빠져요. 결과는 500줄에서 멈춰요"
                 ],
                 [
                   "파일",
                   "<code>src/server/files/searchContent.ts</code> · <code>app/api/files/grep/route.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "git 실행 <code>src/server/gitGraph/git.ts</code>의 <code>runGit</code>"
                 ]
               ]
             },
@@ -592,20 +375,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "변경 목록에서 커밋할 파일을 고르고, 좌우 diff의 왼쪽(원래 파일)을 그린다."
-                ],
-                [
                   "결정",
                   "[[R1-Q5]] <code>git add --</code>와 <code>git restore --staged --</code>만 둬요. 버리기와 커밋은 없어요"
                 ],
                 [
                   "파일",
                   "<code>src/server/gitGraph/stage.ts</code> · <code>app/api/git-graph/stage/route.ts</code> · <code>app/api/git-graph/working/base/route.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "상태 읽기 <code>src/server/gitGraph/readWorkingTree.ts</code> · 임시 저장소 <code>src/server/gitGraph/testRepo.ts</code>"
                 ]
               ]
             },
@@ -639,20 +414,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "워크트리 머리글 아이콘과 트리 표시가 에이전트 변경을 몇 초 안에 따라가게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/entities/git-graph/api/workingTreeQuery.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "기존 라우트 <code>app/api/git-graph/working</code>"
-                ],
-                [
-                  "패턴",
-                  "쿼리 모양 <code>src/client/entities/files/api/fileQueries.ts</code>"
                 ]
               ]
             },
@@ -661,10 +424,6 @@
               "title": "git 상태 → 트리 표시 · 폴더 점 · '변경만' 트리 계산",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "트리에서 바뀐 파일을 VS Code처럼 글자와 색으로 바로 찾게 한다."
-                ],
                 [
                   "결정",
                   "[[R1-Q4]] [[R2-Q1]] 글자는 M · U(untracked) · A · D · R · !(충돌)이에요"
@@ -681,16 +440,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "창 안에서 여러 파일을 VS Code처럼 탭으로 오가고, 저장 안 한 탭을 닫을 때 묻는다."
-                ],
-                [
                   "파일",
                   "<code>src/client/features/browse-files/model/explorerTabs.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "미리보기 탭 규칙 <code>src/client/features/view-doc/model/docViewerStore.ts</code>"
                 ]
               ]
             },
@@ -724,10 +475,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "워크트리 하나를 넓은 창에서 트리와 파일을 나란히 놓고 본다."
-                ],
-                [
                   "결정",
                   "[[R1-Q1]] 트리 · 파일 보기 · ⌘P · 우클릭 메뉴를 <code>widgets/doc-panel/ui/files/</code>에서 새 위젯 <code>widgets/file-explorer/</code>로 옮겨요"
                 ],
@@ -742,14 +489,6 @@
                 [
                   "파일",
                   "<code>app/files/page.tsx</code> · <code>src/client/views/files/</code> · <code>src/client/widgets/file-explorer/ui/ExplorerWindow.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>FileTree.tsx</code> · <code>QuickOpen.tsx</code> · <code>FileContextMenu.tsx</code> · <code>FileIcon.tsx</code>"
-                ],
-                [
-                  "패턴",
-                  "창 페이지 <code>app/graph/page.tsx</code> · <code>src/client/views/graph/</code>"
                 ]
               ]
             },
@@ -758,10 +497,6 @@
               "title": "트리 git 표시 · '변경만' 토글 · +/− 스테이지 버튼",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "트리를 다 펼치지 않고 바뀐 파일만 모아 보고 바로 스테이지한다."
-                ],
                 [
                   "결정",
                   "[[R2-Q1]]"
@@ -782,10 +517,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "읽기 전용 보기를 고칠 수 있는 편집기로 바꾼다."
-                ],
-                [
                   "결정",
                   "[[R1-Q2]] 새 의존성: <code>codemirror</code> · <code>@codemirror/language-data</code>. 이미지 · 바이너리 · 400KB 넘는 파일은 지금처럼 보기만 해요"
                 ],
@@ -800,10 +531,6 @@
                 [
                   "파일",
                   "<code>src/client/widgets/file-explorer/ui/EditorTab.tsx</code> · <code>package.json</code>"
-                ],
-                [
-                  "재사용",
-                  "이미지 · 큰 파일 처리 <code>widgets/doc-panel/ui/files/FileView.tsx</code>"
                 ]
               ]
             },
@@ -812,10 +539,6 @@
               "title": "좌우 비교 diff 탭 (위아래 전환)",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "변경 파일을 원래 파일과 나란히 놓고 읽는다."
-                ],
                 [
                   "결정",
                   "[[R1-Q6]] <code>@codemirror/merge</code>의 <code>MergeView</code>(좌우)와 <code>unifiedMergeView</code>(위아래)를 써요"
@@ -836,10 +559,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "사이드바에서 문구로 찾은 줄을 눌러 그 줄로 연다."
-                ],
-                [
                   "결정",
                   "[[R1-Q3]]"
                 ],
@@ -855,20 +574,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "VS Code처럼 트리에서 바로 파일을 만들고 정리한다."
-                ],
-                [
                   "결정",
                   "[[R1-Q2]] 지우기는 확인 창을 거쳐요"
                 ],
                 [
                   "파일",
                   "<code>src/client/widgets/file-explorer/ui/FileContextMenu.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "메뉴 <code>src/client/shared/ui/ContextMenu</code>"
                 ]
               ]
             },
@@ -900,20 +611,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "변경을 볼 때 여는 창을 하나로 둔다."
-                ],
-                [
                   "결정",
                   "[[R3-Q1]]"
                 ],
                 [
                   "파일",
                   "<code>src/client/widgets/file-explorer/ui/ChangesView.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>src/client/widgets/intent-diff/ui/IntentDiffView.tsx</code>"
                 ]
               ]
             },
@@ -923,20 +626,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "요청한 커밋 안 한 변경과 기존 브랜치 전체 읽기를 같은 화면에서 오간다."
-                ],
-                [
                   "결정",
                   "[[R3-Q1]] '커밋 안 한 변경'은 기존 질의의 <code>base</code>를 <code>HEAD</code>로 둬요"
                 ],
                 [
                   "파일",
                   "<code>src/client/widgets/intent-diff/ui/IntentDiffView.tsx</code> · <code>src/client/entities/intent-diff/api/intentDiffQuery.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "범위 계산 <code>src/server/intentDiff/gitDiff.ts</code>의 <code>resolveRange</code>"
                 ]
               ]
             },
@@ -968,20 +663,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "대시보드 목록에서 변경 있는 워크트리를 알아보고 한 번에 연다."
-                ],
-                [
                   "결정",
                   "[[R1-Q4]] 머리글과 상단 고정 줄 두 곳에 둬요"
                 ],
                 [
                   "파일",
                   "<code>src/client/widgets/worktree-panel/ui/WorktreeFileButtons.tsx</code> · <code>src/client/entities/git-graph/api/useUncommittedCount.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "창 열기 <code>gitGraphHref</code> 방식"
                 ],
                 [
                   "결정",
@@ -994,10 +681,6 @@
               "title": "/diff 창 · 사이드바 '변경' 탭 · 캔버스 '변경 읽기'를 새 창 '변경' 쪽으로",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "기존 진입점에서도 같은 창 하나가 열린다."
-                ],
                 [
                   "결정",
                   "[[R3-Q1]]"
@@ -1018,16 +701,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "데스크톱 앱에서도 탐색기가 별도 창으로 열린다."
-                ],
-                [
                   "파일",
                   "<code>desktop/main.mjs</code>의 <code>openHandler</code>"
-                ],
-                [
-                  "재사용",
-                  "/graph · /diff 허용 줄"
                 ]
               ]
             },
@@ -1036,10 +711,6 @@
               "title": "문서 패널 파일 트리 제거",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "같은 일을 하는 파일 화면을 하나로 둔다."
-                ],
                 [
                   "결정",
                   "[[R2-Q2]] 문서 패널은 flow 문서와 파일 탭만 맡아요. 옮기고 남은 코드는 지워요"
@@ -1059,10 +730,6 @@
               "title": "캔버스 워크트리 틀 머리글에 '변경 N'과 '파일' 링크",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "대시보드 첫 화면인 캔버스에서도 워크트리마다 바로 탐색기를 열고 변경을 알아본다."
-                ],
                 [
                   "결정",
                   "[[R1-Q4]] 변경이 0개면 '변경 N'을 숨겨요. 틀이 여러 개라 깃 상태는 10초마다 읽어요"
@@ -1107,10 +774,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "깃 그래프는 탭이 아니라 아이콘 줄의 보기가 된다."
-                ],
-                [
                   "파일",
                   "<code>src/client/features/browse-files/model/explorerTabs.ts</code>"
                 ]
@@ -1122,20 +785,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "VS Code처럼 아이콘 하나로 파일 · 검색 · 변경 · 깃 그래프를 오간다."
-                ],
-                [
                   "결정",
                   "머리글의 [파일 · 변경] 버튼, 사이드바의 [탐색기 · 검색] 탭, 단축키 안내를 지워요"
                 ],
                 [
                   "파일",
                   "<code>src/client/widgets/file-explorer/ui/ExplorerWindow.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "아이콘 <code>ACTION_ICONS.files</code> · <code>ACTION_ICONS.graph</code> · <code>ACTION_ICONS.diff</code>"
                 ],
                 [
                   "결정",
@@ -1149,16 +804,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "변경 목록을 보면서 파일마다 좌우 diff를 연다."
-                ],
-                [
                   "파일",
                   "<code>ChangeList.tsx</code> · <code>DiffEditorTab.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "지금 있는 <code>ChangeList</code>과 <code>DiffEditorTab</code>"
                 ],
                 [
                   "결정",
@@ -1172,10 +819,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "계획 순서로 읽는 화면은 필요할 때만 연다."
-                ],
-                [
                   "결정",
                   "사이드바가 변경 목록을 맡으므로 <code>IntentDiffView</code>의 '파일 순서'(<code>fileOrder</code>)를 지워요"
                 ],
@@ -1188,8 +831,7 @@
             {
               "id": "P6-V",
               "title": "검증: test · tsc · lint 통과, /files 창을 헤드리스로 열어 아이콘 줄 · 변경 diff · 깃 그래프를 확인",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
@@ -1218,16 +860,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "계획 항목 · 기능 묶음 · 통계 칩마다 어떤 파일이 들어 있는지 한 곳에서 계산한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/intent-diff/model/sideLists.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "조각 id와 파일을 잇는 <code>HunkLookup</code> 방식"
                 ],
                 [
                   "결정",
@@ -1241,16 +875,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "목록은 사이드바에서 고르고 스테이지까지 끝낸다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/intent-diff/ui/ChangesSidebar.tsx</code> · <code>ExplorerWindow.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "클래식 목록 <code>ChangeList</code> · 스테이지 <code>postStage</code>"
                 ],
                 [
                   "결정",
@@ -1268,20 +894,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "항목 하나의 흐름과 조각을 탭에서 읽는다."
-                ],
-                [
                   "결정",
                   "'다시 읽기'와 '수정하기'는 사이드바 머리글로 옮겨요"
                 ],
                 [
                   "파일",
                   "<code>IntentDiffView.tsx</code> · <code>explorerTabs.ts</code> · <code>FilesWindow.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>PlanItemBlock</code> · <code>FeatureMapView</code>"
                 ],
                 [
                   "결정",
@@ -1292,8 +910,7 @@
             {
               "id": "P7-V",
               "title": "검증: test · tsc · lint 통과, /files 창에서 세 보기 · 칩 · 스테이지 · 항목 탭을 헤드리스로 확인",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
@@ -1321,16 +938,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "파일 탭과 diff 탭이 지금 고른 영역을 창에 알린다."
-                ],
-                [
                   "파일",
                   "<code>src/client/features/edit-file/ui/CodeEditor.tsx</code> · <code>MergeCodeEditor.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "CodeMirror <code>EditorView.updateListener</code>"
                 ],
                 [
                   "결정",
@@ -1344,16 +953,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "선택한 코드를 보면서 바로 묻고 답을 읽는다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/file-explorer/ui/AgentPanel.tsx</code> · <code>ExplorerWindow.tsx</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>useAskBoard</code> · <code>ThreadView</code> · <code>ResizeHandle</code>"
                 ],
                 [
                   "결정",
@@ -1379,10 +980,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "파일 하나를 통째로 묻는다."
-                ],
-                [
                   "파일",
                   "<code>FileContextMenu.tsx</code>"
                 ]
@@ -1393,10 +990,6 @@
               "title": "변경 읽기의 '묻기'와 질문 스레드를 오른쪽 패널로",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "질문 · 리뷰 · 답이 언제나 같은 곳에 뜬다."
-                ],
                 [
                   "결정",
                   "사용자가 질문은 언제나 오른쪽 패널에 Aside 채팅처럼 떠야 한다고 정했어요(대화 12/11)"
@@ -1421,10 +1014,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "diff에서 바뀐 곳만 읽고, 필요할 때만 파일 전체를 본다."
-                ],
-                [
                   "결정",
                   "사용자가 diff는 바뀐 부분만 보이고 전체 파일은 원할 때만 보여야 한다고 짚었어요(대화 12/11)"
                 ],
@@ -1447,10 +1036,6 @@
               "title": "대화에서 합의한 수정에 자동 표시, 표시 들고 새 대화",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "대화가 길어지거나 맥락을 잃어도, 고치기로 한 것을 새 대화로 이어 갈 수 있게 한다."
-                ],
                 [
                   "결정",
                   "사용자가 결론 정리 · 수정하기 묶음을 없애라고 했어요(대화 12/11). 한 대화 안에서 고치면 되기 때문이에요"
@@ -1480,8 +1065,7 @@
             {
               "id": "P8-V",
               "title": "검증: test · tsc · lint 통과, /files 창에서 드래그 → 패널 → 질문을 헤드리스로 확인",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         }
@@ -1649,11 +1233,11 @@
       }
     },
     "done": {
-      "status": "ask",
-      "summary": "PR 여부 확인 대기",
+      "status": "done",
+      "summary": "문서 정리로 닫음",
       "conclusion": [
-        "코드 리뷰 중요 지적 4건을 고쳤고 테스트 · 타입 · 린트가 통과해요.",
-        "PR은 링크 칩 · 시아 설계와 함께 한 브랜치로 올릴지 사람이 정해요."
+        "[PR #30](https://github.com/movie42/multi-agentic-dashboard/pull/30) · [PR #36](https://github.com/movie42/multi-agentic-dashboard/pull/36)로 main에 머지됐어요.",
+        "2026-12-12 문서 정리 때 닫았어요. 안 끝난 항목은 기능 청사진으로 넘겼어요."
       ],
       "blocks": [
         {
@@ -1732,11 +1316,25 @@
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "[PR #30](https://github.com/movie42/multi-agentic-dashboard/pull/30) · [PR #36](https://github.com/movie42/multi-agentic-dashboard/pull/36)로 main에 머지됐어요."
+                ]
+              ]
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "옵시디언 기록 설정이 생기기 전에 끝난 작업이라 볼트 기록이 없음"
+          }
+        }
+      }
     }
   },
   "intent": [
@@ -1759,5 +1357,12 @@
       ]
     }
   ],
-  "pulledAt": 1796867471861
+  "skipped": [
+    {
+      "stage": "done",
+      "stop": "완료 확인",
+      "why": "사용자가 2026-12-12에 main에 머지된 작업은 닫고 남은 항목은 청사진으로 넘기라고 함"
+    }
+  ],
+  "pruned": "2026-12-12"
 }
