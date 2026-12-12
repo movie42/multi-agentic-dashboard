@@ -1080,7 +1080,7 @@
             {
               "id": "P3-1",
               "title": "역할 표 엔티티와 조회 훅",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1099,7 +1099,7 @@
             {
               "id": "P3-2",
               "title": "에이전트 놓기 · 시작 · 화살표 붙이기 훅",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -1118,7 +1118,7 @@
             {
               "id": "P3-V",
               "title": "검증: bun run test -- project-graph 통과",
-              "done": false,
+              "done": true,
               "rows": []
             }
           ]
@@ -1412,6 +1412,30 @@
                 "cmd": "npx vitest run --project node src/server/canvas/CanvasAgents.test.ts",
                 "files": [
                   "src/server/canvas/CanvasAgents.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-12 16:54:18",
+                "ts": 1797062058.425869,
+                "cmd": "npx vitest run src/client/entities/role/model/useRoles.test.tsx src/client/widgets/project-graph/model/canvasAgents.test.ts src/common/sketch/wiring.test.ts src/client/widgets/project-graph/model/useSketch.test.tsx",
+                "files": [
+                  "src/client/entities/role/model/useRoles.test.tsx",
+                  "src/client/widgets/project-graph/model/canvasAgents.test.ts",
+                  "src/common/sketch/wiring.test.ts",
+                  "src/client/widgets/project-graph/model/useSketch.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-12 16:55:04",
+                "ts": 1797062104.2473202,
+                "cmd": "npx vitest run src/client/entities/role/model/useRoles.test.tsx src/client/widgets/project-graph/model/canvasAgents.test.ts src/common/sketch/wiring.test.ts src/client/widgets/project-graph/model/useSketch.test.tsx",
+                "files": [
+                  "src/client/entities/role/model/useRoles.test.tsx",
+                  "src/client/widgets/project-graph/model/canvasAgents.test.ts",
+                  "src/common/sketch/wiring.test.ts",
+                  "src/client/widgets/project-graph/model/useSketch.test.tsx"
                 ]
               }
             }

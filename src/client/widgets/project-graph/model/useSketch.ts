@@ -7,6 +7,8 @@ import { readJson } from "@/client/shared/api/json";
 const SAVE_DELAY = 300;
 const HISTORY_LIMIT = 100;
 const CHANNEL = "agent-control:sketch";
+/** The daemon writes canvas agents' answers into notes; this picks them up without a reload. */
+const RELOAD_MS = 4000;
 
 interface History {
   key: string;
@@ -62,6 +64,7 @@ export function useSketch(key: string): Sketch {
         .then((items) => {
           if (busy() || edits.current !== startedAt) return;
           const current = latest.current;
+          if (current.key === key && JSON.stringify(current.items) === JSON.stringify(items)) return;
           const next = current.key === key ? { ...current, items } : fresh(key, items);
           latest.current = next;
           setStored(next);
@@ -77,7 +80,9 @@ export function useSketch(key: string): Sketch {
       if (event.data === key) load();
     });
     window.addEventListener("focus", load);
+    const reload = setInterval(load, RELOAD_MS);
     return () => {
+      clearInterval(reload);
       request.controller.abort();
       listener?.close();
       channel.current = null;

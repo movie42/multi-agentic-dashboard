@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowEnds, inputsOf, outputsOf } from "./wiring";
+import { arrowEnds, inputsOf, outputsOf, targetAt } from "./wiring";
 import type { SketchArrow, SketchItem } from "./types";
 
 const agent: SketchItem = { kind: "agent", id: "g", x: 300, y: 0, w: 100, h: 100, color: "ink", shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null };
@@ -32,5 +32,13 @@ describe("canvas wiring", () => {
 
   it("finds the notes an agent writes its answer into", () => {
     expect(outputsOf("g", [agent, result, note, arrow("a", "g", "out"), arrow("b", "n", "g")])).toEqual(["out"]);
+  });
+
+  it("attaches an arrow end to the topmost box under the point, or a session box when no drawing is there", () => {
+    const drawn = [label, note, agent];
+    expect(targetAt({ x: 50, y: 50 }, drawn, [])).toBe("n");
+    expect(targetAt({ x: 350, y: 50 }, drawn, [{ id: "session-1", x: 300, y: 0, w: 200, h: 200 }])).toBe("g");
+    expect(targetAt({ x: 450, y: 150 }, drawn, [{ id: "session-1", x: 300, y: 0, w: 200, h: 200 }])).toBe("session-1");
+    expect(targetAt({ x: 1000, y: 1000 }, drawn, [])).toBeNull();
   });
 });

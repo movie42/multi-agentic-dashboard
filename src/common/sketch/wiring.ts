@@ -66,3 +66,13 @@ export function outputsOf(agentId: string, items: SketchItem[]): string[] {
   const notes = new Set(items.filter((item) => item.kind === "note").map((item) => item.id));
   return items.flatMap((item) => (item.kind === "arrow" && item.from === agentId && item.to !== undefined && notes.has(item.to) ? [item.to] : []));
 }
+
+const ATTACHABLE: ReadonlySet<SketchItem["kind"]> = new Set(["agent", "note", "secret", "text", "rect", "ellipse"]);
+
+const contains = (rect: SketchRect, point: SketchPoint) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+
+/** What an arrow end dropped at `point` attaches to: the topmost drawn box, else a session box on the canvas. */
+export function targetAt(point: SketchPoint, items: SketchItem[], sessions: ReadonlyArray<SketchRect & { id: string }>): string | null {
+  const drawn = items.findLast((item) => ATTACHABLE.has(item.kind) && contains(boundsOf(item), point));
+  return drawn?.id ?? sessions.find((session) => contains(session, point))?.id ?? null;
+}
