@@ -47,3 +47,7 @@ yarn-error.log*
 /e2e/.tmp
 /test-results
 /playwright-report
+
+# /git-pr drafts
+.pr-body.tmp.md
+.pr-preview.md
