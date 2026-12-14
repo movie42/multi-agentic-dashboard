@@ -224,6 +224,31 @@ describe("settleLayout", () => {
   });
 });
 
+describe("settleLayout with sias outside every project", () => {
+  const sia = (id: string) =>
+    agentCard({
+      id,
+      repo: "",
+      orchestration: {
+        conductor: { scope: { kind: "app", root: "/c", paths: [], projects: [] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: id },
+        parentId: null,
+        links: [],
+      },
+    });
+
+  it("keeps a project frame that sits between two far apart sias where it is, since no frame is drawn around them", () => {
+    const agents = [session("s1", "/p/shop-a"), sia("x"), sia("y")];
+    const graph = buildGraph(agents, [worktree("/p/shop-a")], [], [], agents, { repos: ["shop"] });
+    const canvas = { graph, projectFrames: true };
+    const { frames: before } = settle(canvas, {});
+    const shopRect = projectRectOf(before, "shop")!;
+    // One sia far up-left, the other far down-right: the shop frame sits between them and touches neither.
+    const saved = { x: { x: shopRect.x - 2000, y: shopRect.y - 2000 }, y: { x: shopRect.x + 3000, y: shopRect.y + 3000 } };
+    const { frames } = settle(canvas, saved);
+    expect(projectRectOf(frames, "shop")).toEqual(shopRect);
+  });
+});
+
 describe("missingPins", () => {
   it("lists every box and frame drawn without a saved spot, but not area headers or boxes in an area", () => {
     const positions = new Map([

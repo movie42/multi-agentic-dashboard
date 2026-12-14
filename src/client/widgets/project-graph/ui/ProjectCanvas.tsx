@@ -26,7 +26,9 @@ import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import type { ScreenPoint } from "@/client/shared/lib/openWindow";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
-import { useRunnerSessions } from "@/client/entities/runner";
+import { botKeys, botsQueryOptions, saveBot, useRunnerSessions } from "@/client/entities/runner";
+import type { BotDefinition } from "@/common/bots/types";
+import { toastError } from "@/client/shared/model/toastStore";
 import { displayStateOf, openSessionWindow, requestDock, useRestOverrides, useSessionDockStore, useUnseenTurns } from "@/client/entities/agent";
 import { blankTemplate, TemplateEditor } from "@/client/features/edit-template";
 import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customize-canvas-color";
@@ -475,6 +477,17 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         onTidy: tidy,
         onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
         onSetupAgent: setAgentSetup,
+        renameSia: (botId, name) => {
+          queryClient
+            .fetchQuery(botsQueryOptions())
+            .then((bots) => {
+              const bot = bots.find((each) => each.id === botId);
+              if (!bot) throw new Error("이 시아의 설정을 찾지 못했어요.");
+              return saveBot({ ...bot, name });
+            })
+            .then((saved) => queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => (current ?? []).map((each) => (each.id === saved.id ? saved : each))))
+            .catch((error: unknown) => toastError("rename-sia", error));
+        },
         agentNodeOf: (itemId) => {
           const held = sketch.items.find((item) => item.id === itemId && item.kind === "agent");
           const sessionId = held?.kind === "agent" ? held.sessionId : null;
@@ -615,10 +628,16 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             folders: worktrees.map((worktree) => ({ path: worktree.path, name: `${worktree.repo} · ${worktree.name}` })),
             onStart: (itemId, items) => {
               setAgentError(null);
-              startCanvasAgent({ items, change: sketch.change }, itemId).catch((error: unknown) => {
-                console.warn("[canvas] agent start failed", itemId, error);
-                setAgentError(`에이전트를 시작하지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
-              });
+              startCanvasAgent({ items, change: sketch.change }, itemId)
+                .then((sessionId) => {
+                  if (!sessionId) return;
+                  openSessionTab(sessionId);
+                  if (panelCollapsed) writePanelPref([]);
+                })
+                .catch((error: unknown) => {
+                  console.warn("[canvas] agent start failed", itemId, error);
+                  setAgentError(`에이전트를 시작하지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+                });
             },
             onHandoff: (from, to) => {
               setAgentError(null);

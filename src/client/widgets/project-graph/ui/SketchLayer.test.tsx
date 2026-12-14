@@ -227,12 +227,40 @@ describe("SketchLayer", () => {
     expect(onItems).not.toHaveBeenCalled();
   });
 
-  it("places a set-up agent and opens it for the task", () => {
+  it("places a set-up agent with no task box; the task is given in the session panel", () => {
     const onItems = vi.fn();
     render(<Harness tool="select" onItems={onItems} agents={agents()} />);
     fireEvent.click(screen.getByRole("button", { name: "놓기" }));
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ id: "placed", shape: "star", sessionId: null })]);
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "에이전트에게 맡길 일" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("opens a running agent's session in the panel when the shape is clicked", () => {
+    const context = agents();
+    const { container } = render(<Harness tool="select" initial={[running]} agents={context} />);
+    const shape = container.querySelector('[data-sketch="g"]')!;
+    fireEvent.pointerDown(shape, { button: 0, clientX: 420, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(shape, { button: 0, clientX: 420, clientY: 20, pointerId: 1 });
+    expect(context.onOpen).toHaveBeenCalledWith("s1");
+  });
+
+  it("starts an agent that has not started yet when the shape is clicked, without a task", () => {
+    const context = agents();
+    const { container } = render(<Harness tool="select" initial={[blankAgent]} agents={context} />);
+    const shape = container.querySelector('[data-sketch="b"]')!;
+    fireEvent.pointerDown(shape, { button: 0, clientX: 60, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(shape, { button: 0, clientX: 60, clientY: 60, pointerId: 1 });
+    expect(context.onStart).toHaveBeenCalledWith("b");
+  });
+
+  it("moves an agent without opening it when the shape is dragged", () => {
+    const context = agents();
+    const { container } = render(<Harness tool="select" initial={[running]} agents={context} />);
+    const shape = container.querySelector('[data-sketch="g"]')!;
+    fireEvent.pointerDown(shape, { button: 0, clientX: 420, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(shape, { clientX: 520, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(shape, { clientX: 520, clientY: 20, pointerId: 1 });
+    expect(context.onOpen).not.toHaveBeenCalled();
   });
 
   it("draws a section with its name", () => {
@@ -280,22 +308,6 @@ describe("SketchLayer", () => {
     fireEvent.pointerUp(capture, { clientX: 300, clientY: 10, pointerId: 1 });
     expect(onConnect).toHaveBeenCalledWith("a", "b", { x: 300, y: 10 });
     expect(onItems).not.toHaveBeenCalled();
-  });
-
-  it("lets go of a started agent's task box, so the agent can be dragged right after Enter", () => {
-    const onItems = vi.fn();
-    const context = agents();
-    const { container } = render(<Harness tool="select" onItems={onItems} agents={context} />);
-    fireEvent.click(screen.getByRole("button", { name: "놓기" }));
-    const box = screen.getByRole("textbox", { name: "에이전트에게 맡길 일" });
-    fireEvent.change(box, { target: { value: "결제 고치기" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    expect(context.onStart).toHaveBeenCalledWith("placed", "결제 고치기");
-    const shape = container.querySelector('[data-sketch="placed"]')!;
-    fireEvent.pointerDown(shape, { button: 0, clientX: 60, clientY: 60, pointerId: 1 });
-    fireEvent.pointerMove(shape, { clientX: 160, clientY: 160, pointerId: 1 });
-    fireEvent.pointerUp(shape, { clientX: 160, clientY: 160, pointerId: 1 });
-    expect(onItems.mock.lastCall?.[0][0]).toMatchObject({ x: 140, y: 150 });
   });
 
   it("drags an agent that holds a session even while it was being edited", () => {

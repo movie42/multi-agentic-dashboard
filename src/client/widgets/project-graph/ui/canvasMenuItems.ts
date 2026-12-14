@@ -47,6 +47,8 @@ export interface MenuContext {
   project?: ProjectMenuActions;
   /** The session box a started agent shape holds, so the shape's menu can rename it. */
   agentNodeOf?: (itemId: string) => string | null;
+  /** Saves a sia's own name: her box shows that name, not her session's title. */
+  renameSia?: (botId: string, name: string) => void;
 }
 
 export interface ProjectMenuActions {
@@ -340,7 +342,9 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
  * A session is renamed in its transcript. One with no transcript yet (no first message) is named by its
  * terminal, the way a shell is; the board shows that name until the session gets a name of its own.
  */
-function renameOf(agent: AgentCard, onAction: MenuContext["onAction"]): MenuRename | null {
+function renameOf(agent: AgentCard, { onAction, renameSia }: MenuContext): MenuRename | null {
+  const botId = agent.orchestration?.conductor?.bot ?? null;
+  if (botId && renameSia) return { label: "이름 바꾸기", value: nodeTitle(agent), onSave: (name) => renameSia(botId, name) };
   const sessionId = agent.session?.id ?? null;
   const terminalHandle = agent.terminalHandle;
   if (sessionId) return { label: "이름 바꾸기", value: nodeTitle(agent), onSave: (title) => void onAction({ type: "rename-session", sessionId, title }) };
@@ -362,7 +366,7 @@ function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | nul
     if (!agent) return reservedMenu(target.id, context);
     const selection = context.selected.includes(agent.id) && context.selected.length > 1 ? agentsOf(graph, context.selected) : null;
     if (selection) return selectionMenu(selection, context);
-    const rename = renameOf(agent, onAction);
+    const rename = renameOf(agent, context);
     const sessions = sessionsSections([agent], context, "세션");
     return {
       title: nodeTitle(agent),
@@ -474,7 +478,7 @@ function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | nul
     const held = nodeId ? graph.nodes.get(nodeId)?.agent : undefined;
     return {
       title: "에이전트",
-      rename: held ? renameOf(held, onAction) : null,
+      rename: held ? renameOf(held, context) : null,
       groups: sectioned({ arrange: [{ label: "에이전트 설정", hint: "모양 · 역할 · 페르소나 · 모델", run: () => context.onSetupAgent({ kind: "edit", itemId: target.id }) }] }),
     };
   }

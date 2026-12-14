@@ -11,7 +11,7 @@ describe("startCanvasAgent", () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ok: true, started: { a: "s1", b: "s2" } }))));
     vi.stubGlobal("fetch", fetchMock);
     const state = { items: [agent("a"), agent("b"), agent("c")] as SketchItem[] };
-    await startCanvasAgent({ items: state.items, change: (edit) => (state.items = edit(state.items)) }, "a");
+    await expect(startCanvasAgent({ items: state.items, change: (edit) => (state.items = edit(state.items)) }, "a")).resolves.toBe("s1");
     expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ itemId: "a" });
     expect(state.items.map((item) => (item.kind === "agent" ? item.sessionId : null))).toEqual(["s1", "s2", null]);
   });

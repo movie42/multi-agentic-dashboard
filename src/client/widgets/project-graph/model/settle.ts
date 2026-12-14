@@ -147,7 +147,10 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
 
   if (projectFrames) {
     const inner = geometry();
-    inner.projects.forEach((project) =>
+    // Sessions outside every project (sias) get no drawn frame, so each one keeps clear of the others on its own.
+    const framed = (projects: ProjectFrameRect[]) => projects.filter((project) => project.repo !== "");
+    const unframed = inner.projects.filter((project) => project.repo === "").flatMap((project) => project.conductorIds.filter((id) => positions.has(id)));
+    framed(inner.projects).forEach((project) =>
       settleLevel(
         [
           ...project.clusters.flatMap((cluster) => {
@@ -159,7 +162,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
         CLUSTER_GAP,
       ),
     );
-    settleLevel([...geometry().projects.map(projectItem), ...siaItems], PROJECT_GAP);
+    settleLevel([...framed(geometry().projects).map(projectItem), ...unframed.map(boxItem), ...siaItems], PROJECT_GAP);
     // A frame with something in it is drawn around that, not at its anchor; the anchor follows, so the frame keeps its corner once it is empty.
     geometry().projects.forEach((project) => anchors.set(projectKey(project.repo), { x: project.rect.x, y: project.rect.y }));
   } else {

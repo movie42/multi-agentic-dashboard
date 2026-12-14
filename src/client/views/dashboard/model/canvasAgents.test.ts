@@ -28,6 +28,13 @@ describe("canvasAgentsOf", () => {
     expect(box?.repo).toBe("shop");
   });
 
+  it("puts a sia with no project of her own into the project of the sessions she works with", () => {
+    const sia = agentCard({ id: "s", repo: "", orchestration: asConductor("compose") });
+    const worker = (id: string, repo: string) => agentCard({ id, repo, orchestration: { conductor: null, parentId: "s", links: [] } });
+    const result = canvasAgentsOf([], [sia, worker("w1", "shop"), worker("w2", "shop"), worker("w3", "web")], [{ id: "compose", name: "모바일오더", originProject: null }], []);
+    expect(result.find((agent) => agent.id === "s")?.repo).toBe("shop");
+  });
+
   it("leaves out sessions with a project that the view hides", () => {
     const hidden = agentCard({ id: "h", repo: "web" });
     expect(canvasAgentsOf([], [hidden], [], [])).toEqual([]);
