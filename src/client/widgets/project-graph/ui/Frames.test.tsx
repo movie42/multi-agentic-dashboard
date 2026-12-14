@@ -5,7 +5,7 @@ import type { FlowTaskSummary, JiraIssueInfo } from "@/common/workflow/types";
 import { flowTask, worktreeSummary } from "../../../../../test/fixtures";
 import { ClusterFrame } from "./Frames";
 
-function renderFrame(name: string, jira: JiraIssueInfo, roundDoc: string | null = null, flowTasks: FlowTaskSummary[] = [], onOpenDoc = vi.fn()) {
+function renderFrame(name: string, jira: JiraIssueInfo, roundDoc: string | null = null, flowTasks: FlowTaskSummary[] = [], onOpenDoc = vi.fn(), onOpen = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <svg>
@@ -17,7 +17,7 @@ function renderFrame(name: string, jira: JiraIssueInfo, roundDoc: string | null 
           roundDoc={roundDoc}
           sessions={1}
           empty={false}
-          onOpen={vi.fn()}
+          onOpen={onOpen}
           onOpenDoc={onOpenDoc}
         />
       </svg>
@@ -59,6 +59,21 @@ describe("ClusterFrame header", () => {
     const title = screen.getByTestId("frame-title");
     expect(within(title).getByText("세션 1")).toBeTruthy();
     expect(within(title).getByText("변경 0")).toBeTruthy();
+  });
+
+  it("opens the worktree from the session count", () => {
+    const onOpen = vi.fn();
+    renderFrame("main", { kind: "not-applicable" }, null, [], vi.fn(), onOpen);
+    fireEvent.click(within(screen.getByTestId("frame-title")).getByRole("button", { name: "세션 1" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the changes side of the explorer window from the change count", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderFrame("main", { kind: "not-applicable" });
+    fireEvent.click(within(screen.getByTestId("frame-title")).getByRole("button", { name: "변경 0" }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining("view=changes"), "_blank", "noopener");
+    open.mockRestore();
   });
 
   it("keeps its buttons as icons in place, greying out 문서 열기 while no question waits", () => {

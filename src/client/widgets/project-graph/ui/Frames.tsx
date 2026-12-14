@@ -72,6 +72,8 @@ const emptySlot = (label: string) => `${label} 없음`;
 const EMPTY_SLOT = "shrink-0 text-canvas-worktree-soft opacity-70";
 const HEAD_ICON = "flex size-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-tint-2 disabled:hover:bg-transparent [&>svg]:size-3.5";
 
+const HEAD_COUNT = "shrink-0 rounded-[6px] px-1 py-1 -mx-1 hover:bg-tint-2";
+
 const JIRA_CHIP = "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-bg px-1.5 py-0.5 font-semibold shadow-[inset_0_0_0_1px_var(--hair)]";
 
 /** A worktree as a dashed frame; dragging its header moves every session in it. */
@@ -130,8 +132,17 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
               <span className="font-bold whitespace-nowrap">{worktree.name}</span>
             </div>
             <div ref={rightRef} className="ml-auto flex shrink-0 items-center gap-2">
-              <span className="shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
-              <span className={`shrink-0 tabular-nums ${changeCount > 0 ? "font-semibold text-ask" : "text-canvas-worktree-soft"}`}>변경 {changeCount}</span>
+              <button type="button" onClick={onOpen} title="워크트리를 열어 세션 목록 보기" className={`${HEAD_COUNT} text-canvas-worktree-soft`}>
+                세션 {sessions}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.open(filesHref(worktree.path, { view: "changes" }), "_blank", "noopener")}
+                title="커밋 안 한 변경을 새 창으로 열기"
+                className={`${HEAD_COUNT} tabular-nums ${changeCount > 0 ? "font-semibold text-ask" : "text-canvas-worktree-soft"}`}
+              >
+                변경 {changeCount}
+              </button>
               <span className="flex shrink-0 items-center">
                 <button
                   type="button"

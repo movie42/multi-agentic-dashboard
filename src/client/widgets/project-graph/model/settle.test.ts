@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { WorktreeSummary } from "@/common/board/types";
+import type { AgentCard, WorktreeSummary } from "@/common/board/types";
+import type { OrchestrationLink } from "@/common/orchestration/types";
 import { agentCard } from "../../../../../test/fixtures";
 import { buildGraph, clusterId, projectKey, type ProjectGraph } from "./graph";
 import { frameRects } from "./frames";
-import { autoLayout, intersects, PROJECT_GAP, type HeadWidths, type Point, type Rect } from "./layout";
+import { autoLayout, CONDUCTOR_GAP, intersects, PROJECT_GAP, siaSize, type HeadWidths, type Point, type Rect } from "./layout";
 import { missingPins, settleLayout, type SettleFocus } from "./settle";
 
 function worktree(path: string, repo = "shop"): WorktreeSummary {
@@ -51,9 +52,9 @@ function emptyProjects(): Canvas {
   return { graph: buildGraph([], [], [], [], [], { repos: ["webview", "canceler"] }), projectFrames: true };
 }
 
-function settle({ graph, projectFrames }: Canvas, saved: Record<string, Point>, focus?: SettleFocus, headWidths: HeadWidths = {}) {
+function settle({ graph, projectFrames }: Canvas, saved: Record<string, Point>, focus?: SettleFocus, headWidths: HeadWidths = {}, requested: Record<string, Point> = {}) {
   const auto = autoLayout(graph, { byProject: projectFrames, headWidths });
-  const settled = settleLayout({ graph, auto, saved, inArea: new Set(), sizes: {}, areas: [], projectFrames, headWidths, ...(focus ? { focus } : {}) });
+  const settled = settleLayout({ graph, auto, saved, requested, inArea: new Set(), sizes: {}, areas: [], projectFrames, headWidths, ...(focus ? { focus } : {}) });
   const frames = frameRects({ graph, positions: settled.positions, anchorOf: (id) => settled.anchors.get(id) ?? { x: 0, y: 0 }, sizes: {}, areas: [], projectFrames, headWidths });
   return { auto, settled, frames };
 }
@@ -221,6 +222,127 @@ describe("settleLayout", () => {
     expect(graph.conductors).toHaveLength(2);
     const { auto, settled } = settle({ graph, projectFrames: false }, {});
     expect(settled.positions).toEqual(auto.positions);
+  });
+});
+
+describe("settleLayout: where a new box lands in a placed worktree", () => {
+  const STEP_X = 264 + 28;
+  const STEP_Y = 112 + 28;
+  const delegate = (from: string, to: string): OrchestrationLink => ({ id: `d-${from}-${to}`, kind: "delegate", from, to, prompt: null, trips: 0, paused: false, createdAt: 0 });
+  const opener = (id: string, terminals: string[]) =>
+    agentCard({ id, worktreeId: "/p/shop-a", repo: "shop", orchestration: { conductor: null, parentId: null, links: terminals.map((to) => delegate(id, to)) } });
+  const terminal = (id: string) => agentCard({ id, worktreeId: "/p/shop-a", repo: "shop", agentType: "shell" });
+  const canvasOf = (agents: AgentCard[]): Canvas => ({ graph: buildGraph([...agents, session("b1", "/p/shop-b")], [worktree("/p/shop-a"), worktree("/p/shop-b")], []), projectFrames: false });
+  /** shop-a's sessions dragged far from their auto spots, so an auto spot says nothing about where they are. */
+  const far = { x: 600, y: 900 };
+  const at = (column: number, row: number): Point => ({ x: far.x + column * STEP_X, y: far.y + row * STEP_Y });
+
+  it("puts a new session to the right of the last one in the bottom row", () => {
+    const { settled } = settle(projectCanvas(["a2"]), { a1: at(0, 0) });
+    expect(settled.positions.get("a2")).toEqual(at(1, 0));
+  });
+
+  it("starts a new row under the first session once the bottom row holds three", () => {
+    const { settled } = settle(projectCanvas(["a2", "a3", "a4"]), { a1: at(0, 0), a2: at(1, 0), a3: at(2, 0) });
+    expect(settled.positions.get("a4")).toEqual(at(0, 1));
+  });
+
+  it("hangs a terminal a session opened right under that session, and the next one under it", () => {
+    const first = settle(canvasOf([opener("a1", ["t1"]), session("a2", "/p/shop-a"), terminal("t1")]), { a1: at(0, 0), a2: at(1, 0) }).settled;
+    expect(first.positions.get("t1")).toEqual(at(0, 1));
+    const second = settle(canvasOf([opener("a1", ["t1", "t2"]), session("a2", "/p/shop-a"), terminal("t1"), terminal("t2")]), { a1: at(0, 0), a2: at(1, 0), t1: at(0, 1) }).settled;
+    expect(second.positions.get("t2")).toEqual(at(0, 2));
+  });
+
+  it("goes down past whatever sits under the session to hang its terminal", () => {
+    const { settled } = settle(canvasOf([opener("a1", ["t1"]), session("a2", "/p/shop-a"), terminal("t1")]), { a1: at(0, 0), a2: at(0, 1) });
+    expect(settled.positions.get("t1")).toEqual(at(0, 2));
+  });
+
+  it("leaves terminals out of the rows, so a new session still joins the sessions' bottom row", () => {
+    const { settled } = settle(canvasOf([opener("a1", ["t1"]), session("a2", "/p/shop-a"), terminal("t1")]), { a1: at(0, 0), t1: at(0, 1) });
+    expect(settled.positions.get("a2")).toEqual(at(1, 0));
+  });
+});
+
+describe("settleLayout: what a growing project pushes", () => {
+  const app = (id: string) =>
+    agentCard({
+      id,
+      repo: "",
+      orchestration: {
+        conductor: { scope: { kind: "app", root: "/c", paths: [], projects: [] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: id },
+        parentId: null,
+        links: [],
+      },
+    });
+  const SIA = app("SIA");
+  const lead = (id: string) =>
+    agentCard({
+      id,
+      repo: "shop",
+      worktreeId: "/p/shop-a",
+      orchestration: {
+        conductor: { scope: { kind: "project", root: "/p/shop-a", paths: [], projects: ["/p/shop-a"] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: null },
+        parentId: null,
+        links: [],
+      },
+    });
+  const canvasOf = (agents: AgentCard[], worktrees: WorktreeSummary[], repos = ["shop", "web"]): Canvas => ({
+    graph: buildGraph(agents, worktrees, [], [], [...agents, SIA], { repos, sia: { agent: SIA } }),
+    projectFrames: true,
+  });
+  const worktrees = [worktree("/p/shop-a"), worktree("/p/web-a", "web")];
+  const start = [session("s1", "/p/shop-a"), session("w1", "/p/web-a", "web")];
+  const pinned = (canvas: Canvas, saved: Record<string, Point>) => {
+    const { settled } = settle(canvas, saved);
+    return { settled, saved: { ...saved, ...Object.fromEntries(missingPins(saved, settled.positions, settled.anchors, new Set())) } };
+  };
+
+  it("pushes 시아 only right or down when a project grows into her, never up or left", () => {
+    const first = pinned(canvasOf(start, worktrees), {});
+    const before = first.settled.positions.get("SIA")!;
+    const grown = canvasOf([...start, session("k1", "/p/shop-b"), session("k2", "/p/shop-b")], [...worktrees, worktree("/p/shop-b")]);
+    const after = settle(grown, first.saved).settled.positions.get("SIA")!;
+    expect(after.x).toBeGreaterThanOrEqual(before.x);
+    expect(after.y).toBeGreaterThanOrEqual(before.y);
+  });
+
+  it("puts a project's first 시아 above its worktrees, lined up with their left edge, moving none of them", () => {
+    const first = pinned(canvasOf(start, worktrees), {});
+    const before = settle(canvasOf(start, worktrees), first.saved).frames;
+    const worktreeBefore = before.clusters.get(clusterId("/p/shop-a"))!;
+    const { settled, frames } = settle(canvasOf([...start, lead("C1")], worktrees), first.saved);
+    expect(settled.positions.get("C1")).toEqual({ x: worktreeBefore.x, y: worktreeBefore.y - 112 - CONDUCTOR_GAP / 2 });
+    expect(frames.clusters.get(clusterId("/p/shop-a"))).toEqual(worktreeBefore);
+  });
+
+  it("puts a project's next 시아 to the right of its last one", () => {
+    const first = pinned(canvasOf(start, worktrees), {});
+    const withOne = pinned(canvasOf([...start, lead("C1")], worktrees), first.saved);
+    const c1 = withOne.settled.positions.get("C1")!;
+    const { settled } = settle(canvasOf([...start, lead("C1"), lead("C2")], worktrees), withOne.saved);
+    expect(settled.positions.get("C2")).toEqual({ x: c1.x + 264 + 28, y: c1.y });
+  });
+
+  it("puts a 시아 outside every project to the right of the centre 시아, then the next one to the right of her", () => {
+    const shopOnly = [worktree("/p/shop-a")];
+    const one = [session("s1", "/p/shop-a")];
+    const first = pinned(canvasOf(one, shopOnly, ["shop"]), {});
+    const centre = first.settled.positions.get("SIA")!;
+    const withX = pinned(canvasOf([...one, app("X")], shopOnly, ["shop"]), first.saved);
+    expect(withX.settled.positions.get("X")).toEqual({ x: centre.x + siaSize(false).w + PROJECT_GAP, y: centre.y });
+    const { settled } = settle(canvasOf([...one, app("X"), app("Y")], shopOnly, ["shop"]), withX.saved);
+    expect(settled.positions.get("Y")).toEqual({ x: centre.x + siaSize(false).w + PROJECT_GAP + 264 + PROJECT_GAP, y: centre.y });
+  });
+
+  it("puts a 시아 or a session started from a right-click where the click was", () => {
+    const first = pinned(canvasOf(start, worktrees), {});
+    const requested = { X: { x: -900, y: 700 }, s2: { x: 40, y: 1600 } };
+    const graph = canvasOf([...start, app("X"), session("s2", "/p/shop-a")], worktrees);
+    const { settled } = settle(graph, first.saved, undefined, {}, requested);
+    expect(settled.positions.get("X")).toEqual(requested.X);
+    expect(settled.positions.get("s2")).toEqual(requested.s2);
   });
 });
 

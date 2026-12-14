@@ -20,10 +20,10 @@ export const CLUSTER_PAD = 20;
 /** Two rows: who the worktree is, then where its work stands. */
 export const CLUSTER_HEAD = 64;
 export const CLUSTER_GAP = 56;
-const CONDUCTOR_GAP = 120;
+export const CONDUCTOR_GAP = 120;
 const EMPTY_H = 56;
 const GRID_COLUMNS = 2;
-const MAX_COLUMNS = 3;
+export const MAX_COLUMNS = 3;
 export const AREA_PAD = 14;
 export const AREA_HEAD = 32;
 const AREA_GAP = 20;
@@ -85,9 +85,17 @@ export function chainColumns(cluster: GraphCluster, graph: ProjectGraph): string
   const members = new Set(cluster.nodeIds);
   const nextOf = new Map<string, string>();
   const hasIncoming = new Set<string>();
+  /** Terminals a session opened hang under it, in the order they were opened. */
+  const shellsOf = new Map<string, string[]>();
   for (const edge of graph.edges) {
-    if ((edge.kind !== "next" && !edge.route) || !members.has(edge.from) || !members.has(edge.to) || edge.from === edge.to) continue;
-    if (nextOf.has(edge.from) || hasIncoming.has(edge.to)) continue;
+    if (!members.has(edge.from) || !members.has(edge.to) || edge.from === edge.to) continue;
+    if (edge.toShell && edge.kind === "delegate") {
+      if (hasIncoming.has(edge.to)) continue;
+      shellsOf.set(edge.from, [...(shellsOf.get(edge.from) ?? []), edge.to]);
+      hasIncoming.add(edge.to);
+      continue;
+    }
+    if ((edge.kind !== "next" && !edge.route) || nextOf.has(edge.from) || hasIncoming.has(edge.to)) continue;
     nextOf.set(edge.from, edge.to);
     hasIncoming.add(edge.to);
   }
@@ -98,6 +106,11 @@ export function chainColumns(cluster: GraphCluster, graph: ProjectGraph): string
     for (let at: string | undefined = start; at && !seen.has(at); at = nextOf.get(at)) {
       seen.add(at);
       column.push(at);
+      for (const shell of shellsOf.get(at) ?? []) {
+        if (seen.has(shell)) continue;
+        seen.add(shell);
+        column.push(shell);
+      }
     }
     return column;
   };
@@ -478,4 +491,10 @@ export function edgeGeometry(from: Rect | Point, to: Rect | Point, ends: EdgeEnd
     y: 0.125 * start.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * end.y,
   };
   return { d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`, mid, start, end };
+}
+
+/** The item whose rect holds the point, or else the one whose edge is closest to it. */
+export function nearestRect<T extends { rect: Rect }>(point: Point, items: ReadonlyArray<T>): T | null {
+  const distance = ({ rect }: T) => Math.hypot(Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.w)), Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.h)));
+  return items.reduce<T | null>((best, item) => (!best || distance(item) < distance(best) ? item : best), null);
 }

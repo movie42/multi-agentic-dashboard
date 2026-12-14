@@ -31,13 +31,15 @@ interface ConductorLauncherProps {
   onClose: () => void;
   /** Called instead of `onClose` once the sia has the request. */
   onLaunched?: () => void;
+  /** The bot id of a new sia, as soon as she is made and before she wakes. */
+  onMade?: (botId: string) => void;
 }
 
 /**
  * '시아 열기': makes a new sia — named by the person or from the task — and wakes her with the
  * task. For a card the person may give it to an existing sia instead. A sia is a role, not tied to a project.
  */
-export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClose, onLaunched = onClose }: ConductorLauncherProps) {
+export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClose, onLaunched = onClose, onMade }: ConductorLauncherProps) {
   const queryClient = useQueryClient();
   const [prompt, setPrompt] = useState("");
   const [name, setName] = useState("");
@@ -60,6 +62,7 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClos
         useToastStore.getState().show(await dispatchCardTo(botId, card.id));
       } else {
         const made = await makeSia(prompt);
+        onMade?.(made.id);
         await wakeBot(made.id, { prompt, projects });
       }
       onLaunched();

@@ -5,17 +5,35 @@ const grow = (rect: Rect, by: number): Rect => ({ x: rect.x - by, y: rect.y - by
 /**
  * The spot nearest to where `rect` is now at which it overlaps none of `taken`, keeping `gap` from
  * each. The nearest clear spot always lines up with the current spot or with an edge of a taken box
- * on each axis, so only those coordinates are tried.
+ * on each axis, so only those coordinates are tried. `forward` only looks right of and below where it is.
  */
-export function freeSpot(rect: Rect, taken: ReadonlyArray<Rect>, gap: number): Point {
+export function freeSpot(rect: Rect, taken: ReadonlyArray<Rect>, gap: number, forward = false): Point {
   const blocked = taken.map((other) => grow(other, gap));
   const clear = (x: number, y: number) => !blocked.some((other) => intersects(other, { x, y, w: rect.w, h: rect.h }));
   if (clear(rect.x, rect.y)) return { x: rect.x, y: rect.y };
   const xs = [rect.x, ...blocked.flatMap((other) => [other.x + other.w, other.x - rect.w])];
   const ys = [rect.y, ...blocked.flatMap((other) => [other.y + other.h, other.y - rect.h])];
   const distance = (spot: Point) => Math.hypot(spot.x - rect.x, spot.y - rect.y);
-  const spots = xs.flatMap((x) => ys.map((y) => ({ x, y }))).sort((a, b) => distance(a) - distance(b));
+  const spots = xs
+    .flatMap((x) => ys.map((y) => ({ x, y })))
+    .filter((spot) => !forward || (spot.x >= rect.x && spot.y >= rect.y))
+    .sort((a, b) => distance(a) - distance(b));
   return spots.find((spot) => clear(spot.x, spot.y)) ?? { x: rect.x, y: rect.y };
+}
+
+/** The first spot at or under `rect`, on the same x, that overlaps none of `taken`, keeping `gap` from each. */
+export function freeBelow(rect: Rect, taken: ReadonlyArray<Rect>, gap: number): Point {
+  const blocked = taken.map((other) => grow(other, gap));
+  // eslint-disable-next-line no-restricted-syntax -- position loop: steps down past each box in the way until none is
+  let y = rect.y;
+  // Each step clears at least one box for good, so it needs at most one step per box.
+  // eslint-disable-next-line no-restricted-syntax -- step counter of the same loop
+  for (let step = 0; step <= blocked.length; step += 1) {
+    const hits = blocked.filter((other) => intersects(other, { ...rect, y }));
+    if (hits.length === 0) return { x: rect.x, y };
+    y = Math.max(...hits.map((other) => other.y + other.h));
+  }
+  return { x: rect.x, y };
 }
 
 /** A box or a frame to keep apart from its siblings. */
@@ -28,6 +46,8 @@ export interface Spaced {
   fixed?: boolean;
   /** Placed by a person or an earlier draw: makes room only when it really overlaps, however close it sits. */
   placed?: boolean;
+  /** Pushed aside by something that grew: moves only right or down, so the canvas grows one way. */
+  forward?: boolean;
 }
 
 /**
@@ -45,7 +65,7 @@ export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string,
       settled.push(item);
       return;
     }
-    const spot = freeSpot(item.rect, [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)], gap);
+    const spot = freeSpot(item.rect, [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)], gap, item.forward);
     moved.set(item.id, spot);
     settled.push({ ...item, rect: { ...item.rect, ...spot } });
   });
