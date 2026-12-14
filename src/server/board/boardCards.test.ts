@@ -91,6 +91,13 @@ describe("buildAgentCard terminal title", () => {
     expect(buildAgentCard({ ...base, session: shell, alias: "내 로그" }).title).toBe("내 로그");
     expect(buildAgentCard({ ...base, session: runnerSession({ id: "t", kind: "shell" }) }).title).toBeNull();
   });
+
+  it("names a Claude session by the name a person gave it before its first message, until it gets a title of its own", () => {
+    const claude = runnerSession({ id: "c", kind: "claude" });
+    expect(buildAgentCard({ ...base, session: claude, alias: "결제" }).title).toBe("결제");
+    const named = { id: "c", title: "직접 지은 이름", titleSource: "custom" as const, bookmark: null };
+    expect(buildAgentCard({ ...base, session: claude, alias: "결제", sessionRef: named }).title).toBeNull();
+  });
 });
 
 describe("isDormant", () => {

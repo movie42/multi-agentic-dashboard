@@ -159,6 +159,13 @@ export function trimChunks(chunks: string[], limit: number): string[] {
   return overflow > 0 && first !== undefined ? [first.slice(overflow), ...rest] : kept;
 }
 
+/** Variables that decide what runs and where it reads its setup: a secret never sets these. */
+const STEERING: ReadonlySet<string> = new Set(["PATH", "HOME", "SHELL", "TERM", "USER", "TMPDIR", "CLAUDE_CONFIG_DIR", "ZDOTDIR", "NODE_OPTIONS", "BUN_OPTIONS"]);
+
+function steersSession(key: string): boolean {
+  return STEERING.has(key) || key.startsWith("DYLD_") || key.startsWith("LD_") || key.startsWith("AC_");
+}
+
 export class SessionRegistry {
   #entries = new Map<string, Entry>();
   #options: Required<Omit<RegistryOptions, "onChange" | "onUsage" | "secretOf">> & Pick<RegistryOptions, "onChange" | "onUsage" | "secretOf">;
@@ -214,7 +221,7 @@ export class SessionRegistry {
     const secrets = claude ? (request.secrets ?? []) : [];
     const secretEnv = Object.fromEntries(
       secrets.flatMap((ref) => {
-        const value = this.#options.secretOf?.(ref) ?? null;
+        const value = steersSession(ref.key) ? null : (this.#options.secretOf?.(ref) ?? null);
         return value === null ? [] : [[ref.key, value]];
       }),
     );
@@ -224,8 +231,8 @@ export class SessionRegistry {
       cwd,
       cols: INITIAL_COLS,
       rows: INITIAL_ROWS,
-      // A secret only adds variables: one named like PATH or CLAUDE_CONFIG_DIR must not redirect the session.
-      env: { ...secretEnv, ...this.#options.env, ...command.env },
+      // A secret wins over the daemon's own variables (a GITHUB_TOKEN of its own); the command's are the session's.
+      env: { ...this.#options.env, ...secretEnv, ...command.env },
     });
     const entry: Entry = {
       session: {

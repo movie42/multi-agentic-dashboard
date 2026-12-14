@@ -47,8 +47,9 @@ const NODE_STATE: Record<DisplayState, { label: string; tone: string; dot: strin
 };
 
 export function nodeTitle(agent: AgentCard): string {
-  // The session title is where a rename lands (the card reads the same field); `agent.title` is unset for live sessions.
-  return agent.session?.title ?? agent.title ?? agent.prompt?.split("\n")[0] ?? (agent.agentType === "shell" ? "터미널" : "제목 없음");
+  // A name a person gave wins: the session's own (written in its transcript), then one given before its first message (`agent.title`).
+  const custom = agent.session?.titleSource === "custom" ? agent.session.title : null;
+  return custom ?? agent.title ?? agent.session?.title ?? agent.prompt?.split("\n")[0] ?? (agent.agentType === "shell" ? "터미널" : "제목 없음");
 }
 
 const MAX_WORKER_CHIPS = 3;

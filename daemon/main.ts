@@ -198,10 +198,6 @@ const canvasFlow = new CanvasFlow({
     const session = registry.get(id);
     return session !== null && session.status !== "exited";
   },
-  busy: (id) => {
-    const session = registry.get(id);
-    return session !== null && (session.status !== "idle" || session.permission !== null);
-  },
   deliver: (id, text) => orchestration.deliver(id, text, null),
   trust: trustForSessions,
 });
@@ -268,6 +264,7 @@ const runner = createRunnerServer({
     },
     read: async (id) => canvasText(await sketches.all(), id),
     branchesOf: (id) => canvasFlow.branchesOf(id),
+    personPrompted: (id) => canvasFlow.personPrompted(id),
   },
 });
 const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });

@@ -475,6 +475,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         onTidy: tidy,
         onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
         onSetupAgent: setAgentSetup,
+        agentNodeOf: (itemId) => {
+          const held = sketch.items.find((item) => item.id === itemId && item.kind === "agent");
+          const sessionId = held?.kind === "agent" ? held.sessionId : null;
+          if (!sessionId) return null;
+          return [...graph.nodes.values()].find((node) => node.id === sessionId || node.agent.terminalHandle === sessionId)?.id ?? null;
+        },
         onImportProject: () => {
           setAgentError(null);
           importPickedProject()

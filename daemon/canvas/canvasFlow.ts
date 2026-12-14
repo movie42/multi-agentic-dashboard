@@ -1,3 +1,4 @@
+import { MAX_TRIPS } from "../../src/common/orchestration/types.ts";
 import { resolveAgent, type AgentRole } from "../../src/common/roles/roles.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import type { SketchAgent, SketchItem } from "../../src/common/sketch/types.ts";
@@ -13,8 +14,6 @@ export interface CanvasFlowDeps {
   launch: (request: RunnerLaunchRequest) => Promise<RunnerSession>;
   /** The session is open and can take a message. */
   alive: (sessionId: string) => boolean;
-  /** The session is in the middle of a turn or waits for a person, so it is doing other work. */
-  busy: (sessionId: string) => boolean;
   /** Queues the text for the session and puts it in once the session is free. */
   deliver: (to: string, text: string) => boolean;
   /** Records the folder as trusted, so an agent started with nobody watching is not held at Claude's question. */
@@ -65,6 +64,10 @@ export function handoffText(answer: string): string {
 export class CanvasFlow {
   /** Items being started now, so two turns ending together start a follower once. */
   #starting = new Set<string>();
+  /** How often each arrow ("from>to", by item id) handed an answer on since a person last wrote to either end. */
+  #trips = new Map<string, number>();
+  /** The canvas item each session seen at a turn end belongs to. */
+  #itemOf = new Map<string, string>();
 
   constructor(private readonly deps: CanvasFlowDeps) {}
 
@@ -78,19 +81,44 @@ export class CanvasFlow {
     return judge ? [...new Set(labelsOf(items, found.agent.id))] : [];
   }
 
+  /** A person wrote to the session: the arrows at its agent may hand answers on again. */
+  personPrompted(sessionId: string): void {
+    const itemId = this.#itemOf.get(sessionId);
+    if (!itemId) return;
+    [...this.#trips.keys()].filter((key) => key.split(">").includes(itemId)).forEach((key) => this.#trips.delete(key));
+  }
+
+  /**
+   * Counts one hand-off along the arrow. An arrow that already handed MAX_TRIPS answers on since a person
+   * last wrote to either end stops, so agents whose arrows form a loop do not run each other forever.
+   */
+  #tripAllowed(from: string, to: string): boolean {
+    const key = `${from}>${to}`;
+    const trips = this.#trips.get(key) ?? 0;
+    if (trips >= MAX_TRIPS) {
+      console.log("[canvas] arrow stopped after handing on", MAX_TRIPS, "times", from, "->", to);
+      return false;
+    }
+    this.#trips.set(key, trips + 1);
+    return true;
+  }
+
   async afterTurn(sessionId: string, answer: string, picked: string | null): Promise<void> {
     const boards = await this.deps.boards();
     const found = agentOf(boards, sessionId);
     const items = found ? boards[found.key] : undefined;
     if (!found || !items) return;
+    this.#itemOf.set(sessionId, found.agent.id);
     const roles = await this.deps.roles();
     const judge = resolveAgent(roles, found.agent).role.mode === "judge";
     const chosen = judge ? (picked ?? branchNamedIn(answer, labelsOf(items, found.agent.id))) : null;
     const followers = followersOf(items, found.agent.id, { judge, picked: chosen });
     await Promise.all(
       followers.map(async (follower) => {
-        // A free session takes the answer; one busy with other work is left to it and a new one starts.
-        if (follower.sessionId !== null && this.deps.alive(follower.sessionId) && !this.deps.busy(follower.sessionId)) {
+        if (!this.#tripAllowed(found.agent.id, follower.id)) return;
+        // An open session takes the answer; deliver holds it until a turn the session is busy with ends.
+        if (follower.sessionId !== null && this.deps.alive(follower.sessionId)) {
+          this.#itemOf.set(follower.sessionId, follower.id);
           this.deps.deliver(follower.sessionId, handoffText(answer));
           return;
         }

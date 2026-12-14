@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink } from "@/common/orchestration/types";
+import userEvent from "@testing-library/user-event";
 import { agentCard } from "../../../../../test/fixtures";
 import { requestDock, useSessionDockStore } from "@/client/entities/agent";
 import { useDocViewerStore } from "@/client/features/view-doc";
@@ -842,6 +843,36 @@ describe("ProjectCanvas", () => {
     fireEvent.contextMenu(screen.getByText("둘째"));
     expect(screen.getByRole("menuitem", { name: "세션 닫기" })).toBeTruthy();
   });
+  describe("renaming a box from its right-click menu", () => {
+    const typeName = async (from: string, name: string) => {
+      fireEvent.contextMenu(screen.getByText(from));
+      await userEvent.click(screen.getByRole("menuitem", { name: "이름 바꾸기" }));
+      const input = screen.getByRole("textbox");
+      await userEvent.clear(input);
+      await userEvent.type(input, `${name}{Enter}`);
+    };
+
+    it("renames a session typed key by key", async () => {
+      const onAction = renderCanvas([agentCard({ id: "a", worktreeId: "/p/shop-a", title: null, terminalHandle: "ta", session: { id: "s-a", title: "원래 이름", titleSource: "ai", bookmark: null } })]);
+      await typeName("원래 이름", "결제 리뷰");
+      expect(onAction).toHaveBeenCalledWith({ type: "rename-session", sessionId: "s-a", title: "결제 리뷰" });
+    });
+
+    it("renames a sia", async () => {
+      const onAction = renderCanvas([
+        agentCard({ id: "c", worktreeId: "/p/shop", title: null, terminalHandle: "tc", orchestration: { conductor, parentId: null, links: [] }, session: { id: "s-c", title: "시아 하나", titleSource: "ai", bookmark: null } }),
+      ]);
+      await typeName("시아 하나", "배포 시아");
+      expect(onAction).toHaveBeenCalledWith({ type: "rename-session", sessionId: "s-c", title: "배포 시아" });
+    });
+
+    it("names a session that has not written its first message yet", async () => {
+      const onAction = renderCanvas([agentCard({ id: "n", worktreeId: "/p/shop-a", title: null, prompt: null, terminalHandle: "tn", session: null })]);
+      await typeName("제목 없음", "새 작업");
+      expect(onAction).toHaveBeenCalledWith({ type: "rename-terminal", terminalHandle: "tn", title: "새 작업" });
+    });
+  });
+
   it("shows a renamed session's title on its box", () => {
     renderCanvas([
       agentCard({ id: "a", worktreeId: "/p/shop-a", title: null, prompt: "원래 요청", session: { id: "s-a", title: "새 이름", titleSource: "custom", bookmark: null } }),

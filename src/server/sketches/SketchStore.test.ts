@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -28,6 +28,27 @@ describe("SketchStore", () => {
     const saved = JSON.parse(await readFile(file, "utf8"));
     expect(Object.keys(saved.boards).sort()).toEqual(["/a", "/b"]);
     expect(await sketches.read("/a")).toEqual([note("a")]);
+  });
+
+  it("waits while another process holds the file, then saves on top of what that process wrote", async () => {
+    const { store, file } = await setup(JSON.stringify({ boards: {} }));
+    await writeFile(`${file}.lock`, "other");
+    const saving = store().write("/a", [note("a")]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(JSON.parse(await readFile(file, "utf8")).boards).toEqual({});
+    await writeFile(file, JSON.stringify({ boards: { "/b": [note("b")] } }));
+    await rm(`${file}.lock`);
+    await saving;
+    expect(Object.keys(JSON.parse(await readFile(file, "utf8")).boards).sort()).toEqual(["/a", "/b"]);
+  });
+
+  it("takes over a lock a crashed process left behind", async () => {
+    const { store, file } = await setup(JSON.stringify({ boards: {} }));
+    await writeFile(`${file}.lock`, "crashed");
+    const old = new Date(Date.now() - 60_000);
+    await utimes(`${file}.lock`, old, old);
+    await store().write("/a", [note("a")]);
+    expect(Object.keys(JSON.parse(await readFile(file, "utf8")).boards)).toEqual(["/a"]);
   });
 
   it("drops a canvas's entry when its drawing is emptied", async () => {

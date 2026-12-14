@@ -170,6 +170,32 @@ describe("menuFor", () => {
     expect(onSetupAgent).toHaveBeenCalledWith({ kind: "edit", itemId: "g" });
   });
 
+  it("renames the session a started agent shape holds", () => {
+    const onAction = vi.fn(async () => {});
+    const withSession = buildGraph(
+      [agentCard({ id: "s9", worktreeId: "/p/shop-a", worktreePath: "/p/shop-a", terminalHandle: "t9", session: { id: "c9", title: "리뷰", titleSource: "ai", bookmark: null } })],
+      [worktree("/p/shop", true), worktree("/p/shop-a")],
+      [],
+      [],
+    );
+    const menu = menuFor({ kind: "agent", id: "g" }, context({ graph: withSession, onAction, agentNodeOf: (itemId) => (itemId === "g" ? "s9" : null) }));
+    expect(menu?.rename?.value).toBe("리뷰");
+    menu?.rename?.onSave("코드 리뷰");
+    expect(onAction).toHaveBeenCalledWith({ type: "rename-session", sessionId: "c9", title: "코드 리뷰" });
+  });
+
+  it("offers no rename on an agent shape that has not started", () => {
+    expect(menuFor({ kind: "agent", id: "g" }, context({ agentNodeOf: () => null }))?.rename).toBeNull();
+  });
+
+  it("names a session that has not written its first message yet by its terminal", () => {
+    const onAction = vi.fn(async () => {});
+    const menu = menuFor({ kind: "node", id: "s1" }, context({ onAction }));
+    expect(menu?.rename?.label).toBe("이름 바꾸기");
+    menu?.rename?.onSave("결제");
+    expect(onAction).toHaveBeenCalledWith({ type: "rename-terminal", terminalHandle: "t1", title: "결제" });
+  });
+
   it.each<[string, MenuTarget]>([
     ["the empty canvas", { kind: "canvas", id: "" }],
     ["a worktree", { kind: "cluster", id: graph.clusters[0]?.id ?? "" }],

@@ -18,6 +18,7 @@ import { BotSettings } from "./BotSettings";
 import { NewSiaForm } from "./NewSiaForm";
 import { TotalLimitField } from "./TotalLimitField";
 import { PastSessions } from "./PastSessions";
+import { SiaName } from "./SiaName";
 import type { RenderSteps } from "./ThreadLead";
 
 type BotTab = "chat" | "work" | "sessions" | "settings";
@@ -197,7 +198,7 @@ function BotScreen({ bot, tab, onTab, session, past, threadError, botsError, wor
   return (
     <>
       <header className="flex flex-col gap-4">
-        <h1 className="text-[36px] leading-[1.15] font-bold tracking-[-0.025em]">{name}</h1>
+        <SiaName name={name} onRename={(next) => onSave({ ...bot, name: next })} />
         <div role="tablist" aria-label={`${name} 화면`} className="flex self-start rounded-full bg-tint-2 p-0.5 text-[13px]">
           {TABS.map((each) => (
             <button

@@ -75,6 +75,8 @@ export interface RunnerServerOptions {
     /** The branch labels a canvas judge picks from. */
     branchesOf: (id: string) => Promise<string[]>;
     read: (id: string) => Promise<string | null>;
+    /** A person, not the daemon, wrote the prompt a session just took. */
+    personPrompted: (id: string) => void;
   };
 }
 
@@ -443,7 +445,7 @@ export function createRunnerServer({
             notificationType: typeof notificationType === "string" ? notificationType : null,
             conversationId: typeof conversationId === "string" && conversationId ? conversationId : null,
           });
-          if (event === "UserPromptSubmit") orchestration.onPrompt(id);
+          if (event === "UserPromptSubmit" && orchestration.onPrompt(id)) canvas?.personPrompted(id);
         }
         // Lines fire before the hook returns, so a prompt the next turn submits cannot reach onPrompt ahead of onStop.
         if (event === "Stop") {

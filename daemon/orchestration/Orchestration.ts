@@ -402,17 +402,21 @@ export class Orchestration {
     return true;
   }
 
-  /** UserPromptSubmit: a prompt the daemon did not write means a person took over, so bounce counts start over. */
-  onPrompt(id: string): void {
+  /**
+   * UserPromptSubmit: a prompt the daemon did not write means a person took over, so bounce counts start
+   * over. Returns whether a person wrote it.
+   */
+  onPrompt(id: string): boolean {
     // A pick belongs to the turn it was made in; a turn that never stopped must not choose the next one's branch.
     this.#choices.delete(id);
     if (this.#inflight.has(id)) {
       this.#inflight.delete(id);
-      return;
+      return false;
     }
     this.#fedBy.delete(id);
     const touched = this.#links.filter((link) => link.trips > 0 && (link.from === id || link.to === id));
     touched.forEach((link) => this.#replace({ ...link, trips: 0 }));
+    return true;
   }
 
   /** Stop: the session finished a turn. Fire its report / next lines, then hand it anything queued. */

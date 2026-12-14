@@ -165,6 +165,20 @@ describe("BotPage with several sias", () => {
     expect(JSON.parse(String(call?.[1].body))).toMatchObject({ presetId: "slack-watch", trigger: { on: true } });
   });
 
+  it("renames a sia from her name on top, and lists her under the new name", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => new Response(JSON.stringify({ ok: true, bot: JSON.parse(String(init?.body)) }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage(liveSia("now"), [], {}, {}, [], { bots: [siaTemplate(1), compose], sessions: { compose: agentCard({ id: "compose-session" }) } });
+    await userEvent.click(within(screen.getByRole("group", { name: "시아 목록" })).getByRole("button", { name: "컴포즈" }));
+    await userEvent.click(screen.getByRole("button", { name: "시아 이름 바꾸기" }));
+    const input = screen.getByRole("textbox", { name: "시아 이름" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "배포 시아{Enter}");
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ id: "compose", name: "배포 시아" });
+    expect(await screen.findByRole("heading", { name: "배포 시아" })).toBeTruthy();
+  });
+
   it("offers to remove any sia, the first one too", async () => {
     renderPage(liveSia("now"), [], {}, {}, [], { bots: [siaTemplate(1), compose] });
     await userEvent.click(screen.getByRole("tab", { name: "설정" }));

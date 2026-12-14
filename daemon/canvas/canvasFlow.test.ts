@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLES } from "../../src/common/roles/roles.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import type { SketchAgent, SketchItem } from "../../src/common/sketch/types.ts";
+import { MAX_TRIPS } from "../../src/common/orchestration/types.ts";
 import { CanvasFlow, followersOf } from "./canvasFlow.ts";
 
 const agent = (id: string, extra: Partial<SketchAgent> = {}): SketchAgent => ({
@@ -35,7 +36,7 @@ const arrow = (id: string, from: string, to: string, label?: string): SketchItem
   ...(label ? { label } : {}),
 });
 
-function setup(items: SketchItem[], alive: ReadonlySet<string> = new Set(), busy: ReadonlySet<string> = new Set()) {
+function setup(items: SketchItem[], alive: ReadonlySet<string> = new Set()) {
   let boards: Record<string, SketchItem[]> = { ":all": items };
   const launched: RunnerLaunchRequest[] = [];
   const delivered: { to: string; text: string }[] = [];
@@ -50,7 +51,6 @@ function setup(items: SketchItem[], alive: ReadonlySet<string> = new Set(), busy
       return { id: `s-${launched.length}` } as RunnerSession;
     },
     alive: (id) => alive.has(id),
-    busy: (id) => busy.has(id),
     deliver: (to, text) => {
       delivered.push({ to, text });
       return true;
@@ -94,12 +94,28 @@ describe("CanvasFlow", () => {
     expect(delivered[0]?.text).toContain("5");
   });
 
-  it("opens a new session for a follower whose session is busy with other work, and keeps the old one running", async () => {
-    const { flow, launched, delivered, board } = setup([agent("a", { sessionId: "sa" }), agent("b", { sessionId: "sb" }), arrow("1", "a", "b")], new Set(["sb"]), new Set(["sb"]));
+  it("queues the answer for a follower busy with a turn, and starts no second session for it", async () => {
+    const { flow, launched, delivered, board } = setup([agent("a", { sessionId: "sa" }), agent("b", { sessionId: "sb" }), arrow("1", "a", "b")], new Set(["sb"]));
     await flow.afterTurn("sa", "5", null);
-    expect(delivered).toEqual([]);
-    expect(launched).toHaveLength(1);
-    expect(board().find((item) => item.id === "b")).toMatchObject({ sessionId: "s-1" });
+    await flow.afterTurn("sa", "6", null);
+    expect(launched).toEqual([]);
+    expect(delivered.map((each) => each.to)).toEqual(["sb", "sb"]);
+    expect(board().find((item) => item.id === "b")).toMatchObject({ sessionId: "sb" });
+  });
+
+  it("stops handing answers around a loop of arrows after a few rounds, and opens it again when a person starts a turn", async () => {
+    const items = [agent("a", { sessionId: "sa" }), agent("b", { sessionId: "sb" }), arrow("1", "a", "b"), arrow("2", "b", "a")];
+    const { flow, delivered } = setup(items, new Set(["sa", "sb"]));
+    await flow.afterTurn("sa", "시작", null);
+    for (let round = 0; round < 10; round++) {
+      await flow.afterTurn("sb", `b ${round}`, null);
+      await flow.afterTurn("sa", `a ${round}`, null);
+    }
+    const handed = delivered.length;
+    expect(handed).toBeLessThanOrEqual(2 * MAX_TRIPS);
+    flow.personPrompted("sa");
+    await flow.afterTurn("sa", "다시", null);
+    expect(delivered.length).toBe(handed + 1);
   });
 
   it("follows only the branch a judge picked", async () => {

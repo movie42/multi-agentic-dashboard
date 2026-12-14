@@ -1,10 +1,16 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sketchFileSchema } from "@/common/sketch/schema";
 import type { SketchItem } from "@/common/sketch/types";
 import { isMissing, parseJson, type Report } from "../shared/fallback";
 
 type SketchFile = { boards: Record<string, SketchItem[]> };
+
+/** How long a lock may sit before it counts as left behind by a process that died holding it. */
+const STALE_LOCK_MS = 10_000;
+const LOCK_RETRY_MS = 20;
+
+const isTaken = (error: unknown) => error instanceof Error && "code" in error && error.code === "EEXIST";
 
 /** Every canvas's memos and drawings in one file on this machine, so the Dock app and browsers share them. */
 /**
@@ -44,7 +50,7 @@ export class SketchStore {
   }
 
   write(key: string, items: SketchItem[]): Promise<void> {
-    return this.serialized(async () => {
+    return this.locked(async () => {
       const { boards } = await this.load();
       const rest = Object.fromEntries(Object.entries(boards).filter(([name]) => name !== key));
       const kept = keepAnswers(boards[key] ?? [], items);
@@ -54,10 +60,48 @@ export class SketchStore {
 
   /** Edits every canvas at once; `edit` returns null when nothing changes, and the file is left alone. */
   update(edit: (boards: Record<string, SketchItem[]>) => Record<string, SketchItem[]> | null): Promise<void> {
-    return this.serialized(async () => {
+    return this.locked(async () => {
       const next = edit((await this.load()).boards);
       if (next) await this.save({ boards: next });
     });
+  }
+
+  /**
+   * The app server and the daemon each keep a store on this file. A change reads the file, edits it and
+   * writes it back, so it holds a lock file for that whole time; the queue only orders one process.
+   */
+  private locked(work: () => Promise<void>): Promise<void> {
+    return this.serialized(async () => {
+      const lock = `${this.file}.lock`;
+      await mkdir(path.dirname(this.file), { recursive: true });
+      await this.acquire(lock);
+      try {
+        await work();
+      } finally {
+        await rm(lock, { force: true });
+      }
+    });
+  }
+
+  private async acquire(lock: string): Promise<void> {
+    const handle = await open(lock, "wx").catch((error: unknown) => {
+      if (isTaken(error)) return null;
+      throw error;
+    });
+    if (handle) {
+      await handle.writeFile(String(process.pid));
+      await handle.close();
+      return;
+    }
+    const age = await stat(lock).then(
+      (info) => Date.now() - info.mtimeMs,
+      () => 0,
+    );
+    if (age > STALE_LOCK_MS) {
+      this.warn("sketches", new Error("took over a lock left behind"), { lock });
+      await rm(lock, { force: true });
+    } else await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+    await this.acquire(lock);
   }
 
   private serialized<T>(work: () => Promise<T>): Promise<T> {

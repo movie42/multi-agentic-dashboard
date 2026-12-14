@@ -45,6 +45,8 @@ export interface MenuContext {
   areas: CanvasAreaActions;
   /** What the sidebar's project menu did, now on a project frame of the all-projects canvas. */
   project?: ProjectMenuActions;
+  /** The session box a started agent shape holds, so the shape's menu can rename it. */
+  agentNodeOf?: (itemId: string) => string | null;
 }
 
 export interface ProjectMenuActions {
@@ -334,6 +336,23 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
   };
 }
 
+/**
+ * A session is renamed in its transcript. One with no transcript yet (no first message) is named by its
+ * terminal, the way a shell is; the board shows that name until the session gets a name of its own.
+ */
+function renameOf(agent: AgentCard, onAction: MenuContext["onAction"]): MenuRename | null {
+  const sessionId = agent.session?.id ?? null;
+  const terminalHandle = agent.terminalHandle;
+  if (sessionId) return { label: "이름 바꾸기", value: nodeTitle(agent), onSave: (title) => void onAction({ type: "rename-session", sessionId, title }) };
+  if (!terminalHandle) return null;
+  const shell = agent.agentType === "shell";
+  return {
+    label: shell ? "별칭 지정" : "이름 바꾸기",
+    value: shell ? (agent.title ?? "") : nodeTitle(agent),
+    onSave: (title) => void onAction({ type: "rename-terminal", terminalHandle, title }),
+  };
+}
+
 /** What the right-clicked thing itself offers. A click on a selected box acts on the whole selection, like Figma. */
 function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | null {
   const { graph, onAction } = context;
@@ -343,13 +362,7 @@ function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | nul
     if (!agent) return reservedMenu(target.id, context);
     const selection = context.selected.includes(agent.id) && context.selected.length > 1 ? agentsOf(graph, context.selected) : null;
     if (selection) return selectionMenu(selection, context);
-    const sessionId = agent.session?.id ?? null;
-    const terminalHandle = agent.agentType === "shell" ? agent.terminalHandle : null;
-    const rename: MenuRename | null = sessionId
-      ? { label: "이름 바꾸기", value: nodeTitle(agent), onSave: (title) => void onAction({ type: "rename-session", sessionId, title }) }
-      : terminalHandle
-        ? { label: "별칭 지정", value: agent.title ?? "", onSave: (title) => void onAction({ type: "rename-terminal", terminalHandle, title }) }
-        : null;
+    const rename = renameOf(agent, onAction);
     const sessions = sessionsSections([agent], context, "세션");
     return {
       title: nodeTitle(agent),
@@ -457,9 +470,11 @@ function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | nul
   if (target.kind === "canvas") return { title: "캔버스", rename: null, groups: [] };
 
   if (target.kind === "agent") {
+    const nodeId = context.agentNodeOf?.(target.id) ?? null;
+    const held = nodeId ? graph.nodes.get(nodeId)?.agent : undefined;
     return {
       title: "에이전트",
-      rename: null,
+      rename: held ? renameOf(held, onAction) : null,
       groups: sectioned({ arrange: [{ label: "에이전트 설정", hint: "모양 · 역할 · 페르소나 · 모델", run: () => context.onSetupAgent({ kind: "edit", itemId: target.id }) }] }),
     };
   }
