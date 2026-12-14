@@ -188,6 +188,23 @@ describe("menuFor", () => {
     expect(menuFor({ kind: "agent", id: "g" }, context({ agentNodeOf: () => null }))?.rename).toBeNull();
   });
 
+  it("renames a sia by her own name, since her box shows that name and not the session's", () => {
+    const onAction = vi.fn(async () => {});
+    const renameSia = vi.fn();
+    const conductor = { scope: { kind: "app" as const, root: "/c", paths: [], projects: [] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: "sia-7" };
+    const withSia = buildGraph(
+      [agentCard({ id: "s8", title: "시아", terminalHandle: "t8", session: { id: "c8", title: "시아", titleSource: "custom", bookmark: null }, orchestration: { conductor, parentId: null, links: [] } })],
+      [],
+      [],
+      [],
+    );
+    const menu = menuFor({ kind: "node", id: "s8" }, context({ graph: withSia, onAction, renameSia }));
+    expect(menu?.rename?.value).toBe("시아");
+    menu?.rename?.onSave("기획 시아");
+    expect(renameSia).toHaveBeenCalledWith("sia-7", "기획 시아");
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
   it("names a session that has not written its first message yet by its terminal", () => {
     const onAction = vi.fn(async () => {});
     const menu = menuFor({ kind: "node", id: "s1" }, context({ onAction }));

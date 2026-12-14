@@ -3,8 +3,8 @@ import type { WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink, SessionOrchestration } from "@/common/orchestration/types";
 import { agentCard } from "../../../../../test/fixtures";
 import { buildGraph, clusterId, projectKey, SIA_SPOT_ID } from "./graph";
-import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, CLUSTER_HEAD, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes, siaSize } from "./layout";
-import { EMPTY_CANVAS, parseCanvasState, pruneCanvas, groupsToAreas, resetPositions, resolveLayout, resolvePositions, setEdgeEnd } from "./canvasState";
+import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, nearestRect, CLUSTER_HEAD, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes, siaSize } from "./layout";
+import { EMPTY_CANVAS, parseCanvasState, pruneCanvas, groupsToAreas, resetPositions, resolveLayout, resolvePositions, setEdgeEnd, tidyViewport } from "./canvasState";
 
 function worktree(path: string, overrides: Partial<WorktreeSummary> = {}): WorktreeSummary {
   return {
@@ -183,6 +183,18 @@ describe("autoLayout", () => {
     expect(positions.get("b")!.x).toBe(positions.get("a")!.x);
     expect(positions.get("b")!.y).toBeGreaterThan(positions.get("a")!.y);
     expect(positions.get("c")!.y).toBe(positions.get("a")!.y);
+  });
+
+  it("hangs the terminals a session opened under it, in its column, before its next session", () => {
+    const agents = [
+      agentCard({ id: "a", worktreeId: "/p/shop-a", orchestration: orchestration({ links: [link("delegate", "a", "t1"), link("delegate", "a", "t2"), link("next", "a", "b")] }) }),
+      agentCard({ id: "t1", worktreeId: "/p/shop-a", agentType: "shell" }),
+      agentCard({ id: "t2", worktreeId: "/p/shop-a", agentType: "shell" }),
+      agentCard({ id: "b", worktreeId: "/p/shop-a" }),
+      agentCard({ id: "c", worktreeId: "/p/shop-a" }),
+    ];
+    const graph = buildGraph(agents, [worktree("/p/shop-a")], []);
+    expect(chainColumns(graph.clusters[0]!, graph)).toEqual([["a", "t1", "t2", "b"], ["c"]]);
   });
 
   it("wraps many unchained sessions into three columns", () => {
@@ -402,5 +414,36 @@ describe("line ends", () => {
     const reloaded = parseCanvasState(JSON.stringify({ ...pinned, ends: { ...pinned.ends, bad: { from: "middle" } } }));
     expect(reloaded.ends).toEqual({ l1: { to: "top" } });
     expect(resetPositions(reloaded).ends).toEqual({});
+  });
+});
+
+describe("tidyViewport", () => {
+  const view = { x: 120, y: -40, zoom: 0.5 };
+  const screenOf = (viewport: { x: number; y: number; zoom: number }, point: { x: number; y: number }) => ({ x: viewport.x + point.x * viewport.zoom, y: viewport.y + point.y * viewport.zoom });
+
+  it("keeps the zoom and moves the view so the right-clicked frame stays where it was on screen", () => {
+    const before = { x: 2000, y: 900, w: 600, h: 400 };
+    const after = { x: 300, y: 1500, w: 640, h: 380 };
+    const next = tidyViewport(view, before, after)!;
+    expect(next.zoom).toBe(view.zoom);
+    expect(screenOf(next, after)).toEqual(screenOf(view, before));
+  });
+
+  it("leaves the view alone when nothing was right-clicked, and fits only when no view was ever saved", () => {
+    expect(tidyViewport(view, null, null)).toEqual(view);
+    expect(tidyViewport(null, { x: 0, y: 0, w: 1, h: 1 }, { x: 5, y: 5, w: 1, h: 1 })).toBeNull();
+  });
+});
+
+describe("nearestRect", () => {
+  const frames = [
+    { id: "a", rect: { x: 0, y: 0, w: 100, h: 100 } },
+    { id: "b", rect: { x: 400, y: 0, w: 100, h: 100 } },
+  ];
+
+  it("picks the frame the point sits in, else the one closest to it", () => {
+    expect(nearestRect({ x: 450, y: 50 }, frames)?.id).toBe("b");
+    expect(nearestRect({ x: 180, y: 50 }, frames)?.id).toBe("a");
+    expect(nearestRect({ x: 0, y: 0 }, [])).toBeNull();
   });
 });

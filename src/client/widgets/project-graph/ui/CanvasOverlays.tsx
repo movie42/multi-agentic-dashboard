@@ -145,19 +145,21 @@ interface ConductorPopoverProps {
   zoom: number;
   /** The worktree she starts from; null for a sia over every project, like the toolbar's. */
   worktree: { path: string; name: string } | null;
+  /** The bot id of the sia it made, so her box can land where the form was opened. */
+  onMade: (botId: string) => void;
   onClose: () => void;
 }
 
 /** Starts a conductor right where 새 세션 was asked for: from one worktree, or over every project. */
-export function ConductorPopover({ at, zoom, worktree, onClose }: ConductorPopoverProps) {
+export function ConductorPopover({ at, zoom, worktree, onMade, onClose }: ConductorPopoverProps) {
   return (
     <ScreenSized at={at} zoom={zoom}>
       <foreignObject width={380} height={260} className="overflow-visible">
         <div className="rounded-[12px] bg-bg shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]">
           {worktree ? (
-            <ConductorLauncher worktreePath={worktree.path} scope="worktree" scopeName={worktree.name} onClose={onClose} />
+            <ConductorLauncher worktreePath={worktree.path} scope="worktree" scopeName={worktree.name} onMade={onMade} onClose={onClose} />
           ) : (
-            <ConductorLauncher worktreePath={null} scope="app" scopeName="프로젝트 밖에서 실행" onClose={onClose} />
+            <ConductorLauncher worktreePath={null} scope="app" scopeName="프로젝트 밖에서 실행" onMade={onMade} onClose={onClose} />
           )}
         </div>
       </foreignObject>

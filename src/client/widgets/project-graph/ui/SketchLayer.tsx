@@ -6,7 +6,7 @@ import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/comm
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
 import { SKETCH_COLORS, SKETCH_LABEL_LIMIT, secretKeySchema } from "@/common/sketch/schema";
-import type { SketchArrow, SketchColor, SketchItem, SketchPoint, SketchRect, SketchSecret } from "@/common/sketch/types";
+import type { SketchAgent, SketchArrow, SketchColor, SketchItem, SketchPoint, SketchRect, SketchSecret } from "@/common/sketch/types";
 import { arrowEnds, outlineOf, targetAt, type AttachRect } from "@/common/sketch/wiring";
 import type { SecretsResponse } from "@/common/canvas/api";
 import { readJson } from "@/client/shared/api/json";
@@ -145,7 +145,8 @@ type PenPoint = [number, number];
 
 type Gesture =
   | { kind: "draw"; tool: SketchTool; start: SketchPoint; end: SketchPoint; points: PenPoint[]; moved: boolean }
-  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean }
+  /** `open` is the agent a plain click on it opens in the session panel. */
+  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null }
   /** `offset` is from the pointer to the real corner, so the corner does not jump to where it was grabbed. */
   | { kind: "resize"; id: string; corner: SketchPoint; offset: SketchPoint }
   /** One end of an arrow being moved; it attaches to what it is dropped on. */
@@ -245,8 +246,8 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   const [typingIn, setEditingId] = useState<string | null>(null);
 
   const items = sketch.items.map((item) => placed(item, frames.origins));
-  // A started agent has no task box, so it is never being edited and drags like any item.
-  const editingId = typingIn !== null && items.some((item) => item.id === typingIn && !(item.kind === "agent" && item.sessionId !== null)) ? typingIn : null;
+  // An agent has no task box: its task is typed in the session panel, so it is never being edited.
+  const editingId = typingIn !== null && items.some((item) => item.id === typingIn && item.kind !== "agent") ? typingIn : null;
   /** What an arrow end dropped at `point` attaches to: a drawn item, else a session box. */
   const attachAt = (point: SketchPoint): string | null => targetAt(point, items, []) ?? nodeAt?.(point) ?? null;
   /** Edits shown items; the `moved` ones join the frame they now sit in, the rest keep theirs. */
@@ -346,7 +347,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     setSelected(next);
     if (!next.has(id)) return;
     capture(event.currentTarget, event.pointerId);
-    update({ kind: "move", ids: new Set(next), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false });
+    const pressed = items.find((item) => item.id === id);
+    const open = !event.shiftKey && pressed?.kind === "agent" ? pressed : null;
+    update({ kind: "move", ids: new Set(next), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open });
   };
 
   const onResizeDown = (id: string, event: React.PointerEvent<SVGElement>) => {
@@ -430,6 +433,8 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
       if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids);
+      else if (current.open?.sessionId) agents?.onOpen(current.open.sessionId);
+      else if (current.open) agents?.onStart(current.open.id);
     } else if (current.kind === "end") {
       const target = attachAt(at);
       edit((all) => all.map((item) => (item.id === current.id && item.kind === "arrow" ? withEnd(item, current.which, at, target === item.id ? null : target) : item)));
@@ -439,10 +444,10 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     }
   };
 
-  /** Adds an item where it was drawn; a memo, a text or an unstarted agent opens for typing. */
+  /** Adds an item where it was drawn; a memo or a text opens for typing. */
   function place(item: SketchItem) {
     edit((current) => [...current, item], new Set([item.id]));
-    if (item.kind === "note" || item.kind === "text" || item.kind === "secret" || (item.kind === "agent" && item.sessionId === null)) setEditingId(item.id);
+    if (item.kind === "note" || item.kind === "text" || item.kind === "secret") setEditingId(item.id);
     else setSelected(new Set([item.id]));
   }
 
@@ -732,16 +737,7 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
   switch (item.kind) {
     case "agent":
       return agents ? (
-        <AgentShape
-          item={item}
-          agents={agents}
-          editing={ui.editingId === item.id}
-          tint={{ stroke: STROKE[item.color], fill: NOTE_FILL[item.color] }}
-          onPrompt={(prompt) => {
-            ui.stopEditing();
-            if (prompt !== item.prompt) ui.patch(item.id, (current) => (current.kind === "agent" ? { ...current, prompt: prompt.slice(0, SKETCH_TEXT_LIMIT) } : current));
-          }}
-        />
+        <AgentShape item={item} agents={agents} tint={{ stroke: STROKE[item.color], fill: NOTE_FILL[item.color] }} />
       ) : (
         <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={8} strokeWidth={STROKE_WIDTH} className="fill-transparent stroke-faint" />
       );
@@ -826,7 +822,7 @@ export function SketchItems({ ui, agents, nodeRectOf }: SketchItemsProps) {
           key={item.id}
           data-sketch={item.id}
           onPointerDown={(event) => ui.onItemDown(item.id, event)}
-          onDoubleClick={() => (item.kind === "note" || item.kind === "text" || item.kind === "secret" || (item.kind === "agent" && item.sessionId === null)) && ui.onEdit(item.id)}
+          onDoubleClick={() => (item.kind === "note" || item.kind === "text" || item.kind === "secret") && ui.onEdit(item.id)}
         >
           <ItemShape item={item} ui={ui} agents={agents} nodeRectOf={nodeRectOf} />
         </g>

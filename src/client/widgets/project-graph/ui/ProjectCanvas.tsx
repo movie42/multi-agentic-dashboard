@@ -9,14 +9,16 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
-import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, type CanvasState } from "../model/canvasState";
+import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
+import { boxSizeOf, frameRects } from "../model/frames";
 import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
+import { CLAIM_TTL, claimedSpots, type SpotClaim } from "../model/spotClaims";
 import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
 import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
 import { openedBy, openedByLabel } from "@/client/entities/agent";
-import { areaKey, autoLayout, type Point, type Side } from "../model/layout";
+import { areaKey, autoLayout, nearestRect, nodeRect, type Point, type Rect, type Side } from "../model/layout";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
@@ -26,7 +28,9 @@ import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import type { ScreenPoint } from "@/client/shared/lib/openWindow";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
-import { useRunnerSessions } from "@/client/entities/runner";
+import { botKeys, botsQueryOptions, saveBot, useRunnerSessions } from "@/client/entities/runner";
+import type { BotDefinition } from "@/common/bots/types";
+import { toastError } from "@/client/shared/model/toastStore";
 import { displayStateOf, openSessionWindow, requestDock, useRestOverrides, useSessionDockStore, useUnseenTurns } from "@/client/entities/agent";
 import { blankTemplate, TemplateEditor } from "@/client/features/edit-template";
 import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customize-canvas-color";
@@ -175,11 +179,23 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   );
   const inArea = new Set(canvasAreas.flatMap((entry) => entry.memberIds));
   const projectFrames = scope.kind === "all";
+  /** Right-clicks that started a box not on the canvas yet; it lands where the click was. */
+  const [claims, setClaims] = useState<SpotClaim[]>([]);
+  const dropClaim = (id: string) => setClaims((current) => current.filter((claim) => claim.id !== id));
+  const claimSpot = (at: Point, match: SpotClaim["match"]): string => {
+    const id = crypto.randomUUID();
+    setClaims((current) => [...current, { id, at, madeAt: Date.now(), match }]);
+    setTimeout(() => dropClaim(id), CLAIM_TTL);
+    return id;
+  };
+  const claimed = claimedSpots(claims, drawn, canvas.positions);
+  const requested = Object.fromEntries(claimed.map((claim) => [claim.nodeId, claim.at]));
   const settle = (state: CanvasState, focus?: SettleFocus) =>
     settleLayout({
       graph: drawn,
       auto: autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
       saved: state.positions,
+      requested,
       inArea,
       sizes: state.sizes,
       areas: canvasAreas,
@@ -363,9 +379,46 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     // Runs once groups and sessions are both loaded; the helpers change every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupCount, nodeCount]);
-  const tidy = () => {
-    save((current) => ({ ...resetPositions(current), viewport: null }));
-    setStageKey((key) => key + 1);
+  const drawnIn = (state: CanvasState) => {
+    const { positions, anchors } = settle(state);
+    const frames = frameRects({ graph: drawn, positions, anchorOf: (anchorId) => anchors.get(anchorId) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths });
+    return { positions, frames };
+  };
+  /** Where a box or frame is drawn for this state, by its id in the layout (`wt:…`, `project:…`, `area:…` or a node id). */
+  const rectIn = (state: CanvasState, id: string): Rect | null => {
+    const { positions, frames } = drawnIn(state);
+    const point = positions.get(id);
+    return (
+      frames.clusters.get(id) ??
+      frames.projects.find((project) => projectKey(project.repo) === id)?.rect ??
+      frames.areas.find((entry) => areaKey(entry.area.id) === id)?.rect ??
+      (point ? nodeRect(point, boxSizeOf(drawn, state.sizes)(id)) : null)
+    );
+  };
+  /** The project frame (or, on a project canvas, the worktree frame) at or nearest to a point on the canvas. */
+  const frameNear = (state: CanvasState, point: Point): string | null => {
+    const { frames } = drawnIn(state);
+    const candidates = projectFrames
+      ? frames.projects.filter((project) => project.repo !== "").map((project) => ({ id: projectKey(project.repo), rect: project.rect }))
+      : [...frames.clusters].map(([id, rect]) => ({ id, rect }));
+    return nearestRect(point, candidates)?.id ?? null;
+  };
+  /**
+   * '자동 정리' keeps the zoom; what was right-clicked stays where it was on screen, so the view never jumps away.
+   * Right-clicked on empty canvas, it keeps the frame nearest the click; from the toolbar or a key, the one nearest the middle of the window.
+   */
+  const tidy = (target: MenuTarget | null, at: Point | null) => {
+    const clicked = target?.kind === "node" || target?.kind === "cluster" ? target.id : target?.kind === "project" ? projectKey(target.id) : target?.kind === "area" ? areaKey(target.id) : null;
+    save((current) => {
+      const reset = resetPositions(current);
+      const view = current.viewport;
+      // The window's middle stands in for the canvas's: picking the nearest frame needs no more precision.
+      const middle = view && { x: (window.innerWidth / 2 - view.x) / view.zoom, y: (window.innerHeight / 2 - view.y) / view.zoom };
+      const point = at ?? middle;
+      const key = clicked ?? (point ? frameNear(current, point) : null);
+      return { ...reset, viewport: tidyViewport(view, key ? rectIn(current, key) : null, key ? rectIn(reset, key) : null) };
+    });
+    setStageKey((count) => count + 1);
   };
 
   // A session sent here from another window — dropped on the panel or "메인 창으로" — opens as a panel tab.
@@ -461,7 +514,17 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         graph,
         selected: selectedSessions,
         select: (ids) => select(ids, false),
-        onAction,
+        onAction: (action) => {
+          // A terminal or session started from a right-click on an empty spot (canvas, worktree or project frame) lands where the click was.
+          const onEmpty = menu.target.kind === "canvas" || menu.target.kind === "cluster" || menu.target.kind === "project";
+          const worktreeId = graph.clusters.find((cluster) => "worktreePath" in action && cluster.worktree.path === action.worktreePath)?.worktree.worktreeId;
+          const known = graph.clusters.find((cluster) => cluster.worktree.worktreeId === worktreeId)?.nodeIds ?? [];
+          const shell = action.type === "open-terminal" && !action.openedFrom ? true : action.type === "launch-agent" ? false : null;
+          const claim = onEmpty && worktreeId && shell !== null ? claimSpot(menu.at, { kind: "box", worktreeId, shell, known }) : null;
+          const done = onAction(action);
+          if (claim) done.catch(() => dropClaim(claim));
+          return done;
+        },
         onOpenWorktree,
         onConnectFrom: () => setConnecting(true),
         onOpenDoc: openDoc,
@@ -472,9 +535,20 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           setShowAllLinks(false);
           setEdgeId(edgeId);
         },
-        onTidy: tidy,
+        onTidy: () => tidy(menu.target, menu.at),
         onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
         onSetupAgent: setAgentSetup,
+        renameSia: (botId, name) => {
+          queryClient
+            .fetchQuery(botsQueryOptions())
+            .then((bots) => {
+              const bot = bots.find((each) => each.id === botId);
+              if (!bot) throw new Error("이 시아의 설정을 찾지 못했어요.");
+              return saveBot({ ...bot, name });
+            })
+            .then((saved) => queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => (current ?? []).map((each) => (each.id === saved.id ? saved : each))))
+            .catch((error: unknown) => toastError("rename-sia", error));
+        },
         agentNodeOf: (itemId) => {
           const held = sketch.items.find((item) => item.id === itemId && item.kind === "agent");
           const sessionId = held?.kind === "agent" ? held.sessionId : null;
@@ -615,10 +689,16 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             folders: worktrees.map((worktree) => ({ path: worktree.path, name: `${worktree.repo} · ${worktree.name}` })),
             onStart: (itemId, items) => {
               setAgentError(null);
-              startCanvasAgent({ items, change: sketch.change }, itemId).catch((error: unknown) => {
-                console.warn("[canvas] agent start failed", itemId, error);
-                setAgentError(`에이전트를 시작하지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
-              });
+              startCanvasAgent({ items, change: sketch.change }, itemId)
+                .then((sessionId) => {
+                  if (!sessionId) return;
+                  openSessionTab(sessionId);
+                  if (panelCollapsed) writePanelPref([]);
+                })
+                .catch((error: unknown) => {
+                  console.warn("[canvas] agent start failed", itemId, error);
+                  setAgentError(`에이전트를 시작하지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+                });
             },
             onHandoff: (from, to) => {
               setAgentError(null);
@@ -648,6 +728,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             return {
               onDefault: () => {
                 setAgentSetup(null);
+                if (agentSetup?.kind === "new") claimSpot(at, { kind: "box", worktreeId: cluster.worktree.worktreeId, shell: false, known: cluster.nodeIds });
                 void onAction({ type: "launch-agent", worktreePath: cluster.worktree.path, prompt: "" });
               },
               onSia,
@@ -670,7 +751,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
                 }
                 setShowAllLinks(!showAllLinks);
               }}
-              onTidy={tidy}
+              onTidy={() => tidy(null, null)}
             />
           }
           positions={positions}
@@ -710,6 +791,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
                   at={conductorFor.at}
                   zoom={zoom}
                   worktree={conductorCluster && { path: conductorCluster.worktree.path, name: conductorCluster.worktree.name }}
+                  onMade={(botId) => claimSpot(conductorFor.at, { kind: "sia", botId })}
                   onClose={() => setConductorFor(null)}
                 />
               )}

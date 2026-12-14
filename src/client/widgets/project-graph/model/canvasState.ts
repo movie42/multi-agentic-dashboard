@@ -1,5 +1,5 @@
 import type { SessionArea } from "@/client/entities/session-area";
-import type { AutoLayout, EdgeEnds, Point, Side, Size } from "./layout";
+import type { AutoLayout, EdgeEnds, Point, Rect, Side, Size } from "./layout";
 
 /** A free group from before areas; read only to turn it into an area (`groupsToAreas`). */
 export interface UserGroup {
@@ -175,4 +175,13 @@ export function resizeBox(state: CanvasState, id: string, size: Size, at?: Point
 /** Back to the default size. */
 export function resetSize(state: CanvasState, id: string): CanvasState {
   return { ...state, sizes: Object.fromEntries(Object.entries(state.sizes).filter(([key]) => key !== id)) };
+}
+
+/**
+ * The view after '자동 정리': same zoom, moved so the right-clicked frame or box sits where it was on
+ * screen. With nothing right-clicked the view stays; with no view saved yet the canvas fits (null).
+ */
+export function tidyViewport(viewport: Viewport | null, before: Rect | null, after: Rect | null): Viewport | null {
+  if (!viewport || !before || !after) return viewport;
+  return { zoom: viewport.zoom, x: viewport.x + (before.x - after.x) * viewport.zoom, y: viewport.y + (before.y - after.y) * viewport.zoom };
 }

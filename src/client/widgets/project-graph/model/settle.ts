@@ -1,8 +1,8 @@
 import { resolveLayout } from "./canvasState";
 import { boxSizeOf, frameRects, type AreaMembers, type ProjectFrameRect } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
-import { areaKey, CLUSTER_GAP, NODE_GAP, nodeRect, PROJECT_GAP, unionRect, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
-import { freeSpot, separate } from "./placement";
+import { areaKey, CLUSTER_GAP, CONDUCTOR_GAP, MAX_COLUMNS, NODE_GAP, NODE_H, nodeRect, PROJECT_GAP, unionRect, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
+import { freeBelow, freeSpot, separate } from "./placement";
 
 /** What just changed: `lead` keeps its frame where it is, `yielding` is the frame that makes room. */
 export interface SettleFocus {
@@ -14,6 +14,8 @@ export interface SettleInput<A extends AreaMembers> {
   graph: ProjectGraph;
   auto: AutoLayout;
   saved: Record<string, Point>;
+  /** Where a person asked for a box that has no saved spot yet, such as a right-click that started it. */
+  requested?: Record<string, Point>;
   inArea: ReadonlySet<string>;
   sizes: Sizes;
   areas: ReadonlyArray<A>;
@@ -54,7 +56,7 @@ const MAKES_ROOM = 3;
  * sits closer than the level's gap moves to the nearest clear spot, carrying everything in it. A
  * frame nothing crowds never moves.
  */
-export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
+export function settleLayout<A extends AreaMembers>({ graph, auto, saved, requested = {}, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
   const resolved = resolveLayout(auto, saved, inArea);
   const positions = new Map(resolved.positions);
   const anchors = new Map(resolved.anchors);
@@ -74,21 +76,86 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       if (anchor) anchors.set(id, { x: anchor.x + dx, y: anchor.y + dy });
     });
 
+  /** Started from a right-click and not saved yet: it goes where the click was. */
+  const asked = (id: string) => !placed(id) && requested[id] !== undefined && positions.has(id);
+  Object.keys(requested).filter(asked).forEach((id) => positions.set(id, requested[id]!));
+
   const areaRects = geometry().areas;
+  const isShell = (id: string) => graph.nodes.get(id)?.kind === "shell";
+  const openerOf = new Map(graph.edges.filter((edge) => edge.toShell && edge.kind === "delegate").map((edge) => [edge.to, edge.from]));
   graph.clusters.forEach((cluster) => {
     const ids = loose(cluster);
-    if (!ids.some(placed)) return;
+    const settledIn = ids.some(placed);
+    if (!settledIn && !ids.some(asked)) return;
     const taken = [...ids.filter(placed).map(boxRect), ...areaRects.filter((entry) => entry.clusterId === cluster.id).map((entry) => entry.rect)];
+    // Sessions make the rows; terminals hang under whoever opened them and stay out of the rows.
+    const rows = ids.filter((id) => placed(id) && !isShell(id)).map(boxRect);
+    const nextInRows = (id: string): Point => {
+      const size = sizeOf(id);
+      const bottomTop = Math.max(...rows.map((rect) => rect.y));
+      const bottomRow = rows.filter((rect) => Math.abs(rect.y - bottomTop) < NODE_H / 2);
+      if (bottomRow.length < MAX_COLUMNS) {
+        const beside = { x: Math.max(...bottomRow.map((rect) => rect.x + rect.w)) + NODE_GAP, y: Math.min(...bottomRow.map((rect) => rect.y)), ...size };
+        const clear = freeSpot(beside, taken, NODE_GAP);
+        if (clear.x === beside.x && clear.y === beside.y) return clear;
+      }
+      const left = Math.min(...rows.map((rect) => rect.x));
+      const bottom = Math.max(...rows.map((rect) => rect.y + rect.h));
+      return freeBelow({ x: left, y: bottom + NODE_GAP, ...size }, taken, NODE_GAP);
+    };
     ids
-      .filter((id) => !placed(id))
+      .filter((id) => !placed(id) && (settledIn || asked(id)))
+      .sort((a, b) => Number(isShell(a)) - Number(isShell(b)))
       .forEach((id) => {
-        const spot = freeSpot(boxRect(id), taken, NODE_GAP);
+        const opener = openerOf.get(id);
+        const under = !asked(id) && opener && ids.includes(opener) ? boxRect(opener) : null;
+        const spot = asked(id)
+          ? freeSpot(boxRect(id), taken, NODE_GAP)
+          : under
+            ? freeBelow({ ...sizeOf(id), x: under.x, y: under.y + under.h + NODE_GAP }, taken, NODE_GAP)
+            : rows.length > 0
+              ? nextInRows(id)
+              : freeSpot(boxRect(id), taken, NODE_GAP);
         positions.set(id, spot);
         taken.push(boxRect(id));
+        if (!asked(id) && !under && !isShell(id)) rows.push(boxRect(id));
       });
   });
 
   const clusterPlaced = (cluster: GraphCluster) => placed(cluster.id) || loose(cluster).some(placed);
+  const membersOf = (cluster: GraphCluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds];
+  /** Each new 시아 to the right of the rightmost box in `row`, top-aligned with it. */
+  const lineUp = (fresh: string[], row: Rect[], gap: number) =>
+    fresh.reduce((last, id) => {
+      positions.set(id, { x: last.x + last.w + gap, y: last.y });
+      return boxRect(id);
+    }, row.reduce((right, rect) => (rect.x + rect.w > right.x + right.w ? rect : right)));
+  const freshOf = (ids: string[]) => ids.filter((id) => !placed(id) && !asked(id) && positions.has(id));
+  /**
+   * A project's new 시아 join its row of 시아. The first one goes above its placed worktrees, lined up
+   * with their left edge; no box moves, the frame grows up to hold her.
+   */
+  const placeConductors = (ids: string[], clusters: GraphCluster[]) => {
+    const fresh = freshOf(ids);
+    if (fresh.length === 0) return;
+    const row = ids.filter(placed).map(boxRect);
+    if (row.length > 0) return lineUp(fresh, row, NODE_GAP);
+    const rects = geometry().clusters;
+    const content = unionRect(clusters.filter(clusterPlaced).flatMap((cluster) => rects.get(cluster.id) ?? []));
+    if (!content) return;
+    const [first, ...rest] = fresh;
+    positions.set(first!, { x: content.x, y: content.y - sizeOf(first!).h - CONDUCTOR_GAP / 2 });
+    lineUp(rest, [boxRect(first!)], NODE_GAP);
+  };
+  if (projectFrames) {
+    graph.projects.forEach((project) => {
+      if (project.repo !== "") return placeConductors(project.conductorIds, graph.clusters.filter((cluster) => cluster.worktree.repo === project.repo));
+      // 시아 outside every project line up to the right of the centre 시아.
+      const fresh = freshOf(project.conductorIds);
+      const row = [...project.conductorIds.filter(placed), ...(graph.sia && placed(graph.sia.id) ? [graph.sia.id] : [])].map(boxRect);
+      if (fresh.length > 0 && row.length > 0) lineUp(fresh, row, PROJECT_GAP);
+    });
+  } else placeConductors(graph.conductors.map((node) => node.id), graph.clusters);
   /** New worktrees stack under the placed ones of their project (or of the canvas), left edges lined up. */
   const stackNew = (clusters: GraphCluster[]) => {
     const rects = geometry().clusters;
@@ -100,7 +167,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
         const rect = rects.get(cluster.id);
         if (!rect) return bottom;
         const y = bottom + CLUSTER_GAP;
-        moveBy([cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds], content.x - rect.x, y - rect.y);
+        moveBy(membersOf(cluster), content.x - rect.x, y - rect.y);
         return y + rect.h;
       }, content.y + content.h);
   };
@@ -111,14 +178,14 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
   const clusterItem = (cluster: GraphCluster, rect: Rect): Item => ({
     id: cluster.id,
     rect,
-    members: [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds],
+    members: membersOf(cluster),
     inside: loose(cluster),
     frame: true,
   });
   const projectItem = (project: ProjectFrameRect): Item => ({
     id: projectKey(project.repo),
     rect: project.rect,
-    members: [projectKey(project.repo), ...project.conductorIds, ...project.clusters.flatMap((cluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds])],
+    members: [projectKey(project.repo), ...project.conductorIds, ...project.clusters.flatMap(membersOf)],
     inside: [...project.conductorIds, ...project.clusters.flatMap((cluster) => [cluster.id, ...loose(cluster)])],
     frame: true,
   });
@@ -134,8 +201,9 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map((entry) => entry.item);
     const moved = separate(
-      // Only what grew or was just dropped holds its spot; anything placed makes room once crowded.
-      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS, placed: rank(item) === PLACED })),
+      // Only what grew or was just dropped holds its spot; anything placed makes room once crowded, moving right or down.
+      // A frame a person just dropped makes room the nearest way instead.
+      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM })),
       gap,
     );
     ordered.forEach((item) => {
@@ -147,7 +215,10 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
 
   if (projectFrames) {
     const inner = geometry();
-    inner.projects.forEach((project) =>
+    // Sessions outside every project (sias) get no drawn frame, so each one keeps clear of the others on its own.
+    const framed = (projects: ProjectFrameRect[]) => projects.filter((project) => project.repo !== "");
+    const unframed = inner.projects.filter((project) => project.repo === "").flatMap((project) => project.conductorIds.filter((id) => positions.has(id)));
+    framed(inner.projects).forEach((project) =>
       settleLevel(
         [
           ...project.clusters.flatMap((cluster) => {
@@ -159,7 +230,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
         CLUSTER_GAP,
       ),
     );
-    settleLevel([...geometry().projects.map(projectItem), ...siaItems], PROJECT_GAP);
+    settleLevel([...framed(geometry().projects).map(projectItem), ...unframed.map(boxItem), ...siaItems], PROJECT_GAP);
     // A frame with something in it is drawn around that, not at its anchor; the anchor follows, so the frame keeps its corner once it is empty.
     geometry().projects.forEach((project) => anchors.set(projectKey(project.repo), { x: project.rect.x, y: project.rect.y }));
   } else {

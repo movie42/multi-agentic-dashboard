@@ -295,10 +295,8 @@ export function CanvasStage(props: CanvasStageProps) {
   const agentContext: CanvasAgentContext | undefined = host && {
     ...host,
     folderOf: (item) => folderOf(item.parent?.id),
-    onStart: (itemId, prompt) => {
-      const items = sketch.items.map((item) =>
-        item.kind === "agent" && item.sessionId === null ? { ...item, prompt: item.id === itemId ? prompt : item.prompt, cwd: item.cwd ?? folderOf(item.parent?.id) } : item,
-      );
+    onStart: (itemId) => {
+      const items = sketch.items.map((item) => (item.kind === "agent" && item.sessionId === null ? { ...item, cwd: item.cwd ?? folderOf(item.parent?.id) } : item));
       sketch.change(() => items);
       host.onStart(itemId, items);
     },

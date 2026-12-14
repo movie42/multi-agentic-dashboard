@@ -63,6 +63,16 @@ describe("ConductorLauncher", () => {
     expect(calls()[0]?.body).toMatchObject({ name: "주문 담당", presetId: null });
   });
 
+  it("tells which sia it made before waking her, so the canvas can keep her spot", async () => {
+    const { calls } = daemon();
+    const onMade = vi.fn(() => expect(calls()).toHaveLength(1));
+    renderLauncher({ onMade });
+    fireEvent.change(screen.getByRole("textbox", { name: "맡길 일" }), { target: { value: "환불 버그 봐 줘" } });
+    fireEvent.click(screen.getByRole("button", { name: "시아 열기" }));
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    expect(onMade).toHaveBeenCalledWith("sia-1");
+  });
+
   it("never wakes an existing sia when opened from 시아 열기", () => {
     daemon();
     renderLauncher();

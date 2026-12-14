@@ -24,10 +24,10 @@ const context = (overrides: Partial<CanvasAgentContext> = {}): CanvasAgentContex
 
 const TINT = { stroke: "stroke-fg", fill: "fill-tint-2" };
 
-const draw = (item: SketchAgent, agents: CanvasAgentContext, editing = false) =>
+const draw = (item: SketchAgent, agents: CanvasAgentContext) =>
   render(
     <svg>
-      <AgentShape item={item} agents={agents} editing={editing} onPrompt={vi.fn()} tint={TINT} />
+      <AgentShape item={item} agents={agents} tint={TINT} />
     </svg>,
   );
 
@@ -36,7 +36,7 @@ describe("AgentShape", () => {
     const { container } = render(
       <svg>
         {AGENT_SHAPES.map((shape) => (
-          <AgentShape key={shape} item={agent({ id: shape, shape })} agents={context()} editing={false} onPrompt={vi.fn()} tint={TINT} />
+          <AgentShape key={shape} item={agent({ id: shape, shape })} agents={context()} tint={TINT} />
         ))}
       </svg>,
     );
@@ -44,18 +44,9 @@ describe("AgentShape", () => {
     expect(screen.getAllByText("테스트 · QA").length).toBe(1);
   });
 
-  it("starts the agent with what was typed when Enter is pressed", () => {
-    const agents = context();
-    draw(agent(), agents, true);
-    const box = screen.getByRole("textbox", { name: "에이전트에게 맡길 일" });
-    fireEvent.change(box, { target: { value: "결제 버그 고치기" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    expect(agents.onStart).toHaveBeenCalledWith("a", "결제 버그 고치기");
-  });
-
   it("asks for a folder when the agent sits outside every worktree", () => {
     const agents = context();
-    draw(agent({ cwd: null }), agents, true);
+    draw(agent({ cwd: null }), agents);
     fireEvent.change(screen.getByRole("combobox", { name: "작업 폴더" }), { target: { value: "/repo" } });
     expect(agents.onFolder).toHaveBeenCalledWith("a", "/repo");
   });
