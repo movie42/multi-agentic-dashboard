@@ -1,5 +1,7 @@
 import type {
+  AgentLaunch,
   RunnerLaunchRequest,
+  SecretRef,
   RunnerPermissionAnswer,
   RunnerSession,
   RunnerSessionKind,
@@ -63,6 +65,7 @@ export interface CommandRequest {
   judge?: boolean;
   extraRole?: string;
   disallowedTools?: string[];
+  harness?: string;
 }
 
 export interface Command {
@@ -84,6 +87,8 @@ export interface RegistryOptions {
   onChange?: (sessions: RunnerSession[]) => void;
   onUsage?: (usage: RunnerUsage) => void;
   permissionHoldMs?: number;
+  /** A canvas secret's value from the keychain; null when it has none. */
+  secretOf?: (ref: SecretRef) => string | null;
 }
 
 interface HeldPermission {
@@ -105,6 +110,8 @@ interface Entry {
   held: HeldPermission | null;
   interruptWatchUntil: number;
   menuOpen: boolean;
+  /** Claude asked whether to trust the folder; the answer shows only as the question leaving the screen. */
+  trustAsked: boolean;
   /** A /compact is running; its end shows only as a SessionStart with source `compact`. */
   compacting: boolean;
   modeCheck: ReturnType<typeof setTimeout> | null;
@@ -152,9 +159,16 @@ export function trimChunks(chunks: string[], limit: number): string[] {
   return overflow > 0 && first !== undefined ? [first.slice(overflow), ...rest] : kept;
 }
 
+/** Variables that decide what runs and where it reads its setup: a secret never sets these. */
+const STEERING: ReadonlySet<string> = new Set(["PATH", "HOME", "SHELL", "TERM", "USER", "TMPDIR", "CLAUDE_CONFIG_DIR", "ZDOTDIR", "NODE_OPTIONS", "BUN_OPTIONS"]);
+
+function steersSession(key: string): boolean {
+  return STEERING.has(key) || key.startsWith("DYLD_") || key.startsWith("LD_") || key.startsWith("AC_");
+}
+
 export class SessionRegistry {
   #entries = new Map<string, Entry>();
-  #options: Required<Omit<RegistryOptions, "onChange" | "onUsage">> & Pick<RegistryOptions, "onChange" | "onUsage">;
+  #options: Required<Omit<RegistryOptions, "onChange" | "onUsage" | "secretOf">> & Pick<RegistryOptions, "onChange" | "onUsage" | "secretOf">;
 
   constructor(options: RegistryOptions) {
     this.#options = {
@@ -202,12 +216,23 @@ export class SessionRegistry {
       ...(claude && request.judge ? { judge: true } : {}),
       ...(conductor && request.extraRole ? { extraRole: request.extraRole } : {}),
       ...(claude && request.disallowedTools?.length ? { disallowedTools: request.disallowedTools } : {}),
+      ...(claude && request.harness ? { harness: request.harness } : {}),
     });
+    const secrets = claude ? (request.secrets ?? []) : [];
+    const secretEnv = Object.fromEntries(
+      secrets.flatMap((ref) => {
+        const value = steersSession(ref.key) ? null : (this.#options.secretOf?.(ref) ?? null);
+        return value === null ? [] : [[ref.key, value]];
+      }),
+    );
+    const agent: AgentLaunch | null =
+      claude && (request.harness || secrets.length > 0) ? { harness: request.harness ?? "", secrets, model: request.model ?? null, effort: request.effort ?? null } : null;
     const pty = this.#options.spawn(command.file, command.args, {
       cwd,
       cols: INITIAL_COLS,
       rows: INITIAL_ROWS,
-      env: { ...this.#options.env, ...command.env },
+      // A secret wins over the daemon's own variables (a GITHUB_TOKEN of its own); the command's are the session's.
+      env: { ...this.#options.env, ...secretEnv, ...command.env },
     });
     const entry: Entry = {
       session: {
@@ -229,6 +254,7 @@ export class SessionRegistry {
         orchestration: null,
         shell: kind === "shell" ? { integrated: false, running: null, lastExit: null, ports: [] } : null,
         title: (kind === "shell" && request.title?.trim()) || null,
+        ...(agent ? { agent } : {}),
       },
       hooked: false,
       pty,
@@ -240,6 +266,7 @@ export class SessionRegistry {
       held: null,
       interruptWatchUntil: 0,
       menuOpen: false,
+      trustAsked: false,
       compacting: false,
       modeCheck: null,
       markCarry: "",
@@ -406,8 +433,11 @@ export class SessionRegistry {
     entry.screen.write(data);
     entry.listeners.forEach((listener) => listener.output(data));
     if (entry.session.kind === "shell") this.#readMarks(entry, data);
-    if (entry.session.kind === "claude" && !entry.hooked && asksForTrust(trimChunks(entry.chunks, TRUST_WINDOW).join(""))) {
+    if (entry.session.kind === "claude" && !entry.hooked && !entry.trustAsked && asksForTrust(trimChunks(entry.chunks, TRUST_WINDOW).join(""))) {
       this.#apply(entry, { event: "trust-prompt" });
+      // No hook follows the answer in every Claude Code version, so the menu check watches the question leave.
+      entry.trustAsked = true;
+      entry.menuOpen = true;
     }
     if (entry.interruptWatchUntil > this.#options.now()) void this.#checkInterrupt(entry);
     if (entry.compacting) void this.#checkCompact(entry);

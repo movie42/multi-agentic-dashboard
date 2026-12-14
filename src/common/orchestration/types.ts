@@ -18,6 +18,8 @@ export interface OrchestrationLink {
   /** Stopped after too many bounces; fires again only after a person resumes it. */
   paused: boolean;
   createdAt: number;
+  /** A branch name on a judge agent's next line; only the branch the judge picks fires. */
+  label?: string;
 }
 
 export const MAX_TRIPS = 3;

@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { JiraIssueInfo } from "@/common/workflow/types";
 import { worktreeSummary } from "../../../../../test/fixtures";
 import { ClusterFrame } from "./Frames";
 
-function renderFrame(name: string, jira: JiraIssueInfo) {
+function renderFrame(name: string, jira: JiraIssueInfo, roundDoc: string | null = null) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <svg>
@@ -14,7 +14,7 @@ function renderFrame(name: string, jira: JiraIssueInfo) {
           rect={{ x: 0, y: 0, w: 800, h: 400 }}
           worktree={worktreeSummary({ name, jira })}
           steps={null}
-          roundDoc={null}
+          roundDoc={roundDoc}
           sessions={1}
           empty={false}
           onOpen={vi.fn()}
@@ -41,8 +41,36 @@ describe("ClusterFrame Jira status", () => {
     expect(screen.getByTestId("frame-jira").textContent).toBe("JiraCOMP-798 · 조회 실패");
   });
 
-  it("shows nothing about Jira for a branch without an issue key", () => {
+  it("keeps the Jira slot with the common empty text for a branch without an issue key", () => {
     renderFrame("main", { kind: "not-applicable" });
-    expect(screen.queryByTestId("frame-jira")).toBeNull();
+    expect(screen.getByTestId("frame-jira").textContent).toBe("Jira 없음");
+  });
+});
+
+describe("ClusterFrame header", () => {
+  it("keeps every slot on a quiet worktree, each empty one with the common empty text", () => {
+    renderFrame("main", { kind: "not-applicable" });
+    const info = screen.getByTestId("frame-info");
+    expect(["frame-jira", "frame-flow", "frame-pr", "frame-ports"].map((id) => within(info).getByTestId(id).textContent)).toEqual(["Jira 없음", "진행 없음", "PR 없음", "포트 없음"]);
+  });
+
+  it("keeps the session and change counts on the first row, even at zero", () => {
+    renderFrame("main", { kind: "not-applicable" });
+    const title = screen.getByTestId("frame-title");
+    expect(within(title).getByText("세션 1")).toBeTruthy();
+    expect(within(title).getByText("변경 0")).toBeTruthy();
+  });
+
+  it("keeps its buttons as icons in place, greying out 문서 열기 while no question waits", () => {
+    renderFrame("main", { kind: "not-applicable" });
+    const title = screen.getByTestId("frame-title");
+    expect((within(title).getByRole("button", { name: "문서 열기" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(title).getByRole("button", { name: "파일 · 깃" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((within(title).getByRole("button", { name: "워크트리 열기" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("turns 문서 열기 on while a question round waits", () => {
+    renderFrame("main", { kind: "not-applicable" }, "/docs/round.html");
+    expect((screen.getByRole("button", { name: "문서 열기" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

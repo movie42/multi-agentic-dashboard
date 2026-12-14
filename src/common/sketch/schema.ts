@@ -1,8 +1,14 @@
 import { z } from "zod";
+import { AGENT_EFFORTS, AGENT_MODELS, AGENT_SHAPES } from "@/common/roles/roles";
 
 export const SKETCH_TEXT_LIMIT = 5000;
 export const SKETCH_ITEM_LIMIT = 2000;
 export const SKETCH_POINT_LIMIT = 4000;
+export const SKETCH_LABEL_LIMIT = 200;
+export const SKETCH_SECRET_LIMIT = 50;
+
+/** An environment variable name; a `KEY=value` line is not a key. */
+export const secretKeySchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128);
 
 export const SKETCH_COLORS = ["ink", "yellow", "orange", "red", "green", "teal", "blue", "violet", "gray"] as const;
 export const sketchColorSchema = z.enum(SKETCH_COLORS);
@@ -13,11 +19,50 @@ const parent = z.object({ id: z.string().min(1), x: finite, y: finite }).optiona
 const box = { id: z.string().min(1), x: finite, y: finite, w: finite.positive(), h: finite.positive(), color: sketchColorSchema, parent };
 
 export const sketchItemSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("note"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT) }),
+  z.object({
+    kind: z.literal("note"),
+    ...box,
+    text: z.string().max(SKETCH_TEXT_LIMIT),
+    /** When a canvas agent last wrote its answer here; a save from a board older than that keeps the answer. */
+    answeredAt: z.number().int().nonnegative().optional(),
+  }),
   z.object({ kind: z.literal("text"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT) }),
-  z.object({ kind: z.literal("rect"), ...box }),
-  z.object({ kind: z.literal("ellipse"), ...box }),
-  z.object({ kind: z.literal("arrow"), id: z.string().min(1), x1: finite, y1: finite, x2: finite, y2: finite, color: sketchColorSchema, parent }),
+  z.object({ kind: z.literal("rect"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT).optional() }),
+  z.object({ kind: z.literal("ellipse"), ...box, text: z.string().max(SKETCH_TEXT_LIMIT).optional() }),
+  z.object({
+    kind: z.literal("arrow"),
+    id: z.string().min(1),
+    x1: finite,
+    y1: finite,
+    x2: finite,
+    y2: finite,
+    color: sketchColorSchema,
+    parent,
+    /** The item or session each end is attached to; an attached end follows it. */
+    from: z.string().min(1).optional(),
+    to: z.string().min(1).optional(),
+    /** The branch name a judge agent picks this line by. */
+    label: z.string().max(SKETCH_LABEL_LIMIT).optional(),
+  }),
+  /** Key names only: the values live in the macOS keychain. */
+  z.object({ kind: z.literal("secret"), ...box, keys: z.array(secretKeySchema).max(SKETCH_SECRET_LIMIT) }),
+  z.object({ kind: z.literal("section"), ...box, title: z.string().max(SKETCH_LABEL_LIMIT) }),
+  z.object({
+    kind: z.literal("agent"),
+    ...box,
+    shape: z.enum(AGENT_SHAPES),
+    /** null: the shape's role. */
+    role: z.string().min(1).nullable(),
+    persona: z.string().max(SKETCH_TEXT_LIMIT).nullable(),
+    prompt: z.string().max(SKETCH_TEXT_LIMIT),
+    /** null: 자동, the role's default. */
+    model: z.enum(AGENT_MODELS).nullable(),
+    effort: z.enum(AGENT_EFFORTS).nullable(),
+    /** The runner session once started. */
+    sessionId: z.string().min(1).nullable(),
+    /** The folder it works in, taken from the frame it was put in. */
+    cwd: z.string().min(1).nullable().optional(),
+  }),
   z.object({ kind: z.literal("pen"), id: z.string().min(1), points: z.array(z.tuple([finite, finite])).min(1).max(SKETCH_POINT_LIMIT), color: sketchColorSchema, parent }),
 ]);
 

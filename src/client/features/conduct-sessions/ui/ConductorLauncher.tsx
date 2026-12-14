@@ -3,7 +3,6 @@
 import { startTransition, useActionState, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { newSiaOf } from "@/common/bots/newSia";
-import { BOT_PRESETS, type BotPreset } from "@/common/bots/presets";
 import type { BotDefinition } from "@/common/bots/types";
 import type { ConductorScopeKind } from "@/common/orchestration/types";
 import { boardQueryOptions } from "@/client/entities/board";
@@ -19,7 +18,6 @@ type LaunchResult = { kind: "idle" } | { kind: "sent" } | { kind: "error" };
 /** Picking 새 시아 in the card form. */
 const NEW_SIA = "";
 
-const CHIP = "rounded-full px-2.5 py-0.5 leading-5 shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-tint-2 aria-pressed:bg-fg aria-pressed:text-bg aria-pressed:shadow-none";
 const FIELD = "rounded-[8px] bg-bg px-3 py-1.5 text-[13px] outline-none placeholder:text-muted";
 
 interface ConductorLauncherProps {
@@ -36,14 +34,13 @@ interface ConductorLauncherProps {
 }
 
 /**
- * '시아 열기': makes a new sia — named by the person, by a preset or from the task — and wakes her with the
+ * '시아 열기': makes a new sia — named by the person or from the task — and wakes her with the
  * task. For a card the person may give it to an existing sia instead. A sia is a role, not tied to a project.
  */
 export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClose, onLaunched = onClose }: ConductorLauncherProps) {
   const queryClient = useQueryClient();
   const [prompt, setPrompt] = useState("");
   const [name, setName] = useState("");
-  const [preset, setPreset] = useState<BotPreset | null>(null);
   const [target, setTarget] = useState(NEW_SIA);
   const { data: board } = useQuery({ ...boardQueryOptions(), refetchInterval: false });
   const projects = [...new Set((board?.worktrees ?? []).map((worktree) => worktree.projectPath))];
@@ -51,7 +48,7 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClos
   const bots = useQuery(botsQueryOptions()).data ?? [];
 
   const makeSia = async (task: string): Promise<BotDefinition> => {
-    const made = await createBot(newSiaOf({ preset, name, task, projects, takenIds: bots.map((bot) => bot.id), now: Date.now(), originProject }));
+    const made = await createBot(newSiaOf({ preset: null, name, task, projects, takenIds: bots.map((bot) => bot.id), now: Date.now(), originProject }));
     queryClient.setQueryData(botKeys.all, (current: BotDefinition[] | undefined) => [...(current ?? []), made]);
     return made;
   };
@@ -96,19 +93,12 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClos
       )}
       {making && (
         <>
-          <div role="group" aria-label="틀" className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            {BOT_PRESETS.map((each) => (
-              <button key={each.id} type="button" aria-pressed={preset?.id === each.id} onClick={() => setPreset(preset?.id === each.id ? null : each)} className={CHIP}>
-                {each.label}
-              </button>
-            ))}
-          </div>
           <input
             aria-label="이름"
             value={name}
             maxLength={20}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) => setName(event.target.value)}
-            placeholder={`이름 · 비우면 ${preset ? preset.name : card ? "카드 제목" : "맡길 일"}에서 지어요`}
+            placeholder={`이름 · 비우면 ${card ? "카드 제목" : "맡길 일"}에서 지어요`}
             className={FIELD}
           />
         </>

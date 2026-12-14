@@ -17,7 +17,8 @@ export const NODE_W = 264;
 export const NODE_H = 112;
 export const NODE_GAP = 28;
 export const CLUSTER_PAD = 20;
-export const CLUSTER_HEAD = 40;
+/** Two rows: who the worktree is, then where its work stands. */
+export const CLUSTER_HEAD = 64;
 export const CLUSTER_GAP = 56;
 const CONDUCTOR_GAP = 120;
 const EMPTY_H = 56;
@@ -382,11 +383,14 @@ export function areaRect(memberIds: string[], positions: ReadonlyMap<string, Poi
   return { x: box.x - AREA_PAD, y: box.y - AREA_HEAD, w: Math.max(AREA_MIN_W, box.w + AREA_PAD * 2), h: box.h + AREA_HEAD + AREA_PAD };
 }
 
-/** A project frame on the all-projects canvas wraps its worktree frames wherever they went, at least as wide as its header. */
-export function projectRect(clusterRects: Rect[], headWidth = 0): Rect | null {
+/**
+ * A project frame on the all-projects canvas wraps its worktree frames wherever they went, at least as wide as its header.
+ * One a person resized also covers its anchor at that size, so it never shrinks below it.
+ */
+export function projectRect(clusterRects: Rect[], headWidth = 0, saved?: Rect): Rect | null {
   const box = unionRect(clusterRects);
-  if (!box) return null;
-  return { x: box.x - PROJECT_PAD, y: box.y - PROJECT_HEAD, w: Math.max(box.w + PROJECT_PAD * 2, headWidth), h: box.h + PROJECT_HEAD + PROJECT_PAD };
+  const content = box && { x: box.x - PROJECT_PAD, y: box.y - PROJECT_HEAD, w: Math.max(box.w + PROJECT_PAD * 2, headWidth), h: box.h + PROJECT_HEAD + PROJECT_PAD };
+  return unionRect([content, saved].filter((rect): rect is Rect => Boolean(rect)));
 }
 
 export function unionRect(rects: Rect[]): Rect | null {

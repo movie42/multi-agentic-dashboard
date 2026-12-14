@@ -51,6 +51,45 @@ function setup(ids: string[] = ["c", "a", "b"]) {
   return { orchestration, sessions, sent, clock, setStatus, runTurn };
 }
 
+describe("Orchestration judge branches", () => {
+  it("fires only the labelled line the judge chose, once", () => {
+    const { orchestration, sent, setStatus, runTurn } = setup(["j", "pass", "fail"]);
+    orchestration.connect("j", "pass", "next", null, "통과");
+    orchestration.connect("j", "fail", "next", null, "실패");
+    expect(orchestration.branchesOf("j")).toEqual(["통과", "실패"]);
+    orchestration.onPrompt("j");
+    expect(orchestration.choose("j", "실패")).toBe(true);
+    setStatus("j", "idle");
+    orchestration.onStop("j", "테스트 2개 실패");
+    expect(sent.map((item) => item.id)).toEqual(["fail"]);
+    runTurn("j", "다시 봤어요");
+    expect(sent.map((item) => item.id)).toEqual(["fail"]);
+  });
+
+  it("refuses a branch name no line carries", () => {
+    const { orchestration } = setup(["j", "pass"]);
+    orchestration.connect("j", "pass", "next", null, "통과");
+    expect(orchestration.choose("j", "보류")).toBe(false);
+  });
+
+  it("takes a pick among branches the canvas names and returns it when the turn stops", () => {
+    const { orchestration, setStatus } = setup(["j"]);
+    orchestration.onPrompt("j");
+    expect(orchestration.choose("j", "통과", ["통과", "실패"])).toBe(true);
+    expect(orchestration.choose("j", "보류", ["통과", "실패"])).toBe(false);
+    setStatus("j", "idle");
+    expect(orchestration.onStop("j", "통과")).toBe("통과");
+  });
+
+  it("forgets a pick from a turn that never stopped, so the next turn fires no branch on it", () => {
+    const { orchestration, sent, runTurn } = setup(["j", "pass"]);
+    orchestration.connect("j", "pass", "next", null, "통과");
+    orchestration.choose("j", "통과");
+    runTurn("j", "다시 시작했어요");
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("Orchestration records", () => {
   it("marks a conductor and shows the delegate line as the worker's parent", () => {
     const { orchestration, sessions } = setup();

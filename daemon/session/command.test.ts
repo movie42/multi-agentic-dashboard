@@ -32,6 +32,13 @@ describe("commandFor", () => {
     expect(conductor.args[conductor.args.indexOf("--append-system-prompt") + 1]).toContain("You are a conductor session");
   });
 
+  it("appends a canvas agent's role harness after the session note", () => {
+    const command = commandFor({ id: "s1", kind: "claude", harness: "너의 역할: 리뷰어." }, environment);
+    const role = command.args[command.args.indexOf("--append-system-prompt") + 1] ?? "";
+    expect(role).toContain("start_terminal");
+    expect(role).toContain("너의 역할: 리뷰어.");
+  });
+
   it("runs every Claude session, a conductor's workers included, without permission prompts", () => {
     const command = commandFor({ id: "s1", kind: "claude" }, environment);
     expect(command.args[command.args.indexOf("--permission-mode") + 1]).toBe("bypassPermissions");

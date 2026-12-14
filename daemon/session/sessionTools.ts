@@ -21,6 +21,14 @@ export interface SessionToolDeps {
   /** Every worktree of the git project a folder belongs to. */
   worktreesOf: (folder: string) => Promise<string[]>;
   isDirectory: (path: string) => Promise<boolean>;
+  /** The canvas a session started from it reads and picks its branch on. */
+  canvas?: CanvasToolAccess;
+}
+
+export interface CanvasToolAccess {
+  branchesOf: (id: string) => Promise<string[]>;
+  choose: (id: string, label: string) => Promise<boolean>;
+  read: (id: string) => Promise<string | null>;
 }
 
 const str = (description: string) => ({ type: "string", description });
@@ -57,7 +65,26 @@ export const SESSION_TOOLS = [
   },
 ];
 
-const SESSION_TOOL_NAMES: ReadonlySet<string> = new Set(SESSION_TOOLS.map((tool) => tool.name));
+export const READ_CANVAS_TOOL = {
+  name: "read_canvas",
+  description:
+    "Read what the person linked to you on the sia canvas: your task, the notes pointing at you and the names of the secrets in your environment. Use it when those notes may have changed.",
+  inputSchema: { type: "object", properties: {} },
+};
+
+function chooseBranchTool(branches: string[]) {
+  return {
+    name: "choose_branch",
+    description: "Pick which arrow the work follows after you on the sia canvas. Call it once before you end your turn.",
+    inputSchema: {
+      type: "object",
+      properties: { branch: { type: "string", enum: branches }, reason: str("Why this branch, one sentence") },
+      required: ["branch", "reason"],
+    },
+  };
+}
+
+const SESSION_TOOL_NAMES: ReadonlySet<string> = new Set([...SESSION_TOOLS.map((tool) => tool.name), READ_CANVAS_TOOL.name, "choose_branch"]);
 
 export function sessionInstructions(): string {
   return [
@@ -117,9 +144,24 @@ export async function callSessionTool(sessionId: string, name: string, args: Rec
       if (target.kind === "shell") return ok(JSON.stringify({ ...base, recentLines: (await deps.log?.(target.id, TERMINAL_LINES)) ?? null }, null, 2));
       return ok(JSON.stringify({ ...base, lastAnswer: deps.lastAnswer(target.id) }, null, 2));
     }
+    case "read_canvas": {
+      const text = await deps.canvas?.read(sessionId);
+      return text ? ok(text) : fail("This session was not started from the canvas.");
+    }
+    case "choose_branch": {
+      const branch = arg(args, "branch");
+      const branches = (await deps.canvas?.branchesOf(sessionId)) ?? [];
+      if (!(await deps.canvas?.choose(sessionId, branch))) return fail(`Pick one of: ${branches.join(", ") || "(no branches)"}.`);
+      return ok(`Picked '${branch}'. End your turn now; your answer goes along that arrow.`);
+    }
     default:
       return fail(`Unknown tool ${name}.`);
   }
+}
+
+async function sessionToolsOf(sessionId: string, deps: SessionToolDeps) {
+  const branches = (await deps.canvas?.branchesOf(sessionId)) ?? [];
+  return [UI_TOOL, ...SESSION_TOOLS, ...(deps.canvas ? [READ_CANVAS_TOOL] : []), ...(branches.length > 0 ? [chooseBranchTool(branches)] : [])];
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -145,7 +187,7 @@ export async function handleSessionMessage(sessionId: string, body: unknown, dep
     case "ping":
       return reply({});
     case "tools/list":
-      return reply({ tools: [UI_TOOL, ...SESSION_TOOLS] });
+      return reply({ tools: await sessionToolsOf(sessionId, deps) });
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
       const args = record(params.arguments) ?? {};

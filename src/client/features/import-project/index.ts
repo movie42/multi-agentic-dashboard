@@ -1,1 +1,1 @@
-export { ImportProject } from "./ui/ImportProject";
+export { ImportProject, importPickedProject } from "./ui/ImportProject";

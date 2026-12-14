@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sketchFileSchema } from "@/common/sketch/schema";
 import type { SketchItem } from "@/common/sketch/types";
@@ -6,7 +6,32 @@ import { isMissing, parseJson, type Report } from "../shared/fallback";
 
 type SketchFile = { boards: Record<string, SketchItem[]> };
 
+/** How long a lock may sit before it counts as left behind by a process that died holding it. */
+const STALE_LOCK_MS = 10_000;
+const LOCK_RETRY_MS = 20;
+
+const isTaken = (error: unknown) => error instanceof Error && "code" in error && error.code === "EEXIST";
+
 /** Every canvas's memos and drawings in one file on this machine, so the Dock app and browsers share them. */
+/**
+ * A board saved from the client wins, except over an answer the daemon wrote after that board was read:
+ * a note whose stored answer is newer than the saved one keeps the stored text, and an agent the
+ * daemon started keeps its session.
+ */
+function keepAnswers(stored: SketchItem[], incoming: SketchItem[]): SketchItem[] {
+  const answers = new Map(stored.flatMap((item) => (item.kind === "note" && item.answeredAt !== undefined ? [[item.id, item] as const] : [])));
+  const sessions = new Map(stored.flatMap((item) => (item.kind === "agent" && item.sessionId !== null ? [[item.id, item.sessionId] as const] : [])));
+  return incoming.map((item) => {
+    if (item.kind === "agent") {
+      // The daemon starts an agent when its turn comes; a board saved before that has no session yet.
+      const started = sessions.get(item.id);
+      return item.sessionId === null && started !== undefined ? { ...item, sessionId: started } : item;
+    }
+    const answer = item.kind === "note" ? answers.get(item.id) : undefined;
+    return item.kind === "note" && answer?.answeredAt !== undefined && answer.answeredAt > (item.answeredAt ?? 0) ? { ...item, text: answer.text, answeredAt: answer.answeredAt } : item;
+  });
+}
+
 export class SketchStore {
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -20,12 +45,63 @@ export class SketchStore {
     return this.serialized(async () => (await this.load()).boards[key] ?? []);
   }
 
+  all(): Promise<Record<string, SketchItem[]>> {
+    return this.serialized(async () => (await this.load()).boards);
+  }
+
   write(key: string, items: SketchItem[]): Promise<void> {
-    return this.serialized(async () => {
+    return this.locked(async () => {
       const { boards } = await this.load();
       const rest = Object.fromEntries(Object.entries(boards).filter(([name]) => name !== key));
-      await this.save({ boards: items.length > 0 ? { ...rest, [key]: items } : rest });
+      const kept = keepAnswers(boards[key] ?? [], items);
+      await this.save({ boards: kept.length > 0 ? { ...rest, [key]: kept } : rest });
     });
+  }
+
+  /** Edits every canvas at once; `edit` returns null when nothing changes, and the file is left alone. */
+  update(edit: (boards: Record<string, SketchItem[]>) => Record<string, SketchItem[]> | null): Promise<void> {
+    return this.locked(async () => {
+      const next = edit((await this.load()).boards);
+      if (next) await this.save({ boards: next });
+    });
+  }
+
+  /**
+   * The app server and the daemon each keep a store on this file. A change reads the file, edits it and
+   * writes it back, so it holds a lock file for that whole time; the queue only orders one process.
+   */
+  private locked(work: () => Promise<void>): Promise<void> {
+    return this.serialized(async () => {
+      const lock = `${this.file}.lock`;
+      await mkdir(path.dirname(this.file), { recursive: true });
+      await this.acquire(lock);
+      try {
+        await work();
+      } finally {
+        await rm(lock, { force: true });
+      }
+    });
+  }
+
+  private async acquire(lock: string): Promise<void> {
+    const handle = await open(lock, "wx").catch((error: unknown) => {
+      if (isTaken(error)) return null;
+      throw error;
+    });
+    if (handle) {
+      await handle.writeFile(String(process.pid));
+      await handle.close();
+      return;
+    }
+    const age = await stat(lock).then(
+      (info) => Date.now() - info.mtimeMs,
+      () => 0,
+    );
+    if (age > STALE_LOCK_MS) {
+      this.warn("sketches", new Error("took over a lock left behind"), { lock });
+      await rm(lock, { force: true });
+    } else await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+    await this.acquire(lock);
   }
 
   private serialized<T>(work: () => Promise<T>): Promise<T> {

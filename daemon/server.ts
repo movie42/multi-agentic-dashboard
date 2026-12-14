@@ -14,6 +14,7 @@ import {
   type TerminalServerMessage,
 } from "../src/common/runner/types.ts";
 import { callerOf } from "./guard.ts";
+import { handoffText } from "./canvas/canvasFlow.ts";
 import { handleMcpMessage, type ConductorToolDeps } from "./orchestration/conductorMcp.ts";
 import { lastAnswerOf } from "./orchestration/lastAnswer.ts";
 import { waitingText, type Orchestration } from "./orchestration/Orchestration.ts";
@@ -22,7 +23,7 @@ import { withUiTool } from "./ui/uiMcp.ts";
 import { slackCheckPrompt } from "./bots/slackCheck.ts";
 import { botForCard } from "../src/common/bots/pick.ts";
 import { totalLimitOf, type BotDefinition } from "../src/common/bots/types.ts";
-import type { RunnerSession } from "../src/common/runner/types.ts";
+import type { RunnerSession, SecretRef } from "../src/common/runner/types.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { templateOf } from "../src/common/templates/types.ts";
@@ -67,6 +68,16 @@ export interface RunnerServerOptions {
   worktreesOf?: (folder: string) => Promise<string[]>;
   /** Records a folder as trusted in Claude Code's config; sias' sessions open in folders made for them. */
   trustFolder?: (folder: string) => Promise<unknown>;
+  /** The canvas file: a canvas agent's answer goes into its notes, and read_canvas reads its links. */
+  canvas?: {
+    /** `picked` is the branch a judge chose this turn, or null. */
+    afterTurn: (id: string, answer: string, picked: string | null) => Promise<void>;
+    /** The branch labels a canvas judge picks from. */
+    branchesOf: (id: string) => Promise<string[]>;
+    read: (id: string) => Promise<string | null>;
+    /** A person, not the daemon, wrote the prompt a session just took. */
+    personPrompted: (id: string) => void;
+  };
 }
 
 export interface RunnerServer {
@@ -82,6 +93,7 @@ const SUBMIT_DELAY_MS = 300;
 const SESSION_PATH = /^\/sessions\/([^/]+)$/;
 const INPUT_PATH = /^\/sessions\/([^/]+)\/input$/;
 const SCREEN_PATH = /^\/sessions\/([^/]+)\/screen$/;
+const HANDOFF_PATH = /^\/sessions\/([^/]+)\/handoff$/;
 const LOG_PATH = /^\/sessions\/([^/]+)\/log$/;
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 5000;
@@ -158,6 +170,19 @@ export function conductorLaunchOf(value: unknown): ConductorLaunch | null {
 
 /** A terminal title longer than this is cut, so a pasted paragraph never becomes a box title. */
 const MAX_TITLE = 120;
+/** A model or effort reaches the command line as one argument, so only a plain name is taken. */
+const PLAIN_NAME = /^[a-z0-9][a-z0-9.-]{0,39}$/;
+const SECRET_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+/** A canvas agent's secret references; anything that is not a note id and a variable name is dropped. */
+function secretRefsOf(value: unknown): SecretRef[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    const item = field(entry, "item");
+    const key = field(entry, "key");
+    return typeof item === "string" && item.length > 0 && item.length <= 100 && typeof key === "string" && SECRET_KEY.test(key) ? [{ item, key }] : [];
+  });
+}
 
 export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchRequest | null {
   const asked = field(body, "cwd");
@@ -168,6 +193,10 @@ export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchReq
   const kind = field(body, "kind");
   const title = field(body, "title");
   const conductor = conductorLaunchOf(field(body, "conductor"));
+  const model = field(body, "model");
+  const effort = field(body, "effort");
+  const harness = field(body, "harness");
+  const secrets = secretRefsOf(field(body, "secrets"));
   if (typeof cwd !== "string" || !cwd.startsWith("/")) return null;
   return {
     cwd,
@@ -176,6 +205,10 @@ export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchReq
     ...(typeof prompt === "string" && prompt.trim() ? { prompt } : {}),
     ...(typeof resumeSessionId === "string" && SESSION_ID.test(resumeSessionId) ? { resumeSessionId } : {}),
     ...(conductor && kind !== "shell" ? { conductor } : {}),
+    ...(kind !== "shell" && typeof model === "string" && PLAIN_NAME.test(model) ? { model } : {}),
+    ...(kind !== "shell" && typeof effort === "string" && PLAIN_NAME.test(effort) ? { effort } : {}),
+    ...(kind !== "shell" && typeof harness === "string" && harness.trim() ? { harness } : {}),
+    ...(kind !== "shell" && secrets.length > 0 ? { secrets } : {}),
   };
 }
 
@@ -224,6 +257,7 @@ export function createRunnerServer({
   readAnswer = lastAnswerOf,
   trustFolder,
   worktreesOf = projectWorktreeLister(),
+  canvas,
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
@@ -241,6 +275,8 @@ export function createRunnerServer({
     workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? null,
     totalLimit: () => bots.totalLimit(),
   };
+  /** A judge's branches: labelled lines between sessions, and the labels on its canvas arrows. */
+  const branchesOf = async (id: string): Promise<string[]> => [...new Set([...orchestration.branchesOf(id), ...((await canvas?.branchesOf(id)) ?? [])])];
   const sessionDeps: SessionToolDeps = {
     get: (id) => registry.get(id),
     launch: (request) => registry.launch(request),
@@ -251,6 +287,15 @@ export function createRunnerServer({
     log: (id, lines) => registry.log(id, lines),
     worktreesOf,
     isDirectory,
+    ...(canvas
+      ? {
+          canvas: {
+            branchesOf,
+            choose: async (id: string, label: string) => orchestration.choose(id, label, await branchesOf(id)),
+            read: canvas.read,
+          },
+        }
+      : {}),
   };
   const waker = new BotWaker({
     orchestration,
@@ -400,16 +445,17 @@ export function createRunnerServer({
             notificationType: typeof notificationType === "string" ? notificationType : null,
             conversationId: typeof conversationId === "string" && conversationId ? conversationId : null,
           });
-          if (event === "UserPromptSubmit") orchestration.onPrompt(id);
+          if (event === "UserPromptSubmit" && orchestration.onPrompt(id)) canvas?.personPrompted(id);
         }
         // Lines fire before the hook returns, so a prompt the next turn submits cannot reach onPrompt ahead of onStop.
         if (event === "Stop") {
           try {
             const answer = await readAnswer(body);
-            orchestration.onStop(id, answer);
+            const picked = orchestration.onStop(id, answer);
             waker.turnEnded(id);
             void cardFacts?.turnEnded(id, answer);
             runs.onStop(id, answer).catch((error: unknown) => console.warn("[runner] template run stop failed", id, error));
+            if (answer?.trim()) canvas?.afterTurn(id, answer, picked).catch((error: unknown) => console.warn("[runner] canvas answer not written", id, error));
           } catch (error) {
             console.warn("[runner] stop lines failed", id, error);
           }
@@ -470,9 +516,10 @@ export function createRunnerServer({
         const to = field(body, "to");
         const kind = LINK_KINDS.find((item) => item === field(body, "kind"));
         const prompt = field(body, "prompt");
+        const label = field(body, "label");
         const link =
           typeof from === "string" && typeof to === "string" && kind
-            ? orchestration.connect(from, to, kind, typeof prompt === "string" && prompt.trim() ? prompt : null)
+            ? orchestration.connect(from, to, kind, typeof prompt === "string" && prompt.trim() ? prompt : null, typeof label === "string" && label.trim() ? label.trim() : null)
             : null;
         respond(response, origin, link ? 200 : 400, link ? { ok: true } : { ok: false, error: "두 세션을 이을 수 없어요." });
         return;
@@ -482,6 +529,19 @@ export function createRunnerServer({
       if (linkResume && request.method === "POST") {
         const resumed = orchestration.resume(decodeURIComponent(linkResume[1] ?? ""));
         respond(response, origin, resumed ? 200 : 404, resumed ? { ok: true } : { ok: false, error: "선이 없어요." });
+        return;
+      }
+
+      const handoff = HANDOFF_PATH.exec(url.pathname);
+      if (handoff && request.method === "POST") {
+        const from = field(await readBody(request), "from");
+        const answer = typeof from === "string" ? orchestration.lastAnswer(from) : null;
+        if (!answer) {
+          respond(response, origin, 409, { ok: false, error: "넘길 답이 아직 없어요. 에이전트가 한 번 끝난 뒤에 넘겨 주세요." });
+          return;
+        }
+        const delivered = orchestration.deliver(decodeURIComponent(handoff[1] ?? ""), handoffText(answer), null);
+        respond(response, origin, delivered ? 200 : 404, delivered ? { ok: true } : { ok: false, error: "받을 세션이 없어요." });
         return;
       }
 

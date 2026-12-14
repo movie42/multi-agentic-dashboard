@@ -103,7 +103,8 @@ export function buildAgentCard({ session, worktree, prompt, lastMessage, session
     agentType: session.kind,
     state: stateOf(session),
     prompt,
-    title: session.kind === "shell" ? (alias ?? session.title ?? null) : null,
+    // A Claude session named before its first message keeps that name until it is renamed in its transcript.
+    title: session.kind === "shell" ? (alias ?? session.title ?? null) : sessionRef?.titleSource === "custom" ? null : alias,
     session: sessionRef ? { ...sessionRef, bookmark: bookmarks.get(sessionRef.id) ?? null } : null,
     lastMessage,
     toolName: null,

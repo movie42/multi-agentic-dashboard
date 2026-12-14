@@ -1,11 +1,11 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { SketchItem } from "@/common/sketch/types";
 import { SketchStore } from "./SketchStore";
 
-const note = (id: string): SketchItem => ({ kind: "note", id, x: 0, y: 0, w: 100, h: 80, color: "yellow", text: id });
+const note = (id: string): Extract<SketchItem, { kind: "note" }> => ({ kind: "note", id, x: 0, y: 0, w: 100, h: 80, color: "yellow", text: id });
 
 async function setup(initial?: string) {
   const dir = await mkdtemp(path.join(tmpdir(), "sketches-"));
@@ -30,6 +30,27 @@ describe("SketchStore", () => {
     expect(await sketches.read("/a")).toEqual([note("a")]);
   });
 
+  it("waits while another process holds the file, then saves on top of what that process wrote", async () => {
+    const { store, file } = await setup(JSON.stringify({ boards: {} }));
+    await writeFile(`${file}.lock`, "other");
+    const saving = store().write("/a", [note("a")]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(JSON.parse(await readFile(file, "utf8")).boards).toEqual({});
+    await writeFile(file, JSON.stringify({ boards: { "/b": [note("b")] } }));
+    await rm(`${file}.lock`);
+    await saving;
+    expect(Object.keys(JSON.parse(await readFile(file, "utf8")).boards).sort()).toEqual(["/a", "/b"]);
+  });
+
+  it("takes over a lock a crashed process left behind", async () => {
+    const { store, file } = await setup(JSON.stringify({ boards: {} }));
+    await writeFile(`${file}.lock`, "crashed");
+    const old = new Date(Date.now() - 60_000);
+    await utimes(`${file}.lock`, old, old);
+    await store().write("/a", [note("a")]);
+    expect(Object.keys(JSON.parse(await readFile(file, "utf8")).boards)).toEqual(["/a"]);
+  });
+
   it("drops a canvas's entry when its drawing is emptied", async () => {
     const { store, file } = await setup();
     const sketches = store();
@@ -44,5 +65,43 @@ describe("SketchStore", () => {
     expect(await store((scope) => warnings.push(scope)).read("/a")).toEqual([]);
     expect(warnings).toEqual(["sketches"]);
     expect(await readdir(dir)).toEqual(["sketches.json.1000.bak"]);
+  });
+
+  it("edits every canvas in one step and leaves the file alone when nothing changes", async () => {
+    const { store, file } = await setup();
+    const sketches = store();
+    await sketches.write("/a", [note("a")]);
+    await sketches.update((boards) => ({ ...boards, "/b": [note("b")] }));
+    expect(await sketches.read("/b")).toEqual([note("b")]);
+    const before = await readFile(file, "utf8");
+    await sketches.update(() => null);
+    expect(await readFile(file, "utf8")).toBe(before);
+  });
+
+  it("keeps an answer the daemon wrote over a save made from the board before it", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    await sketches.write("/repo", [note("out"), note("b")]);
+    await sketches.update((boards) => ({ ...boards, "/repo": (boards["/repo"] ?? []).map((item) => (item.id === "out" ? { ...item, text: "에이전트 답", answeredAt: 2000 } : item)) }));
+    await sketches.write("/repo", [{ ...note("out"), text: "옛 내용" }, { ...note("b"), text: "사람이 고침" }]);
+    expect(await sketches.read("/repo")).toEqual([{ ...note("out"), text: "에이전트 답", answeredAt: 2000 }, { ...note("b"), text: "사람이 고침" }]);
+  });
+
+  it("lets a person edit an answer once their board has it", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    await sketches.write("/repo", [{ ...note("out"), text: "에이전트 답", answeredAt: 2000 }]);
+    await sketches.write("/repo", [{ ...note("out"), text: "고친 답", answeredAt: 2000 }]);
+    expect(await sketches.read("/repo")).toEqual([{ ...note("out"), text: "고친 답", answeredAt: 2000 }]);
+  });
+
+  it("keeps the session the daemon started for an agent over a save made before it", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    const agent: SketchItem = { kind: "agent", id: "b", x: 0, y: 0, w: 220, h: 140, color: "ink", shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null, cwd: "/repo" };
+    await sketches.write("/repo", [agent]);
+    await sketches.update((boards) => ({ ...boards, "/repo": [{ ...agent, sessionId: "s-1" }] }));
+    await sketches.write("/repo", [{ ...agent, x: 40 }]);
+    expect(await sketches.read("/repo")).toEqual([{ ...agent, x: 40, sessionId: "s-1" }]);
   });
 });

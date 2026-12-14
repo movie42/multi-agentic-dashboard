@@ -31,9 +31,13 @@ import { NodeBox, type NodeExtras } from "./NodeBox";
 import { SiaNode, siaChildren } from "./SiaNode";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
-import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, type SketchTool, useSketchTools } from "./SketchLayer";
+import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, useSketchTools } from "./SketchLayer";
+import { CanvasToolbar, POINTER_TOOLS, type PointerTool } from "./CanvasToolbar";
+import { AgentSetup, NEW_AGENT, SETUP_WIDTH, setupSpot, type AgentDraft, type AgentSetupTarget, type SessionStarts } from "./AgentSetup";
+import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
 import { boundsOf } from "@/common/sketch/ops";
+import type { SketchItem } from "@/common/sketch/types";
 import { keepsWheel } from "../model/wheel";
 
 const DRAG_THRESHOLD = 3;
@@ -57,22 +61,22 @@ type Gesture =
       moved: boolean;
       clickId: string | null;
       additive: boolean;
+      /** The frame whose header was pressed: a click without a drag picks it. */
+      frameId?: string;
     }
-  | { kind: "marquee"; start: Point; rect: Rect | null; additive: boolean }
+  /** `frameId` is the worktree or project frame whose empty inside was pressed. */
+  | { kind: "marquee"; start: Point; rect: Rect | null; additive: boolean; frameId?: string }
   | { kind: "connect"; from: string }
   | { kind: "resize"; id: string; start: Point; base: Rect; frame: boolean; moved: boolean }
   | { kind: "end"; edge: GraphEdge; end: LineEnd };
 
 type LineEnd = "from" | "to";
 
-/** `select` edits (drag boxes, drag empty space to select several); `hand` only moves the canvas; the rest draw. */
-type PointerTool = "select" | "hand" | SketchTool;
-
 /** Smallest a worktree frame can be resized to. */
 const MIN_FRAME: Size = { w: 240, h: 120 };
 
 export type MenuTarget = {
-  kind: "node" | "cluster" | "area" | "project" | "edge" | "canvas";
+  kind: "node" | "cluster" | "area" | "project" | "edge" | "canvas" | "agent";
   id: string;
 };
 
@@ -117,6 +121,19 @@ interface CanvasStageProps {
   viewport: Viewport | null;
   /** Memos and drawings on this canvas. */
   sketch: Sketch;
+  /** What agent shapes need beyond the canvas; the frame a shape sits in gives its folder. */
+  agents?: Omit<CanvasAgentContext, "folderOf" | "onStart"> & {
+    /** Start the agent; `items` is the drawing with its task typed in and every waiting agent's folder filled. */
+    onStart: (itemId: string, items: SketchItem[]) => void;
+  };
+  /** The agent the setup panel is open for, next to it on the canvas; null when closed. */
+  agentSetup?: AgentSetupTarget | null;
+  onAgentSetup?: (target: AgentSetupTarget | null) => void;
+  /** The kinds of 새 세션 that start at once in this worktree, offered before the agent steps. */
+  sessionStarts?: (worktreeId: string | null) => SessionStarts;
+  /** The 시아 button and the 보기 menu, placed in the one toolbar. */
+  sia?: React.ReactNode;
+  viewMenu?: React.ReactNode;
   now: number;
   stepsOf: (worktree: WorktreeSummary) => WorkflowStep[] | null;
   roundDocOf: (worktree: WorktreeSummary) => string | null;
@@ -156,40 +173,6 @@ interface CanvasStageProps {
   /** A typed name, or null when the typing was given up. */
   onRenameArea: (areaId: string, name: string | null) => void;
 }
-
-const TOOL_ICON =
-  "h-4 w-4 fill-none stroke-current stroke-[1.6] [stroke-linecap:round] [stroke-linejoin:round]";
-
-const TOOLS: ReadonlyArray<{
-  tool: "select" | "hand";
-  label: string;
-  key: string;
-  hint: string;
-  icon: React.ReactNode;
-}> = [
-  {
-    tool: "select",
-    label: "편집",
-    key: "V",
-    hint: "상자를 옮기고, 빈 곳을 끌어 여러 개 골라요",
-    icon: (
-      <svg viewBox="0 0 16 16" className={TOOL_ICON} aria-hidden>
-        <path d="M3.5 2.5l9 4.2-3.9 1.2-1.3 3.9z" />
-      </svg>
-    ),
-  },
-  {
-    tool: "hand",
-    label: "이동",
-    key: "H",
-    hint: "어디를 끌어도 캔버스가 움직여요",
-    icon: (
-      <svg viewBox="0 0 16 16" className={TOOL_ICON} aria-hidden>
-        <path d="M5.5 8V3.8a1 1 0 0 1 2 0V7.5M7.5 7V3a1 1 0 0 1 2 0v4M9.5 7.2V4a1 1 0 0 1 2 0v5c0 2.8-1.8 4.5-4.2 4.5-1.6 0-2.6-.7-3.5-2L2.6 9.2a1 1 0 0 1 1.6-1.2L5.5 9.5" />
-      </svg>
-    ),
-  },
-];
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -250,6 +233,10 @@ export function CanvasStage(props: CanvasStageProps) {
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
   const [tool, setTool] = useState<PointerTool>("select");
+  /** A worktree, project or area frame clicked last: it only shows as picked, by its frame key. */
+  const [pickedFrame, setPickedFrame] = useState<string | null>(null);
+  /** The canvas's width on screen, so the agent setup can open on the side that has room. */
+  const [canvasWidth, setCanvasWidth] = useState(Number.POSITIVE_INFINITY);
   const [resizing, setResizing] = useState<{ id: string; rect: Rect } | null>(null);
 
   const sizes: Sizes = resizing ? { ...savedSizes, [resizing.id]: { w: resizing.rect.w, h: resizing.rect.h } } : savedSizes;
@@ -265,9 +252,15 @@ export function CanvasStage(props: CanvasStageProps) {
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
   const rectOf = (id: string): Rect | null => {
     const point = shown.get(id);
-    return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? null);
+    return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? projectRects.find((entry) => projectKey(entry.repo) === id)?.rect ?? heldRects.get(id) ?? null);
   };
   const portRects = placePorts(graph.ports, shown, sizes);
+  const pickedRect = pickedFrame
+    ? (clusterRects.get(pickedFrame) ??
+      areaRects.find((entry) => areaKey(entry.area.id) === pickedFrame)?.rect ??
+      projectRects.find((entry) => projectKey(entry.repo) === pickedFrame)?.rect ??
+      null)
+    : null;
 
   const toWorld = (clientX: number, clientY: number): Point => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -290,7 +283,76 @@ export function CanvasStage(props: CanvasStageProps) {
         return project ? `project:${project.repo}` : undefined;
       })(),
   };
-  const sketchUi = useSketchTools({ sketch, tool, zoom: view.zoom, passive: spaceHeld, toWorld, frames: sketchFrames, onDone: () => setTool("select") });
+  const folderOf = (frameId: string | undefined): string | null => {
+    if (!frameId) return null;
+    const cluster = graph.clusters.find((entry) => entry.id === frameId);
+    if (cluster) return cluster.worktree.path;
+    const repo = frameId.startsWith("project:") ? frameId.slice("project:".length) : null;
+    const home = graph.clusters.filter((entry) => entry.worktree.repo === repo);
+    return (home.find((entry) => entry.worktree.isMain) ?? home[0])?.worktree.path ?? null;
+  };
+  const host = props.agents;
+  const agentContext: CanvasAgentContext | undefined = host && {
+    ...host,
+    folderOf: (item) => folderOf(item.parent?.id),
+    onStart: (itemId, prompt) => {
+      const items = sketch.items.map((item) =>
+        item.kind === "agent" && item.sessionId === null ? { ...item, prompt: item.id === itemId ? prompt : item.prompt, cwd: item.cwd ?? folderOf(item.parent?.id) } : item,
+      );
+      sketch.change(() => items);
+      host.onStart(itemId, items);
+    },
+  };
+  /** A session box's place, for an arrow end attached to it. */
+  const nodeRectOf = (id: string): Rect | null => {
+    const point = shown.get(id);
+    return point ? nodeRect(point, sizeOf(id)) : null;
+  };
+  const nodeAt = (point: Point): string | null => [...shown].find(([id, at]) => within(point, nodeRect(at, sizeOf(id))))?.[0] ?? null;
+  const sketchUi = useSketchTools({
+    sketch,
+    tool,
+    zoom: view.zoom,
+    passive: spaceHeld,
+    toWorld,
+    frames: sketchFrames,
+    onDone: () => setTool("select"),
+    agents: agentContext,
+    nodeAt,
+    onConnect: props.onConnect,
+    onPlaceAgent: props.onAgentSetup && ((box) => props.onAgentSetup?.({ kind: "new", box })),
+  });
+  const setupTarget = props.agentSetup ?? null;
+  /** The setup's agent: where it is drawn, what it starts from, and what 만들기 or 저장 does with the choices. */
+  const setupOf = ((): { rect: Rect; initial: AgentDraft; running: boolean; submit: (draft: AgentDraft) => void } | null => {
+    if (!setupTarget) return null;
+    const placeAgent = (rect: Rect, draft: AgentDraft, held: { sessionId: string | null; cwd: string | null }) =>
+      sketchUi.place({ kind: "agent", id: crypto.randomUUID(), color: "ink", ...rect, ...draft, prompt: "", ...held });
+    if (setupTarget.kind === "new") {
+      // From 새 세션 the agent starts in the worktree it was asked for, wherever its shape lands.
+      const cwd = graph.clusters.find((cluster) => cluster.worktree.worktreeId === setupTarget.worktreeId)?.worktree.path ?? null;
+      return { rect: setupTarget.box, initial: NEW_AGENT, running: false, submit: (draft) => placeAgent(setupTarget.box, draft, { sessionId: null, cwd }) };
+    }
+    if (setupTarget.kind === "edit") {
+      const item = sketchUi.items.find((entry) => entry.id === setupTarget.itemId);
+      if (item?.kind !== "agent") return null;
+      const { shape, role, persona, model, effort } = item;
+      return {
+        rect: boundsOf(item),
+        initial: { shape, role, persona, model, effort },
+        running: item.sessionId !== null,
+        submit: (draft) => sketchUi.patch(item.id, (current) => (current.kind === "agent" ? { ...current, ...draft } : current)),
+      };
+    }
+    const node = graph.nodes.get(setupTarget.nodeId);
+    const rect = rectOf(setupTarget.nodeId);
+    if (!node || !rect) return null;
+    // The shape takes the card's place and holds its session, so the card is drawn as the shape from now on.
+    return { rect, initial: NEW_AGENT, running: true, submit: (draft) => placeAgent(rect, draft, { sessionId: node.id, cwd: node.agent.worktreePath }) };
+  })();
+  const setup = setupOf && { ...setupOf, spot: setupSpot(setupOf.rect, view, canvasWidth) };
+  /** A session a canvas shape holds is drawn as that shape, so its lines end there. */
+  const heldRects = new Map(sketchUi.items.flatMap((item): Array<[string, Rect]> => (item.kind === "agent" && item.sessionId ? [[item.sessionId, boundsOf(item)]] : [])));
 
   const fit = () => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -353,12 +415,21 @@ export function CanvasStage(props: CanvasStageProps) {
     return () => clearTimeout(timer);
   }, [view]);
 
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setCanvasWidth(svg.getBoundingClientRect().width));
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+
   // Wheel must be non-passive to keep the page from scrolling, which React's onWheel cannot do.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     const onWheel = (event: WheelEvent) => {
-      if (keepsWheel(event.target)) return;
+      // ⌘/pinch zooms the canvas wherever it is; a plain wheel scrolls the box under it first.
+      if (!event.ctrlKey && !event.metaKey && keepsWheel(event.target, { x: event.deltaX, y: event.deltaY })) return;
       event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
         const box = svg.getBoundingClientRect();
@@ -390,8 +461,8 @@ export function CanvasStage(props: CanvasStageProps) {
         !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
       const inPanel =
         event.target instanceof Element && event.target.closest("aside");
-      if (plain && !inPanel && event.code === "KeyV") setTool("select");
-      if (plain && !inPanel && event.code === "KeyH") setTool("hand");
+      const pointer = POINTER_TOOLS.find((entry) => entry.code === event.code);
+      if (plain && !inPanel && pointer) setTool(pointer.tool);
       const drawTool = SKETCH_TOOLS.find((entry) => entry.code === event.code);
       if (plain && !inPanel && drawTool) setTool((current) => (current === drawTool.tool ? "select" : drawTool.tool));
     };
@@ -441,8 +512,9 @@ export function CanvasStage(props: CanvasStageProps) {
     const nodeId =
       target?.closest("[data-node]")?.getAttribute("data-node") ?? null;
     const handle = target?.closest("[data-drag]");
-    // The empty inside of a worktree frame counts as the worktree, not the canvas.
-    const frame = target?.closest("[data-cluster]")?.getAttribute("data-cluster");
+    // The empty inside of a worktree or project frame counts as that frame, not the canvas.
+    const insideProject = target?.closest("[data-project]")?.getAttribute("data-project");
+    const frame = target?.closest("[data-cluster]")?.getAttribute("data-cluster") ?? (insideProject !== null && insideProject !== undefined ? projectKey(insideProject) : undefined);
     if (startPan) {
       gesture.current = {
         kind: "pan",
@@ -497,6 +569,7 @@ export function CanvasStage(props: CanvasStageProps) {
         moved: false,
         clickId: null,
         additive: false,
+        frameId: dragKind === "project" ? projectKey(id) : dragKind === "area" ? areaKey(id) : id,
       };
     } else {
       gesture.current = {
@@ -504,6 +577,7 @@ export function CanvasStage(props: CanvasStageProps) {
         start: world,
         rect: null,
         additive: event.shiftKey,
+        ...(frame ? { frameId: frame } : {}),
       };
     }
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -577,8 +651,10 @@ export function CanvasStage(props: CanvasStageProps) {
         }
       }
     } else if (current.kind === "pan") {
-      if (!current.moved)
+      if (!current.moved) {
+        setPickedFrame(null);
         props.onSelect(current.clickId ? [current.clickId] : [], false);
+      }
     } else if (current.kind === "move") {
       if (current.moved) {
         const { delta } = current;
@@ -608,7 +684,11 @@ export function CanvasStage(props: CanvasStageProps) {
           ),
           dropArea,
         );
+      } else if (current.frameId) {
+        setPickedFrame(current.frameId);
+        props.onSelect([], false);
       } else if (current.clickId) {
+        setPickedFrame(null);
         props.onSelect([current.clickId], current.additive);
         // Pointer capture retargets the browser's dblclick to the svg, so a second click is timed here.
         const last = lastClick.current;
@@ -631,6 +711,7 @@ export function CanvasStage(props: CanvasStageProps) {
           current.additive,
         );
       } else if (!current.additive) {
+        setPickedFrame(current.frameId ?? null);
         props.onSelect([], false);
       }
       setMarquee(null);
@@ -668,6 +749,8 @@ export function CanvasStage(props: CanvasStageProps) {
   const onContextMenu = (event: React.MouseEvent<SVGSVGElement>) => {
     const target = event.target instanceof Element ? event.target : null;
     const node = target?.closest("[data-node]")?.getAttribute("data-node");
+    const drawnId = target?.closest("[data-sketch]")?.getAttribute("data-sketch");
+    const agentId = sketchUi.items.find((item) => item.id === drawnId && item.kind === "agent")?.id;
     const handle = target?.closest("[data-drag]");
     // The empty inside of a worktree frame counts as the worktree, not the canvas.
     const frame = target?.closest("[data-cluster]")?.getAttribute("data-cluster");
@@ -676,7 +759,9 @@ export function CanvasStage(props: CanvasStageProps) {
     const project = target?.closest("[data-project]")?.getAttribute("data-project");
     const hit: MenuTarget = node
       ? { kind: "node", id: node }
-      : edge
+      : agentId
+        ? { kind: "agent", id: agentId }
+        : edge
         ? { kind: "edge", id: edge }
         : handle
           ? {
@@ -690,6 +775,12 @@ export function CanvasStage(props: CanvasStageProps) {
               : { kind: "canvas", id: "" };
     if (target?.closest("[role='menu']")) return;
     event.preventDefault();
+    // A Ctrl+click (and some trackpad clicks) opens the menu inside a left press; its release must not click the canvas.
+    gesture.current = null;
+    setMarquee(null);
+    setDrag(null);
+    // The frame the menu is for shows as picked, so it is clear what the menu acts on.
+    setPickedFrame(hit.kind === "cluster" ? hit.id : hit.kind === "area" ? areaKey(hit.id) : hit.kind === "project" ? projectKey(hit.id) : null);
     props.onContextMenu(hit, toWorld(event.clientX, event.clientY), { x: event.clientX, y: event.clientY });
   };
 
@@ -702,7 +793,8 @@ export function CanvasStage(props: CanvasStageProps) {
         : "cursor-default";
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-canvas">
+    // A drag on the canvas never selects the page's text.
+    <div className="relative h-full w-full overflow-hidden bg-canvas select-none">
       <svg
         ref={svgRef}
         className={`absolute inset-0 h-full w-full touch-none ${cursor}`}
@@ -728,15 +820,17 @@ export function CanvasStage(props: CanvasStageProps) {
         <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
           {/* Sessions outside every project (sias) stand on the canvas with no frame of their own. */}
           {projectRects.filter(({ repo }) => repo !== "").map(({ repo, rect, clusters, conductorIds }) => (
-            <ProjectFrame
-              key={repo}
-              repo={repo}
-              rect={rect}
-              agents={[...conductorIds, ...clusters.flatMap((cluster) => cluster.nodeIds)].flatMap((id) => graph.nodes.get(id)?.agent ?? [])}
-              worktrees={clusters.length}
-              onOpen={props.onOpenProject && repo ? () => props.onOpenProject?.(repo) : undefined}
-              onMeasureHead={(width) => props.onMeasureHead(projectKey(repo), width)}
-            />
+            <g key={repo} className="group/box">
+              <ProjectFrame
+                repo={repo}
+                rect={rect}
+                agents={[...conductorIds, ...clusters.flatMap((cluster) => cluster.nodeIds)].flatMap((id) => graph.nodes.get(id)?.agent ?? [])}
+                worktrees={clusters.length}
+                onOpen={props.onOpenProject && repo ? () => props.onOpenProject?.(repo) : undefined}
+                onMeasureHead={(width) => props.onMeasureHead(projectKey(repo), width)}
+              />
+              <ResizeCorner id={projectKey(repo)} rect={rect} label="프로젝트 크기 조절" />
+            </g>
           ))}
           {graph.clusters.map((cluster) => {
             const rect = clusterRects.get(cluster.id)!;
@@ -769,7 +863,19 @@ export function CanvasStage(props: CanvasStageProps) {
               onRename={(name) => props.onRenameArea(area.id, name)}
             />
           ))}
-          <SketchItems ui={sketchUi} />
+          {pickedRect && pickedFrame && (
+            <rect
+              data-picked={pickedFrame}
+              x={pickedRect.x - 3}
+              y={pickedRect.y - 3}
+              width={pickedRect.w + 6}
+              height={pickedRect.h + 6}
+              rx={16}
+              strokeWidth={2 / view.zoom}
+              className="pointer-events-none fill-none stroke-focus"
+            />
+          )}
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} />
           <GraphEdges
             edges={graph.edges}
             rectOf={rectOf}
@@ -873,74 +979,38 @@ export function CanvasStage(props: CanvasStageProps) {
           )}
           {isSketchTool(tool) && <SketchCapture ui={sketchUi} />}
           {overlay?.(view.zoom)}
+          {setup && agentContext && setupTarget && (
+            <g transform={`translate(${setup.spot.x} ${setup.spot.y}) scale(${1 / view.zoom})`}>
+              <foreignObject width={SETUP_WIDTH} height={420} className="overflow-visible">
+                <AgentSetup
+                  key={JSON.stringify(setupTarget)}
+                  initial={setup.initial}
+                  roles={agentContext.roles}
+                  mode={setupTarget.kind === "new" ? "create" : "edit"}
+                  running={setup.running}
+                  {...(setupTarget.kind === "new" && setupTarget.worktreeId !== undefined && props.sessionStarts ? { starts: props.sessionStarts(setupTarget.worktreeId) } : {})}
+                  onSubmit={(draft) => {
+                    setup.submit(draft);
+                    props.onAgentSetup?.(null);
+                  }}
+                  onCancel={() => props.onAgentSetup?.(null)}
+                />
+              </foreignObject>
+            </g>
+          )}
         </g>
       </svg>
       {children}
-      <div className="absolute right-4 bottom-4 flex flex-col items-end gap-2">
-        <div
-          role="radiogroup"
-          aria-label="마우스 도구"
-          className="flex flex-col overflow-hidden rounded-[10px] bg-bg text-[13px] shadow-[inset_0_0_0_1px_var(--hair)]"
-        >
-          {TOOLS.map((option) => (
-            <button
-              key={option.tool}
-              type="button"
-              role="radio"
-              aria-checked={tool === option.tool}
-              aria-label={option.label}
-              title={`${option.label} (${option.key}) · ${option.hint}`}
-              onClick={() => setTool(option.tool)}
-              className="px-2.5 py-2 text-muted hover:bg-tint aria-checked:bg-fg aria-checked:text-bg"
-            >
-              {option.icon}
-            </button>
-          ))}
-          <span aria-hidden className="mx-2 h-px bg-hair" />
-          {SKETCH_TOOLS.map((option) => (
-            <button
-              key={option.tool}
-              type="button"
-              role="radio"
-              aria-checked={tool === option.tool}
-              aria-label={option.label}
-              title={`${option.label} (${option.key}) · ${option.hint}`}
-              onClick={() => setTool((current) => (current === option.tool ? "select" : option.tool))}
-              className="px-2.5 py-2 text-muted hover:bg-tint aria-checked:bg-fg aria-checked:text-bg"
-            >
-              <svg viewBox="0 0 16 16" className={TOOL_ICON} aria-hidden>
-                {option.icon}
-              </svg>
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-col overflow-hidden rounded-[10px] bg-bg text-[13px] shadow-[inset_0_0_0_1px_var(--hair)]">
-          <button
-            type="button"
-            onClick={() => zoomFromCenter(1.2)}
-            title="확대 (⌘ + 휠)"
-            className="px-3 py-2 hover:bg-tint"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={() => zoomFromCenter(1 / 1.2)}
-            title="축소"
-            className="px-3 py-2 hover:bg-tint"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={fit}
-            title="전체가 보이게 맞추기"
-            className="px-2 py-2 text-[11px] font-semibold hover:bg-tint"
-          >
-            {Math.round(view.zoom * 100)}%
-          </button>
-        </div>
-      </div>
+      <CanvasToolbar
+        tool={tool}
+        zoom={view.zoom}
+        onTool={setTool}
+        onZoomIn={() => zoomFromCenter(1.2)}
+        onZoomOut={() => zoomFromCenter(1 / 1.2)}
+        onFit={fit}
+        sia={props.sia}
+        view={props.viewMenu}
+      />
     </div>
   );
 }

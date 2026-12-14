@@ -41,7 +41,7 @@ function mcpArgs(request: CommandRequest, baseUrl: string): string[] {
     "--allowedTools",
     `mcp__${MCP_SERVER_NAME}`,
     "--append-system-prompt",
-    [role, uiInstructions()].filter(Boolean).join("\n\n"),
+    [role, uiInstructions(), request.harness].filter(Boolean).join("\n\n"),
     ...(request.disallowedTools?.length ? ["--disallowedTools", ...request.disallowedTools] : []),
   ];
 }

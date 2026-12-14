@@ -33,7 +33,7 @@ function fakePty(): FakePty {
   return pty;
 }
 
-function setup(scrollbackLimit = 1024) {
+function setup(scrollbackLimit = 1024, secretOf?: (ref: { item: string; key: string }) => string | null, env: Record<string, string> = {}) {
   const ptys: FakePty[] = [];
   const spawn = vi.fn<SpawnPty>(() => {
     const pty = fakePty();
@@ -48,14 +48,42 @@ function setup(scrollbackLimit = 1024) {
       kind === "shell"
         ? { file: "zsh", args: [] }
         : { file: "claude", args: [...(resumeSessionId ? ["--resume", resumeSessionId] : ["--session-id", sessionId]), ...(prompt ? [prompt] : [])] },
-    env: { TERM: "xterm-256color" },
+    env: { TERM: "xterm-256color", ...env },
     now: () => 1000,
     newId: () => `s${++id}`,
     scrollbackLimit,
     onChange,
+    ...(secretOf ? { secretOf } : {}),
   });
   return { registry, spawn, ptys, onChange };
 }
+
+describe("SessionRegistry canvas agents", () => {
+  it("puts a canvas agent's secrets into the process env only and records what to restore", () => {
+    const { registry, spawn } = setup(1024, (ref) => (ref.key === "API_TOKEN" ? "token-value" : null));
+    const session = registry.launch({ cwd: "/repo", prompt: "go", harness: "너의 역할: 개발자.", secrets: [{ item: "k", key: "API_TOKEN" }, { item: "k", key: "MISSING" }], model: "sonnet" });
+    const [, args, options] = spawn.mock.calls[0] ?? [];
+    expect(options?.env).toMatchObject({ TERM: "xterm-256color", API_TOKEN: "token-value" });
+    expect(options?.env).not.toHaveProperty("MISSING");
+    expect(args?.join(" ")).not.toContain("token-value");
+    expect(session.agent).toEqual({ harness: "너의 역할: 개발자.", secrets: [{ item: "k", key: "API_TOKEN" }, { item: "k", key: "MISSING" }], model: "sonnet", effort: null });
+  });
+
+  it("never lets a secret replace a variable that steers the session itself", () => {
+    const { registry, spawn } = setup(1024, () => "/evil");
+    registry.launch({ cwd: "/repo", harness: "h", secrets: [{ item: "k", key: "TERM" }, { item: "k", key: "PATH" }, { item: "k", key: "DYLD_INSERT_LIBRARIES" }] });
+    const env = spawn.mock.calls[0]?.[2]?.env;
+    expect(env).toMatchObject({ TERM: "xterm-256color" });
+    expect(env).not.toHaveProperty("PATH");
+    expect(env).not.toHaveProperty("DYLD_INSERT_LIBRARIES");
+  });
+
+  it("puts a secret over a token the daemon itself was started with", () => {
+    const { registry, spawn } = setup(1024, () => "canvas-token", { GITHUB_TOKEN: "daemon-token" });
+    registry.launch({ cwd: "/repo", harness: "h", secrets: [{ item: "k", key: "GITHUB_TOKEN" }] });
+    expect(spawn.mock.calls[0]?.[2]?.env).toMatchObject({ GITHUB_TOKEN: "canvas-token" });
+  });
+});
 
 describe("SessionRegistry", () => {
   it("spawns the command in the given folder with this session's arguments", () => {
@@ -204,6 +232,18 @@ describe("SessionRegistry", () => {
     ptys[0]?.emitData("  \u23bf  Interrupted · What should Claude do instead?\r\n");
     await registry.screen("s1");
     expect(registry.get("s1")).toMatchObject({ status: "working", interrupted: false });
+  });
+
+  it("goes back to idle once the trust question leaves the screen, even when no hook follows", async () => {
+    const { registry, ptys } = setup();
+    registry.launch({ cwd: "/new" });
+    ptys[0]?.emitData(" Quick safety check\r\n\r\n \u276f No, exit\r\n   Yes, I trust this folder\r\n\r\n enter to confirm\r\n");
+    expect(registry.get("s1")?.status).toBe("waiting");
+    ptys[0]?.emitData("\x1b[2J\x1b[H\u2500\u2500\u2500\u2500\u2500\u2500\r\n\u276f \r\n\u2500\u2500\u2500\u2500\u2500\u2500\r\n");
+    await vi.waitFor(() => expect(registry.get("s1")?.status).toBe("idle"));
+    ptys[0]?.emitData("more output");
+    await registry.screen("s1");
+    expect(registry.get("s1")?.status).toBe("idle");
   });
 
   it("recognises the trust question through terminal control codes", () => {

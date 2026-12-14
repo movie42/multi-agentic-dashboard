@@ -409,7 +409,7 @@ function renderItem(item: ChatItem, working: boolean, lastTextId: string | null,
   if (item.kind === "reports") return <ReportGroupRow key={itemKey(item)} turns={item.turns} working={working} />;
   return (
     <QuietTurn key={itemKey(item)} quiet={item.quiet && !(item.kind === "step" && item.step.kind === "prompt")}>
-      {item.kind === "tools" ? <ToolGroupRow steps={item.steps} /> : <ChatRow step={item.step} copyable={!working && item.step.id === lastTextId} waiting={waiting.has(item.step.id)} />}
+      {item.kind === "tools" ? <ToolGroupRow steps={item.steps} /> : <ChatRow step={item.step} copyable={!(working && item.step.id === lastTextId)} waiting={waiting.has(item.step.id)} />}
     </QuietTurn>
   );
 }

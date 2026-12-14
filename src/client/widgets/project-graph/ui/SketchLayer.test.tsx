@@ -1,19 +1,26 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { SketchItem } from "@/common/sketch/types";
+import { DEFAULT_ROLES } from "@/common/roles/roles";
+import type { SketchAgent, SketchItem, SketchPoint } from "@/common/sketch/types";
+import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
 import { SketchCapture, type SketchFrames, SketchItems, useSketchTools, type SketchTool } from "./SketchLayer";
 
 interface HarnessProps {
   tool: SketchTool | "select";
+  nodeRectOf?: (id: string) => { x: number; y: number; w: number; h: number } | null;
+  agents?: CanvasAgentContext;
+  nodeAt?: (point: SketchPoint) => string | null;
+  onConnect?: (from: string, to: string) => void;
+  onPlaceAgent?: (box: { x: number; y: number; w: number; h: number }) => void;
   initial?: SketchItem[];
   onDone?: () => void;
   onItems?: (items: SketchItem[]) => void;
   frames?: SketchFrames;
 }
 
-function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames }: HarnessProps) {
+function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames, agents, nodeAt, onConnect, nodeRectOf, onPlaceAgent }: HarnessProps) {
   const [items, setItems] = useState(initial);
   const sketch: Sketch = {
     items,
@@ -26,14 +33,21 @@ function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames
     undo: () => undefined,
     redo: () => undefined,
   };
-  const ui = useSketchTools({ sketch, tool, zoom: 1, passive: false, toWorld: (x, y) => ({ x, y }), onDone, frames, newId: () => "new" });
+  const ui = useSketchTools({ sketch, tool, zoom: 1, passive: false, toWorld: (x, y) => ({ x, y }), onDone, frames, newId: () => "new", agents, nodeAt, onConnect, onPlaceAgent });
   return (
     <svg>
-      <SketchItems ui={ui} />
+      <foreignObject>
+        <button type="button" onClick={() => ui.place({ ...blankAgent, id: "placed" })}>
+          놓기
+        </button>
+      </foreignObject>
+      <SketchItems ui={ui} agents={agents} nodeRectOf={nodeRectOf} />
       {tool !== "select" && <SketchCapture ui={ui} />}
     </svg>
   );
 }
+
+const blankAgent: SketchAgent = { kind: "agent", id: "b", x: 40, y: 50, w: 220, h: 140, color: "ink", shape: "star", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null, cwd: "/repo" };
 
 const note: SketchItem = { kind: "note", id: "n1", x: 0, y: 0, w: 200, h: 160, color: "yellow", text: "할 일" };
 
@@ -184,5 +198,152 @@ describe("SketchLayer", () => {
     box.append(" 끝");
     fireEvent.blur(box);
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ text: `[바텀시트 회고](${url})\n${url} 끝` })]);
+  });
+
+  const running: SketchAgent = { kind: "agent", id: "g", x: 400, y: 0, w: 200, h: 140, color: "ink", shape: "rect", role: null, persona: null, prompt: "일", model: null, effort: null, sessionId: "s1", cwd: "/repo" };
+  const agents = (overrides: Partial<CanvasAgentContext> = {}): CanvasAgentContext => ({
+    roles: DEFAULT_ROLES,
+    sessionOf: () => undefined,
+    folders: [],
+    folderOf: () => null,
+    onStart: vi.fn(),
+    onFolder: vi.fn(),
+    onOpen: vi.fn(),
+    onResend: vi.fn(),
+    onHandoff: vi.fn(),
+    ...overrides,
+  });
+
+  it("hands the agent tool's click to the setup instead of placing a shape", () => {
+    const onItems = vi.fn();
+    const onPlaceAgent = vi.fn();
+    const onDone = vi.fn();
+    const { container } = render(<Harness tool="agent" onItems={onItems} onPlaceAgent={onPlaceAgent} onDone={onDone} agents={agents()} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 40, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(capture, { button: 0, clientX: 40, clientY: 50, pointerId: 1 });
+    expect(onPlaceAgent).toHaveBeenCalledWith({ x: 40, y: 50, w: 220, h: 140 });
+    expect(onDone).toHaveBeenCalled();
+    expect(onItems).not.toHaveBeenCalled();
+  });
+
+  it("places a set-up agent and opens it for the task", () => {
+    const onItems = vi.fn();
+    render(<Harness tool="select" onItems={onItems} agents={agents()} />);
+    fireEvent.click(screen.getByRole("button", { name: "놓기" }));
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ id: "placed", shape: "star", sessionId: null })]);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "에이전트에게 맡길 일" }));
+  });
+
+  it("draws a section with its name", () => {
+    const onItems = vi.fn();
+    const { container } = render(<Harness tool="section" onItems={onItems} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 500, clientY: 400, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 500, clientY: 400, pointerId: 1 });
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ kind: "section", title: "섹션", w: 500, h: 400 })]);
+  });
+
+  it("shows a secret memo's key names and hides every value", () => {
+    render(<Harness tool="select" initial={[{ kind: "secret", id: "k", x: 0, y: 0, w: 200, h: 120, color: "gray", keys: ["DB_PASSWORD"] }]} />);
+    expect(screen.getByText("DB_PASSWORD")).toBeTruthy();
+    expect(screen.getByText("••••••")).toBeTruthy();
+  });
+
+  it("attaches an arrow drawn from a memo to an agent, and sends the memo once to the running agent", () => {
+    const onItems = vi.fn();
+    const context = agents();
+    const { container } = render(<Harness tool="arrow" initial={[note, running]} onItems={onItems} agents={context} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 100, clientY: 80, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 450, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 450, clientY: 60, pointerId: 1 });
+    expect(onItems.mock.lastCall?.[0].at(-1)).toMatchObject({ kind: "arrow", from: "n1", to: "g" });
+    expect(context.onResend).toHaveBeenCalledWith("s1", "할 일");
+  });
+
+  it("offers 다시 보내기 on an arrow from a memo to a running agent", () => {
+    const context = agents();
+    render(<Harness tool="select" initial={[note, running, { kind: "arrow", id: "r", x1: 0, y1: 0, x2: 1, y2: 1, color: "ink", from: "n1", to: "g" }]} agents={context} />);
+    fireEvent.click(screen.getByRole("button", { name: "다시 보내기" }));
+    expect(context.onResend).toHaveBeenCalledWith("s1", "할 일");
+  });
+
+  it("joins two session boxes with an arrow drawn between them, as 잇기 did", () => {
+    const onItems = vi.fn();
+    const onConnect = vi.fn();
+    const { container } = render(<Harness tool="arrow" onItems={onItems} nodeAt={(point) => (point.x < 100 ? "a" : "b")} onConnect={onConnect} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 300, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 300, clientY: 10, pointerId: 1 });
+    expect(onConnect).toHaveBeenCalledWith("a", "b", { x: 300, y: 10 });
+    expect(onItems).not.toHaveBeenCalled();
+  });
+
+  it("lets go of a started agent's task box, so the agent can be dragged right after Enter", () => {
+    const onItems = vi.fn();
+    const context = agents();
+    const { container } = render(<Harness tool="select" onItems={onItems} agents={context} />);
+    fireEvent.click(screen.getByRole("button", { name: "놓기" }));
+    const box = screen.getByRole("textbox", { name: "에이전트에게 맡길 일" });
+    fireEvent.change(box, { target: { value: "결제 고치기" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(context.onStart).toHaveBeenCalledWith("placed", "결제 고치기");
+    const shape = container.querySelector('[data-sketch="placed"]')!;
+    fireEvent.pointerDown(shape, { button: 0, clientX: 60, clientY: 60, pointerId: 1 });
+    fireEvent.pointerMove(shape, { clientX: 160, clientY: 160, pointerId: 1 });
+    fireEvent.pointerUp(shape, { clientX: 160, clientY: 160, pointerId: 1 });
+    expect(onItems.mock.lastCall?.[0][0]).toMatchObject({ x: 140, y: 150 });
+  });
+
+  it("drags an agent that holds a session even while it was being edited", () => {
+    const onItems = vi.fn();
+    const { container } = render(<Harness tool="select" initial={[running]} onItems={onItems} agents={agents()} />);
+    const shape = container.querySelector('[data-sketch="g"]')!;
+    fireEvent.doubleClick(shape);
+    fireEvent.pointerDown(shape, { button: 0, clientX: 420, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(shape, { clientX: 520, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(shape, { clientX: 520, clientY: 20, pointerId: 1 });
+    expect(onItems.mock.lastCall?.[0][0]).toMatchObject({ x: 500 });
+  });
+
+  it("draws an agent in the color picked for it", () => {
+    const { container } = render(<Harness tool="select" initial={[{ ...running, color: "blue" }]} agents={agents()} />);
+    expect(container.querySelector('[data-shape] > *')?.getAttribute("class")).toContain("stroke-swatch-blue");
+  });
+
+  it("attaches an arrow from an agent to a session box already on the canvas", () => {
+    const onItems = vi.fn();
+    const onConnect = vi.fn();
+    const { container } = render(<Harness tool="arrow" initial={[running]} onItems={onItems} agents={agents()} nodeAt={(point) => (point.x > 700 ? "old" : null)} onConnect={onConnect} />);
+    const capture = container.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, clientX: 450, clientY: 60, pointerId: 1 });
+    fireEvent.pointerMove(capture, { clientX: 800, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(capture, { clientX: 800, clientY: 60, pointerId: 1 });
+    expect(onItems.mock.lastCall?.[0].at(-1)).toMatchObject({ kind: "arrow", from: "g", to: "old" });
+    expect(onConnect).not.toHaveBeenCalled();
+  });
+
+  it("moves an arrow's end onto another item with the end handle", () => {
+    const onItems = vi.fn();
+    const arrowItem: SketchItem = { kind: "arrow", id: "r", x1: 100, y1: 80, x2: 450, y2: 60, color: "ink", from: "n1", to: "g" };
+    const other: SketchItem = { ...note, id: "n2", x: 0, y: 400 };
+    const { container } = render(<Harness tool="select" initial={[note, running, other, arrowItem]} onItems={onItems} agents={agents()} />);
+    fireEvent.pointerDown(container.querySelector('[data-sketch="r"]')!, { button: 0, clientX: 300, clientY: 70, pointerId: 1 });
+    fireEvent.pointerUp(container.querySelector('[data-sketch="r"]')!, { button: 0, clientX: 300, clientY: 70, pointerId: 1 });
+    const handle = screen.getByLabelText("화살표 끝 옮기기");
+    fireEvent.pointerDown(handle, { button: 0, clientX: 400, clientY: 66, pointerId: 2 });
+    fireEvent.pointerMove(handle, { clientX: 100, clientY: 450, pointerId: 2 });
+    fireEvent.pointerUp(handle, { clientX: 100, clientY: 450, pointerId: 2 });
+    expect(onItems.mock.lastCall?.[0].find((item: SketchItem) => item.id === "r")).toMatchObject({ from: "n1", to: "n2" });
+  });
+
+  it("offers 넘기기 on an arrow from a running agent to a session box, and hands over once pressed", () => {
+    const context = agents();
+    render(<Harness tool="select" initial={[running, { kind: "arrow", id: "h", x1: 0, y1: 0, x2: 900, y2: 60, color: "ink", from: "g", to: "old" }]} agents={context} nodeRectOf={(id) => (id === "old" ? { x: 800, y: 0, w: 200, h: 120 } : null)} />);
+    fireEvent.click(screen.getByRole("button", { name: "넘기기" }));
+    expect(context.onHandoff).toHaveBeenCalledWith("s1", "old");
   });
 });

@@ -80,4 +80,11 @@ describe("savedSessionsOf conversation", () => {
   it("saves the conversation the terminal moved to with /resume", () => {
     expect(savedSessionsOf([session({ id: "runner", conversationId: "picked" })])[0]?.id).toBe("picked");
   });
+
+  it("brings a canvas agent back with its harness, secret names and model", () => {
+    const agent = { harness: "너의 역할: 리뷰어.", secrets: [{ item: "k", key: "API_TOKEN" }], model: "sonnet", effort: "medium" };
+    const saved = savedSessionsOf([session({ id: "c1", agent })]);
+    expect(parseSavedSessions({ sessions: saved })).toEqual(saved);
+    expect(restoreRequestsOf(saved)[0]?.launch).toEqual({ cwd: "/repo", resumeSessionId: "c1", harness: agent.harness, secrets: agent.secrets, model: "sonnet", effort: "medium" });
+  });
 });

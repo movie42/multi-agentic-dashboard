@@ -70,7 +70,7 @@ function linkOf(value: unknown): OrchestrationLink | null {
   const raw = record(value);
   if (!raw) return null;
   const kind = LINK_KINDS.find((item) => item === raw.kind);
-  const { id, from, to, prompt, trips, paused, createdAt } = raw;
+  const { id, from, to, prompt, trips, paused, createdAt, label } = raw;
   if (!kind || typeof id !== "string" || typeof from !== "string" || typeof to !== "string") return null;
   return {
     id,
@@ -81,6 +81,7 @@ function linkOf(value: unknown): OrchestrationLink | null {
     trips: typeof trips === "number" ? trips : 0,
     paused: paused === true,
     createdAt: typeof createdAt === "number" ? createdAt : 0,
+    ...(typeof label === "string" && label ? { label } : {}),
   };
 }
 
@@ -141,6 +142,8 @@ export class Orchestration {
   #answers = new Map<string, string>();
   #queues = new Map<string, Pending[]>();
   #fedBy = new Map<string, string>();
+  /** The branch a judge agent picked this turn; its labelled lines fire only the picked one. */
+  #choices = new Map<string, string>();
   #inflight = new Map<string, number>();
   #deps: Required<OrchestrationDeps>;
 
@@ -318,10 +321,23 @@ export class Orchestration {
   }
 
   /** A delegate `prompt` is sent to `to` right away; report / next prompts wait for `from` to stop. */
-  connect(from: string, to: string, kind: LinkKind, prompt: string | null = null): OrchestrationLink | null {
+  connect(from: string, to: string, kind: LinkKind, prompt: string | null = null, label: string | null = null): OrchestrationLink | null {
     if (from === to || !this.#deps.get(from) || !this.#deps.get(to)) return null;
-    const existing = this.#links.find((link) => link.from === from && link.to === to && link.kind === kind);
-    const link: OrchestrationLink = existing ?? { id: this.#deps.newId(), kind, from, to, prompt, trips: 0, paused: false, createdAt: this.#deps.now() };
+    const found = this.#links.find((link) => link.from === from && link.to === to && link.kind === kind);
+    const relabelled = found && label !== null && found.label !== label ? { ...found, label } : null;
+    if (relabelled) this.#replace(relabelled);
+    const existing = relabelled ?? found;
+    const link: OrchestrationLink = existing ?? {
+      id: this.#deps.newId(),
+      kind,
+      from,
+      to,
+      prompt,
+      trips: 0,
+      paused: false,
+      createdAt: this.#deps.now(),
+      ...(label ? { label } : {}),
+    };
     if (!existing) {
       this.#links = [...this.#links, link];
       this.#deps.onChange();
@@ -335,6 +351,18 @@ export class Orchestration {
     }
     if (kind === "watch" && !existing && delegator) this.deliver(to, watchText(delegator, this.#deps.logUrl(from)), null);
     return link;
+  }
+
+  /** The branch names on a session's outgoing next lines: what a judge agent picks from. */
+  branchesOf(id: string): string[] {
+    return this.#links.flatMap((link) => (link.from === id && link.kind === "next" && link.label ? [link.label] : []));
+  }
+
+  /** Records a judge's pick for this turn; `allowed` adds the labels its canvas arrows carry. */
+  choose(id: string, label: string, allowed: readonly string[] = this.branchesOf(id)): boolean {
+    if (!allowed.includes(label)) return false;
+    this.#choices.set(id, label);
+    return true;
   }
 
   disconnect(linkId: string): boolean {
@@ -374,30 +402,40 @@ export class Orchestration {
     return true;
   }
 
-  /** UserPromptSubmit: a prompt the daemon did not write means a person took over, so bounce counts start over. */
-  onPrompt(id: string): void {
+  /**
+   * UserPromptSubmit: a prompt the daemon did not write means a person took over, so bounce counts start
+   * over. Returns whether a person wrote it.
+   */
+  onPrompt(id: string): boolean {
+    // A pick belongs to the turn it was made in; a turn that never stopped must not choose the next one's branch.
+    this.#choices.delete(id);
     if (this.#inflight.has(id)) {
       this.#inflight.delete(id);
-      return;
+      return false;
     }
     this.#fedBy.delete(id);
     const touched = this.#links.filter((link) => link.trips > 0 && (link.from === id || link.to === id));
     touched.forEach((link) => this.#replace({ ...link, trips: 0 }));
+    return true;
   }
 
   /** Stop: the session finished a turn. Fire its report / next lines, then hand it anything queued. */
-  onStop(id: string, answer: string | null): void {
+  /** Ends a turn: fires the lines leaving the session and returns the branch it picked, or null. */
+  onStop(id: string, answer: string | null): string | null {
     if (answer?.trim()) this.#answers.set(id, answer);
+    const picked = this.#choices.get(id);
     this.#inflight.delete(id);
     const from = this.#deps.get(id);
     if (from) {
       const fedBy = this.#links.find((link) => link.id === this.#fedBy.get(id)) ?? null;
       this.#fedBy.delete(id);
-      this.#links
-        .filter((link) => (link.kind === "report" || link.kind === "next") && link.from === id && !link.paused)
-        .forEach((link) => this.#fire(link, from, answer, fedBy));
+      const leaving = this.#links.filter((link) => (link.kind === "report" || link.kind === "next") && link.from === id && !link.paused);
+      if (picked === undefined && leaving.some((link) => link.label)) console.warn("[orchestration] turn ended without choose_branch; labelled lines held", id);
+      leaving.filter((link) => !link.label || link.label === picked).forEach((link) => this.#fire(link, from, answer, fedBy));
     }
+    if (picked !== undefined) this.#choices.delete(id);
     this.flush(id);
+    return picked ?? null;
   }
 
   /** Puts text into a session now if it is free, otherwise queues it until its next Stop. */

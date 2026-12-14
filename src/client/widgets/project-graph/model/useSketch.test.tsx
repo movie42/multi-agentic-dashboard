@@ -80,4 +80,15 @@ describe("useSketch", () => {
     });
     expect(result.current.items).toEqual([note("a"), note("b"), note("c")]);
   });
+
+  it("reloads now and then, so an answer the daemon wrote into a note shows", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const state = { items: [note("out", "")] };
+    vi.stubGlobal("fetch", vi.fn(() => respond({ ok: true, items: state.items })));
+    const { result } = renderHook(() => useSketch("/repo"));
+    await waitFor(() => expect(result.current.items).toEqual([note("out", "")]));
+    state.items = [note("out", "결제 고쳤어요")];
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await waitFor(() => expect(result.current.items).toEqual([note("out", "결제 고쳤어요")]));
+  });
 });

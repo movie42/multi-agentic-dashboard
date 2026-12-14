@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { LinkKind } from "@/common/orchestration/types";
@@ -33,7 +33,14 @@ import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customi
 import type { TemplateRun, WorkflowTemplate } from "@/common/templates/types";
 import { draftFromSelection } from "../model/templateDraft";
 import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverlays";
-import { GraphToolbar } from "./GraphToolbar";
+import { SiaButton, ViewMenu } from "./GraphToolbar";
+import type { AgentSetupTarget } from "./AgentSetup";
+import { AGENT_SIZE } from "./SketchLayer";
+import { withoutCanvasAgents } from "../model/canvasGraph";
+import { handoffCanvasAgent, startCanvasAgent } from "../model/canvasAgents";
+import { useRoles } from "@/client/entities/role";
+import { boardKeys } from "@/client/entities/board";
+import { importPickedProject } from "@/client/features/import-project";
 import { Legend } from "./Legend";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
@@ -154,6 +161,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const graph = showWorktreeLines ? built : { ...built, edges: built.edges.filter((edge) => edge.kind !== "fork" && edge.kind !== "overlap") };
   const [canvas, updateCanvas, canvasReady] = useCanvasState(canvasKey(scope));
   const sketch = useSketch(canvasKey(scope));
+  /** What the canvas lays out and draws: a session a canvas shape holds shows as that shape instead. */
+  const drawn = withoutCanvasAgents(graph, sketch.items);
+  const roles = useRoles();
+  const [agentError, setAgentError] = useState<string | null>(null);
   const worktreeAreas = useWorktreeAreas(worktrees.map((worktree) => worktree.worktreeId));
   const canvasAreas: CanvasArea[] = graph.clusters.flatMap((cluster) =>
     worktreeAreas.areasOf(cluster.worktree.worktreeId).map((area) => ({
@@ -166,8 +177,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const projectFrames = scope.kind === "all";
   const settle = (state: CanvasState, focus?: SettleFocus) =>
     settleLayout({
-      graph,
-      auto: autoLayout(graph, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
+      graph: drawn,
+      auto: autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
       saved: state.positions,
       inArea,
       sizes: state.sizes,
@@ -203,8 +214,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const [stageKey, setStageKey] = useState(0);
   const [menu, setMenu] = useState<{ target: MenuTarget; at: Point; screen: Point } | null>(null);
+  const [agentSetup, setAgentSetup] = useState<AgentSetupTarget | null>(null);
+  const queryClient = useQueryClient();
   const [recoloring, setRecoloring] = useState<{ targets: ItemColorTarget[]; title: string; at: Point } | null>(null);
-  const [conductorFor, setConductorFor] = useState<{ clusterId: string; at: Point } | null>(null);
+  /** Where the sia form is open, and for which worktree frame; a null cluster is a sia over every project. */
+  const [conductorFor, setConductorFor] = useState<{ clusterId: string | null; at: Point } | null>(null);
   const [templateFor, setTemplateFor] = useState<{ clusterId: string; at: Point } | null>(null);
   const [editing, setEditing] = useState<{ template: WorkflowTemplate; isNew: boolean; run?: TemplateRun } | null>(null);
   const [panelPref, writePanelPref] = useStoredList(PANEL_PREF);
@@ -459,11 +473,22 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           setEdgeId(edgeId);
         },
         onTidy: tidy,
-        onLaunchConductor: () => {
-          if (menu.target.kind === "cluster") setConductorFor({ clusterId: menu.target.id, at: menu.at });
+        onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
+        onSetupAgent: setAgentSetup,
+        agentNodeOf: (itemId) => {
+          const held = sketch.items.find((item) => item.id === itemId && item.kind === "agent");
+          const sessionId = held?.kind === "agent" ? held.sessionId : null;
+          if (!sessionId) return null;
+          return [...graph.nodes.values()].find((node) => node.id === sessionId || node.agent.terminalHandle === sessionId)?.id ?? null;
         },
-        onExpandTemplate: () => {
-          if (menu.target.kind === "cluster") setTemplateFor({ clusterId: menu.target.id, at: menu.at });
+        onImportProject: () => {
+          setAgentError(null);
+          importPickedProject()
+            .then((path) => path && void queryClient.invalidateQueries({ queryKey: boardKeys.all }))
+            .catch((error: unknown) => {
+              console.error("[canvas] import project failed", error);
+              setAgentError(`프로젝트를 불러오지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+            });
         },
         rest,
         onEditRun: editRun,
@@ -582,8 +607,72 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       <div className="relative min-w-0 flex-1">
         <CanvasStage
           key={stageKey}
-          graph={graph}
+          graph={drawn}
           sketch={sketch}
+          agents={{
+            roles: roles.roles,
+            sessionOf: (id) => graph.nodes.get(id),
+            folders: worktrees.map((worktree) => ({ path: worktree.path, name: `${worktree.repo} · ${worktree.name}` })),
+            onStart: (itemId, items) => {
+              setAgentError(null);
+              startCanvasAgent({ items, change: sketch.change }, itemId).catch((error: unknown) => {
+                console.warn("[canvas] agent start failed", itemId, error);
+                setAgentError(`에이전트를 시작하지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+              });
+            },
+            onHandoff: (from, to) => {
+              setAgentError(null);
+              handoffCanvasAgent(from, to).catch((error: unknown) => {
+                console.warn("[canvas] handoff failed", from, to, error);
+                setAgentError(`넘기지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+              });
+            },
+            onFolder: (itemId, cwd) => sketch.change((items) => items.map((item) => (item.id === itemId && item.kind === "agent" ? { ...item, cwd } : item))),
+            onOpen: (id) => {
+              openSessionTab(id);
+              if (panelCollapsed) writePanelPref([]);
+            },
+            onResend: (sessionId, text) => void onAction({ type: "send-prompt", terminalHandle: sessionId, text }),
+          }}
+          agentSetup={agentSetup}
+          onAgentSetup={setAgentSetup}
+          sessionStarts={(worktreeId) => {
+            const cluster = graph.clusters.find((entry) => entry.worktree.worktreeId === worktreeId);
+            // 시아 and the template open their own forms where the session setup was.
+            const at = agentSetup?.kind === "new" ? { x: agentSetup.box.x, y: agentSetup.box.y } : { x: 0, y: 0 };
+            const onSia = () => {
+              setAgentSetup(null);
+              setConductorFor({ clusterId: cluster?.id ?? null, at });
+            };
+            if (!cluster) return { onSia };
+            return {
+              onDefault: () => {
+                setAgentSetup(null);
+                void onAction({ type: "launch-agent", worktreePath: cluster.worktree.path, prompt: "" });
+              },
+              onSia,
+              onTemplate: () => {
+                setAgentSetup(null);
+                setTemplateFor({ clusterId: cluster.id, at });
+              },
+            };
+          }}
+          sia={<SiaButton scope={scope} worktrees={worktrees} />}
+          viewMenu={
+            <ViewMenu
+              showAllLinks={showAllLinks}
+              showWorktreeLines={showWorktreeLines}
+              onToggleWorktreeLines={() => setShowWorktreeLines((value) => !value)}
+              onToggleRules={() => {
+                if (!showAllLinks) {
+                  showLead();
+                  setFocus(SELECTION_TAB);
+                }
+                setShowAllLinks(!showAllLinks);
+              }}
+              onTidy={tidy}
+            />
+          }
           positions={positions}
           anchors={anchors}
           areas={canvasAreas}
@@ -615,13 +704,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           roundDocOf={(worktree) => roundDocOf(worktree.flowTasks[0])}
           overlay={(zoom) => (
             <>
-              {conductorFor && conductorCluster && (
+              {conductorFor && (conductorFor.clusterId === null || conductorCluster) && (
                 <ConductorPopover
-                  key={conductorFor.clusterId}
+                  key={conductorFor.clusterId ?? "every-project"}
                   at={conductorFor.at}
                   zoom={zoom}
-                  worktreePath={conductorCluster.worktree.path}
-                  worktreeName={conductorCluster.worktree.name}
+                  worktree={conductorCluster && { path: conductorCluster.worktree.path, name: conductorCluster.worktree.name }}
                   onClose={() => setConductorFor(null)}
                 />
               )}
@@ -667,9 +755,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           onMoveEnd={(edge, end, nodeId, side) => void moveEnd(edge, end, nodeId, side)}
           onContextMenu={(target, at, screen) => {
             setPending(null);
-            // Right-clicking a box outside the selection makes it the selection, like Figma.
-            if (target.kind === "node" && !liveSelected.includes(target.id)) {
-              setSelected([target.id]);
+            // Right-clicking a box outside the selection makes it the selection, like Figma; anything else lets the selection go.
+            if (!(target.kind === "node" && liveSelected.includes(target.id))) {
+              setSelected(target.kind === "node" ? [target.id] : []);
               setEdgeId(null);
               setShowAllLinks(false);
             }
@@ -694,27 +782,14 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
               {counts.terminals > 0 && <> · 터미널 {counts.terminals}</>}
               {connecting && <span className="ml-2 font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</span>}
             </p>
+            {agentError && (
+              <p role="alert" className="pointer-events-auto text-[12px] text-accent">
+                {agentError}
+              </p>
+            )}
           </div>
           <Legend showWorktreeLines={showWorktreeLines} withSia={graph.sia !== null && !graph.sia.ghost} />
-          <GraphToolbar
-            scope={scope}
-            worktrees={worktrees}
-            connecting={connecting}
-            showAllLinks={showAllLinks}
-            canGroup={sameWorktree(selectedSessions) !== null}
-            showWorktreeLines={showWorktreeLines}
-            onToggleWorktreeLines={() => setShowWorktreeLines((value) => !value)}
-            onToggleConnect={() => setConnecting((value) => !value)}
-            onToggleRules={() => {
-              if (!showAllLinks) {
-                showLead();
-                setFocus(SELECTION_TAB);
-              }
-              setShowAllLinks(!showAllLinks);
-            }}
-            onGroup={areaSelected}
-            onTidy={tidy}
-          />
+
         </CanvasStage>
       </div>
       {panelCollapsed ? (

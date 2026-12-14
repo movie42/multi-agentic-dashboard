@@ -4,14 +4,38 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { jiraSiteSchema } from "@/common/settings/schema";
 import { saveSettings, settingsKey, settingsQueryOptions } from "@/client/entities/settings";
+import { RolesTab } from "./RolesTab";
 
-/** App-wide settings; the default Jira site is the first, used where a project's projects.json sets none. */
+type SettingsTab = "general" | "roles";
+const TABS: ReadonlyArray<{ id: SettingsTab; label: string }> = [
+  { id: "general", label: "일반" },
+  { id: "roles", label: "역할" },
+];
+
+/** App-wide settings: 일반 holds the default Jira site, 역할 the role table canvas agents start from. */
 export function SettingsWindow() {
   const settings = useQuery(settingsQueryOptions());
+  const [tab, setTab] = useState<SettingsTab>("general");
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-8 px-6 pt-10 pb-24">
       <h1 className="text-[22px] font-bold tracking-[-0.015em]">설정</h1>
-      {settings.error ? (
+      <div role="tablist" aria-label="설정" className="flex self-start rounded-full bg-tint p-0.5 text-[13px] font-semibold">
+        {TABS.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === entry.id}
+            onClick={() => setTab(entry.id)}
+            className="rounded-full px-3.5 py-1.5 leading-none text-muted aria-selected:bg-fg aria-selected:text-bg"
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
+      {tab === "roles" ? (
+        <RolesTab />
+      ) : settings.error ? (
         <p className="text-[14px] text-muted">{settings.error.message}</p>
       ) : !settings.data ? (
         <p className="text-[14px] text-muted">불러오는 중…</p>

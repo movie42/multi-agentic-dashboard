@@ -68,6 +68,9 @@ import { createWorktreeWizardServices, type WorktreeWizardServices } from "./wor
 import { draftTemplate } from "./templates/draftTemplate";
 import { createAppStatusService, type AppStatusService } from "./appStatus/service";
 import { proposeCommands, reviseCommands } from "./projects/commandAgent";
+import { CanvasAgents } from "./canvas/CanvasAgents";
+import { RoleStore, ROLES_FILE } from "./roles/RoleStore";
+import { Keychain } from "./secrets/Keychain";
 
 export interface Services {
   conductors: ConductorActions;
@@ -107,6 +110,9 @@ export interface Services {
   commandAgent: { propose: typeof proposeCommands; revise: typeof reviseCommands };
   todos: TodoStore;
   sketches: SketchStore;
+  roles: RoleStore;
+  keychain: Keychain;
+  canvasAgents: CanvasAgents;
   todoLaunches: TodoLaunchAttacher;
   todoLinker: TodoLinker;
   todoJira: TodoJiraImporter;
@@ -208,6 +214,7 @@ function createServices(): Services {
     fs: nodeFileSystem,
     warn,
   });
+  const roles = new RoleStore(ROLES_FILE, warn);
   const docs = new DocServer({ worktreePaths: (options) => board.worktreePaths(options), home: homedir() });
   return {
     conductors: new ConductorActions({
@@ -241,6 +248,9 @@ function createServices(): Services {
     commandAgent: { propose: proposeCommands, revise: reviseCommands },
     todos,
     sketches: new SketchStore(SKETCH_FILE, warn),
+    roles,
+    keychain: new Keychain(),
+    canvasAgents: new CanvasAgents({ roles: () => roles.read(), worktrees: async () => (await board.load()).worktrees, runner }),
     todoLaunches: new TodoLaunchAttacher(todos),
     todoLinker: new TodoLinker(todos, () => sessionIndex.list()),
     todoJira: new TodoJiraImporter(todos, workflow.jira, warn),

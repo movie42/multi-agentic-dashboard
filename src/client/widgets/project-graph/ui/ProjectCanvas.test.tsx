@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink } from "@/common/orchestration/types";
+import userEvent from "@testing-library/user-event";
 import { agentCard } from "../../../../../test/fixtures";
 import { requestDock, useSessionDockStore } from "@/client/entities/agent";
 import { useDocViewerStore } from "@/client/features/view-doc";
@@ -110,7 +111,7 @@ describe("ProjectCanvas", () => {
   it("opens without a conductor and shows every worktree frame", () => {
     renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);
     expect(screen.getByText("결제 API")).toBeTruthy();
-    expect(screen.getAllByText("워크트리 열기")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "워크트리 열기" })).toHaveLength(2);
     expect(screen.getByText("상자를 누르면 여기서 답할 수 있어요.")).toBeTruthy();
   });
 
@@ -199,6 +200,21 @@ describe("ProjectCanvas", () => {
     fireEvent.pointerUp(box, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.click(screen.getByRole("button", { name: "터미널 옮겨 감" }));
     expect(screen.queryByRole("tab", { name: "터미널" })).toBeNull();
+  });
+
+  it("marks a worktree frame as picked when its header or its empty inside is clicked, and nothing more", () => {
+    renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);
+    const click = (target: Element) => {
+      fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+      fireEvent.pointerUp(target, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    };
+    const picked = () => [...document.querySelectorAll("[data-picked]")].map((mark) => mark.getAttribute("data-picked"));
+    click(document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!);
+    expect(picked()).toEqual(["wt:/p/shop-a"]);
+    click(document.querySelector('[data-node="s1"]')!);
+    expect(picked()).toEqual([]);
+    click(document.querySelector('[data-cluster="wt:/p/shop-a"]')!);
+    expect(picked()).toEqual(["wt:/p/shop-a"]);
   });
 
   it("moves a worktree frame dropped on another to the nearest clear spot and saves it there", () => {
@@ -297,6 +313,136 @@ describe("ProjectCanvas", () => {
     expect(screen.getByText("웹 일")).toBeTruthy();
     fireEvent.click(screen.getAllByTitle(/프로젝트 캔버스 열기/)[1]!);
     expect(onOpenProject).toHaveBeenCalledWith("web");
+  });
+
+  it("resizes a project frame from its corner and keeps the size", () => {
+    const client = new QueryClient();
+    const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" })];
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop-a")]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>,
+    );
+    const frame = document.querySelector('[data-project="shop"]')!;
+    const before = { w: Number(frame.getAttribute("width")), h: Number(frame.getAttribute("height")) };
+    const corner = document.querySelector('[data-resize="project:shop"]')!;
+    fireEvent.pointerDown(corner, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(corner, { button: 0, pointerId: 1, clientX: 200, clientY: 150 });
+    fireEvent.pointerUp(corner, { button: 0, pointerId: 1, clientX: 200, clientY: 150 });
+    const after = document.querySelector('[data-project="shop"]')!;
+    expect({ w: Number(after.getAttribute("width")), h: Number(after.getAttribute("height")) }).toEqual({ w: before.w + 200, h: before.h + 150 });
+    expect(JSON.parse(localStorage.getItem("agent-control:canvas::all")!).sizes["project:shop"]).toEqual({ w: before.w + 200, h: before.h + 150 });
+    localStorage.clear();
+  });
+
+  it("starts a default session from 새 세션 in the right-clicked worktree", () => {
+    const onAction = vi.fn(async () => {});
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas scope={{ kind: "project", repo: "shop" }} worktrees={[worktree("/p/shop", true), worktree("/p/shop-a")]} agents={[]} everyAgent={[]} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={onAction} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>,
+    );
+    fireEvent.contextMenu(screen.getAllByText("열린 세션이 없어요")[1]!, { clientX: 20, clientY: 20 });
+    fireEvent.mouseEnter(screen.getByText("만들기").closest("div")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^새 세션/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "새 세션" })).getByRole("button", { name: /^기본 세션/ }));
+    expect(onAction).toHaveBeenCalledWith({ type: "launch-agent", worktreePath: "/p/shop-a", prompt: "" });
+    expect(screen.queryByRole("dialog", { name: "새 세션" })).toBeNull();
+  });
+
+  it("opens a sia for every project from 새 세션 on the empty canvas", () => {
+    const client = new QueryClient();
+    const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" }), agentCard({ id: "b", repo: "web", worktreeId: "/p/web", title: "웹 일" })];
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>,
+    );
+    fireEvent.contextMenu(document.querySelector("svg")!, { clientX: 900, clientY: 900 });
+    fireEvent.mouseEnter(screen.getByText("만들기").closest("div")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^새 세션/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "새 세션" })).getByRole("button", { name: /^시아/ }));
+    expect(screen.getByRole("textbox", { name: "맡길 일" })).toBeTruthy();
+    expect(screen.queryByText(/에서$/)).toBeNull();
+    localStorage.clear();
+  });
+
+  describe("keeping frames where they are when something new appears", () => {
+    const web = (path: string, isMain = false): WorktreeSummary => ({ ...worktree(path, isMain), repo: "web", projectPath: "/p/web" });
+    const frameRects = () =>
+      Object.fromEntries([
+        ...[...document.querySelectorAll("[data-project]")].map((rect) => [`project:${rect.getAttribute("data-project")}`, ["x", "y", "width", "height"].map((key) => Number(rect.getAttribute(key)))]),
+        ...[...document.querySelectorAll("[data-cluster]")].map((group) => [group.getAttribute("data-cluster"), ["x", "y", "width", "height"].map((key) => Number(group.querySelector("rect")!.getAttribute(key)))]),
+      ]);
+    const overlaps = (a: number[], b: number[]) => a[0]! < b[0]! + b[2]! && b[0]! < a[0]! + a[2]! && a[1]! < b[1]! + b[3]! && b[1]! < a[1]! + a[3]!;
+    const draw = (worktrees: WorktreeSummary[], agents: AgentCard[]) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectCanvas scope={{ kind: "all" }} worktrees={worktrees} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>
+    );
+    const first = [worktree("/p/shop", true), worktree("/p/shop-a"), web("/p/web", true)];
+    const sessions = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" }), agentCard({ id: "w", repo: "web", worktreeId: "/p/web", title: "웹 일" })];
+
+    it("keeps every frame's corner when a worktree or a session is added", () => {
+      const view = render(draw(first, sessions));
+      const before = frameRects();
+      view.rerender(draw([...first, worktree("/p/shop-b")], sessions));
+      view.rerender(draw([...first, worktree("/p/shop-b")], [...sessions, agentCard({ id: "a2", worktreeId: "/p/shop-a", title: "쇼핑 일 2" })]));
+      const after = frameRects();
+      for (const id of ["wt:/p/shop", "wt:/p/shop-a", "project:shop"]) expect([id, after[id]!.slice(0, 2)]).toEqual([id, before[id]!.slice(0, 2)]);
+      // web moves only if the grown shop now covers where it was, and then off it.
+      expect(overlaps(after["project:shop"]!, after["project:web"]!)).toBe(false);
+      if (!overlaps(after["project:shop"]!, before["project:web"]!)) expect(after["project:web"]!.slice(0, 2)).toEqual(before["project:web"]!.slice(0, 2));
+      // The new worktree goes under the project's worktrees, lined up with their left edge.
+      const shop = ["wt:/p/shop", "wt:/p/shop-a"].map((id) => before[id]!);
+      expect(after["wt:/p/shop-b"]![0]).toBe(Math.min(...shop.map((rect) => rect[0]!)));
+      expect(after["wt:/p/shop-b"]![1]).toBeGreaterThan(Math.max(...shop.map((rect) => rect[1]! + rect[3]!)));
+      localStorage.clear();
+    });
+
+    it("moves only the frames a grown frame now overlaps, and no frame overlaps another", () => {
+      const view = render(draw(first, sessions));
+      const before = frameRects();
+      const many = Array.from({ length: 6 }, (_, index) => worktree(`/p/shop-${index + 2}`));
+      view.rerender(draw([...first, ...many], sessions));
+      const after = frameRects();
+      const projects = Object.keys(after).filter((id) => id.startsWith("project:"));
+      for (const a of projects) for (const b of projects) if (a < b) expect([a, b, overlaps(after[a]!, after[b]!)]).toEqual([a, b, false]);
+      expect(after["project:shop"]!.slice(0, 2)).toEqual(before["project:shop"]!.slice(0, 2));
+      localStorage.clear();
+    });
+  });
+
+  it("picks a project frame from a click anywhere on its empty inside", () => {
+    const client = new QueryClient();
+    const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" })];
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop-a")]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>,
+    );
+    const inside = document.querySelector('[data-project="shop"]')!;
+    fireEvent.pointerDown(inside, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+    fireEvent.pointerUp(inside, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+    expect([...document.querySelectorAll("[data-picked]")].map((mark) => mark.getAttribute("data-picked"))).toEqual(["project:shop"]);
+    localStorage.clear();
+  });
+
+  it("opens the project's menu from its empty inside, with 새 세션 in the project's main worktree", () => {
+    const client = new QueryClient();
+    const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" })];
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop", true), worktree("/p/shop-a")]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>,
+    );
+    fireEvent.contextMenu(document.querySelector('[data-project="shop"]')!, { clientX: 5, clientY: 5 });
+    expect(screen.getByRole("menu", { name: "프로젝트 · shop 메뉴" })).toBeTruthy();
+    fireEvent.mouseEnter(screen.getByText("만들기").closest("div")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^새 세션/ }));
+    expect(screen.getByRole("dialog", { name: "새 세션" })).toBeTruthy();
+    localStorage.clear();
   });
 
   it("keeps a worktree frame on the all-projects canvas after its last session and terminal are gone", () => {
@@ -454,7 +600,7 @@ describe("ProjectCanvas", () => {
     localStorage.removeItem("agent-control:canvas-panel");
   });
 
-  it("opens a sia from a worktree on the canvas without leaving it", () => {
+  it("opens a sia from 새 세션 on a worktree without leaving the canvas", () => {
     const onOpenWorktree = vi.fn();
     const client = new QueryClient();
     render(
@@ -464,7 +610,8 @@ describe("ProjectCanvas", () => {
     );
     fireEvent.contextMenu(document.querySelectorAll("[data-cluster]")[1]!, { clientX: 20, clientY: 20 });
     fireEvent.click(screen.getByRole("menuitem", { name: /^만들기/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "시아" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^새 세션/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "새 세션" })).getByRole("button", { name: /^시아/ }));
     expect(screen.getByText(/shop-a에서/)).toBeTruthy();
     expect(onOpenWorktree).not.toHaveBeenCalled();
   });
@@ -577,6 +724,41 @@ describe("ProjectCanvas", () => {
     useDocViewerStore.getState().closeAll();
   });
 
+  it.each([
+    ["a worktree's empty inside", () => document.querySelector('[data-cluster="wt:/p/shop-a"]')!],
+    ["a session box", () => screen.getByText("결제 API")],
+  ])("keeps the menu a Ctrl+click opens on %s open when the button comes up", (_, target) => {
+    renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", title: "결제 API" })]);
+    // macOS sends Ctrl+click (and some trackpad clicks) as a left press around the context menu.
+    fireEvent.pointerDown(target(), { button: 0, ctrlKey: true, pointerId: 1, clientX: 20, clientY: 20 });
+    fireEvent.contextMenu(target(), { button: 0, ctrlKey: true, clientX: 20, clientY: 20 });
+    fireEvent.pointerUp(target(), { button: 0, ctrlKey: true, pointerId: 1, clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("lets go of the picked sessions when something else is right-clicked, and shows that thing's menu", () => {
+    renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", title: "결제 API", terminalHandle: "t1" })]);
+    const box = document.querySelector('[data-node="s1"]')!;
+    fireEvent.pointerDown(box, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(box, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    expect(box.querySelector(".ring-2")).toBeTruthy();
+    fireEvent.contextMenu(document.querySelector('[data-cluster="wt:/p/shop-a"]')!, { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menu", { name: "워크트리 · shop-a 메뉴" })).toBeTruthy();
+    expect(box.querySelector(".ring-2")).toBeNull();
+  });
+
+  it("opens the worktree's menu from anywhere inside an empty worktree, and marks the worktree as picked", () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCanvas scope={{ kind: "project", repo: "shop" }} worktrees={[worktree("/p/shop", true), worktree("/p/shop-a")]} agents={[]} everyAgent={[]} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+      </QueryClientProvider>,
+    );
+    fireEvent.contextMenu(screen.getAllByText("열린 세션이 없어요")[1]!, { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menu", { name: "워크트리 · shop-a 메뉴" })).toBeTruthy();
+    expect([...document.querySelectorAll("[data-picked]")].map((mark) => mark.getAttribute("data-picked"))).toEqual(["wt:/p/shop-a"]);
+  });
+
   it("closes a session from the right-click menu only after a second press", () => {
     const onAction = renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", title: "결제 API", terminalHandle: "t1" })]);
     fireEvent.contextMenu(screen.getByText("결제 API"));
@@ -661,6 +843,36 @@ describe("ProjectCanvas", () => {
     fireEvent.contextMenu(screen.getByText("둘째"));
     expect(screen.getByRole("menuitem", { name: "세션 닫기" })).toBeTruthy();
   });
+  describe("renaming a box from its right-click menu", () => {
+    const typeName = async (from: string, name: string) => {
+      fireEvent.contextMenu(screen.getByText(from));
+      await userEvent.click(screen.getByRole("menuitem", { name: "이름 바꾸기" }));
+      const input = screen.getByRole("textbox");
+      await userEvent.clear(input);
+      await userEvent.type(input, `${name}{Enter}`);
+    };
+
+    it("renames a session typed key by key", async () => {
+      const onAction = renderCanvas([agentCard({ id: "a", worktreeId: "/p/shop-a", title: null, terminalHandle: "ta", session: { id: "s-a", title: "원래 이름", titleSource: "ai", bookmark: null } })]);
+      await typeName("원래 이름", "결제 리뷰");
+      expect(onAction).toHaveBeenCalledWith({ type: "rename-session", sessionId: "s-a", title: "결제 리뷰" });
+    });
+
+    it("renames a sia", async () => {
+      const onAction = renderCanvas([
+        agentCard({ id: "c", worktreeId: "/p/shop", title: null, terminalHandle: "tc", orchestration: { conductor, parentId: null, links: [] }, session: { id: "s-c", title: "시아 하나", titleSource: "ai", bookmark: null } }),
+      ]);
+      await typeName("시아 하나", "배포 시아");
+      expect(onAction).toHaveBeenCalledWith({ type: "rename-session", sessionId: "s-c", title: "배포 시아" });
+    });
+
+    it("names a session that has not written its first message yet", async () => {
+      const onAction = renderCanvas([agentCard({ id: "n", worktreeId: "/p/shop-a", title: null, prompt: null, terminalHandle: "tn", session: null })]);
+      await typeName("제목 없음", "새 작업");
+      expect(onAction).toHaveBeenCalledWith({ type: "rename-terminal", terminalHandle: "tn", title: "새 작업" });
+    });
+  });
+
   it("shows a renamed session's title on its box", () => {
     renderCanvas([
       agentCard({ id: "a", worktreeId: "/p/shop-a", title: null, prompt: "원래 요청", session: { id: "s-a", title: "새 이름", titleSource: "custom", bookmark: null } }),

@@ -51,6 +51,8 @@ export interface RunnerSession {
   orchestration: SessionOrchestration | null;
   /** What a shell session is doing; null for Claude sessions and from older daemons. */
   shell?: ShellState | null;
+  /** How a canvas agent was started, kept so a daemon restart brings it back the same way. */
+  agent?: AgentLaunch;
   /** The work a shell was opened for, given when it was opened; null for Claude sessions and from older daemons. */
   title?: string | null;
 }
@@ -96,6 +98,19 @@ export interface RunnerUsage {
 
 export const RUNNER_USAGE_FILE = "usage.json";
 
+/** A keychain entry: the canvas secret note `item` holds the environment variable `key`. */
+export interface SecretRef {
+  item: string;
+  key: string;
+}
+
+export interface AgentLaunch {
+  harness: string;
+  secrets: SecretRef[];
+  model: string | null;
+  effort: string | null;
+}
+
 export interface RunnerLaunchRequest {
   cwd: string;
   prompt?: string;
@@ -112,6 +127,10 @@ export interface RunnerLaunchRequest {
   extraRole?: string;
   /** Daemon-only: tools the session is never given, such as a bot's connector write tools. */
   disallowedTools?: string[];
+  /** A canvas agent's role rules and linked notes, appended to its system prompt. */
+  harness?: string;
+  /** Read from the keychain into the process environment at every start; never on the command line. */
+  secrets?: SecretRef[];
 }
 
 export interface RunnerInputRequest {

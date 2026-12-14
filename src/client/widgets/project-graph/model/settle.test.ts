@@ -78,13 +78,14 @@ describe("settleLayout", () => {
 
   it("moves a dropped worktree frame off the one it landed on, to the nearest clear spot", () => {
     const canvas = projectCanvas();
-    const { auto } = settle(canvas, {});
+    const { auto, settled: first } = settle(canvas, {});
+    const pinned = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
     const a = clusterId("/p/shop-a");
     const b = clusterId("/p/shop-b");
     // b dropped 40px right of a's corner: it covers most of a.
     const anchor = shift(auto.anchors.get(a)!, 40, 0);
     const box = shift(auto.positions.get("a1")!, 40, 0);
-    const dropped = { [b]: anchor, b1: box };
+    const dropped = { ...pinned, [b]: anchor, b1: box };
     const { frames, settled } = settle(canvas, dropped, { yielding: [b] });
     expect(overlap(frames.clusters.get(a), frames.clusters.get(b))).toBe(false);
     expect(settled.positions.get("a1")).toEqual(auto.positions.get("a1"));
@@ -93,17 +94,16 @@ describe("settleLayout", () => {
     expect(settled.changed.has("b1")).toBe(true);
   });
 
-  it("keeps a worktree frame that grew where it is and leaves the placed neighbour it grew over in place too", () => {
+  it("keeps a worktree frame that grew where it is and moves the placed neighbour it grew over off it", () => {
     const canvas = projectCanvas();
     const first = settle(canvas, {}).settled;
     const pinned = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
     // a1 dragged under b's session: a's frame now stretches across b.
     const grown = { ...pinned, a1: shift(first.positions.get("b1")!, 0, 80) };
-    const { settled } = settle(canvas, grown, { lead: ["a1"] });
+    const { frames, settled } = settle(canvas, grown, { lead: ["a1"] });
     expect(settled.positions.get("a1")).toEqual(grown.a1);
-    expect(settled.positions.get("b1")).toEqual(first.positions.get("b1"));
-    expect(settled.anchors.get(clusterId("/p/shop-b"))).toEqual(first.anchors.get(clusterId("/p/shop-b")));
-    expect(settled.changed.size).toBe(0);
+    expect(overlap(frames.clusters.get(clusterId("/p/shop-a")), frames.clusters.get(clusterId("/p/shop-b")))).toBe(false);
+    expect(settled.changed.has("b1")).toBe(true);
   });
 
   it("puts a new frame in a clear spot instead of under one a person placed", () => {
@@ -172,15 +172,16 @@ describe("settleLayout", () => {
     expect(settled.changed.has(projectKey("webview"))).toBe(false);
   });
 
-  it("draws a project frame as wide as its header and leaves the placed neighbour where it is", () => {
+  it("draws a project frame as wide as its header and moves only a placed neighbour it now covers", () => {
     const webview = projectKey("webview");
-    const canceler = projectKey("canceler");
     const first = settle(emptyProjects(), {});
     const saved = Object.fromEntries(missingPins({}, first.settled.positions, first.settled.anchors, new Set()));
     const { frames, settled } = settle(emptyProjects(), saved, { lead: [webview] }, { [webview]: 900 });
     expect(projectRectOf(frames, "webview")).toMatchObject({ ...first.settled.anchors.get(webview), w: 900 });
-    expect(settled.anchors.get(canceler)).toEqual(first.settled.anchors.get(canceler));
-    expect(settled.changed.size).toBe(0);
+    const others = frames.projects.filter((project) => project.repo !== "webview");
+    for (const other of others) expect([other.repo, overlap(projectRectOf(frames, "webview"), other.rect)]).toEqual([other.repo, false]);
+    const covered = others.filter((other) => overlap({ ...first.settled.anchors.get(webview)!, w: 900, h: 84 }, { ...first.settled.anchors.get(projectKey(other.repo))!, w: other.rect.w, h: other.rect.h }));
+    expect([...settled.changed.keys()].filter((id) => id.startsWith("project:")).sort()).toEqual(covered.map((other) => projectKey(other.repo)).sort());
   });
 
   it("moves a frame whose header was just measured for the first time, not its placed neighbour", () => {
@@ -260,12 +261,11 @@ describe("missingPins", () => {
     expect(closed.positions.get("b1")).toEqual(first.positions.get("b1"));
   });
 
-  it("leaves the placed neighbour where it is when sessions joining a pinned worktree grow it over that neighbour", () => {
+  it("keeps a pinned worktree where it is when sessions join it, and moves the placed neighbour only if it grew over it", () => {
     const first = settle(projectCanvas(), {}).settled;
     const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
     const grown = settle(projectCanvas(["a2", "a3"]), saved);
     expect(grown.settled.positions.get("a1")).toEqual(first.positions.get("a1"));
-    expect(grown.settled.positions.get("b1")).toEqual(first.positions.get("b1"));
-    expect(grown.settled.anchors.get(clusterId("/p/shop-b"))).toEqual(first.anchors.get(clusterId("/p/shop-b")));
+    expect(overlap(grown.frames.clusters.get(clusterId("/p/shop-a")), grown.frames.clusters.get(clusterId("/p/shop-b")))).toBe(false);
   });
 });

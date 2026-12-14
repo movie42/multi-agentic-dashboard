@@ -29,6 +29,12 @@ import { bunPtySpawner } from "./session/bunPty.ts";
 import { readShellEnv } from "./session/shellEnv.ts";
 import { claudeConfigFile, trustFolder } from "./session/workspaceTrust.ts";
 import { appEnv } from "../src/common/app/env.ts";
+import { Keychain } from "../src/server/secrets/Keychain.ts";
+import { SKETCH_FILE } from "../src/server/sketches/paths.ts";
+import { SketchStore } from "../src/server/sketches/SketchStore.ts";
+import { canvasText, writeAnswer } from "./canvas/canvasBoard.ts";
+import { CanvasFlow } from "./canvas/canvasFlow.ts";
+import { RoleStore, ROLES_FILE } from "../src/server/roles/RoleStore.ts";
 
 const port = Number(process.env.RUNNER_PORT ?? RUNNER_PORT);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -141,7 +147,11 @@ async function trustForSessions(folder: string): Promise<void> {
   if (result !== "already") console.log("[runner] workspace trust", folder, result);
 }
 
+const keychain = new Keychain();
+const roles = new RoleStore(ROLES_FILE, (scope, error) => console.warn(`[${scope}]`, error));
+const sketches = new SketchStore(SKETCH_FILE, (scope, error) => console.warn(`[${scope}]`, error));
 const registry = new SessionRegistry({
+  secretOf: (ref) => keychain.get(ref),
   spawn: spawnPty,
   commandFor: (request) => commandFor(request, { claude: command, shell, baseUrl, statusLine, attachmentDirs, zshIntegration }),
   env: sessionEnv(),
@@ -174,6 +184,23 @@ function runCheck(cwd: string, command: string): Promise<boolean> {
     });
   });
 }
+
+const canvasFlow = new CanvasFlow({
+  boards: () => sketches.all(),
+  update: (edit) => sketches.update(edit),
+  roles: () => roles.read(),
+  launch: async (request) => {
+    const session = registry.launch(request);
+    if (request.conductor) orchestration.addConductor(session.id, request.conductor);
+    return session;
+  },
+  alive: (id) => {
+    const session = registry.get(id);
+    return session !== null && session.status !== "exited";
+  },
+  deliver: (id, text) => orchestration.deliver(id, text, null),
+  trust: trustForSessions,
+});
 
 const runs = new TemplateRuns({
   get: (id) => registry.get(id),
@@ -230,6 +257,15 @@ const runner = createRunnerServer({
   trustFolder: trustForSessions,
   todos: new TodoClient({ origins: appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
+  canvas: {
+    afterTurn: async (id, answer, picked) => {
+      await sketches.update((boards) => writeAnswer(boards, id, answer, Date.now()));
+      await canvasFlow.afterTurn(id, answer, picked);
+    },
+    read: async (id) => canvasText(await sketches.all(), id),
+    branchesOf: (id) => canvasFlow.branchesOf(id),
+    personPrompted: (id) => canvasFlow.personPrompted(id),
+  },
 });
 const scheduler = new BotScheduler({ list: () => bots.list(), run: async (bot) => void (await runner.checkNow(bot)) });
 const lifecycle = { restored: false };
