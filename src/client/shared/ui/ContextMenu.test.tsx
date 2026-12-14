@@ -24,9 +24,18 @@ describe("ContextMenu", () => {
 
   it("closes when the person scrolls the wheel outside the menu, not inside it", () => {
     const { onClose, chat, menu } = renderMenu();
-    fireEvent.wheel(menu);
+    fireEvent.wheel(menu, { deltaY: 40 });
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.wheel(chat);
+    fireEvent.wheel(chat, { deltaY: 40 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open through the 1px wheel jitter a mouse press can send, and closes once the wheel really moves", () => {
+    const { onClose, chat } = renderMenu();
+    fireEvent.wheel(chat, { deltaY: -1 });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.wheel(chat, { deltaY: -5 });
+    fireEvent.wheel(chat, { deltaY: -5 });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

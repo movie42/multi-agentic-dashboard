@@ -14,6 +14,17 @@ export const CONTEXT_LIMIT_PERCENT = 60;
 /** The fence language that marks a Slack draft in an answer: the chat draws it as a box with its own copy button. */
 export const SLACK_DRAFT_FENCE = "slack";
 
+/**
+ * How a Claude session writes something the person pastes into Slack, so the chat can draw it with a copy
+ * button. Every session gets it — sessions, canvas agents, conductors, judges and sias — because the chat
+ * only knows a draft by this fence.
+ */
+export const SLACK_DRAFT_RULE = [
+  `Whenever the person asks for something to post or send in Slack, put only that message inside a \`\`\`${SLACK_DRAFT_FENCE} fence, even a one-line one, and keep your own lines (what it is for, which channel, checks you ran) outside it.`,
+  `The chat draws that fence as a box with a "Slack용 복사" button that copies just the inside; any other fence is shown as code and cannot be pasted well.`,
+  "Never put the draft itself in a plain code block (```text, ``` or ~~~); inside the slack fence write plain markdown, paragraphs and tables. A diagram inside the draft may still be a code block.",
+].join(" ");
+
 export const SEGMENT_CAUSES = ["person", "check", "report", "card", "context", "bot", "other"] as const;
 
 /** What started one conversation of the bot's chat. */

@@ -14,19 +14,21 @@ const HIDDEN_KEY = "agent-control:hidden-dev-ports";
 
 interface DevPortBadgesProps {
   worktreePath: string;
+  /** Shown in place of the pills while nothing listens, so a header keeps the slot. */
+  fallback?: React.ReactNode;
 }
 
 const keyOf = (port: DevPort) => `${port.pid}:${port.port}`;
 
 /** One pill per port a process started in this worktree listens on; clicking opens it, right-click hides it or ends the process. */
-export function DevPortBadges({ worktreePath }: DevPortBadgesProps) {
+export function DevPortBadges({ worktreePath, fallback = null }: DevPortBadgesProps) {
   const queryClient = useQueryClient();
   const ports = useDevPorts(worktreePath);
   // Keyed by pid as well, so the same port started again by a new process shows up again.
   const [hidden, writeHidden] = useStoredList(HIDDEN_KEY);
   const [menu, setMenu] = useState<{ port: DevPort; at: MenuPoint; confirming: boolean } | null>(null);
   const shown = ports.filter((port) => !hidden.includes(keyOf(port)));
-  if (shown.length === 0) return null;
+  if (shown.length === 0) return fallback;
 
   const close = () => setMenu(null);
   const hide = (port: DevPort) => {

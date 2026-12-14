@@ -17,6 +17,8 @@ interface ContextMenuProps {
 }
 
 const EDGE_GAP = 8;
+/** How far the wheel must move outside the menu before it closes; a mouse or trackpad press can send a 1px wheel with it. */
+const WHEEL_CLOSE_PX = 8;
 
 /** A menu pinned at the pointer, nudged back inside the viewport, closed by an outside click, Esc, wheel or resize. */
 export function ContextMenu({ at, label, onClose, widthClass = "w-56", children }: ContextMenuProps) {
@@ -42,9 +44,11 @@ export function ContextMenu({ at, label, onClose, widthClass = "w-56", children 
       if (event.key === "Escape") closeRef.current();
     };
     // A wheel, not a scroll event: chat lists scroll themselves on every new message, which would close the menu.
+    const wheel = { moved: 0 };
     const onWheel = (event: WheelEvent) => {
       if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
-      closeRef.current();
+      wheel.moved += Math.abs(event.deltaX) + Math.abs(event.deltaY);
+      if (wheel.moved >= WHEEL_CLOSE_PX) closeRef.current();
     };
     const onResize = () => closeRef.current();
     window.addEventListener("keydown", onKey);

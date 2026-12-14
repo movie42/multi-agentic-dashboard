@@ -116,7 +116,21 @@ export function CanvasMenu({ at, title, heading, groups, rename, colors, onClose
             rename && <MenuRow onSelect={() => setRenaming(true)}>{rename.label}</MenuRow>
           )}
           {rename && groups.length > 0 && <MenuSeparator />}
-          <MenuGroups at={at} groups={groups.map((group) => ({ label: group.label, items: group.items.map(row) }))} />
+          <MenuGroups
+            at={at}
+            groups={groups.map((group) => ({
+              label: group.label,
+              // A group with nothing for this target stays in its place, greyed out, so every menu has the same shape.
+              items:
+                group.items.length > 0
+                  ? group.items.map(row)
+                  : [
+                      <MenuRow key={group.label} disabled onSelect={() => {}}>
+                        {group.label}
+                      </MenuRow>,
+                    ],
+            }))}
+          />
         </>
       )}
     </ContextMenu>,

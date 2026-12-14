@@ -11,6 +11,7 @@ import { filesHref } from "@/client/entities/files";
 import { useUncommittedCount } from "@/client/entities/git-graph";
 import { colorKey } from "@/client/features/customize-canvas-color";
 import { WorktreeCommandButtons } from "@/client/features/run-project-command";
+import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { ContextMenu, MenuItem, type MenuPoint } from "@/client/shared/ui/ContextMenu";
 import type { SessionArea } from "@/client/entities/session-area";
 import { AREA_HEAD, CLUSTER_HEAD, PROJECT_HEAD, type Rect } from "../model/layout";
@@ -66,6 +67,11 @@ function useHeadWidth(spare: number, onMeasure: ((width: number) => void) | unde
   return { leftRef, rightRef };
 }
 
+/** The one wording every empty header slot uses, so a quiet worktree reads the same everywhere. */
+const emptySlot = (label: string) => `${label} 없음`;
+const EMPTY_SLOT = "shrink-0 text-canvas-worktree-soft opacity-70";
+const HEAD_ICON = "flex size-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-tint-2 disabled:hover:bg-transparent [&>svg]:size-3.5";
+
 const JIRA_CHIP = "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-bg px-1.5 py-0.5 font-semibold shadow-[inset_0_0_0_1px_var(--hair)]";
 
 /** A worktree as a dashed frame; dragging its header moves every session in it. */
@@ -112,78 +118,103 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
     </>
   );
   return (
-    <g data-color-key={colorKey({ scope: "worktree", id: worktree.worktreeId })}>
-      <rect data-cluster={id} x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={14} strokeDasharray="6 5" strokeWidth={1.3} className="fill-canvas-worktree-fill stroke-canvas-worktree-line" />
+    // The whole frame is the worktree, so a press on its header text or its empty notice lands on the worktree too.
+    <g data-cluster={id} data-color-key={colorKey({ scope: "worktree", id: worktree.worktreeId })}>
+      <rect x={rect.x} y={rect.y} width={rect.w} height={rect.h} rx={14} strokeDasharray="6 5" strokeWidth={1.3} className="fill-canvas-worktree-fill stroke-canvas-worktree-line" />
       <foreignObject x={rect.x} y={rect.y} width={rect.w} height={CLUSTER_HEAD}>
-        <div data-drag="cluster" data-id={id} className="flex h-full cursor-grab items-center gap-2 px-4 text-[12px] leading-none text-canvas-worktree-ink select-none active:cursor-grabbing">
-          <div ref={leftRef} className="flex shrink-0 items-center gap-2">
-            <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-canvas-worktree-soft">{worktree.isMain ? "MAIN" : "WORKTREE"}</span>
-            <span className="font-bold whitespace-nowrap">{worktree.name}</span>
-            {jiraChip &&
-              (jiraUrl ? (
+        <div data-drag="cluster" data-id={id} className="flex h-full cursor-grab flex-col justify-center gap-2 px-4 text-[12px] leading-none text-canvas-worktree-ink select-none active:cursor-grabbing">
+          {/* Who it is, with counts and buttons that never leave their place. */}
+          <div data-testid="frame-title" className="flex items-center gap-2">
+            <div ref={leftRef} className="flex shrink-0 items-center gap-2">
+              <span className="shrink-0 text-[10px] font-semibold tracking-[0.08em] text-canvas-worktree-soft">{worktree.isMain ? "MAIN" : "WORKTREE"}</span>
+              <span className="font-bold whitespace-nowrap">{worktree.name}</span>
+            </div>
+            <div ref={rightRef} className="ml-auto flex shrink-0 items-center gap-2">
+              <span className="shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
+              <span className={`shrink-0 tabular-nums ${changeCount > 0 ? "font-semibold text-ask" : "text-canvas-worktree-soft"}`}>변경 {changeCount}</span>
+              <span className="flex shrink-0 items-center">
                 <button
                   type="button"
-                  data-testid="frame-jira"
-                  onClick={() => window.open(jiraUrl, "_blank", "noopener")}
-                  title="Jira 이슈를 브라우저로 열기"
-                  className={`${JIRA_CHIP} hover:bg-fg hover:text-bg`}
+                  aria-label="문서 열기"
+                  disabled={!roundDoc}
+                  onClick={() => roundDoc && onOpenDoc(roundDoc)}
+                  title={roundDoc ? "답을 기다리는 질문 라운드의 문서를 열어요" : "답을 기다리는 질문이 없어요"}
+                  className={`${HEAD_ICON} text-ask disabled:text-canvas-worktree-soft disabled:opacity-50`}
                 >
-                  {jiraChip}
+                  {ACTION_ICONS.doc}
                 </button>
-              ) : (
-                <span data-testid="frame-jira" className={JIRA_CHIP}>
-                  {jiraChip}
-                </span>
-              ))}
-            {flowDocs.length > 0 ? (
+                <button
+                  type="button"
+                  aria-label="파일 · 깃"
+                  onClick={() => window.open(filesHref(worktree.path), "_blank", "noopener")}
+                  title={`파일 탐색기와 깃 그래프를 새 창으로 열기${changeCount > 0 ? ` · 커밋 안 한 변경 ${changeCount}개` : ""}`}
+                  className={HEAD_ICON}
+                >
+                  {ACTION_ICONS.files}
+                </button>
+                <button type="button" aria-label="워크트리 열기" onClick={onOpen} title="워크트리 열기" className={HEAD_ICON}>
+                  {ACTION_ICONS.worktree}
+                </button>
+              </span>
+            </div>
+          </div>
+          {/* Where its work stands: every slot stays, an empty one says so. */}
+          <div data-testid="frame-info" className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] whitespace-nowrap">
+            {!jiraChip ? (
+              <span data-testid="frame-jira" className={EMPTY_SLOT}>
+                {emptySlot("Jira")}
+              </span>
+            ) : jiraUrl ? (
               <button
                 type="button"
-                onClick={openFlow}
-                title={flowDocs.length === 1 ? "연결된 flow 문서 열기" : "연결된 flow 문서 고르기"}
-                className="flex shrink-0 items-center gap-2 underline decoration-faint underline-offset-[3px] hover:decoration-current"
+                data-testid="frame-jira"
+                onClick={() => window.open(jiraUrl, "_blank", "noopener")}
+                title="Jira 이슈를 브라우저로 열기"
+                className={`${JIRA_CHIP} hover:bg-fg hover:text-bg`}
               >
-                {flowStatus}
+                {jiraChip}
               </button>
             ) : (
-              flowStatus
+              <span data-testid="frame-jira" className={JIRA_CHIP}>
+                {jiraChip}
+              </span>
             )}
-            {pr && (
-              <button
-                type="button"
-                onClick={() => onOpenDoc(pr.url)}
-                title="PR 열기"
-                className="shrink-0 font-semibold text-pr underline decoration-faint underline-offset-[3px] hover:decoration-current"
-              >
-                PR #{pr.number}
-              </button>
-            )}
-          </div>
-          <div ref={rightRef} className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="shrink-0 text-canvas-worktree-soft">세션 {sessions}</span>
-            <DevPortBadges worktreePath={worktree.path} />
-            <WorktreeCommandButtons worktree={worktree} />
-            {roundDoc && (
-              <button
-                type="button"
-                onClick={() => onOpenDoc(roundDoc)}
-                title="답을 기다리는 질문 라운드의 문서를 열어요"
-                className="shrink-0 font-semibold text-ask underline decoration-faint underline-offset-[3px] hover:decoration-current"
-              >
-                문서 열기
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => window.open(filesHref(worktree.path), "_blank", "noopener")}
-              title={`파일 탐색기와 깃 그래프를 새 창으로 열기${changeCount > 0 ? ` · 커밋 안 한 변경 ${changeCount}개` : ""}`}
-              className="flex shrink-0 items-center gap-1.5 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
-            >
-              파일 · 깃
-              {changeCount > 0 && <span className="text-ask tabular-nums">{changeCount}</span>}
-            </button>
-            <button type="button" onClick={onOpen} className="shrink-0 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current">
-              워크트리 열기
-            </button>
+            <span data-testid="frame-flow" className="flex shrink-0 items-center">
+              {!steps || steps.length === 0 ? (
+                <span className={EMPTY_SLOT}>{emptySlot("진행")}</span>
+              ) : flowDocs.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={openFlow}
+                  title={flowDocs.length === 1 ? "연결된 flow 문서 열기" : "연결된 flow 문서 고르기"}
+                  className="flex shrink-0 items-center gap-2 underline decoration-faint underline-offset-[3px] hover:decoration-current"
+                >
+                  {flowStatus}
+                </button>
+              ) : (
+                <span className="flex shrink-0 items-center gap-2">{flowStatus}</span>
+              )}
+            </span>
+            <span data-testid="frame-pr" className="flex shrink-0 items-center">
+              {pr ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDoc(pr.url)}
+                  title="PR 열기"
+                  className="shrink-0 font-semibold text-pr underline decoration-faint underline-offset-[3px] hover:decoration-current"
+                >
+                  PR #{pr.number}
+                </button>
+              ) : (
+                <span className={EMPTY_SLOT}>{emptySlot("PR")}</span>
+              )}
+            </span>
+            <span data-testid="frame-ports" className="flex shrink-0 items-center">
+              <DevPortBadges worktreePath={worktree.path} fallback={<span className={EMPTY_SLOT}>{emptySlot("포트")}</span>} />
+            </span>
+            <span className="ml-auto flex min-w-0 items-center">
+              <WorktreeCommandButtons worktree={worktree} />
+            </span>
           </div>
         </div>
       </foreignObject>

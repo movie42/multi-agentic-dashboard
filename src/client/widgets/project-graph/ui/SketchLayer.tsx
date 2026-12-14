@@ -22,7 +22,7 @@ export const SKETCH_TOOLS: ReadonlyArray<{ tool: SketchTool; label: string; key:
     label: "에이전트",
     key: "E",
     code: "KeyE",
-    hint: "누른 자리에 빈 에이전트를 놓아요. 맡길 일을 쓰고 Enter로 시작해요",
+    hint: "누른 자리에서 모양 · 역할 · 모델을 차례로 정하면 에이전트가 생겨요. 맡길 일을 쓰고 Enter로 시작해요",
     icon: <path d="M8 2.5l1.4 3.1 3.1 1.4-3.1 1.4L8 11.5 6.6 8.4 3.5 7l3.1-1.4z M12 11l.6 1.4 1.4.6-1.4.6L12 15l-.6-1.4L10 13l1.4-.6z" />,
   },
   {
@@ -125,8 +125,11 @@ const SWATCH: Record<SketchColor, string> = {
   gray: "bg-swatch-gray",
 };
 
+/** A new agent's box when it is placed with a click rather than dragged. */
+export const AGENT_SIZE = { w: 220, h: 140 };
+
 const DEFAULT_SIZE: Record<Exclude<SketchTool, "arrow" | "pen">, { w: number; h: number }> = {
-  agent: { w: 220, h: 140 },
+  agent: AGENT_SIZE,
   secret: { w: 220, h: 130 },
   section: { w: 520, h: 360 },
   note: { w: 200, h: 160 },
@@ -203,6 +206,8 @@ interface SketchToolsOptions {
   /** The session box under a point: an arrow end attaches to it, and an arrow between two of them joins them, as 잇기 did. */
   nodeAt?: (point: SketchPoint) => string | null;
   onConnect?: (from: string, to: string, at: SketchPoint) => void;
+  /** The agent tool's press: the box a new agent would take, before its setup places it. */
+  onPlaceAgent?: (box: SketchRect) => void;
 }
 
 /** The words a memo gives an agent it points at. */
@@ -233,7 +238,7 @@ export type SketchUi = ReturnType<typeof useSketchTools>;
  * (or project) frame belongs to it and moves when the frame moves; dropped outside, it is free.
  * Presses on items are kept from the canvas, so a memo drags without moving the view.
  */
-export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect }: SketchToolsOptions) {
+export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent }: SketchToolsOptions) {
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -409,11 +414,14 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       const from = current.tool === "arrow" ? (fromItem ?? nodeAt?.(current.start) ?? null) : null;
       const to = current.tool === "arrow" ? (toItem ?? (current.moved ? (nodeAt?.(end) ?? null) : null)) : null;
       const shape = drawn({ ...current, end: at, points: capPoints(simplify(points, 1.5 / zoom), SKETCH_POINT_LIMIT) }, newId());
+      if (shape.kind === "agent" && onPlaceAgent) {
+        onPlaceAgent(boundsOf(shape));
+        onDone();
+        return;
+      }
       const item: SketchItem =
         shape.kind === "arrow" ? { ...shape, ...(from ? { from } : {}), ...(to && to !== from ? { to } : {}) } : shape;
-      edit((current) => [...current, item], new Set([item.id]));
-      if (item.kind === "note" || item.kind === "text" || item.kind === "agent" || item.kind === "secret") setEditingId(item.id);
-      else setSelected(new Set([item.id]));
+      place(item);
       if (item.kind === "arrow" && item.from && item.to) {
         const target = items.find((entry) => entry.id === item.to);
         const words = wordsOf(items.find((entry) => entry.id === item.from));
@@ -430,6 +438,13 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       edit((all) => all.map((item) => (item.id === current.id ? resizeItem(item, corner) : item)), new Set([current.id]));
     }
   };
+
+  /** Adds an item where it was drawn; a memo, a text or an unstarted agent opens for typing. */
+  function place(item: SketchItem) {
+    edit((current) => [...current, item], new Set([item.id]));
+    if (item.kind === "note" || item.kind === "text" || item.kind === "secret" || (item.kind === "agent" && item.sessionId === null)) setEditingId(item.id);
+    else setSelected(new Set([item.id]));
+  }
 
   /** Changes one item in place; the change gets the item as shown and returns it changed. */
   const patch = (id: string, change: (item: SketchItem) => SketchItem) => edit((current) => current.map((item) => (item.id === id ? change(item) : item)));
@@ -465,6 +480,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (tool === "select") setEditingId(id);
     },
     stopEditing: () => setEditingId(null),
+    place,
     patch,
     commitText,
     recolor,

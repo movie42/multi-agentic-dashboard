@@ -1,6 +1,6 @@
 import { MAX_CLOSE_TERMINALS, type ActionRequest } from "@/common/actions/schema";
 import { filesHref } from "@/client/entities/files";
-import { openWorkspaceWindow, requestWorktreeAction, type PanelWorktreeAction } from "@/client/entities/workspace";
+import { openWorkspaceWindow, requestWorktreeAction } from "@/client/entities/workspace";
 import { requestRemoveWorktree } from "@/client/features/remove-worktree";
 import { openSessionWindow, restChoices, type RestOverrides } from "@/client/entities/agent";
 import { controlRun, removeRun } from "@/client/entities/runner";
@@ -11,6 +11,7 @@ import { areaOf, type SessionArea } from "@/client/entities/session-area";
 import type { ProjectGraph } from "../model/graph";
 import type { MenuGroup, MenuItem, MenuRename } from "./CanvasMenu";
 import type { MenuTarget } from "./CanvasStage";
+import type { AgentSetupTarget } from "./AgentSetup";
 import { nodeTitle } from "./NodeBox";
 import { openTerminalFrom } from "./terminalAction";
 
@@ -26,9 +27,14 @@ export interface MenuContext {
   /** Open one line in the side panel with its text editor showing. */
   onEditLink: (edgeId: string) => void;
   onTidy: () => void;
-  /** Open the conductor form on the canvas for this worktree. */
-  onLaunchConductor: (worktreeId: string) => void;
-  onExpandTemplate: () => void;
+  /**
+   * Open the new-session setup at the right-clicked spot: for a worktree, a default session, an agent, 시아 or a template;
+   * with no worktree (null), 시아 for every project or an agent.
+   */
+  onNewSession: (worktreeId: string | null) => void;
+  /** Pick a folder and add it as a project. */
+  onImportProject: () => void;
+  onSetupAgent: (target: AgentSetupTarget) => void;
   onSaveAsTemplate: (agents: AgentCard[]) => void;
   /** Open the editor on a template run expanded on this canvas. */
   onEditRun: (run: TemplateRun) => void;
@@ -97,14 +103,12 @@ interface Sections {
   danger?: Entry[];
 }
 
+const GROUP_ORDER = ["열기", "만들기", "상태 바꾸기", "정리", "닫기·지우기"] as const;
+
 function sectioned({ open = [], create = [], state = [], arrange = [], danger = [] }: Sections): MenuGroup[] {
-  return [
-    { label: "열기", items: compact(open) },
-    { label: "만들기", items: compact(create) },
-    { label: "상태 바꾸기", items: compact(state) },
-    { label: "정리", items: compact(arrange) },
-    { label: "닫기·지우기", items: compact(danger) },
-  ].filter((group) => group.items.length > 0);
+  return [open, create, state, arrange, danger]
+    .map((items, index) => ({ label: GROUP_ORDER[index] ?? "", items: compact(items) }))
+    .filter((group) => group.items.length > 0);
 }
 
 function closeSessions(agents: AgentCard[], onAction: MenuContext["onAction"]): void {
@@ -213,7 +217,7 @@ function colorsOf(targets: ItemColorTarget[], title: string, context: MenuContex
 
 const cardTargets = (agents: AgentCard[]): ItemColorTarget[] => agents.map((agent) => ({ scope: "card", id: agent.id }));
 
-function selectionMenu(selection: AgentCard[], context: MenuContext, extra: Sections = {}): MenuContent {
+function selectionMenu(selection: AgentCard[], context: MenuContext): MenuContent {
   const label = `세션 ${selection.length}개`;
   const sessions = sessionsSections(selection, context, label);
   const title = `고른 세션 ${selection.length}개`;
@@ -222,9 +226,9 @@ function selectionMenu(selection: AgentCard[], context: MenuContext, extra: Sect
     heading: title,
     rename: null,
     groups: sectioned({
-      open: [docsItem(selection, worktreesOf(context.graph, selection), context.onOpenDoc), ...(extra.open ?? [])],
+      open: [docsItem(selection, worktreesOf(context.graph, selection), context.onOpenDoc)],
       state: sessions.state,
-      arrange: [...sessions.arrange, ...(extra.arrange ?? [])],
+      arrange: sessions.arrange,
       danger: sessions.danger,
     }),
     colors: colorsOf(cardTargets(selection), title, context),
@@ -260,8 +264,78 @@ function canvasItems(context: MenuContext, selection: AgentCard[]): MenuItem[] {
   ];
 }
 
-/** What a right-click offers. A click on a selected box acts on the whole selection, like Figma. */
+/**
+ * What every menu offers whatever was right-clicked, in one order: making something, starting with a
+ * project. Items that work in a worktree use the right-clicked one; without one, the project's main
+ * worktree, or a list to pick from when the canvas holds several projects.
+ */
+function globalCreate(context: MenuContext, worktree: WorktreeSummary | null, from: AgentCard | null): MenuItem[] {
+  const worktrees = context.graph.clusters.map((cluster) => cluster.worktree);
+  const repos = new Set(worktrees.map((entry) => entry.repo));
+  const home = worktree ?? (repos.size === 1 ? (worktrees.find((entry) => entry.isMain) ?? worktrees[0] ?? null) : null);
+  const inWorktree = (label: string, run: (target: WorktreeSummary) => void): MenuItem =>
+    home
+      ? { label, hint: home.name, run: () => run(home) }
+      : {
+          label,
+          disabled: worktrees.length === 0,
+          run: () => {},
+          children: worktrees.map((entry): MenuItem => ({ key: entry.worktreeId, label: `${entry.repo} · ${entry.name}`, run: () => run(entry) })),
+        };
+  return [
+    { label: "프로젝트 불러오기", hint: "폴더를 골라 프로젝트로 더해요", run: context.onImportProject },
+    // No worktree to pick here: the setup offers what starts without one, 시아 for every project among them.
+    home ? { label: "새 세션", hint: home.name, run: () => context.onNewSession(home.worktreeId) } : { label: "새 세션", run: () => context.onNewSession(null) },
+    inWorktree("터미널", (target) => void context.onAction(from && from.worktreeId === target.worktreeId ? openTerminalFrom(from) : { type: "open-terminal", worktreePath: target.path })),
+    // The worktree form lives in the worktree panel: switch to it and let it open the form.
+    inWorktree("워크트리 만들기", (target) => {
+      context.onOpenWorktree(target.worktreeId);
+      requestWorktreeAction(target.worktreeId, "worktree");
+    }),
+  ];
+}
+
+/** The worktree a right-click lands in, and the session it lands on, for the items every menu offers. */
+function placeOf(target: MenuTarget, context: MenuContext): { worktree: WorktreeSummary | null; from: AgentCard | null } {
+  const { graph } = context;
+  const byWorktreeId = (id: string | undefined) => graph.clusters.find((cluster) => cluster.worktree.worktreeId === id)?.worktree ?? null;
+  if (target.kind === "node") {
+    const agent = graph.nodes.get(target.id)?.agent ?? null;
+    const cwd = graph.reserved.get(target.id)?.run.cwd;
+    return { worktree: agent ? byWorktreeId(agent.worktreeId) : (graph.clusters.find((cluster) => cluster.worktree.path === cwd)?.worktree ?? null), from: agent };
+  }
+  if (target.kind === "cluster") return { worktree: graph.clusters.find((cluster) => cluster.id === target.id)?.worktree ?? null, from: null };
+  if (target.kind === "area") {
+    const cluster = graph.clusters.find((entry) => context.areas.of(entry.worktree.worktreeId).some((area) => area.id === target.id));
+    return { worktree: cluster?.worktree ?? null, from: null };
+  }
+  if (target.kind === "project" && target.id) {
+    const home = graph.clusters.map((cluster) => cluster.worktree).filter((worktree) => worktree.repo === target.id);
+    return { worktree: home.find((worktree) => worktree.isMain) ?? home[0] ?? null, from: null };
+  }
+  return { worktree: null, from: null };
+}
+
+/** What a right-click offers: the same making and tidying items everywhere, around what the target itself offers. */
 export function menuFor(target: MenuTarget, context: MenuContext): MenuContent | null {
+  const menu = targetMenu(target, context);
+  if (!menu) return null;
+  const { worktree, from } = placeOf(target, context);
+  const itemsOf = (label: string) => menu.groups.find((group) => group.label === label)?.items ?? [];
+  const merged = (first: MenuItem[], second: MenuItem[]) => [...first, ...second.filter((item) => !first.some((kept) => kept.label === item.label))];
+  const items: Partial<Record<(typeof GROUP_ORDER)[number], MenuItem[]>> = {
+    만들기: merged(globalCreate(context, worktree, from), itemsOf("만들기")),
+    정리: merged(itemsOf("정리"), canvasItems(context, agentsOf(context.graph, context.selected))),
+  };
+  return {
+    ...menu,
+    // Every menu keeps the same groups in the same places; the canvas menu greys out the ones that are empty.
+    groups: GROUP_ORDER.map((label) => ({ label, items: items[label] ?? itemsOf(label) })),
+  };
+}
+
+/** What the right-clicked thing itself offers. A click on a selected box acts on the whole selection, like Figma. */
+function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | null {
   const { graph, onAction } = context;
 
   if (target.kind === "node") {
@@ -286,9 +360,15 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
           { label: "새 창에서 열기", run: () => openSessionWindow(agent.id) },
           docsItem([agent], worktreesOf(graph, [agent]), context.onOpenDoc),
           { label: "워크트리 열기", run: () => context.onOpenWorktree(agent.worktreeId) },
-          { label: "셸 터미널", run: () => void onAction(openTerminalFrom(agent)) },
         ],
-        create: [{ label: "다른 세션과 잇기", run: () => context.onConnectFrom(agent.id) }],
+        create: [
+          { label: "다른 세션과 잇기", run: () => context.onConnectFrom(agent.id) },
+          agent.agentType !== "shell" && {
+            label: "에이전트로 설정",
+            hint: "모양 · 역할 · 모델을 정하면 이 세션을 그 모양으로 그려요",
+            run: () => context.onSetupAgent({ kind: "session", nodeId: agent.id }),
+          },
+        ],
         ...sessions,
       }),
       colors: colorsOf(cardTargets([agent]), nodeTitle(agent), context),
@@ -300,11 +380,6 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
     if (!cluster) return null;
     const { worktree } = cluster;
     const sessions = agentsOf(graph, cluster.nodeIds);
-    // These forms live in the worktree panel: switch to it and let it open the form.
-    const inPanel = (action: PanelWorktreeAction) => {
-      context.onOpenWorktree(worktree.worktreeId);
-      requestWorktreeAction(worktree.worktreeId, action);
-    };
     const bulk = sessions.length > 0 ? sessionsSections(sessions, context, `세션 ${sessions.length}개`) : null;
     return {
       title: `워크트리 · ${worktree.name}`,
@@ -314,15 +389,8 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
           { label: "워크트리 열기", run: () => context.onOpenWorktree(worktree.worktreeId) },
           { label: "새 창에서 열기", run: () => openWorkspaceWindow(worktree.repo, worktree.worktreeId) },
           docsItem(sessions, [worktree], context.onOpenDoc),
-          { label: "셸 터미널", run: () => void onAction({ type: "open-terminal", worktreePath: worktree.path }) },
           { label: "변경 읽기", run: () => window.open(filesHref(worktree.path, { view: "changes", range: "branch" }), "_blank", "noopener") },
           { label: "파일 · 깃 그래프", run: () => window.open(filesHref(worktree.path), "_blank", "noopener") },
-        ],
-        create: [
-          { label: "새 세션", run: () => void onAction({ type: "launch-agent", worktreePath: worktree.path, prompt: "" }) },
-          { label: "시아", run: () => context.onLaunchConductor(worktree.worktreeId) },
-          { label: "템플릿 펼치기", run: context.onExpandTemplate },
-          { label: "여기서 워크트리 만들기", run: () => inPanel("worktree") },
         ],
         state: bulk?.state,
         arrange: bulk?.arrange,
@@ -386,11 +454,14 @@ export function menuFor(target: MenuTarget, context: MenuContext): MenuContent |
     };
   }
 
-  if (target.kind === "canvas") {
-    const selection = agentsOf(graph, context.selected);
-    const items = canvasItems(context, selection);
-    if (selection.length > 0) return selectionMenu(selection, context, { arrange: items });
-    return { title: "캔버스", rename: null, groups: sectioned({ arrange: items }) };
+  if (target.kind === "canvas") return { title: "캔버스", rename: null, groups: [] };
+
+  if (target.kind === "agent") {
+    return {
+      title: "에이전트",
+      rename: null,
+      groups: sectioned({ arrange: [{ label: "에이전트 설정", hint: "모양 · 역할 · 페르소나 · 모델", run: () => context.onSetupAgent({ kind: "edit", itemId: target.id }) }] }),
+    };
   }
 
   const edge = graph.edges.find((entry) => entry.id === target.id);

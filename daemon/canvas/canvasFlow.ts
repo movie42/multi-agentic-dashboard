@@ -13,6 +13,8 @@ export interface CanvasFlowDeps {
   launch: (request: RunnerLaunchRequest) => Promise<RunnerSession>;
   /** The session is open and can take a message. */
   alive: (sessionId: string) => boolean;
+  /** The session is in the middle of a turn or waits for a person, so it is doing other work. */
+  busy: (sessionId: string) => boolean;
   /** Queues the text for the session and puts it in once the session is free. */
   deliver: (to: string, text: string) => boolean;
   /** Records the folder as trusted, so an agent started with nobody watching is not held at Claude's question. */
@@ -87,7 +89,8 @@ export class CanvasFlow {
     const followers = followersOf(items, found.agent.id, { judge, picked: chosen });
     await Promise.all(
       followers.map(async (follower) => {
-        if (follower.sessionId !== null && this.deps.alive(follower.sessionId)) {
+        // A free session takes the answer; one busy with other work is left to it and a new one starts.
+        if (follower.sessionId !== null && this.deps.alive(follower.sessionId) && !this.deps.busy(follower.sessionId)) {
           this.deps.deliver(follower.sessionId, handoffText(answer));
           return;
         }

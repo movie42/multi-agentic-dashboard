@@ -1,6 +1,7 @@
 import { ACTION_PREFIX } from "../../src/common/a2ui/actionText.ts";
 import { A2UI_VERSION, CATALOG_ID, COMPONENT_NAMES } from "../../src/common/a2ui/catalog.ts";
 import { surfaceIdOf, validateUiMessages } from "../../src/common/a2ui/messages.ts";
+import { SLACK_DRAFT_RULE } from "../../src/common/bots/thread.ts";
 import { MCP_SERVER_NAME } from "../orchestration/conductorMcp.ts";
 
 export const RENDER_UI_TOOL = "render_ui";
@@ -47,6 +48,7 @@ export function uiInstructions(): string {
   return [
     `This session runs inside the sia dashboard. When a choice, a short form or a comparison table would be clearer than prose, show it with the ${MCP_SERVER_NAME} render_ui tool instead of asking in text.`,
     `A reply that starts with "${ACTION_PREFIX}" is the person's answer from such a card.`,
+    SLACK_DRAFT_RULE,
   ].join("\n");
 }
 

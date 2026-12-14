@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { LinkKind } from "@/common/orchestration/types";
@@ -34,9 +34,13 @@ import type { TemplateRun, WorkflowTemplate } from "@/common/templates/types";
 import { draftFromSelection } from "../model/templateDraft";
 import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverlays";
 import { SiaButton, ViewMenu } from "./GraphToolbar";
+import type { AgentSetupTarget } from "./AgentSetup";
+import { AGENT_SIZE } from "./SketchLayer";
 import { withoutCanvasAgents } from "../model/canvasGraph";
 import { handoffCanvasAgent, startCanvasAgent } from "../model/canvasAgents";
 import { useRoles } from "@/client/entities/role";
+import { boardKeys } from "@/client/entities/board";
+import { importPickedProject } from "@/client/features/import-project";
 import { Legend } from "./Legend";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
@@ -210,8 +214,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const [stageKey, setStageKey] = useState(0);
   const [menu, setMenu] = useState<{ target: MenuTarget; at: Point; screen: Point } | null>(null);
+  const [agentSetup, setAgentSetup] = useState<AgentSetupTarget | null>(null);
+  const queryClient = useQueryClient();
   const [recoloring, setRecoloring] = useState<{ targets: ItemColorTarget[]; title: string; at: Point } | null>(null);
-  const [conductorFor, setConductorFor] = useState<{ clusterId: string; at: Point } | null>(null);
+  /** Where the sia form is open, and for which worktree frame; a null cluster is a sia over every project. */
+  const [conductorFor, setConductorFor] = useState<{ clusterId: string | null; at: Point } | null>(null);
   const [templateFor, setTemplateFor] = useState<{ clusterId: string; at: Point } | null>(null);
   const [editing, setEditing] = useState<{ template: WorkflowTemplate; isNew: boolean; run?: TemplateRun } | null>(null);
   const [panelPref, writePanelPref] = useStoredList(PANEL_PREF);
@@ -466,11 +473,16 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           setEdgeId(edgeId);
         },
         onTidy: tidy,
-        onLaunchConductor: () => {
-          if (menu.target.kind === "cluster") setConductorFor({ clusterId: menu.target.id, at: menu.at });
-        },
-        onExpandTemplate: () => {
-          if (menu.target.kind === "cluster") setTemplateFor({ clusterId: menu.target.id, at: menu.at });
+        onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
+        onSetupAgent: setAgentSetup,
+        onImportProject: () => {
+          setAgentError(null);
+          importPickedProject()
+            .then((path) => path && void queryClient.invalidateQueries({ queryKey: boardKeys.all }))
+            .catch((error: unknown) => {
+              console.error("[canvas] import project failed", error);
+              setAgentError(`프로젝트를 불러오지 못했어요: ${error instanceof Error ? error.message : String(error)}`);
+            });
         },
         rest,
         onEditRun: editRun,
@@ -616,6 +628,29 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             },
             onResend: (sessionId, text) => void onAction({ type: "send-prompt", terminalHandle: sessionId, text }),
           }}
+          agentSetup={agentSetup}
+          onAgentSetup={setAgentSetup}
+          sessionStarts={(worktreeId) => {
+            const cluster = graph.clusters.find((entry) => entry.worktree.worktreeId === worktreeId);
+            // 시아 and the template open their own forms where the session setup was.
+            const at = agentSetup?.kind === "new" ? { x: agentSetup.box.x, y: agentSetup.box.y } : { x: 0, y: 0 };
+            const onSia = () => {
+              setAgentSetup(null);
+              setConductorFor({ clusterId: cluster?.id ?? null, at });
+            };
+            if (!cluster) return { onSia };
+            return {
+              onDefault: () => {
+                setAgentSetup(null);
+                void onAction({ type: "launch-agent", worktreePath: cluster.worktree.path, prompt: "" });
+              },
+              onSia,
+              onTemplate: () => {
+                setAgentSetup(null);
+                setTemplateFor({ clusterId: cluster.id, at });
+              },
+            };
+          }}
           sia={<SiaButton scope={scope} worktrees={worktrees} />}
           viewMenu={
             <ViewMenu
@@ -663,13 +698,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           roundDocOf={(worktree) => roundDocOf(worktree.flowTasks[0])}
           overlay={(zoom) => (
             <>
-              {conductorFor && conductorCluster && (
+              {conductorFor && (conductorFor.clusterId === null || conductorCluster) && (
                 <ConductorPopover
-                  key={conductorFor.clusterId}
+                  key={conductorFor.clusterId ?? "every-project"}
                   at={conductorFor.at}
                   zoom={zoom}
-                  worktreePath={conductorCluster.worktree.path}
-                  worktreeName={conductorCluster.worktree.name}
+                  worktree={conductorCluster && { path: conductorCluster.worktree.path, name: conductorCluster.worktree.name }}
                   onClose={() => setConductorFor(null)}
                 />
               )}
@@ -715,9 +749,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           onMoveEnd={(edge, end, nodeId, side) => void moveEnd(edge, end, nodeId, side)}
           onContextMenu={(target, at, screen) => {
             setPending(null);
-            // Right-clicking a box outside the selection makes it the selection, like Figma.
-            if (target.kind === "node" && !liveSelected.includes(target.id)) {
-              setSelected([target.id]);
+            // Right-clicking a box outside the selection makes it the selection, like Figma; anything else lets the selection go.
+            if (!(target.kind === "node" && liveSelected.includes(target.id))) {
+              setSelected(target.kind === "node" ? [target.id] : []);
               setEdgeId(null);
               setShowAllLinks(false);
             }

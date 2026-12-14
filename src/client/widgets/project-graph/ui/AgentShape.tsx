@@ -52,7 +52,7 @@ function starPoints({ x, y, w, h }: SketchRect): string {
 }
 
 /** The outline for each shape inside the item's box. */
-function Outline({ shape, box, className }: { shape: Shape; box: SketchRect; className: string }) {
+export function Outline({ shape, box, className }: { shape: Shape; box: SketchRect; className: string }) {
   const { x, y, w, h } = box;
   switch (shape) {
     case "rect":

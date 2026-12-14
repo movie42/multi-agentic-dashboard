@@ -24,8 +24,10 @@ export interface Spaced {
   rect: Rect;
   /** A frame keeps the gap from every sibling; two boxes only must not overlap. */
   frame?: boolean;
-  /** Already placed: stays where it is even when it overlaps another; only loose items make room. */
+  /** Holds its spot even when it overlaps another; only the others make room. */
   fixed?: boolean;
+  /** Placed by a person or an earlier draw: makes room only when it really overlaps, however close it sits. */
+  placed?: boolean;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface Spaced {
 export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string, Point> {
   const settled: Spaced[] = [];
   const moved = new Map<string, Point>();
-  const crowds = (a: Spaced, b: Spaced) => intersects(a.frame || b.frame ? grow(a.rect, gap) : a.rect, b.rect);
+  const crowds = (a: Spaced, b: Spaced) => intersects(!b.placed && (a.frame || b.frame) ? grow(a.rect, gap) : a.rect, b.rect);
   items.forEach((item, index) => {
     if (item.fixed || !settled.some((other) => crowds(other, item))) {
       settled.push(item);

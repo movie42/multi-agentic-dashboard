@@ -1,7 +1,7 @@
 import { resolveLayout } from "./canvasState";
 import { boxSizeOf, frameRects, type AreaMembers, type ProjectFrameRect } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
-import { areaKey, CLUSTER_GAP, NODE_GAP, nodeRect, PROJECT_GAP, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
+import { areaKey, CLUSTER_GAP, NODE_GAP, nodeRect, PROJECT_GAP, unionRect, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
 import { freeSpot, separate } from "./placement";
 
 /** What just changed: `lead` keeps its frame where it is, `yielding` is the frame that makes room. */
@@ -47,11 +47,12 @@ const MAKES_ROOM = 3;
 
 /**
  * The saved-or-auto layout, where only what is being placed finds room. A new session goes to the
- * nearest clear spot beside its worktree's placed sessions; then at each level — worktrees and
- * conductors inside a project frame, then the frames themselves and 시아 — a new frame, or the one a
- * person just dropped, that overlaps another or sits closer to it than the level's gap moves to the
- * nearest clear spot, carrying everything in it. A frame a person or an earlier draw placed never
- * moves, even when something grows over it.
+ * nearest clear spot beside its worktree's placed sessions, and a new worktree goes under its
+ * project's placed worktrees, lined up with their left edge, so a project only grows down. Then at
+ * each level — worktrees and conductors inside a project frame, then the frames themselves and 시아 —
+ * the frame that grew or was just dropped keeps its spot, and only a frame that now overlaps it or
+ * sits closer than the level's gap moves to the nearest clear spot, carrying everything in it. A
+ * frame nothing crowds never moves.
  */
 export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
   const resolved = resolveLayout(auto, saved, inArea);
@@ -87,6 +88,25 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       });
   });
 
+  const clusterPlaced = (cluster: GraphCluster) => placed(cluster.id) || loose(cluster).some(placed);
+  /** New worktrees stack under the placed ones of their project (or of the canvas), left edges lined up. */
+  const stackNew = (clusters: GraphCluster[]) => {
+    const rects = geometry().clusters;
+    const content = unionRect(clusters.filter(clusterPlaced).flatMap((cluster) => rects.get(cluster.id) ?? []));
+    if (!content) return;
+    clusters
+      .filter((cluster) => !clusterPlaced(cluster))
+      .reduce((bottom, cluster) => {
+        const rect = rects.get(cluster.id);
+        if (!rect) return bottom;
+        const y = bottom + CLUSTER_GAP;
+        moveBy([cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds], content.x - rect.x, y - rect.y);
+        return y + rect.h;
+      }, content.y + content.h);
+  };
+  if (projectFrames) [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].forEach((repo) => stackNew(graph.clusters.filter((cluster) => cluster.worktree.repo === repo)));
+  else stackNew(graph.clusters);
+
   const boxItem = (id: string): Item => ({ id, rect: boxRect(id), members: [id], inside: [], frame: false });
   const clusterItem = (cluster: GraphCluster, rect: Rect): Item => ({
     id: cluster.id,
@@ -114,7 +134,8 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, inArea
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map((entry) => entry.item);
     const moved = separate(
-      ordered.map((item) => ({ ...item, fixed: rank(item) < NEW })),
+      // Only what grew or was just dropped holds its spot; anything placed makes room once crowded.
+      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS, placed: rank(item) === PLACED })),
       gap,
     );
     ordered.forEach((item) => {

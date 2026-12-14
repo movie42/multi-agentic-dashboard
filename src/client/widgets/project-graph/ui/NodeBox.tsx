@@ -99,7 +99,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         conductor ? "bg-linear-to-b from-now/5 to-now/5" : ""
       } ${outside ? "border-dashed" : ""} ${selected ? "ring-2 ring-fg ring-offset-2 ring-offset-canvas" : ""}`}
     >
-      <p className="flex items-center gap-1.5 text-[11px] leading-none font-semibold tracking-[0.02em]">
+      <p className="flex shrink-0 items-center gap-1.5 text-[11px] leading-none font-semibold tracking-[0.02em]">
         <span
           className={`size-1.5 shrink-0 rounded-full ${unseen ? UNSEEN_TURN_DOT : state.dot}`}
           title={unseen ? "아직 확인하지 않은 내 차례" : undefined}
@@ -113,10 +113,10 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         <span>{state.label}</span>
         <span className="ml-auto font-normal text-canvas-card-soft">{formatElapsed(agent.stateSince, now)}</span>
       </p>
-      <p className="truncate text-[14px] leading-snug font-bold text-canvas-card-ink">{nodeTitle(agent)}</p>
+      <p className="shrink-0 truncate text-[14px] leading-snug font-bold text-canvas-card-ink">{nodeTitle(agent)}</p>
       {conductor ? (
         workers.length > 0 && (
-          <p className="flex min-w-0 flex-wrap gap-1 text-[11px] leading-none" title={workers.map(nodeTitle).join("\n")}>
+          <p className="flex min-w-0 shrink-0 gap-1 overflow-hidden text-[11px] leading-none" title={workers.map(nodeTitle).join("\n")}>
             {workers.slice(0, MAX_WORKER_CHIPS).map((worker) => (
               <span key={worker.id} className="flex max-w-40 min-w-0 items-center gap-1 rounded-[5px] bg-now/10 px-1.5 py-1 text-canvas-card-ink">
                 <span className={`size-1.5 shrink-0 rounded-full ${stateOf(worker, restOf).dot}`} />
@@ -127,14 +127,15 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
           </p>
         )
       ) : (
-        <p className={`text-[12px] text-canvas-card-soft ${roomy ? "min-h-0 flex-1 overflow-hidden leading-relaxed break-words whitespace-pre-line" : "truncate"}`}>
+        // The one line that gives way: it takes only the room the other lines leave, and drops out when there is none.
+        <p className={`min-h-0 flex-1 overflow-hidden text-[12px] text-canvas-card-soft ${roomy ? "leading-relaxed break-words whitespace-pre-line" : "text-ellipsis whitespace-nowrap"}`}>
           {detailOf(agent)}
         </p>
       )}
-      {extras.openedBy && <p className="truncate text-[11px] leading-none text-canvas-card-soft">{extras.openedBy}</p>}
+      {extras.openedBy && <p className="shrink-0 truncate text-[11px] leading-none text-canvas-card-soft">{extras.openedBy}</p>}
       {(extras.worktree || (extras.cards?.length ?? 0) > 0) && (
-        <p className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] leading-none">
-          {extras.worktree && <span className="max-w-40 truncate rounded-[5px] bg-tint px-1.5 py-1 font-mono text-canvas-card-ink">{extras.worktree}</span>}
+        <p className="flex min-w-0 shrink-0 items-center gap-1 overflow-hidden text-[11px] leading-none">
+          {extras.worktree && <span className="max-w-40 min-w-0 truncate rounded-[5px] bg-tint px-1.5 py-1 font-mono text-canvas-card-ink">{extras.worktree}</span>}
           {extras.cards?.map((card) => (
             <button
               key={card.id}
@@ -150,14 +151,14 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         </p>
       )}
       {hasMeta && (
-        <p data-node-meta title={agent.context ? contextLabel(agent.context).title : undefined} className="mt-auto truncate text-[11px] leading-none font-medium text-focus tabular-nums">
+        <p data-node-meta title={agent.context ? contextLabel(agent.context).title : undefined} className="mt-auto shrink-0 truncate text-[11px] leading-none font-medium text-focus tabular-nums">
           {[agent.model, agent.effort, permissionModeLabel(agent.permissionMode), agent.context ? `컨텍스트 ${contextLabel(agent.context).text}` : null]
             .filter(Boolean)
             .join(" · ")}
         </p>
       )}
       {agent.subagents.length > 0 && (
-        <p className={`flex min-w-0 items-center ${hasMeta ? "" : "mt-auto"} gap-1.5 text-[11px] leading-none text-now`} title={agent.subagents.map((run) => `${run.description} — ${run.activity ?? "시작하는 중"}`).join("\n")}>
+        <p className={`flex min-w-0 shrink-0 items-center ${hasMeta ? "" : "mt-auto"} gap-1.5 text-[11px] leading-none text-now`} title={agent.subagents.map((run) => `${run.description} — ${run.activity ?? "시작하는 중"}`).join("\n")}>
           <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
           <span className="shrink-0 font-semibold">서브 에이전트 {agent.subagents.length}</span>
           <span className="truncate text-canvas-card-soft">{agent.subagents[0]?.activity ?? agent.subagents[0]?.description}</span>

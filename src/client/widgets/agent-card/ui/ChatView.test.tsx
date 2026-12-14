@@ -255,6 +255,28 @@ describe("Slack drafts in an answer", () => {
     expect(screen.getAllByRole("button", { name: /Slack용 복사/ })).toHaveLength(1);
   });
 
+  it.each(["```Slack", "``` slack", "~~~slack"])("takes %s as a draft fence too", (open) => {
+    const close = open.startsWith("~") ? "~~~" : "```";
+    render(<ChatSteps steps={[text("a", ["초안이에요.", open, "배포 끝났습니다.", close].join("\n"))]} working={false} />);
+    expect(within(screen.getByRole("group", { name: "Slack 초안" })).getByText("배포 끝났습니다.")).toBeTruthy();
+  });
+
+  it("keeps a draft open across a code block inside it", () => {
+    const body = ["```slack", "배포 순서입니다.", "", "```text", "A → B", "```", "", "확인 부탁드립니다.", "```"].join("\n");
+    render(<ChatSteps steps={[text("a", body)]} working={false} />);
+    const box = screen.getByRole("group", { name: "Slack 초안" });
+    expect(within(box).getByText("배포 순서입니다.")).toBeTruthy();
+    expect(within(box).getByText("확인 부탁드립니다.")).toBeTruthy();
+  });
+
+  it("puts 답 전체 복사 on every finished answer, and only leaves it off the one still being written", () => {
+    const steps = [text("a", "첫 답"), prompt("p", "다음"), text("b", "둘째 답")];
+    const { rerender } = render(<ChatSteps steps={steps} working={false} />);
+    expect(screen.getAllByRole("button", { name: /답 전체 복사/ })).toHaveLength(2);
+    rerender(<ChatSteps steps={steps} working={true} />);
+    expect(screen.getAllByRole("button", { name: /답 전체 복사/ })).toHaveLength(1);
+  });
+
   it("draws a draft box on an earlier answer too, not only on the last one", () => {
     render(<ChatSteps steps={[text("a", answer), prompt("p", "다음"), text("b", "그 다음 답")]} working={false} />);
     expect(screen.getByRole("group", { name: "Slack 초안" })).toBeTruthy();

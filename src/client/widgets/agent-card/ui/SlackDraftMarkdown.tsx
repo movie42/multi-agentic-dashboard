@@ -7,15 +7,37 @@ import { SlackCopyButton } from "./SlackCopyButton";
 
 type AnswerPart = { kind: "text" | "draft"; text: string };
 
-const DRAFT_OPEN = `\`\`\`${SLACK_DRAFT_FENCE}`;
+/** A fence line: its marker (``` or ~~~, or longer) and the word after it, if any. */
+const FENCE = /^\s*(`{3,}|~{3,})\s*([^\s`]*)\s*$/;
 
-/** A draft still streaming has no closing fence yet; the rest of the answer is its draft until one arrives. */
+interface Group {
+  kind: AnswerPart["kind"];
+  lines: string[];
+  /** The draft's own fence marker, which alone closes it. */
+  fence?: string;
+  /** A code block open inside the draft (a diagram): its closing line belongs to the draft. */
+  inner?: string;
+}
+
+/**
+ * A draft opens on a slack fence however it is written (```slack, ``` Slack, ~~~slack) and closes on a
+ * bare line of its own marker; a code block inside it stays in it. A draft still streaming has no closing
+ * fence yet; the rest of the answer is its draft until one arrives.
+ */
 function partsOf(text: string): AnswerPart[] {
-  const grouped = text.split("\n").reduce<{ kind: AnswerPart["kind"]; lines: string[] }[]>((groups, line) => {
+  const grouped = text.split("\n").reduce<Group[]>((groups, line) => {
     const current = groups.at(-1) ?? { kind: "text", lines: [] };
-    if (current.kind === "text" && line.trim() === DRAFT_OPEN) return [...groups, { kind: "draft", lines: [] }];
-    if (current.kind === "draft" && line.trim() === "```") return [...groups, { kind: "text", lines: [] }];
-    return [...groups.slice(0, -1), { kind: current.kind, lines: [...current.lines, line] }];
+    const fence = FENCE.exec(line);
+    const marker = fence?.[1] ?? null;
+    const word = (fence?.[2] ?? "").toLowerCase();
+    const keep = (next: Partial<Group>) => [...groups.slice(0, -1), { ...current, lines: [...current.lines, line], ...next }];
+    if (current.kind === "text" && marker && word === SLACK_DRAFT_FENCE) return [...groups, { kind: "draft", lines: [], fence: marker }];
+    if (current.kind === "draft" && marker) {
+      if (current.inner) return word ? keep({}) : keep({ inner: undefined });
+      if (word) return keep({ inner: marker });
+      if (marker[0] === current.fence?.[0]) return [...groups, { kind: "text", lines: [] }];
+    }
+    return keep({});
   }, []);
   return grouped.flatMap((group) => {
     const body = group.lines.join("\n").replace(/^\n+|\n+$/g, "");

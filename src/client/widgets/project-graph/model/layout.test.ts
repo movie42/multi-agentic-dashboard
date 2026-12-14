@@ -3,7 +3,7 @@ import type { WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink, SessionOrchestration } from "@/common/orchestration/types";
 import { agentCard } from "../../../../../test/fixtures";
 import { buildGraph, clusterId, projectKey, SIA_SPOT_ID } from "./graph";
-import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes, siaSize } from "./layout";
+import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, CLUSTER_HEAD, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes, siaSize } from "./layout";
 import { EMPTY_CANVAS, parseCanvasState, pruneCanvas, groupsToAreas, resetPositions, resolveLayout, resolvePositions, setEdgeEnd } from "./canvasState";
 
 function worktree(path: string, overrides: Partial<WorktreeSummary> = {}): WorktreeSummary {
@@ -245,7 +245,7 @@ describe("autoLayout", () => {
 
   it("never draws a resized worktree frame smaller than it was resized to", () => {
     const anchor = { x: 10, y: 20 };
-    const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: 70 }]]), anchor, { "wt:a": { w: 900, h: 500 } });
+    const rect = clusterRect("wt:a", ["s"], new Map([["s", { x: 40, y: anchor.y + CLUSTER_HEAD + 10 }]]), anchor, { "wt:a": { w: 900, h: 500 } });
     expect(rect).toEqual({ x: 10, y: 20, w: 900, h: 500 });
   });
 

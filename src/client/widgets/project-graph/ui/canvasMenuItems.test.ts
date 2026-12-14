@@ -67,8 +67,9 @@ function context(overrides: Partial<MenuContext> = {}): MenuContext {
     onConnectFrom: vi.fn(),
     onEditLink: vi.fn(),
     onTidy: vi.fn(),
-    onLaunchConductor: vi.fn(),
-    onExpandTemplate: vi.fn(),
+    onNewSession: vi.fn(),
+    onImportProject: vi.fn(),
+    onSetupAgent: vi.fn(),
     onSaveAsTemplate: vi.fn(),
     onEditRun: vi.fn(),
     onEditColors: vi.fn(),
@@ -80,7 +81,103 @@ function context(overrides: Partial<MenuContext> = {}): MenuContext {
 
 const labels = (items: MenuItem[]) => items.map((item) => item.label);
 
+const itemsOf = (target: MenuTarget, overrides: Partial<MenuContext> = {}) => menuFor(target, context(overrides))?.groups.flatMap((group) => group.items) ?? [];
+
+const CREATE = ["프로젝트 불러오기", "새 세션", "터미널", "워크트리 만들기"];
+const groupOf = (target: MenuTarget, label: string, overrides: Partial<MenuContext> = {}) => labels(menuFor(target, context(overrides))?.groups.find((group) => group.label === label)?.items ?? []);
+
+describe("the global part of every menu", () => {
+  const later = { id: "later", name: "나중에 볼 일", memberIds: ["s2"], collapsed: false };
+  const withArea: Partial<MenuContext> = { areas: { of: (id) => (id === "/p/shop-a" ? [later] : []), create: vi.fn(), moveTo: vi.fn(), rename: vi.fn(), toggle: vi.fn(), remove: vi.fn() } };
+  it.each<[string, MenuTarget]>([
+    ["the empty canvas", { kind: "canvas", id: "" }],
+    ["a session", { kind: "node", id: "s1" }],
+    ["a worktree", { kind: "cluster", id: graph.clusters[0]?.id ?? "" }],
+    ["a project frame", { kind: "project", id: "shop" }],
+    ["an area", { kind: "area", id: "later" }],
+    ["an agent shape", { kind: "agent", id: "g" }],
+  ])("offers every create item in one order, and the canvas tidying, from %s", (_, target) => {
+    expect(groupOf(target, "만들기", withArea).slice(0, CREATE.length)).toEqual(CREATE);
+    expect(groupOf(target, "정리", withArea)).toEqual(expect.arrayContaining(["모든 세션 고르기", "자동 정리"]));
+  });
+
+  it.each<[string, MenuTarget]>([
+    ["the empty canvas", { kind: "canvas", id: "" }],
+    ["a line-less area", { kind: "area", id: "later" }],
+    ["a session", { kind: "node", id: "s1" }],
+  ])("keeps the same five groups, in one order, on %s", (_, target) => {
+    expect(menuFor(target, context(withArea))?.groups.map((group) => group.label)).toEqual(["열기", "만들기", "상태 바꾸기", "정리", "닫기·지우기"]);
+  });
+
+  it("gives the empty canvas its own menu even while sessions are picked", () => {
+    const menu = menuFor({ kind: "canvas", id: "" }, context({ selected: ["s1", "s2"] }));
+    expect(menu?.title).toBe("캔버스");
+    expect(menu?.groups.flatMap((group) => labels(group.items))).not.toContain("세션 2개 닫기");
+  });
+
+  it("makes a new session in the right-clicked session's worktree", () => {
+    const onAction = vi.fn(async () => {});
+    const onNewSession = vi.fn();
+    itemsOf({ kind: "node", id: "s1" }, { onAction, onNewSession }).find((item) => item.label === "새 세션")?.run();
+    expect(onNewSession).toHaveBeenCalledWith("/p/shop-a");
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("makes a new session in the project's main worktree from the empty canvas", () => {
+    const onAction = vi.fn(async () => {});
+    const onNewSession = vi.fn();
+    itemsOf({ kind: "canvas", id: "" }, { onAction, onNewSession }).find((item) => item.label === "새 세션")?.run();
+    expect(onNewSession).toHaveBeenCalledWith("/p/shop");
+  });
+
+  it("asks for the worktree first on a canvas that holds several projects", () => {
+    const two = buildGraph(agents, [worktree("/p/shop", true), { ...worktree("/p/web", true), repo: "web" }], [], []);
+    const onAction = vi.fn(async () => {});
+    const terminal = itemsOf({ kind: "canvas", id: "" }, { graph: two, onAction }).find((item) => item.label === "터미널");
+    expect(labels(terminal?.children ?? [])).toEqual(["shop · shop", "web · web"]);
+    terminal?.children?.[1]?.run();
+    expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/web" });
+  });
+
+  it("opens 새 세션 with no worktree on a canvas that holds several projects, so 시아 can start for every project", () => {
+    const two = buildGraph(agents, [worktree("/p/shop", true), { ...worktree("/p/web", true), repo: "web" }], [], []);
+    const onNewSession = vi.fn();
+    const session = itemsOf({ kind: "canvas", id: "" }, { graph: two, onNewSession }).find((item) => item.label === "새 세션");
+    expect(session?.children).toBeUndefined();
+    session?.run();
+    expect(onNewSession).toHaveBeenCalledWith(null);
+  });
+
+  it("opens the project importer", () => {
+    const onImportProject = vi.fn();
+    itemsOf({ kind: "canvas", id: "" }, { onImportProject }).find((item) => item.label === "프로젝트 불러오기")?.run();
+    expect(onImportProject).toHaveBeenCalled();
+  });
+});
+
 describe("menuFor", () => {
+  it("turns an open session into an agent shape from its menu", () => {
+    const onSetupAgent = vi.fn();
+    itemsOf({ kind: "node", id: "s1" }, { onSetupAgent }).find((item) => item.label === "에이전트로 설정")?.run();
+    expect(onSetupAgent).toHaveBeenCalledWith({ kind: "session", nodeId: "s1" });
+  });
+
+  it("opens an agent shape's setup from its menu", () => {
+    const onSetupAgent = vi.fn();
+    const menu = menuFor({ kind: "agent", id: "g" }, context({ onSetupAgent }));
+    expect(menu?.title).toBe("에이전트");
+    menu?.groups.flatMap((group) => group.items).find((item) => item.label === "에이전트 설정")?.run();
+    expect(onSetupAgent).toHaveBeenCalledWith({ kind: "edit", itemId: "g" });
+  });
+
+  it.each<[string, MenuTarget]>([
+    ["the empty canvas", { kind: "canvas", id: "" }],
+    ["a worktree", { kind: "cluster", id: graph.clusters[0]?.id ?? "" }],
+  ])("folds 시아, 템플릿 and 에이전트 만들기 into 새 세션 on %s", (_, target) => {
+    expect(itemsOf(target).filter((item) => ["시아", "템플릿 펼치기", "에이전트 만들기"].includes(item.label))).toEqual([]);
+  });
+
+
   it("offers a reserved template card its own menu", () => {
     const onEditRun = vi.fn();
     const menu = menuFor({ kind: "node", id: reservedId("r1", "b") }, context({ onEditRun }));
@@ -94,14 +191,13 @@ describe("menuFor", () => {
   const targets: Array<[string, MenuTarget, string[]]> = [
     ["a session", { kind: "node", id: "s1" }, []],
     ["a worktree", { kind: "cluster", id: graph.clusters.find((cluster) => !cluster.worktree.isMain)?.id ?? "" }, []],
-    ["the selection", { kind: "canvas", id: "" }, ["s1", "s2"]],
+    ["the selection", { kind: "node", id: "s1" }, ["s1", "s2"]],
     ["a reserved card", { kind: "node", id: reservedId("r1", "b") }, []],
   ];
 
   it.each(targets)("keeps the destructive items of %s together in the last group", (_, target, selected) => {
     const groups = menuFor(target, context({ selected }))?.groups ?? [];
     expect(groups.length).toBeGreaterThan(1);
-    expect(groups.every((group) => group.items.length > 0)).toBe(true);
     expect(groups.findIndex((group) => group.items.some((item) => item.danger))).toBe(groups.length - 1);
     expect(groups.at(-1)).toMatchObject({ label: "닫기·지우기" });
     expect(groups.at(-1)?.items.every((item) => item.danger)).toBe(true);
@@ -110,10 +206,10 @@ describe("menuFor", () => {
   it("groups a session menu into open, create, state, arrange and close, in that order", () => {
     const groups = menuFor({ kind: "node", id: "s1" }, context())?.groups ?? [];
     expect(groups.map((group) => [group.label, labels(group.items)])).toEqual([
-      ["열기", ["패널에서 열기", "새 창에서 열기", "워크트리 열기", "셸 터미널"]],
-      ["만들기", ["다른 세션과 잇기"]],
+      ["열기", ["패널에서 열기", "새 창에서 열기", "워크트리 열기"]],
+      ["만들기", [...CREATE, "다른 세션과 잇기", "에이전트로 설정"]],
       ["상태 바꾸기", ["쉬는 중으로 바꾸기", "잠자는 중으로 바꾸기"]],
-      ["정리", ["새 영역으로 묶기", "템플릿으로 저장"]],
+      ["정리", ["새 영역으로 묶기", "템플릿으로 저장", "모든 세션 고르기", "자동 정리"]],
       ["닫기·지우기", ["세션 닫기"]],
     ]);
   });
@@ -121,7 +217,7 @@ describe("menuFor", () => {
   it("opens a terminal from a session, named after it and linked to it", () => {
     const onAction = vi.fn(async () => {});
     const items = menuFor({ kind: "node", id: "s1" }, context({ onAction }))?.groups.flatMap((group) => group.items) ?? [];
-    items.find((item) => item.label === "셸 터미널")?.run();
+    items.find((item) => item.label === "터미널")?.run();
     expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a", openedFrom: { sessionId: "s1", title: "구현" } });
   });
 
@@ -129,7 +225,7 @@ describe("menuFor", () => {
     const onAction = vi.fn(async () => {});
     const cluster = graph.clusters.find((entry) => entry.worktree.path === "/p/shop-a")!;
     const items = menuFor({ kind: "cluster", id: cluster.id }, context({ onAction }))?.groups.flatMap((group) => group.items) ?? [];
-    items.find((item) => item.label === "셸 터미널")?.run();
+    items.find((item) => item.label === "터미널")?.run();
     expect(onAction).toHaveBeenCalledWith({ type: "open-terminal", worktreePath: "/p/shop-a" });
   });
 
@@ -202,8 +298,7 @@ describe("menuFor", () => {
   });
 
   it("keeps the canvas actions in a project frame's menu, since its empty inside is canvas too", () => {
-    const items = menuFor({ kind: "project", id: "shop" }, context())?.groups.flatMap((group) => group.items) ?? [];
-    expect(labels(items)).toEqual(["모든 세션 고르기", "자동 정리"]);
+    expect(groupOf({ kind: "project", id: "shop" }, "정리")).toEqual(["모든 세션 고르기", "자동 정리"]);
   });
 
   it("puts the project menu the sidebar had on a project frame: open, new window, focus, workflow, and removing after a confirm", () => {
@@ -222,8 +317,8 @@ describe("menuFor", () => {
 
   it("gives the frame outside every project no project menu", () => {
     const project = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "회사", toggleMode: vi.fn(), remove: vi.fn() };
-    const items = menuFor({ kind: "project", id: "" }, context({ project }))?.groups.flatMap((group) => group.items) ?? [];
-    expect(labels(items)).toEqual(["모든 세션 고르기", "자동 정리"]);
+    const groups = menuFor({ kind: "project", id: "" }, context({ project }))?.groups ?? [];
+    expect(groupOf({ kind: "project", id: "" }, "정리", { project })).toEqual(["모든 세션 고르기", "자동 정리"]);
   });
 
   it("offers no colours for a line or the empty canvas", () => {
@@ -269,7 +364,7 @@ describe("menuFor", () => {
       const menu = menuFor({ kind: "area", id: "later" }, context({ areas: areas({ remove }) }));
       expect(menu?.rename?.value).toBe("나중에 볼 일");
       const all = menu?.groups.flatMap((group) => group.items) ?? [];
-      expect(labels(all)).toEqual(["안의 세션 1개 고르기", "접기", "영역 지우기"]);
+      expect(labels(menu?.groups.find((group) => group.label === "정리")?.items ?? [])).toEqual(["안의 세션 1개 고르기", "접기", "모든 세션 고르기", "자동 정리"]);
       all.at(-1)?.run();
       expect(remove).toHaveBeenCalledWith("later");
     });

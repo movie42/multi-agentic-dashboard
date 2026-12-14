@@ -140,10 +140,10 @@ export function groupsToAreas(
 /** Frame spots (project, worktree, group area) are never dropped: a draw that leaves a frame out — a filter, a refresh mid-way — must not move it back to its auto spot. */
 const FRAME_PREFIXES = ["project:", "wt:", "area:"];
 
-/** Drops spots and group members of sessions that closed; frame spots stay. */
+/** Drops spots, sizes and group members of sessions that closed; frame spots and sizes stay. */
 export function pruneCanvas(state: CanvasState, liveIds: ReadonlySet<string>): CanvasState {
   const positions = Object.fromEntries(Object.entries(state.positions).filter(([id]) => liveIds.has(id) || FRAME_PREFIXES.some((prefix) => id.startsWith(prefix))));
-  const sizes = Object.fromEntries(Object.entries(state.sizes).filter(([id]) => liveIds.has(id)));
+  const sizes = Object.fromEntries(Object.entries(state.sizes).filter(([id]) => liveIds.has(id) || FRAME_PREFIXES.some((prefix) => id.startsWith(prefix))));
   const groups = state.groups
     .map((group) => ({ ...group, memberIds: group.memberIds.filter((id) => liveIds.has(id)) }))
     .filter((group) => group.memberIds.length > 0);

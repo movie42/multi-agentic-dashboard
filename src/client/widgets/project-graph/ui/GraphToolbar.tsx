@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { WorktreeSummary } from "@/common/board/types";
 import { ConductorLauncher } from "@/client/features/conduct-sessions";
+import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import type { CanvasScope } from "../model/useCanvasState";
 
 const POPOVER = "absolute bottom-full mb-2 flex flex-col gap-1 rounded-[12px] bg-bg p-2 shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]";
@@ -27,8 +28,15 @@ export function SiaButton({ scope, worktrees }: SiaButtonProps) {
   const repo = scope.kind === "project" ? scope.repo : null;
   return (
     <div className="relative">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} title="시아(지휘자)를 시작해요" className={BUTTON}>
-        시아
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label="시아"
+        onClick={() => setOpen((value) => !value)}
+        title="시아 · 지휘자를 시작해요"
+        className={`${BUTTON} flex items-center [&>svg]:size-4`}
+      >
+        {ACTION_ICONS.conductor}
       </button>
       {open && (
         <div className={`${POPOVER} left-0 w-[min(440px,80vw)] p-3`}>

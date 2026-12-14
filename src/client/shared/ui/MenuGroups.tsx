@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { MenuItem, type MenuPoint } from "./ContextMenu";
 
 export interface MenuGroupEntry {
@@ -16,8 +16,10 @@ interface MenuGroupsProps {
 }
 
 const MENU_W = 240;
+/** Room kept between a side panel and the window's bottom edge. */
+const EDGE_GAP = 8;
 const PANEL =
-  "absolute top-0 z-10 flex w-60 flex-col rounded-[12px] bg-bg p-1.5 text-[13px] shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]";
+  "absolute z-10 flex w-60 flex-col rounded-[12px] bg-bg p-1.5 text-[13px] shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]";
 
 /**
  * The first level of a context menu: one row per group that opens its items to the side on hover or
@@ -43,11 +45,33 @@ export function MenuGroups({ at, groups }: MenuGroupsProps) {
           <span className={expanded ? "font-semibold" : ""}>{group.label}</span>
         </MenuItem>
         {expanded && (
-          <div role="menu" aria-label={group.label} className={`${PANEL} ${flip ? "right-full mr-1.5" : "left-full ml-1.5"}`}>
+          <SidePanel label={group.label} flip={flip}>
             {items}
-          </div>
+          </SidePanel>
         )}
       </div>
     );
   });
+}
+
+interface SidePanelProps {
+  label: string;
+  /** Open to the left of the row instead of the right. */
+  flip: boolean;
+  children: React.ReactNode;
+}
+
+/** A group's items beside its row: downward from the row, or upward from it when they would run off the bottom of the window. */
+function SidePanel({ label, flip, children }: SidePanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (panel && panel.getBoundingClientRect().bottom > window.innerHeight - EDGE_GAP) setUp(true);
+  }, []);
+  return (
+    <div ref={panelRef} role="menu" aria-label={label} className={`${PANEL} ${up ? "bottom-0" : "top-0"} ${flip ? "right-full mr-1.5" : "left-full ml-1.5"}`}>
+      {children}
+    </div>
+  );
 }

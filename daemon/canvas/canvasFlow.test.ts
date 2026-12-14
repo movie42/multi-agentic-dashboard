@@ -35,7 +35,7 @@ const arrow = (id: string, from: string, to: string, label?: string): SketchItem
   ...(label ? { label } : {}),
 });
 
-function setup(items: SketchItem[], alive: ReadonlySet<string> = new Set()) {
+function setup(items: SketchItem[], alive: ReadonlySet<string> = new Set(), busy: ReadonlySet<string> = new Set()) {
   let boards: Record<string, SketchItem[]> = { ":all": items };
   const launched: RunnerLaunchRequest[] = [];
   const delivered: { to: string; text: string }[] = [];
@@ -50,6 +50,7 @@ function setup(items: SketchItem[], alive: ReadonlySet<string> = new Set()) {
       return { id: `s-${launched.length}` } as RunnerSession;
     },
     alive: (id) => alive.has(id),
+    busy: (id) => busy.has(id),
     deliver: (to, text) => {
       delivered.push({ to, text });
       return true;
@@ -91,6 +92,14 @@ describe("CanvasFlow", () => {
     expect(delivered).toHaveLength(1);
     expect(delivered[0]?.to).toBe("sb");
     expect(delivered[0]?.text).toContain("5");
+  });
+
+  it("opens a new session for a follower whose session is busy with other work, and keeps the old one running", async () => {
+    const { flow, launched, delivered, board } = setup([agent("a", { sessionId: "sa" }), agent("b", { sessionId: "sb" }), arrow("1", "a", "b")], new Set(["sb"]), new Set(["sb"]));
+    await flow.afterTurn("sa", "5", null);
+    expect(delivered).toEqual([]);
+    expect(launched).toHaveLength(1);
+    expect(board().find((item) => item.id === "b")).toMatchObject({ sessionId: "s-1" });
   });
 
   it("follows only the branch a judge picked", async () => {

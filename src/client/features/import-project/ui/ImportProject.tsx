@@ -22,6 +22,14 @@ async function pickFolder(): Promise<string | null> {
   return payload.path;
 }
 
+/** Opens the folder picker and adds the picked folder as a project; null when nothing was picked. */
+export async function importPickedProject(): Promise<string | null> {
+  const picked = await pickFolder();
+  if (picked === null) return null;
+  await postAction({ type: "import-project", path: picked });
+  return picked;
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

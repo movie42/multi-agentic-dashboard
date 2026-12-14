@@ -52,15 +52,15 @@ describe("ConductorLauncher", () => {
     expect(woke?.body).toMatchObject({ prompt: "환불 버그 봐 줘", projects: ["/code/compose", "/code/dash"] });
   });
 
-  it("takes a preset and the name the person typed", async () => {
+  it("offers no project presets: a sia is named by the person or from her task, tied to no project", async () => {
     const { calls } = daemon();
     renderLauncher();
-    fireEvent.click(screen.getByRole("button", { name: "컴포즈 프론트 담당" }));
+    expect(screen.queryByRole("group", { name: "틀" })).toBeNull();
     fireEvent.change(screen.getByRole("textbox", { name: "이름" }), { target: { value: "주문 담당" } });
     fireEvent.change(screen.getByRole("textbox", { name: "맡길 일" }), { target: { value: "주문 목록" } });
     fireEvent.click(screen.getByRole("button", { name: "시아 열기" }));
     await waitFor(() => expect(calls()).toHaveLength(2));
-    expect(calls()[0]?.body).toMatchObject({ id: "compose-2", name: "주문 담당", presetId: "compose-front" });
+    expect(calls()[0]?.body).toMatchObject({ name: "주문 담당", presetId: null });
   });
 
   it("never wakes an existing sia when opened from 시아 열기", () => {

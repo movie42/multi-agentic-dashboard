@@ -198,6 +198,10 @@ const canvasFlow = new CanvasFlow({
     const session = registry.get(id);
     return session !== null && session.status !== "exited";
   },
+  busy: (id) => {
+    const session = registry.get(id);
+    return session !== null && (session.status !== "idle" || session.permission !== null);
+  },
   deliver: (id, text) => orchestration.deliver(id, text, null),
   trust: trustForSessions,
 });
