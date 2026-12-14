@@ -1,24 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { JiraIssueInfo } from "@/common/workflow/types";
-import { worktreeSummary } from "../../../../../test/fixtures";
+import type { FlowTaskSummary, JiraIssueInfo } from "@/common/workflow/types";
+import { flowTask, worktreeSummary } from "../../../../../test/fixtures";
 import { ClusterFrame } from "./Frames";
 
-function renderFrame(name: string, jira: JiraIssueInfo, roundDoc: string | null = null) {
+function renderFrame(name: string, jira: JiraIssueInfo, roundDoc: string | null = null, flowTasks: FlowTaskSummary[] = [], onOpenDoc = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <svg>
         <ClusterFrame
           id="cluster"
           rect={{ x: 0, y: 0, w: 800, h: 400 }}
-          worktree={worktreeSummary({ name, jira })}
+          worktree={worktreeSummary({ name, jira, flowTasks })}
           steps={null}
           roundDoc={roundDoc}
           sessions={1}
           empty={false}
           onOpen={vi.fn()}
-          onOpenDoc={vi.fn()}
+          onOpenDoc={onOpenDoc}
         />
       </svg>
     </QueryClientProvider>,
@@ -72,5 +72,22 @@ describe("ClusterFrame header", () => {
   it("turns 문서 열기 on while a question round waits", () => {
     renderFrame("main", { kind: "not-applicable" }, "/docs/round.html");
     expect((screen.getByRole("button", { name: "문서 열기" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("opens the linked flow document from 문서 열기 when no question waits", () => {
+    const onOpenDoc = vi.fn();
+    renderFrame("feat/COMP-605", { kind: "not-applicable" }, null, [flowTask({ pageIndex: "/docs/COMP-605/index.html", grillPage: null })], onOpenDoc);
+    const button = screen.getByRole("button", { name: "문서 열기" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(onOpenDoc).toHaveBeenCalledWith("/docs/COMP-605/index.html");
+  });
+
+  it("offers every linked flow document from 문서 열기 when there are several", () => {
+    const onOpenDoc = vi.fn();
+    renderFrame("feat/COMP-605", { kind: "not-applicable" }, null, [flowTask({ pageIndex: "/docs/index.html", grillPage: "/docs/02-grill.html" })], onOpenDoc);
+    fireEvent.click(screen.getByRole("button", { name: "문서 열기" }));
+    fireEvent.click(screen.getByText("질문 라운드"));
+    expect(onOpenDoc).toHaveBeenCalledWith("/docs/02-grill.html");
   });
 });

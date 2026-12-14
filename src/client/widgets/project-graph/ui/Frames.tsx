@@ -136,10 +136,19 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
                 <button
                   type="button"
                   aria-label="문서 열기"
-                  disabled={!roundDoc}
-                  onClick={() => roundDoc && onOpenDoc(roundDoc)}
-                  title={roundDoc ? "답을 기다리는 질문 라운드의 문서를 열어요" : "답을 기다리는 질문이 없어요"}
-                  className={`${HEAD_ICON} text-ask disabled:text-canvas-worktree-soft disabled:opacity-50`}
+                  disabled={!roundDoc && flowDocs.length === 0}
+                  // A waiting question round comes first; otherwise the task's own flow documents.
+                  onClick={(event) => (roundDoc ? onOpenDoc(roundDoc) : openFlow(event))}
+                  title={
+                    roundDoc
+                      ? "답을 기다리는 질문 라운드의 문서를 열어요"
+                      : flowDocs.length > 0
+                        ? flowDocs.length === 1
+                          ? "연결된 flow 문서 열기"
+                          : "연결된 flow 문서 고르기"
+                        : "연결된 flow 문서가 없어요"
+                  }
+                  className={`${HEAD_ICON} ${roundDoc ? "text-ask" : ""} disabled:text-canvas-worktree-soft disabled:opacity-50`}
                 >
                   {ACTION_ICONS.doc}
                 </button>
