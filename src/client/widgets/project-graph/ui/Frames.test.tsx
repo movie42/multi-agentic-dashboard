@@ -85,13 +85,13 @@ describe("ClusterFrame PR slot", () => {
       isDraft,
       url: "https://github.com/a/b/pull/32",
     });
-    expect(renderWithPullRequest(found("OPEN", true))).toBe("PR #32draft");
+    expect(renderWithPullRequest(found("OPEN", true))).toBe("PR #32 · draft");
     cleanup();
-    expect(renderWithPullRequest(found("OPEN", false))).toBe("PR #32review");
+    expect(renderWithPullRequest(found("OPEN", false))).toBe("PR #32 · review");
     cleanup();
-    expect(renderWithPullRequest(found("MERGED", false))).toBe("PR #32merge");
+    expect(renderWithPullRequest(found("MERGED", false))).toBe("PR #32 · merge");
     cleanup();
-    expect(renderWithPullRequest(found("CLOSED", false))).toBe("PR #32closed");
+    expect(renderWithPullRequest(found("CLOSED", false))).toBe("PR #32 · closed");
   });
 });
 

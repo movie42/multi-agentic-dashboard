@@ -225,12 +225,9 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
                   type="button"
                   onClick={() => onOpenDoc(pr.url)}
                   title="PR 열기"
-                  className="flex shrink-0 items-center gap-1.5 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
+                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-semibold text-st-ink hover:opacity-85 ${PR_STATE_BADGE[pr.label]}`}
                 >
-                  PR #{pr.number}
-                  <span className={`rounded-full px-1.5 py-px text-[10px] leading-[1.4] text-st-ink no-underline ${PR_STATE_BADGE[pr.label]}`}>
-                    {pr.label}
-                  </span>
+                  {`PR #${pr.number} · ${pr.label}`}
                 </button>
               ) : (
                 <span className={EMPTY_SLOT}>
