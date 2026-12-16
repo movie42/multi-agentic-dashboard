@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { attachmentKey, type PanelAttachment } from "./panelAttachment";
 
-/** Where a tab's messages go: an ask thread (null until the first question starts one), a running session, or a session to launch. */
-export type PanelTarget = { kind: "ask"; threadId: string | null } | { kind: "session"; agentId: string } | { kind: "new-session" };
+/**
+ * Where a tab's messages go: an ask thread (null until the first question starts one), a running session, a session to launch,
+ * or a launched session not on the board yet — `baseline` holds the sessions that existed before it, `prompt` what was sent.
+ */
+export type PanelTarget =
+  | { kind: "ask"; threadId: string | null }
+  | { kind: "session"; agentId: string }
+  | { kind: "new-session" }
+  | { kind: "launching"; baseline: string[]; prompt: string };
 
 export interface PanelTab {
   id: string;
@@ -62,10 +69,35 @@ export function setTarget(state: PanelTabs, target: PanelTarget): PanelTabs {
   return updateActive(state, (tab) => ({ ...tab, target }));
 }
 
+export function setTabTarget(state: PanelTabs, tabId: string, target: PanelTarget): PanelTabs {
+  return { ...state, tabs: state.tabs.map((tab) => (tab.id === tabId ? { ...tab, target } : tab)) };
+}
+
+/** The board reads a session's first prompt from its transcript, so the start of the text is compared with spacing ignored. */
+function startsAlike(sent: string, prompt: string | null): boolean {
+  const normal = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 60);
+  return prompt !== null && normal(sent) === normal(prompt);
+}
+
+/** Points each launching tab at the new session it started, skipping sessions another tab already talks to. */
+export function claimLaunches(state: PanelTabs, sessions: { id: string; prompt: string | null }[]): PanelTabs {
+  const claimed = new Set(state.tabs.flatMap((tab) => (tab.target.kind === "session" ? [tab.target.agentId] : [])));
+  const tabs = state.tabs.map((tab) => {
+    const { target } = tab;
+    if (target.kind !== "launching") return tab;
+    const found = sessions.find((agent) => !target.baseline.includes(agent.id) && !claimed.has(agent.id) && startsAlike(target.prompt, agent.prompt));
+    if (!found) return tab;
+    claimed.add(found.id);
+    return { ...tab, target: { kind: "session" as const, agentId: found.id } };
+  });
+  return tabs.every((tab, index) => tab === state.tabs[index]) ? state : { ...state, tabs };
+}
+
 const targetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ask"), threadId: z.string().nullable() }),
   z.object({ kind: z.literal("session"), agentId: z.string() }),
   z.object({ kind: z.literal("new-session") }),
+  z.object({ kind: z.literal("launching"), baseline: z.array(z.string()), prompt: z.string() }),
 ]);
 const savedSchema = z.object({ tabs: z.array(z.object({ id: z.string(), target: targetSchema })).min(1), activeId: z.string() });
 
@@ -88,3 +120,4 @@ export function restoreTabs(raw: string | null, freshId: string): PanelTabs {
   const activeId = tabs.some((tab) => tab.id === parsed.data.activeId) ? parsed.data.activeId : (tabs[0]?.id ?? freshId);
   return { tabs, activeId };
 }
+

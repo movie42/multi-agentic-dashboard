@@ -49,17 +49,18 @@ interface HarnessProps {
   screenContent?: ScreenContent | null;
   sessions?: AgentCard[];
   threads?: AskThread[];
+  open?: boolean;
 }
 
 function withAttachments(attachments: PanelAttachment[]): PanelTabs {
   return attachments.reduce(attach, firstTabs("tab-1"));
 }
 
-function Harness({ initial = withAttachments([lines]), screenContent = openFile, sessions = [], threads = [] }: HarnessProps) {
+function Harness({ initial = withAttachments([lines]), screenContent = openFile, sessions = [], threads = [], open = true }: HarnessProps) {
   const [tabs, setTabs] = useState(initial);
   return (
     <AskBoardContext value={board(threads)}>
-      <AskPanel
+      {open && <AskPanel
         worktreePath="/r"
         sessions={sessions}
         tabs={tabs}
@@ -67,7 +68,7 @@ function Harness({ initial = withAttachments([lines]), screenContent = openFile,
         screen={screenContent}
         focusKey={0}
         onClose={() => {}}
-      />
+      />}
     </AskBoardContext>
   );
 }
@@ -182,6 +183,28 @@ describe("AskPanel, a side panel like a browser agent's", () => {
     view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} sessions={[agentCard({ id: "other", terminalHandle: "term-x", prompt: "다른 일" })]} />);
     expect(screen.queryByText("세션 대화 other")).toBeNull();
     expect(screen.getByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
+  });
+
+  it("keeps waiting for the launched session after the panel closes and opens again", async () => {
+    const view = render(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "new-session");
+    await userEvent.type(input(), "정리해 줘{Enter}");
+    view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} open={false} />);
+    view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
+    expect(await screen.findByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
+    view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} sessions={[agentCard({ id: "fresh", terminalHandle: "term-new", prompt: "정리해 줘" })]} />);
+    expect(await screen.findByText("세션 대화 fresh")).toBeTruthy();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a waiting tab pick where to send instead of locking it", async () => {
+    const sessions = [agentCard({ id: "other", terminalHandle: "term-x", prompt: "다른 일" })];
+    render(<Harness initial={firstTabs("tab-1")} screenContent={null} sessions={sessions} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "new-session");
+    await userEvent.type(input(), "정리해 줘{Enter}");
+    expect(await screen.findByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "other");
+    expect(screen.getByText("세션 대화 other")).toBeTruthy();
   });
 
   it("waits for a restored conversation instead of starting a new one", async () => {

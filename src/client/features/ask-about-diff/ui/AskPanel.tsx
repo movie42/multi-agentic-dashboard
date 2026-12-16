@@ -10,7 +10,7 @@ import type { AgentCard } from "@/common/board/types";
 import { visibleAnswer } from "@/common/intentDiff/fixMark";
 import type { AskAnchor, AskAttachment, AskFix, AskThread } from "@/common/intentDiff/types";
 import { askPayload, attachmentKey, attachmentLabel, sessionMessage, type PanelAttachment } from "../model/panelAttachment";
-import { clearAttachments, closeTab, detach, openTab, setTarget, type PanelTab, type PanelTabs, type PanelTarget } from "../model/panelTabs";
+import { claimLaunches, clearAttachments, closeTab, detach, openTab, setTabTarget, setTarget, type PanelTab, type PanelTabs, type PanelTarget } from "../model/panelTabs";
 import { AskBoardContext, type AskBoard } from "../model/useAskBoard";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { SessionConversation } from "./SessionConversation";
@@ -100,19 +100,13 @@ function tabTitle(tab: PanelTab, threads: AskThread[], sessions: AgentCard[]): s
     const agent = sessions.find((item) => item.id === target.agentId);
     return agent ? sessionTitle(agent) : "끝난 세션";
   }
-  if (target.kind === "new-session") return "새 세션";
+  if (target.kind === "new-session" || target.kind === "launching") return "새 세션";
   const thread = target.threadId ? threads.find((item) => item.id === target.threadId) : null;
   return thread ? titleOf(thread) : "새 대화";
 }
 
-/** The board reads a session's first prompt from its transcript, so the start of the text is compared with spacing ignored. */
-function startsAlike(sent: string, prompt: string | null): boolean {
-  const normal = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 60);
-  return prompt !== null && normal(sent) === normal(prompt);
-}
-
 function targetValue(target: PanelTarget): string {
-  return target.kind === "session" ? target.agentId : target.kind === "new-session" ? NEW_SESSION : ASK;
+  return target.kind === "session" ? target.agentId : target.kind === "new-session" || target.kind === "launching" ? NEW_SESSION : ASK;
 }
 
 /**
@@ -123,21 +117,9 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
   const board = use(AskBoardContext);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [dismissedScreen, setDismissedScreen] = useState<string | null>(null);
-  // A tab's launch: the session ids that existed before it and the prompt it sent, which pick out the new session.
-  const [launching, setLaunching] = useState<{ tabId: string; baseline: string[]; prompt: string } | null>(null);
-  const launched = launching
-    ? (sessions.find((agent) => !launching.baseline.includes(agent.id) && startsAlike(launching.prompt, agent.prompt)) ?? null)
-    : null;
-  // Once the launched session shows up, its tab talks to it; the stored tabs learn that with the next change.
-  const withLaunch = (state: PanelTabs): PanelTabs =>
-    launching && launched
-      ? { ...state, tabs: state.tabs.map((tab) => (tab.id === launching.tabId ? { ...tab, target: { kind: "session", agentId: launched.id } } : tab)) }
-      : state;
-  const tabs = withLaunch(storedTabs);
-  const onTabs = (update: (state: PanelTabs) => PanelTabs) => {
-    writeTabs((state) => update(withLaunch(state)));
-    if (launched) setLaunching(null);
-  };
+  // Once a launched session shows up, its tab talks to it; the stored tabs learn that with the next change.
+  const tabs = claimLaunches(storedTabs, sessions);
+  const onTabs = (update: (state: PanelTabs) => PanelTabs) => writeTabs((state) => update(claimLaunches(state, sessions)));
 
   if (!board) return null;
 
@@ -147,7 +129,7 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
   const { target } = tab;
   const thread = target.kind === "ask" && target.threadId ? (threads.find((item) => item.id === target.threadId) ?? null) : null;
   const agent = target.kind === "session" ? (sessions.find((item) => item.id === target.agentId) ?? null) : null;
-  const waitingForLaunch = launching?.tabId === tab.id && !launched;
+  const waitingForLaunch = target.kind === "launching";
   const threadMissing = target.kind === "ask" && target.threadId !== null && thread === null;
   const sessionGone = target.kind === "session" && agent === null;
   const screenShown =
@@ -167,8 +149,7 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
       const baseline = sessions.map((item) => item.id);
       const prompt = sessionMessage(question, attachments);
       await postAction({ type: "launch-agent", worktreePath, prompt });
-      setLaunching({ tabId: tab.id, baseline, prompt });
-      onTabs(clearAttachments);
+      onTabs((state) => clearAttachments(setTabTarget(state, tab.id, { kind: "launching", baseline, prompt })));
       return;
     }
     const payload = askPayload(question, attachments);
@@ -231,10 +212,7 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
                 <button
                   type="button"
                   aria-label={`${title} 탭 닫기`}
-                  onClick={() => {
-                    onTabs((state) => closeTab(state, item.id, crypto.randomUUID()));
-                    if (launching?.tabId === item.id) setLaunching(null);
-                  }}
+                  onClick={() => onTabs((state) => closeTab(state, item.id, crypto.randomUUID()))}
                   className={`px-1 leading-none text-muted hover:text-fg ${selected ? "" : "invisible group-hover:visible"}`}
                 >
                   ×
@@ -333,7 +311,6 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
             <select
               aria-label="보낼 곳"
               value={targetValue(target)}
-              disabled={waitingForLaunch}
               onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
                 const value = event.target.value;
                 onTabs((state) =>
