@@ -1,32 +1,43 @@
 "use client";
 
-import { startTransition, use, useActionState, useState } from "react";
+import { startTransition, use, useActionState, useEffect, useRef, useState } from "react";
+import { StateBadge } from "@/client/entities/agent";
 import { postAction } from "@/client/shared/api/actions";
-import { formatClock } from "@/client/shared/lib/format";
+import { formatClock, plainMessage } from "@/client/shared/lib/format";
 import { toastError } from "@/client/shared/model/toastStore";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
+import type { AgentCard } from "@/common/board/types";
 import { visibleAnswer } from "@/common/intentDiff/fixMark";
 import type { AskAnchor, AskAttachment, AskFix, AskThread } from "@/common/intentDiff/types";
-import type { AskPick } from "../model/askPanel";
+import { askPayload, attachmentKey, attachmentLabel, sessionMessage, type PanelAttachment } from "../model/panelAttachment";
+import { claimLaunches, clearAttachments, closeTab, detach, openTab, setTabTarget, setTarget, type PanelTab, type PanelTabs, type PanelTarget } from "../model/panelTabs";
 import { AskBoardContext, type AskBoard } from "../model/useAskBoard";
 import { AnswerMarkdown } from "./AnswerMarkdown";
+import { SessionConversation } from "./SessionConversation";
 
 const REVIEW_QUESTION = "이 코드를 리뷰해 줘. 버그, 놓친 경우, 더 단순하게 쓸 수 있는 곳을 짚어 줘.";
 const PREVIEW_LINES = 4;
+const NEW_SESSION = "new-session";
+const ASK = "ask";
+
+/** What the window shows now; it rides along with the next message unless the tab carries its own attachments. */
+export interface ScreenContent {
+  /** Same key as the attachment it loads, so a pick of the same thing hides it. */
+  key: string;
+  label: string;
+  detail: string | null;
+  load: () => Promise<PanelAttachment>;
+}
 
 interface AskPanelProps {
-  /** The lines dragged in editors, one per file in drag order; all of them go with the next question. */
-  picks: AskPick[];
-  /** Takes one file's lines off the next question. */
-  onRemovePick: (file: string) => void;
-  /** Empties the attachments once a question took them. */
-  onClearPicks: () => void;
-  /** The conversation to show, from a '질문 N' link elsewhere in the window. */
-  focusId: string | null;
-  /** The open file, relative to the worktree; attached when nothing is dragged. Null when no file tab is active. */
-  currentFile: string | null;
-  /** Reads a whole file into an attachment, when the open file is sent. */
-  loadFile: (file: string) => Promise<AskPick>;
+  worktreePath: string;
+  /** Sessions in this worktree that still have a terminal to type into. */
+  sessions: AgentCard[];
+  tabs: PanelTabs;
+  onTabs: (update: (tabs: PanelTabs) => PanelTabs) => void;
+  screen: ScreenContent | null;
+  /** Changes each time the input should take the cursor (⌘E). */
+  focusKey: number;
   onClose: () => void;
 }
 
@@ -45,7 +56,7 @@ function titleOf(thread: AskThread): string {
 
 /** Turns saved before attachments carry no anchors; the first one was always about the thread's lines. */
 function anchorsOf(thread: AskThread, index: number): AskAnchor[] {
-  return thread.turns[index]?.anchors ?? (index === 0 ? [thread.anchor] : []);
+  return thread.turns[index]?.anchors ?? (index === 0 && thread.anchor ? [thread.anchor] : []);
 }
 
 function fixLabel(fix: AskFix): string {
@@ -78,81 +89,156 @@ function carryOver(thread: AskThread, fixes: AskFix[]): { question: string; atta
   };
 }
 
-/**
- * The window's one place for asking an agent, like a browser agent's chat panel: conversations are not tied to a file,
- * and whatever code is in front of the reader now rides along with the next message.
- */
-export function AskPanel({ picks, onRemovePick, onClearPicks, focusId, currentFile, loadFile, onClose }: AskPanelProps) {
-  const board = use(AskBoardContext);
-  // undefined follows the newest conversation; null is a new one not started yet.
-  const [chosen, setChosen] = useState<string | null | undefined>(focusId ?? undefined);
-  const [seenFocus, setSeenFocus] = useState(focusId);
-  if (focusId !== seenFocus) {
-    setSeenFocus(focusId);
-    if (focusId) setChosen(focusId);
+function sessionTitle(agent: AgentCard): string {
+  const text = agent.session?.title ?? agent.prompt ?? plainMessage(agent.lastMessage);
+  return text ? text.slice(0, 40) : agent.id;
+}
+
+function tabTitle(tab: PanelTab, threads: AskThread[], sessions: AgentCard[]): string {
+  const { target } = tab;
+  if (target.kind === "session") {
+    const agent = sessions.find((item) => item.id === target.agentId);
+    return agent ? sessionTitle(agent) : "끝난 세션";
   }
-  const [listOpen, setListOpen] = useState(false);
-  const [removedFile, setRemovedFile] = useState<string | null>(null);
+  if (target.kind === "new-session" || target.kind === "launching") return "새 세션";
+  const thread = target.threadId ? threads.find((item) => item.id === target.threadId) : null;
+  return thread ? titleOf(thread) : "새 대화";
+}
+
+function targetValue(target: PanelTarget): string {
+  return target.kind === "session" ? target.agentId : target.kind === "new-session" || target.kind === "launching" ? NEW_SESSION : ASK;
+}
+
+/**
+ * The window's one place for talking to an agent, like a browser agent's side panel: conversations sit in tabs,
+ * each tab sends either to an ask conversation or to a running session, and what is on screen rides along.
+ */
+export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: writeTabs, screen, focusKey, onClose }: AskPanelProps) {
+  const board = use(AskBoardContext);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [dismissedScreen, setDismissedScreen] = useState<string | null>(null);
+  // Once a launched session shows up, its tab talks to it; the stored tabs learn that with the next change.
+  const tabs = claimLaunches(storedTabs, sessions);
+  const onTabs = (update: (state: PanelTabs) => PanelTabs) => writeTabs((state) => update(claimLaunches(state, sessions)));
+
   if (!board) return null;
 
   const threads = board.threads.toSorted((left, right) => right.updatedAt - left.updatedAt);
-  const activeId = chosen === undefined ? (threads[0]?.id ?? null) : chosen;
-  const active = threads.find((thread) => thread.id === activeId) ?? null;
-  const fileAttached = picks.length === 0 && currentFile !== null && removedFile !== currentFile;
+  const tab = tabs.tabs.find((item) => item.id === tabs.activeId) ?? tabs.tabs[0];
+  if (!tab) return null;
+  const { target } = tab;
+  const thread = target.kind === "ask" && target.threadId ? (threads.find((item) => item.id === target.threadId) ?? null) : null;
+  const agent = target.kind === "session" ? (sessions.find((item) => item.id === target.agentId) ?? null) : null;
+  const waitingForLaunch = target.kind === "launching";
+  const threadMissing = target.kind === "ask" && target.threadId !== null && thread === null;
+  const sessionGone = target.kind === "session" && agent === null;
+  const screenShown =
+    screen !== null && tab.attachments.length === 0 && screen.key !== dismissedScreen;
+
+  const showThread = (threadId: string | null) => onTabs((state) => setTarget(state, { kind: "ask", threadId }));
 
   const send = async (question: string) => {
-    const attachments = picks.length > 0 ? picks : fileAttached && currentFile ? [await loadFile(currentFile)] : [];
-    if (active) {
-      await board.ask({ question, threadId: active.id, attachments }, () => onClearPicks());
+    const attachments = [...tab.attachments, ...(screenShown ? [await screen.load()] : [])];
+    if (target.kind === "session") {
+      if (!agent?.terminalHandle) throw new Error("이 세션의 터미널을 찾지 못했어요. 보낼 곳을 다시 골라 주세요.");
+      await postAction({ type: "send-prompt", terminalHandle: agent.terminalHandle, text: sessionMessage(question, attachments) });
+      onTabs(clearAttachments);
       return;
     }
-    const [first] = attachments;
-    if (!first) throw new Error("붙일 코드가 없어요. 편집기에서 줄을 드래그하거나 파일을 열어 주세요.");
-    const writerSessionId = board.writerOf(first.anchor.file, first.anchor.startLine, first.anchor.endLine);
-    await board.ask({ question, attachments, writerSessionId, fresh: false }, (thread) => {
-      setChosen(thread.id);
-      onClearPicks();
+    if (target.kind === "new-session") {
+      const baseline = sessions.map((item) => item.id);
+      const prompt = sessionMessage(question, attachments);
+      await postAction({ type: "launch-agent", worktreePath, prompt });
+      onTabs((state) => clearAttachments(setTabTarget(state, tab.id, { kind: "launching", baseline, prompt })));
+      return;
+    }
+    const payload = askPayload(question, attachments);
+    if (thread) {
+      await board.ask({ question: payload.question, threadId: thread.id, attachments: payload.code }, () => onTabs(clearAttachments));
+      return;
+    }
+    const [first] = payload.code;
+    const writerSessionId = first ? board.writerOf(first.anchor.file, first.anchor.startLine, first.anchor.endLine) : null;
+    await board.ask({ question: payload.question, attachments: payload.code, writerSessionId, fresh: false }, (started) => {
+      onTabs((state) => clearAttachments(setTarget(state, { kind: "ask", threadId: started.id })));
     });
   };
 
-  const carry = async (thread: AskThread, fixes: AskFix[]) => {
+  const carry = async (from: AskThread, fixes: AskFix[]) => {
     try {
-      await board.ask({ ...carryOver(thread, fixes), writerSessionId: null, fresh: true }, (started) => setChosen(started.id));
+      await board.ask({ ...carryOver(from, fixes), writerSessionId: null, fresh: true }, (started) => showThread(started.id));
     } catch (error) {
-      toastError("ask carry", error, { threadId: thread.id });
+      toastError("ask carry", error, { threadId: from.id });
     }
   };
 
+  const chips: Chip[] = [
+    ...tab.attachments.map((attachment) => {
+      const key = attachmentKey(attachment);
+      return {
+        key,
+        label: attachmentLabel(attachment),
+        detail: attachment.kind === "lines" ? attachment.pick.anchor.file : null,
+        preview: attachment.kind === "lines" ? attachment.pick.context.diff : null,
+        onRemove: () => onTabs((state) => detach(state, key)),
+      };
+    }),
+    ...(screenShown
+      ? [{ key: screen.key, label: screen.label, detail: screen.detail, preview: null, onRemove: () => setDismissedScreen(screen.key) }]
+      : []),
+  ];
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="relative flex items-center gap-1 border-b border-hair px-2 py-1.5">
+      <div className="relative flex items-center gap-1 border-b border-hair px-1.5 py-1">
+        <div role="tablist" aria-label="대화 탭" className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
+          {tabs.tabs.map((item) => {
+            const title = tabTitle(item, threads, sessions);
+            const selected = item.id === tab.id;
+            return (
+              <div
+                key={item.id}
+                className={`group flex max-w-40 shrink-0 items-center rounded-md text-[12px] ${selected ? "bg-tint font-semibold text-fg" : "text-muted hover:bg-tint hover:text-fg"}`}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => onTabs((state) => ({ ...state, activeId: item.id }))}
+                  className="min-w-0 truncate py-1 pr-1 pl-2 text-left"
+                >
+                  {title}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${title} 탭 닫기`}
+                  onClick={() => onTabs((state) => closeTab(state, item.id, crypto.randomUUID()))}
+                  className={`px-1 leading-none text-muted hover:text-fg ${selected ? "" : "invisible group-hover:visible"}`}
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+        </div>
         <button
           type="button"
-          aria-label="대화 목록"
-          aria-expanded={listOpen}
-          disabled={threads.length === 0}
-          onClick={() => setListOpen(!listOpen)}
-          className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-semibold hover:bg-tint disabled:hover:bg-transparent"
-        >
-          <span className="truncate">{active ? titleOf(active) : "새 대화"}</span>
-          {threads.length > 0 && (
-            <span aria-hidden className="text-[10px] text-muted">
-              ▾
-            </span>
-          )}
-        </button>
-        <span className="flex-1" />
-        <button
-          type="button"
-          aria-label="새 대화"
-          title="새 대화"
-          onClick={() => {
-            setChosen(null);
-            setListOpen(false);
-          }}
+          aria-label="새 탭"
+          title="새 탭 (⌘⇧E)"
+          onClick={() => onTabs((state) => openTab(state, crypto.randomUUID()))}
           className="rounded-md px-2 py-1 text-[13px] leading-none text-muted hover:bg-tint hover:text-fg"
         >
           ✎
+        </button>
+        <button
+          type="button"
+          aria-label="대화 기록"
+          aria-expanded={historyOpen}
+          disabled={threads.length === 0}
+          onClick={() => setHistoryOpen(!historyOpen)}
+          className="rounded-md px-2 py-1 text-[12px] leading-none text-muted hover:bg-tint hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          ☰
         </button>
         <button
           type="button"
@@ -162,26 +248,27 @@ export function AskPanel({ picks, onRemovePick, onClearPicks, focusId, currentFi
         >
           ×
         </button>
-        {listOpen && (
+        {historyOpen && (
           <div
             role="menu"
             aria-label="대화"
             className="absolute inset-x-2 top-full z-20 mt-1 flex max-h-80 flex-col overflow-y-auto rounded-lg border border-hair bg-bg p-1 shadow-lg"
           >
-            {threads.map((thread) => (
+            {threads.map((item) => (
               <button
-                key={thread.id}
+                key={item.id}
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setChosen(thread.id);
-                  setListOpen(false);
+                  showThread(item.id);
+                  setHistoryOpen(false);
                 }}
-                className={`flex flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-tint ${thread.id === activeId ? "bg-tint" : ""}`}
+                className={`flex flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-tint ${item.id === thread?.id ? "bg-tint" : ""}`}
               >
-                <span className="line-clamp-1 text-[12px] font-semibold">{titleOf(thread)}</span>
+                <span className="line-clamp-1 text-[12px] font-semibold">{titleOf(item)}</span>
                 <span className="text-[11px] text-muted">
-                  {rangeText(thread.anchor)} · {formatClock(thread.updatedAt)}
+                  {item.anchor ? `${rangeText(item.anchor)} · ` : ""}
+                  {formatClock(item.updatedAt)}
                 </span>
               </button>
             ))}
@@ -189,32 +276,63 @@ export function AskPanel({ picks, onRemovePick, onClearPicks, focusId, currentFi
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
-        {active ? (
-          <Conversation thread={active} board={board} onCarry={(fixes) => void carry(active, fixes)} />
+        {waitingForLaunch ? (
+          <p className="m-auto text-center text-[12px] text-muted">새 세션이 뜨기를 기다리는 중이에요. 뜨면 이 탭에서 바로 이어 가요.</p>
+        ) : agent ? (
+          <SessionConversation key={agent.id} agent={agent} />
+        ) : threadMissing ? (
+          <p className="m-auto text-center text-[12px] text-muted">대화를 불러오는 중이에요. 계속 안 보이면 새 탭을 열어 주세요.</p>
+        ) : target.kind === "session" ? (
+          <p className="m-auto text-center text-[12px] text-muted">이 세션은 끝났어요. 아래에서 보낼 곳을 다시 골라 주세요.</p>
+        ) : thread ? (
+          <Conversation thread={thread} board={board} onCarry={(fixes) => void carry(thread, fixes)} />
         ) : (
-          <p className="m-auto text-center text-[12px] text-muted">코드에 대해 무엇이든 물어보세요.</p>
+          <p className="m-auto text-center text-[12px] text-muted">
+            {target.kind === "new-session" ? "첫 요청을 보내면 이 워크트리에서 새 세션이 떠요." : "무엇이든 물어보세요. 지금 보는 화면이 저절로 붙어요."}
+          </p>
         )}
       </div>
       <Composer
-        key={activeId ?? "new"}
-        attachments={
-          picks.length > 0
-            ? picks.map((pick) => ({
-                label: rangeText(pick.anchor),
-                path: pick.anchor.file,
-                preview: pick.context.diff,
-                onRemove: () => onRemovePick(pick.anchor.file),
-              }))
-            : fileAttached && currentFile
-              ? [
-                  {
-                    label: baseName(currentFile),
-                    path: currentFile,
-                    preview: null,
-                    onRemove: () => setRemovedFile(currentFile),
-                  },
-                ]
-              : []
+        key={tab.id}
+        chips={chips}
+        focusKey={focusKey}
+        disabled={waitingForLaunch || threadMissing || sessionGone}
+        placeholder={
+          target.kind === "ask"
+            ? "에이전트에게 물어보세요 (↵ 보내기 · ⇧↵ 줄 바꿈)"
+            : agent?.state === "working"
+              ? "작업 중이에요 · 보내면 다음 차례로 줄 서요"
+              : target.kind === "new-session"
+                ? "새 세션에 줄 첫 요청 (↵ 보내기)"
+                : "세션에게 말하기 (↵ 보내기 · ⇧↵ 줄 바꿈)"
+        }
+        targetPicker={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <select
+              aria-label="보낼 곳"
+              value={targetValue(target)}
+              onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                const value = event.target.value;
+                onTabs((state) =>
+                  setTarget(
+                    state,
+                    value === ASK ? { kind: "ask", threadId: null } : value === NEW_SESSION ? { kind: "new-session" } : { kind: "session", agentId: value },
+                  ),
+                );
+              }}
+              className="max-w-44 min-w-28 truncate rounded-md bg-tint px-1.5 py-0.5 text-[12px] outline-none"
+            >
+              <option value={ASK}>질문</option>
+              {sessions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  세션 · {sessionTitle(item)}
+                </option>
+              ))}
+              {target.kind === "session" && !agent && <option value={target.agentId}>끝난 세션</option>}
+              <option value={NEW_SESSION}>새 세션 시작</option>
+            </select>
+            {agent && <StateBadge agent={agent} />}
+          </span>
         }
         onSend={send}
       />
@@ -312,21 +430,28 @@ function Conversation({ thread, board, onCarry }: ConversationProps) {
   );
 }
 
-interface Attachment {
+interface Chip {
+  key: string;
   label: string;
-  path: string;
-  /** The dragged lines; null for a whole open file. */
+  /** The full path or a second line under the label; null when the label says it all. */
+  detail: string | null;
+  /** The picked lines; null for anything else. */
   preview: string | null;
   onRemove: () => void;
 }
 
 interface ComposerProps {
-  attachments: Attachment[];
+  chips: Chip[];
+  focusKey: number;
+  disabled: boolean;
+  placeholder: string;
+  targetPicker: React.ReactNode;
   onSend: (question: string) => Promise<void>;
 }
 
-function Composer({ attachments, onSend }: ComposerProps) {
+function Composer({ chips, focusKey, disabled, placeholder, targetPicker, onSend }: ComposerProps) {
   const [text, setText] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [failure, dispatch, pending] = useActionState(async (_previous: string | null, question: string): Promise<string | null> => {
     try {
       await onSend(question);
@@ -337,53 +462,60 @@ function Composer({ attachments, onSend }: ComposerProps) {
     }
   }, null);
   const submit = (question: string) => {
-    if (!question || pending) return;
+    if (!question || pending || disabled) return;
     if (question === text.trim()) setText("");
     startTransition(() => dispatch(question));
   };
 
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, [focusKey]);
+
   return (
     <div className="flex flex-col gap-2 border-t border-hair p-2.5">
-      {attachments.length > 0 ? (
+      {chips.length > 0 && (
         <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
-          {attachments.map((attachment) => (
-            <div key={attachment.path} className="flex flex-col gap-1 rounded-lg border border-hair px-2.5 py-1.5">
+          {chips.map((chip) => (
+            <div key={chip.key} className="flex flex-col gap-1 rounded-lg border border-hair px-2.5 py-1.5">
               <div className="flex items-center gap-2 text-[12px]">
-                <span className="font-mono font-semibold">{attachment.label}</span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-muted">{attachment.path}</span>
-                <button type="button" aria-label={`${attachment.label} 빼기`} onClick={attachment.onRemove} className="text-muted hover:text-fg">
+                <span className="truncate font-mono font-semibold">{chip.label}</span>
+                {chip.detail && <span className="min-w-0 flex-1 truncate text-[11px] text-muted">{chip.detail}</span>}
+                <button type="button" aria-label={`${chip.label} 빼기`} onClick={chip.onRemove} className="ml-auto text-muted hover:text-fg">
                   ×
                 </button>
               </div>
-              {attachment.preview && (
+              {chip.preview && (
                 <pre className="max-h-20 overflow-hidden font-mono text-[11px] leading-[1.5] text-muted">
-                  {attachment.preview.split("\n").slice(0, PREVIEW_LINES).join("\n")}
+                  {chip.preview.split("\n").slice(0, PREVIEW_LINES).join("\n")}
                 </pre>
               )}
             </div>
           ))}
         </div>
-      ) : (
-        <p className="px-1 text-[12px] text-muted">편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.</p>
       )}
       <textarea
+        ref={inputRef}
         aria-label="에이전트에게 묻기"
         value={text}
+        disabled={disabled}
         onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setText(event.target.value)}
         onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(text.trim());
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          submit(text.trim());
         }}
         rows={3}
-        placeholder="에이전트에게 물어보세요 (⌘↵ 보내기)"
+        placeholder={placeholder}
         className="w-full resize-none rounded-md bg-transparent px-1 py-1 font-sans text-[13px] leading-[1.5] outline-none"
       />
       {failure && !pending && <p className="px-1 text-[12px] text-accent">{failure}</p>}
       <div className="flex items-center gap-2 text-[12px]">
+        {targetPicker}
         <button
           type="button"
-          disabled={attachments.length === 0 || pending}
+          disabled={chips.length === 0 || pending || disabled}
           onClick={() => submit(REVIEW_QUESTION)}
-          className="rounded-full border border-hair px-2.5 py-0.5 text-muted hover:text-fg disabled:opacity-40"
+          className="shrink-0 rounded-full border border-hair px-2.5 py-0.5 text-muted hover:text-fg disabled:opacity-40"
         >
           리뷰해 줘
         </button>
@@ -392,8 +524,8 @@ function Composer({ attachments, onSend }: ComposerProps) {
         <button
           type="button"
           onClick={() => submit(text.trim())}
-          disabled={!text.trim() || pending}
-          className="rounded-full bg-fg px-3 py-1 font-semibold text-bg disabled:opacity-40"
+          disabled={!text.trim() || pending || disabled}
+          className="shrink-0 rounded-full bg-fg px-3 py-1 font-semibold text-bg disabled:opacity-40"
         >
           {pending ? "보내는 중…" : "보내기"}
         </button>

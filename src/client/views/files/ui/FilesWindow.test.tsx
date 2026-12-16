@@ -2,12 +2,22 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useExplorerTabs } from "@/client/features/browse-files";
-import type { WorkingFile } from "@/common/gitGraph/types";
+import type { GraphCommit, WorkingFile } from "@/common/gitGraph/types";
 import { CLOSE_EVENT } from "@/client/shared/lib/closeLayers";
 import { FilesWindow } from "./FilesWindow";
 
 vi.mock("@/client/widgets/git-graph", () => ({
-  GitGraphView: ({ worktreePath }: { worktreePath: string }) => <p data-testid="graph">{`graph=${worktreePath}`}</p>,
+  GitGraphView: ({ worktreePath, onAskCommit }: { worktreePath: string; onAskCommit: (commit: GraphCommit) => void }) => (
+    <div>
+      <p data-testid="graph">{`graph=${worktreePath}`}</p>
+      <button
+        type="button"
+        onClick={() => onAskCommit?.({ sha: "abcdef1234567890", parents: [], author: "", time: 0, subject: "feat b", refs: [{ kind: "branch", name: "feat/b", current: true }] })}
+      >
+        ask-commit
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock("@/client/widgets/intent-diff", async () => {
@@ -66,7 +76,10 @@ function renderWindow(view: "files" | "changes" | "graph", range: "working" | "b
 
 beforeEach(() => {
   useExplorerTabs.setState({ tabs: [], active: null });
+  window.sessionStorage.clear();
 });
+
+const EMPTY_HINT = "무엇이든 물어보세요. 지금 보는 화면이 저절로 붙어요.";
 
 describe("FilesWindow activity bar", () => {
   it("opens without a git graph tab", () => {
@@ -143,11 +156,33 @@ describe("FilesWindow ⌘W", () => {
 describe("FilesWindow agent panel", () => {
   it("opens and closes from the header button", () => {
     renderWindow("files");
-    expect(screen.queryByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeNull();
+    expect(screen.queryByText(EMPTY_HINT)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "에이전트" }));
-    expect(screen.getByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeTruthy();
+    expect(screen.getByText(EMPTY_HINT)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "에이전트 패널 닫기" }));
-    expect(screen.queryByText("편집기에서 줄을 드래그하거나 파일을 열면 여기에 붙어요.")).toBeNull();
+    expect(screen.queryByText(EMPTY_HINT)).toBeNull();
+  });
+
+  it("opens from any view with ⌘E and puts the cursor in its input", () => {
+    renderWindow("graph");
+    fireEvent.keyDown(window, { code: "KeyE", key: "e", metaKey: true });
+    expect(screen.getByText(EMPTY_HINT)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "에이전트에게 묻기" }));
+  });
+
+  it("opens a new conversation tab with ⌘⇧E", () => {
+    renderWindow("files");
+    fireEvent.keyDown(window, { code: "KeyE", key: "e", metaKey: true });
+    expect(screen.getAllByRole("tab", { name: "새 대화" })).toHaveLength(1);
+    fireEvent.keyDown(window, { code: "KeyE", key: "E", metaKey: true, shiftKey: true });
+    expect(screen.getAllByRole("tab", { name: "새 대화" })).toHaveLength(2);
+  });
+
+  it("puts a commit asked about in the git graph on the panel, with no input of its own under the graph", () => {
+    renderWindow("graph");
+    expect(screen.queryByRole("region", { name: "에이전트에게 말하기" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "ask-commit" }));
+    expect(screen.getByText("abcdef1 feat b")).toBeTruthy();
   });
 
   it("shows the lines dragged in an editor at the top of the panel", () => {

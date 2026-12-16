@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef } from "react";
 import { contentSearchQueryOptions, FileIcon } from "@/client/entities/files";
 import { baseName } from "@/client/shared/lib/paths";
 
@@ -9,13 +9,16 @@ interface SearchPanelProps {
   root: string;
   /** Bumped by ⌘⇧F so the input takes focus again. */
   focusKey: number;
+  /** The query and its case setting live in the window, so the agent panel can attach the search. */
+  query: string;
+  onQuery: (query: string) => void;
+  caseSensitive: boolean;
+  onCaseSensitive: (caseSensitive: boolean) => void;
   onOpen: (file: string, line: number, preview: boolean) => void;
 }
 
 /** ⌘⇧F: text across the worktree's files, grouped by file, as VS Code's search view. */
-export function SearchPanel({ root, focusKey, onOpen }: SearchPanelProps) {
-  const [query, setQuery] = useState("");
-  const [caseSensitive, setCaseSensitive] = useState(false);
+export function SearchPanel({ root, focusKey, query, onQuery, caseSensitive, onCaseSensitive, onOpen }: SearchPanelProps) {
   const deferred = useDeferredValue(query.trim());
   const inputRef = useRef<HTMLInputElement>(null);
   const { data, error, isFetching } = useQuery(contentSearchQueryOptions(root, deferred, caseSensitive));
@@ -33,7 +36,7 @@ export function SearchPanel({ root, focusKey, onOpen }: SearchPanelProps) {
           <input
             ref={inputRef}
             value={query}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) => onQuery(event.target.value)}
             placeholder="파일 내용에서 찾기"
             aria-label="파일 내용에서 찾기"
             className="min-w-0 flex-1 rounded-md bg-tint px-2 py-1 text-[13px] outline-none placeholder:text-muted focus:ring-1 focus:ring-now"
@@ -42,7 +45,7 @@ export function SearchPanel({ root, focusKey, onOpen }: SearchPanelProps) {
             type="button"
             aria-pressed={caseSensitive}
             title="대소문자 구분"
-            onClick={() => setCaseSensitive((value) => !value)}
+            onClick={() => onCaseSensitive(!caseSensitive)}
             className={`shrink-0 rounded px-1.5 py-1 font-mono text-[12px] ${caseSensitive ? "bg-fg text-bg" : "text-muted hover:bg-tint-2"}`}
           >
             Aa

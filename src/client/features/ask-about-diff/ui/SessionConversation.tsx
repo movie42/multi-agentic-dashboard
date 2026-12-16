@@ -23,8 +23,8 @@ export function SessionConversation({ agent }: SessionConversationProps) {
   const working = agent.state === "working";
 
   useEffect(() => {
-    const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
+    // The panel body scrolls, not the list, so the newest turn is brought into its view.
+    listRef.current?.lastElementChild?.scrollIntoView({ block: "end" });
   }, [lastKey, working]);
 
   if (!sessionId || (conversation.isSuccess && turns.length === 0)) {
@@ -38,7 +38,7 @@ export function SessionConversation({ agent }: SessionConversationProps) {
   if (conversation.isPending) return <p className="text-[12px] text-muted">대화 불러오는 중…</p>;
 
   return (
-    <ol ref={listRef} aria-label="대화" className="flex max-h-[40vh] flex-col gap-3 overflow-y-auto pr-1">
+    <ol ref={listRef} aria-label="대화" className="flex flex-col gap-3 text-[13px]">
       {turns.map((turn) => (
         <li key={turn.id} className="flex flex-col gap-1.5">
           <div className="flex items-end justify-end gap-2">

@@ -23,7 +23,7 @@ export function FilesWindow({ worktreePath, view, range }: FilesWindowProps) {
       )}
       renderChangesSide={(actions) => <ChangesSidebar {...actions} />}
       renderReadingItem={(key) => <ReadingItem itemKey={key} />}
-      renderGraph={({ onOpenDiff, onChangeBase }) => <GitGraphView worktreePath={worktreePath} onOpenDiff={onOpenDiff} onChangeBase={onChangeBase} />}
+      renderGraph={(actions) => <GitGraphView worktreePath={worktreePath} {...actions} />}
     />
   );
 }

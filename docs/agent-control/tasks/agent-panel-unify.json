@@ -1,0 +1,711 @@
+{
+  "id": "agent-panel-unify",
+  "title": "에이전트 패널 하나로 합치기와 ⌘E로 어디서나 열기",
+  "type": "기능 수정",
+  "branch": "main",
+  "links": [],
+  "stages": {
+    "grill": {
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/15",
+          "from": "깃 그래프 '에이전트에게 말하기'를 오른쪽 패널로 합치기 · ⌘E · 패널 여러 개",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "⌘E는 어느 화면까지 동작할까요",
+              "said": "“cmd+E 단축키 추가 (사이드 패널 어느 화면에서든 오픈 - 화면 내용을 붙여넣기 할수 있음)”",
+              "intent": "범위가 패널이 어떤 워크트리를 대상으로 하는지를 정해요. 앱 전체로 넓히면 워크트리가 없는 화면에서 대상을 고르는 단계가 생겨요.",
+              "body": "지금 오른쪽 에이전트 패널은 파일 창(/files) 안에만 있어요(<code>ExplorerWindow.tsx</code>). 파일 창은 워크트리 하나에 묶여 있어서 대상이 정해져 있어요. 보드와 캔버스 화면은 워크트리가 여러 개라 대상을 고르는 단계가 필요해요. 캔버스에는 이미 ⌘J 시아 채팅 패널이 있어요.",
+              "recommendation": "파일 창 안의 모든 보기(파일 · 검색 · 변경 · 그래프)부터 넣어요. 워크트리가 정해져 있어서 붙일 내용과 대상이 분명해요.",
+              "options": [
+                {
+                  "value": "files",
+                  "label": "파일 창의 모든 보기에서 열려요 (파일 · 검색 · 변경 · 그래프)"
+                },
+                {
+                  "value": "app",
+                  "label": "보드 · 캔버스를 포함한 앱 전체에서 열려요. 워크트리가 없는 화면에서는 먼저 워크트리를 골라요"
+                }
+              ],
+              "recommended": "files",
+              "answer": {
+                "choice": "files",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "⌘E는 파일 창의 네 보기에서 동작해요: 파일, 검색, 변경, 그래프.",
+                "보드와 캔버스 화면에는 넣지 않아요."
+              ],
+              "reason": {
+                "text": "워크트리가 정해진 화면에서 시작해서, 붙일 내용과 대상을 분명하게 한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P4-1]]"
+            },
+            {
+              "id": "Q2",
+              "title": "패널 여러 개를 어떻게 놓을까요",
+              "said": "“사이드 패널은 원하는대로 여러개 열 수 있음.”",
+              "intent": "여러 대화를 동시에 보며 비교할지, 하나씩 바꿔 볼지를 정해요. 나란히 놓으면 화면 폭을 많이 써요.",
+              "body": "지금 패널은 하나이고, 대화는 위쪽 목록에서 하나씩 바꿔 봐요(<code>AskPanel.tsx</code>). 패널 하나마다 보낼 곳(질문 대화 또는 워크트리 세션)을 따로 고르게 돼요.",
+              "recommendation": "오른쪽에 패널을 열(column)로 나란히 놓아요. 열마다 폭을 끌어서 조절하고 따로 닫아요. 여러 세션이 일하는 것을 동시에 볼 수 있어요.",
+              "options": [
+                {
+                  "value": "columns",
+                  "label": "오른쪽에 패널이 나란히 열로 늘어나요. 열마다 폭 조절 · 닫기"
+                },
+                {
+                  "value": "tabs",
+                  "label": "오른쪽 패널은 하나이고, 위쪽 탭으로 여러 대화를 바꿔 봐요"
+                }
+              ],
+              "recommended": "columns",
+              "answer": {
+                "choice": "tabs",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "오른쪽 패널은 하나예요.",
+                "패널 위쪽 탭으로 여러 대화를 바꿔 봐요.",
+                "탭마다 보낼 곳을 따로 골라요."
+              ],
+              "reason": {
+                "text": "Aside · Claude 브라우저의 사이드 패널처럼 화면 폭을 지키고, 대화는 탭으로 바꿔 본다.",
+                "by": "user"
+              },
+              "appliedTo": "[[P2-1]] [[P3-1]]"
+            },
+            {
+              "id": "Q3",
+              "title": "패널이 열린 상태에서 ⌘E를 다시 누르면 어떻게 할까요",
+              "said": "“cmd+E 단축키 추가 … 화면 내용을 붙여넣기 할수 있음”",
+              "intent": "⌘E를 붙이기 키로 쓸지, 새 패널 키로 쓸지 정해요. 잘못 고르면 누를 때마다 원하지 않는 패널이 늘어나요.",
+              "body": "패널이 여러 개면 ⌘E가 붙일 패널을 정해야 해요. 마지막으로 입력한 패널에 붙이는 방식과, 누를 때마다 새 패널을 여는 방식이 있어요.",
+              "recommendation": "⌘E는 지금 화면 내용을 마지막으로 쓴 패널에 붙여요. 패널이 없으면 새로 열어요. ⌘⇧E는 언제나 새 패널을 열어요.",
+              "options": [
+                {
+                  "value": "attach",
+                  "label": "⌘E: 마지막으로 쓴 패널에 붙임 · ⌘⇧E: 새 패널"
+                },
+                {
+                  "value": "new",
+                  "label": "⌘E: 누를 때마다 새 패널"
+                }
+              ],
+              "recommended": "attach",
+              "answer": {
+                "choice": "attach",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "⌘E는 패널을 열고, 지금 탭의 입력창에 커서를 둬요.",
+                "지금 화면 내용은 지금 탭에 칩으로 붙어요.",
+                "⌘⇧E는 새 탭을 열어요."
+              ],
+              "reason": {
+                "text": "단축키 하나로 지금 보는 것을 바로 묻고, 원하지 않는 탭이 늘지 않게 한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P4-2]]"
+            },
+            {
+              "id": "Q4",
+              "title": "화면마다 ⌘E로 붙는 내용이 이것이 맞나요",
+              "said": "“화면 내용을 붙여넣기 할수 있음”",
+              "intent": "‘화면 내용’이 보기마다 다르게 정해져야 에이전트가 사람이 보던 것을 알아요. 틀리면 엉뚱한 것이 붙어서 사람이 매번 지워야 해요.",
+              "body": "보기마다 붙는 것을 다음처럼 정하려고 해요. 파일 탭: 드래그한 줄, 없으면 파일 전체. diff 탭: 드래그한 줄, 없으면 바뀐 부분. 변경 읽기 항목 탭: 그 항목의 제목과 바뀐 부분. 깃 그래프: 고른 커밋, 없으면 지금 브랜치와 HEAD 커밋. 검색: 검색어와 결과 파일 목록. 붙은 것은 칩으로 보이고 × 로 뺄 수 있어요.",
+              "recommendation": "위 표대로 해요. 커밋 우클릭 메뉴의 '에이전트에게 묻기'도 같은 칩으로 붙어요.",
+              "answer": {
+                "choice": "yes",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "파일 탭: 드래그한 줄을 붙여요. 없으면 파일 전체를 붙여요.",
+                "diff 탭: 드래그한 줄을 붙여요. 없으면 바뀐 부분을 붙여요.",
+                "변경 읽기 항목 탭: 그 항목의 제목과 바뀐 부분을 붙여요.",
+                "깃 그래프: 고른 커밋을 붙여요. 없으면 지금 브랜치와 HEAD 커밋을 붙여요.",
+                "검색: 검색어와 결과 파일 목록을 붙여요.",
+                "커밋 우클릭 메뉴로 고른 커밋도 같은 칩으로 붙어요."
+              ],
+              "reason": {
+                "text": "에이전트가 사람이 보던 것을 그대로 알고, 사람은 필요 없는 칩만 × 로 뺀다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P1-1]] [[P4-1]] [[P5-1]]"
+            }
+          ]
+        }
+      ],
+      "status": "done",
+      "conclusion": [
+        "질문 4개가 모두 정해졌어요. 결정은 03 계획의 Phase에 반영했어요."
+      ]
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "붙이는 것의 타입을 줄 · 커밋 · 검색 · 변경 항목으로 넓혔어요. 아무것도 붙이지 않아도 새 대화를 열어요 [[P1]].",
+        "패널 하나에 대화 탭을 두고, 탭마다 질문 · 세션 · 새 세션 중 보낼 곳을 골라요 [[P2]] [[P3]].",
+        "⌘E가 패널을 열고, 보기마다 지금 화면 내용이 칩으로 붙어요 [[P4]].",
+        "깃 그래프 아래 입력창을 지우고, 커밋 우클릭 메뉴를 패널로 이었어요 [[P5]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 붙이는 것 타입과 코드 없는 새 대화",
+          "tests": {
+            "core": "코드가 아닌 첨부(커밋 · 검색 · 항목)는 메시지 앞 글로 들어가고, 코드 없이도 새 대화가 시작된다",
+            "items": [
+              "커밋 첨부는 짧은 SHA · 제목 · 브랜치 이름 줄로 메시지 앞에 붙는다",
+              "검색 첨부는 검색어와 결과 파일 목록 줄로 붙는다",
+              "줄 첨부는 지금처럼 AskAttachment로 서버에 간다",
+              "첨부가 없는 새 대화 요청을 서버가 받는다",
+              "anchor가 없는 대화도 저장 · 목록에서 읽힌다"
+            ],
+            "file": "src/client/features/ask-about-diff/model/panelAttachment.test.ts · src/server/intentDiff/AskRunner.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "패널 첨부 타입 <code>PanelAttachment</code>: 줄 · 커밋 · 검색 · 변경 항목",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "패널이 코드 줄 말고도 지금 보는 것을 붙일 수 있게 한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q4]] 코드 줄은 서버 첨부로, 나머지는 메시지 앞 글로 보내요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/ask-about-diff/model/panelAttachment.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "깃 그래프 <code>composeMessage</code>(<code>AgentComposer.tsx</code>)의 커밋 줄 형식"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "코드 없이 새 대화 시작 (<code>AskThread.anchor</code>를 비울 수 있게)",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "범용 패널에서 아무것도 붙이지 않고도 물을 수 있게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/intentDiff/types.ts</code> · <code>src/server/http/routes/intent-diff/ask.ts</code> · <code>src/server/intentDiff/AskRunner.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bun run test</code> · <code>bun run typecheck</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 패널 탭 상태",
+          "tests": {
+            "core": "탭마다 대화와 보낼 곳과 첨부를 따로 가진다",
+            "items": [
+              "⌘⇧E로 새 탭을 열면 그 탭이 지금 탭이 된다",
+              "탭을 닫으면 옆 탭이 지금 탭이 된다",
+              "첨부는 지금 탭에만 붙는다",
+              "보낼 곳을 세션으로 바꿔도 다른 탭은 그대로다",
+              "창을 새로 고쳐도 탭 목록이 남는다 (sessionStorage)"
+            ],
+            "file": "src/client/features/ask-about-diff/model/panelTabs.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "탭 상태 훅 <code>usePanelTabs</code>: 열기 · 닫기 · 지금 탭 · 탭별 보낼 곳 · 탭별 첨부",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "Aside처럼 패널 하나에서 여러 대화를 탭으로 바꿔 보게 한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q2]] 패널은 하나, 대화는 탭"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/ask-about-diff/model/panelTabs.ts</code>"
+                ],
+                [
+                  "패턴",
+                  "<code>useExplorerTabs</code> (편집기 탭 상태)"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun run test</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 패널 화면: 탭 줄 · 보낼 곳 고르기 · 세션 대화",
+          "tests": {
+            "core": "보낼 곳이 세션이면 그 터미널로 보내고, 질문 대화면 질문 스레드로 보낸다",
+            "items": [
+              "보낼 곳 메뉴에 '질문' · 이 워크트리 세션들 · '새 세션'이 있다",
+              "세션으로 보내면 send-prompt, 새 세션이면 launch-agent를 부른다",
+              "Enter로 보내고 Shift+Enter로 줄을 바꾼다",
+              "한글 조합 중 Enter는 보내지 않는다",
+              "칩의 × 로 첨부를 뺀다"
+            ],
+            "file": "src/client/features/ask-about-diff/ui/AskPanel.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "패널 위쪽 탭 줄과 새 탭 · 닫기 버튼",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "여러 대화를 한 패널에서 오가게 한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q2]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/ask-about-diff/ui/AskPanel.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "예전 '대화 목록'은 '대화 기록'(☰) 버튼이 돼요. 고른 대화는 지금 탭에 열려요"
+                ],
+                [
+                  "결정",
+                  "다시 열린 탭의 대화를 아직 못 읽었으면 입력창을 잠가요. 새 대화로 잘못 보내지 않게 하려는 것이에요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "입력창 아래 보낼 곳 고르기: 질문 · 세션 · 새 세션",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "질문만 할지, git 작업을 세션에 맡길지 같은 입력창에서 고르게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/ask-about-diff/ui/TargetPicker.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "<code>AgentComposer</code>의 세션 고르기 · 새 세션을 기다리는 로직"
+                ],
+                [
+                  "결정",
+                  "보낼 곳을 고르는 메뉴는 입력창 아래 왼쪽에 둬요. Aside가 모델을 고르는 자리와 같아요"
+                ],
+                [
+                  "결정",
+                  "보낼 곳 목록에서 셸 터미널을 빼요. 보드 카드의 <code>shell</code>이 null인 Claude 세션만 남겨요"
+                ],
+                [
+                  "결정",
+                  "새 세션 탭은 보낸 첫 요청과 첫 프롬프트가 같은 세션에만 붙어요. 그사이 다른 곳에서 뜬 세션에 붙지 않게 하려는 것이에요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "세션 대화 보기를 패널로 옮기기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "세션에 보낸 말과 답을 패널 안에서 이어 본다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/ask-about-diff/ui/SessionConversation.tsx</code> (깃 그래프에서 옮김)"
+                ]
+              ]
+            },
+            {
+              "id": "P3-4",
+              "title": "보내기 키를 Enter로 통일",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "Aside · Claude 브라우저처럼 Enter로 바로 보낸다."
+                ],
+                [
+                  "결정",
+                  "지금 패널은 ⌘Enter로 보내요. Enter로 바꾸고 Shift+Enter는 줄 바꿈이에요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun run test</code> 통과, 파일 창에서 질문 탭과 세션 탭에 보내고 답 확인",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 지금 화면 내용과 ⌘E · ⌘⇧E",
+          "tests": {
+            "core": "보기마다 지금 화면 내용이 맞는 칩 하나로 계산된다",
+            "items": [
+              "파일 탭: 드래그한 줄이 없으면 파일 전체",
+              "diff 탭: 드래그한 줄이 없으면 바뀐 부분",
+              "깃 그래프: 고른 커밋, 없으면 HEAD 커밋과 브랜치",
+              "검색: 검색어와 결과 파일 목록",
+              "⌘E는 패널을 열고 입력창에 커서를 둔다, ⌘⇧E는 새 탭"
+            ],
+            "file": "src/client/widgets/file-explorer/model/screenContext.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "보기마다 '지금 화면' 칩 계산 (지금의 '열린 파일 자동 첨부'를 넓힘)",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "Aside가 보던 페이지를 저절로 붙이듯, 지금 보는 것을 저절로 붙인다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q1]] [[R1-Q4]]"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/file-explorer/model/screenContext.ts</code> · <code>ExplorerWindow.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "<code>AskPanel</code>의 <code>fileAttached</code> · <code>loadFile</code>"
+                ],
+                [
+                  "결정",
+                  "탭에 직접 붙인 것이 있으면 '지금 화면' 칩은 숨겨요. 줄과 같은 파일 전체가 겹쳐 가지 않게 하려는 것이에요"
+                ],
+                [
+                  "결정",
+                  "변경 읽기 항목은 제목만 붙여요. 항목 본문은 파일 창 밖의 변경 읽기 데이터에 있어서 창이 읽지 못해요"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "⌘E · ⌘⇧E 단축키",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "어느 보기에서든 키 하나로 패널을 열고 바로 묻는다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q3]]"
+                ],
+                [
+                  "파일",
+                  "<code>ExplorerWindow.tsx</code> (⌘P · ⌘⇧F 처리 옆)"
+                ]
+              ]
+            },
+            {
+              "id": "P4-3",
+              "title": "깃 그래프 · 검색이 지금 화면 내용을 창에 알림",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "그래프에서 고른 커밋과 검색 결과를 패널이 알게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>GitGraphView.tsx</code> · <code>FilesWindow.tsx</code> (<code>renderGraph</code> 액션에 콜백 추가)"
+                ],
+                [
+                  "결정",
+                  "그래프에서 고른 커밋과 검색어는 파일 창이 가져요. 그래프와 검색 패널은 그 값을 받아서 보여요"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bun run test</code> 통과, 네 보기에서 ⌘E로 맞는 칩이 붙는지 화면 확인",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 깃 그래프의 따로 있던 입력창 없애기",
+          "tests": {
+            "core": "커밋 우클릭 '에이전트에게 묻기'가 오른쪽 패널에 커밋 칩을 붙인다",
+            "items": [
+              "그래프 머리글에 '에이전트에게 말하기' 버튼이 없다",
+              "우클릭 메뉴로 고른 커밋이 지금 탭에 칩으로 붙고 패널이 열린다"
+            ],
+            "file": "src/client/views/files/ui/FilesWindow.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "<code>AgentComposer</code>와 머리글 버튼을 지우고, 우클릭 메뉴를 패널로 연결",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "에이전트와 말하는 곳을 오른쪽 패널 하나로 합친다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q4]] 메뉴 문구는 '에이전트에게 이 커밋으로 말하기' 그대로 둬요"
+                ],
+                [
+                  "파일",
+                  "<code>GitGraphView.tsx</code> · <code>AgentComposer.tsx</code>(삭제) · <code>AgentComposer.test.tsx</code>(삭제)"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bun run typecheck</code> · <code>bun run lint</code> · <code>bun run test</code> 통과, 그래프에서 커밋 우클릭 → 패널 확인",
+              "done": true
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-15 14:36:44",
+                "ts": 1797313004.009771,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/model/panelAttachment.test.ts",
+                "files": [
+                  "src/client/features/ask-about-diff/model/panelAttachment.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-15 14:36:56",
+                "ts": 1797313016.344277,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/model/panelAttachment.test.ts",
+                "files": [
+                  "src/client/features/ask-about-diff/model/panelAttachment.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-15 14:37:22",
+                "ts": 1797313042.53936,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/model/panelTabs.test.ts",
+                "files": [
+                  "src/client/features/ask-about-diff/model/panelTabs.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-15 14:37:36",
+                "ts": 1797313056.5222871,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/model/panelTabs.test.ts",
+                "files": [
+                  "src/client/features/ask-about-diff/model/panelTabs.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-15 14:46:13",
+                "ts": 1797313573.5935318,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/ui/AskPanel.test.tsx",
+                "files": [
+                  "src/client/features/ask-about-diff/ui/AskPanel.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-15 14:46:51",
+                "ts": 1797313611.679805,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/ui/AskPanel.test.tsx",
+                "files": [
+                  "src/client/features/ask-about-diff/ui/AskPanel.test.tsx"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-15 14:43:06",
+                "ts": 1797313386.488567,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/model/panelAttachment.test.ts",
+                "files": [
+                  "src/client/features/ask-about-diff/model/panelAttachment.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-15 14:43:06",
+                "ts": 1797313386.861853,
+                "cmd": "bunx vitest run src/client/features/ask-about-diff/model/panelAttachment.test.ts",
+                "files": [
+                  "src/client/features/ask-about-diff/model/panelAttachment.test.ts"
+                ]
+              }
+            },
+            "P5": {
+              "red": {
+                "at": "2026-12-15 14:42:41",
+                "ts": 1797313361.288976,
+                "cmd": "bunx vitest run src/client/views/files/ui/FilesWindow.test.tsx",
+                "files": [
+                  "src/client/views/files/ui/FilesWindow.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-15 14:42:58",
+                "ts": 1797313378.440619,
+                "cmd": "bunx vitest run src/client/views/files/ui/FilesWindow.test.tsx",
+                "files": [
+                  "src/client/views/files/ui/FilesWindow.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "ask",
+      "summary": "PR 여부 확인 대기",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵 행이 없어요"
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버 · 기획에 보낼 요청이 없어요"
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "important 2건을 고쳤어요: 새 세션 탭이 다른 세션에 붙는 문제, 다시 연 탭이 새 대화로 보내는 문제"
+                ],
+                [
+                  "결정",
+                  "nit 3건을 고쳤어요: 닫은 탭의 새 세션 대기 정리, 끝난 세션 탭의 입력 잠금, 탭 저장을 effect로 옮김"
+                ],
+                [
+                  "결정",
+                  "nit 2건은 남겼어요: '지금 화면' 칩을 빼면 모든 탭에서 빠짐, 붙인 것 없이 시작한 대화는 변경 읽기 검색에 안 나옴"
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "typecheck 통과 · lint 오류 0 (경고 8건은 이전부터 있음) · 테스트 1930개 통과"
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "사람이 파일 창의 어느 보기에 있든, 지금 보는 것을 붙여 한 패널에서 에이전트와 대화한다.",
+      "state": "confirmed",
+      "basis": "[[R1-Q1]] [[R1-Q4]]"
+    },
+    {
+      "text": "질문만 하는 대화와 git 작업을 맡기는 세션을 같은 패널에서 골라 보낸다.",
+      "state": "confirmed",
+      "basis": "사용자 요청 12/15 (A안)"
+    },
+    {
+      "text": "패널은 Aside · Claude 브라우저의 사이드 패널처럼 쓴다. 지금 보는 것이 저절로 붙고, 단축키 하나로 열고, 대화는 탭으로 바꾼다.",
+      "state": "confirmed",
+      "basis": "사용자 말 12/15 · [[R1-Q2]] [[R1-Q3]]"
+    }
+  ],
+  "pulledAt": 1797312747952
+}

@@ -164,4 +164,14 @@ describe("AskRunner", () => {
     expect(prompt).toContain("src/b.ts:4-6");
     expect(prompt).toContain("const b = 2;");
   });
+
+  it("starts a conversation with nothing attached", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const prepared = await runner.prepareNewThread({ ...input, anchor: null, context: null, question: "이 브랜치에서 뭐가 남았어?" });
+    expect(prepared.thread.anchor).toBeNull();
+    expect(prepared.thread.turns[0]?.anchors).toEqual([]);
+    const prompt = prepared.args[prepared.args.indexOf("-p") + 1];
+    expect(prompt).not.toContain("위치:");
+    expect(prompt).toContain("질문: 이 브랜치에서 뭐가 남았어?");
+  });
 });

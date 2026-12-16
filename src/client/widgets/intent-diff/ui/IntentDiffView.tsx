@@ -203,7 +203,9 @@ interface FlowLinksProps {
 
 function threadsIn(threads: AskThread[], symbol: FlowSymbol): AskThread[] {
   return threads.filter(({ anchor }) =>
-    anchor.kind === "step"
+    !anchor
+      ? false
+      : anchor.kind === "step"
       ? anchor.symbolId === symbol.id
       : anchor.file === symbol.file && anchor.startLine >= symbol.startLine && anchor.endLine <= symbol.endLine,
   );
@@ -211,7 +213,7 @@ function threadsIn(threads: AskThread[], symbol: FlowSymbol): AskThread[] {
 
 function threadsInHunk(threads: AskThread[], entry: HunkEntry): AskThread[] {
   const lines = new Set(entry.hunk.lines.flatMap((line) => (line.newNo === null ? [] : [line.newNo])));
-  return threads.filter(({ anchor }) => anchor.kind === "lines" && anchor.file === entry.file.file && lines.has(anchor.endLine));
+  return threads.filter(({ anchor }) => anchor?.kind === "lines" && anchor.file === entry.file.file && lines.has(anchor.endLine));
 }
 
 function useFlowThreadCount(flow: ItemFlow | undefined, data: FlowData): number {

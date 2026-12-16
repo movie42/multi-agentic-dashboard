@@ -114,7 +114,7 @@ export function CodeLines({ file, lines }: CodeLinesProps) {
     line.newNo === null
       ? []
       : (board?.threads ?? []).filter(
-          (thread) => thread.anchor.kind === "lines" && thread.anchor.file === file && thread.anchor.endLine === line.newNo,
+          (thread) => thread.anchor?.kind === "lines" && thread.anchor.file === file && thread.anchor.endLine === line.newNo,
         );
 
   const extendTo = (index: number) =>
