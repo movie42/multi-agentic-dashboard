@@ -78,7 +78,7 @@ function StepAsk({ symbol, asking, onClose }: StepAskProps) {
   const board = use(AskBoardContext);
   const planItem = use(AskPlanItem);
   if (!board) return null;
-  const threads = board.threads.filter((thread) => thread.anchor.kind === "step" && thread.anchor.symbolId === symbol.id);
+  const threads = board.threads.filter((thread) => thread.anchor?.kind === "step" && thread.anchor.symbolId === symbol.id);
   if (threads.length === 0 && !asking) return null;
   const step = askStep(symbol);
   return (

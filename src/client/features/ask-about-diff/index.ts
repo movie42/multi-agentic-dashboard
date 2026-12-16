@@ -4,4 +4,9 @@ export { AskPlanItem, AskStepContext, AskDraft, ThreadView } from "./ui/AskThrea
 export type { AskStep } from "./ui/AskThread";
 export { AskPanelContext } from "./model/askPanel";
 export type { AskPanelControl, AskPick } from "./model/askPanel";
+export { attach, openTab, setTarget } from "./model/panelTabs";
+export type { PanelTabs } from "./model/panelTabs";
+export type { PanelAttachment } from "./model/panelAttachment";
+export { usePanelTabs } from "./model/usePanelTabs";
 export { AskPanel } from "./ui/AskPanel";
+export type { ScreenContent } from "./ui/AskPanel";

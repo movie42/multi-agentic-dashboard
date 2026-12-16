@@ -62,13 +62,12 @@ async function prepare(body: Record<string, unknown>, worktreePath: string, ques
     return services().askRunner.prepareFollowUp(thread, question, attachments);
   }
   const [first, ...extra] = attachments;
-  if (!first) return badRequest("붙인 코드가 없어요");
   const writer = typeof body.writerSessionId === "string" && SESSION_ID.test(body.writerSessionId) ? body.writerSessionId : null;
   const fresh = body.fresh === true;
   return await services().askRunner.prepareNewThread({
     worktreePath,
-    anchor: first.anchor,
-    context: first.context,
+    anchor: first?.anchor ?? null,
+    context: first?.context ?? null,
     extra,
     writerSessionId: fresh ? null : writer,
     chosenFresh: fresh,

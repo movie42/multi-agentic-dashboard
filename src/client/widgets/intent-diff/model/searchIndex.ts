@@ -84,14 +84,16 @@ export function buildSearchIndex(result: IntentDiffResult, threads: AskThread[],
       }),
     ),
   );
-  const asked = threads.map((thread) => {
+  const asked = threads.flatMap((thread) => {
+    const anchor = thread.anchor;
+    if (!anchor) return [];
     const text = thread.turns.flatMap((turn) => [turn.question, turn.answer ?? "", ...(turn.fixes ?? []).map((fix) => fix.text)]).join(" ");
     const first = thread.turns[0]?.question ?? thread.label;
     const target: SearchTarget =
-      thread.anchor.kind === "step"
-        ? { anchor: stepAnchor(thread.anchor.symbolId), line: null, needsPlan: true }
-        : { anchor: null, line: { file: thread.anchor.file, line: thread.anchor.endLine, side: "new" }, needsPlan: false };
-    return entry(`thread:${thread.id}`, "thread", first, `${thread.anchor.file}:${thread.anchor.startLine}`, `${thread.label} ${text}`, target);
+      anchor.kind === "step"
+        ? { anchor: stepAnchor(anchor.symbolId), line: null, needsPlan: true }
+        : { anchor: null, line: { file: anchor.file, line: anchor.endLine, side: "new" }, needsPlan: false };
+    return [entry(`thread:${thread.id}`, "thread", first, `${anchor.file}:${anchor.startLine}`, `${thread.label} ${text}`, target)];
   });
   return [...files, ...symbols, ...code, ...plan, ...asked];
 }

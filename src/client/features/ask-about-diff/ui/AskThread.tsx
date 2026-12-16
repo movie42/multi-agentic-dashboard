@@ -31,7 +31,8 @@ function targetText(target: AskTarget): string {
   return "새 세션 · 이 줄을 쓴 세션을 찾지 못함";
 }
 
-function anchorText(anchor: AskAnchor): string {
+function anchorText(anchor: AskAnchor | null): string {
+  if (!anchor) return "붙인 것 없음";
   const name = anchor.file.split("/").pop() ?? anchor.file;
   return anchor.startLine === anchor.endLine ? `${name}:${anchor.startLine}` : `${name}:${anchor.startLine}–${anchor.endLine}`;
 }

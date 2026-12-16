@@ -54,8 +54,9 @@ export type SpawnAsk = (command: string, args: string[], options: SpawnOptions &
 
 export interface NewThreadInput {
   worktreePath: string;
-  anchor: AskAnchor;
-  context: AskContext;
+  /** The first piece of code; null starts a conversation with nothing attached. */
+  anchor: AskAnchor | null;
+  context: AskContext | null;
   writerSessionId: string | null;
   chosenFresh: boolean;
   question: string;
@@ -119,6 +120,9 @@ export function attachedPrompt(attachments: AskAttachment[], question: string): 
 }
 
 export function firstPrompt(attachments: AskAttachment[], question: string): string {
+  if (attachments.length === 0) {
+    return ["이 워크트리를 보는 사람이 묻습니다.", "코드와 저장소를 읽고 확인한 내용으로 답해 주세요.", "", `질문: ${question}`].join("\n");
+  }
   return [
     "편집기에서 코드를 읽는 사람이 아래 코드에 대해 묻습니다.",
     "코드를 읽고 확인한 내용으로 답해 주세요. 이 코드를 쓴 세션이라면 그때의 의도와 이유를 함께 설명해 주세요.",
@@ -239,12 +243,13 @@ export class AskRunner {
     const writerCwd = input.writerSessionId ? await this.sessionCwd(input.writerSessionId) : null;
     const writer = input.writerSessionId && writerCwd ? input.writerSessionId : null;
     const now = this.now();
-    const attachments = [{ anchor: input.anchor, context: input.context }, ...(input.extra ?? [])];
+    const attachments = [...(input.anchor && input.context ? [{ anchor: input.anchor, context: input.context }] : []), ...(input.extra ?? [])];
+    const [first] = attachments;
     const thread: AskThread = {
       id: this.newId(),
       worktreePath: input.worktreePath,
-      anchor: input.anchor,
-      label: input.context.label,
+      anchor: first?.anchor ?? null,
+      label: first?.context.label ?? "대화",
       target: writer
         ? { kind: "writer", sessionId: writer }
         : { kind: "fresh", reason: input.chosenFresh ? "chosen" : input.writerSessionId ? "writer-gone" : "no-writer" },

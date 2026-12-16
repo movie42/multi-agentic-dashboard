@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { BOARD_POLL_MS, boardQueryOptions } from "@/client/entities/board";
+import { boardQueryOptions } from "@/client/entities/board";
 import { gitGraphKeys, gitGraphQueryOptions, postSwitchBranch, postSyncBranch, workingTreeQueryOptions } from "@/client/entities/git-graph";
 import { toastError, useToastStore } from "@/client/shared/model/toastStore";
 import type { MenuPoint } from "@/client/shared/ui/ContextMenu";
@@ -10,7 +10,6 @@ import { Spinner } from "@/client/shared/ui/Spinner";
 import type { GraphCommit, GraphRef } from "@/common/gitGraph/types";
 import { doubleClickAction, rowDoubleClickAction, type DoubleClickAction } from "../model/doubleClick";
 import { layoutGraph } from "../model/layout";
-import { AgentComposer } from "./AgentComposer";
 import { CommitDetail } from "./CommitDetail";
 import { GraphMenu } from "./GraphMenu";
 import { GraphRow, graphWidth, WORKING_SHA } from "./GraphRow";
@@ -27,6 +26,11 @@ interface GitGraphViewProps {
   onChangeBase: (worktreePath: string) => void;
   /** Opens a changed file, given relative to the worktree, where it can be edited next to its diff. */
   onOpenDiff: (file: string) => void;
+  /** The picked commit; the window's agent panel attaches it as what is on screen. */
+  selected: string | null;
+  onSelect: (sha: string | null) => void;
+  /** Puts a commit on the agent panel's next message. */
+  onAskCommit: (commit: GraphCommit) => void;
 }
 
 const syncMessage = (remoteBranch: string, result: { branch: string; updated: boolean; worktreePath: string | null }) =>
@@ -36,11 +40,9 @@ const syncMessage = (remoteBranch: string, result: { branch: string; updated: bo
       ? `${result.branch}을(를) ${remoteBranch}까지 옮겼어요 (체크아웃한 워크트리 없음)`
       : `${result.branch}을(를) ${remoteBranch}까지 fast-forward했어요`;
 
-export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff }: GitGraphViewProps) {
+export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff, selected, onSelect: setSelected, onAskCommit }: GitGraphViewProps) {
   const queryClient = useQueryClient();
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [attached, setAttached] = useState<GraphCommit[]>([]);
-  const board = useQuery({ ...boardQueryOptions(), refetchInterval: composerOpen ? BOARD_POLL_MS : BOARD_REFRESH_MS });
+  const board = useQuery({ ...boardQueryOptions(), refetchInterval: BOARD_REFRESH_MS });
   const here = (board.data?.agents ?? []).filter((agent) => agent.worktreePath === worktreePath);
   const workingCount = here.filter((agent) => agent.state === "working").length;
   const graph = useInfiniteQuery({
@@ -48,7 +50,6 @@ export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff }: GitGrap
     refetchInterval: workingCount > 0 ? GRAPH_REFRESH_WHILE_WORKING_MS : false,
   });
   const workingTree = useQuery(workingTreeQueryOptions(worktreePath));
-  const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ at: MenuPoint; commit: GraphCommit } | null>(null);
   const runAction = useMutation({
     mutationFn: async (action: DoubleClickAction): Promise<string> => {
@@ -63,10 +64,6 @@ export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff }: GitGrap
       void queryClient.invalidateQueries({ queryKey: gitGraphKeys.working(worktreePath) });
     },
   });
-  const askAbout = (commit: GraphCommit) => {
-    setAttached((current) => (current.some((each) => each.sha === commit.sha) ? current : [...current, commit]));
-    setComposerOpen(true);
-  };
 
   if (graph.isPending) return <p className="text-[14px] text-muted">커밋을 읽는 중…</p>;
   if (graph.isError) return <p className="text-[14px] text-accent">{graph.error.message}</p>;
@@ -135,14 +132,6 @@ export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff }: GitGrap
           )}
           <button
             type="button"
-            aria-pressed={composerOpen}
-            onClick={() => setComposerOpen(!composerOpen)}
-            className={`rounded-full px-2.5 py-0.5 ${composerOpen ? "bg-fg text-bg" : "border border-hair text-fg hover:bg-tint"}`}
-          >
-            에이전트에게 말하기
-          </button>
-          <button
-            type="button"
             onClick={() => void refresh()}
             disabled={graph.isFetching}
             className="inline-flex items-center gap-1.5 rounded-full border border-hair px-2.5 py-0.5 text-fg hover:bg-tint disabled:text-muted"
@@ -208,23 +197,13 @@ export function GitGraphView({ worktreePath, onChangeBase, onOpenDiff }: GitGrap
         )}
       </div>
 
-      {composerOpen && (
-        <AgentComposer
-          worktreePath={worktreePath}
-          sessions={here.filter((agent) => agent.terminalHandle !== null)}
-          attached={attached}
-          onDetach={(sha) => setAttached(attached.filter((commit) => commit.sha !== sha))}
-          onClose={() => setComposerOpen(false)}
-        />
-      )}
-
       {menu && (
         <GraphMenu
           at={menu.at}
           commit={menu.commit}
           context={{ worktreePath, checkedOut, localBranches, dirtyCount: trackedChanges, workingCount }}
           onClose={() => setMenu(null)}
-          onAskAgent={() => askAbout(menu.commit)}
+          onAskAgent={() => onAskCommit(menu.commit)}
           onSync={(remoteBranch) => runAction.mutate({ kind: "sync", remoteBranch })}
           onSwitched={(branch) => {
             useToastStore.getState().show(`이 워크트리를 ${branch}(으)로 전환했어요`);

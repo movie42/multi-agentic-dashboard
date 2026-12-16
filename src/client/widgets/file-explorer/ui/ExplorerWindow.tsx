@@ -1,13 +1,23 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { boardQueryOptions } from "@/client/entities/board";
-import { fileKeys, FileIcon, fileReadQueryOptions, filesHref, runFileOperation } from "@/client/entities/files";
-import { AskPanel, AskPanelContext, type AskPick } from "@/client/features/ask-about-diff";
+import { contentSearchQueryOptions, fileKeys, FileIcon, fileReadQueryOptions, filesHref, runFileOperation } from "@/client/entities/files";
+import {
+  AskPanel,
+  AskPanelContext,
+  attach,
+  openTab,
+  setTarget,
+  usePanelTabs,
+  type AskPick,
+  type PanelAttachment,
+  type ScreenContent,
+} from "@/client/features/ask-about-diff";
 import type { LineSelection } from "@/client/features/edit-file";
-import { gitGraphKeys, postStage, workingTreeQueryOptions } from "@/client/entities/git-graph";
-import type { WorkingFile } from "@/common/gitGraph/types";
+import { gitGraphKeys, gitGraphQueryOptions, postStage, workingDiffQueryOptions, workingTreeQueryOptions } from "@/client/entities/git-graph";
+import type { GraphCommit, WorkingFile } from "@/common/gitGraph/types";
 import { gitDecorations, hasDirtyTabUnder, QuickOpenDialog, useExplorerTabs, type ExplorerTab } from "@/client/features/browse-files";
 import { useCloseLayer, useCloseShortcut } from "@/client/shared/lib/closeLayers";
 import { baseName, parentOf, relativeTo } from "@/client/shared/lib/paths";
@@ -19,6 +29,7 @@ import { DiffEditorTab } from "./DiffEditorTab";
 import { EditorTab } from "./EditorTab";
 import { FileTree, type TreeEdit } from "./FileTree";
 import { SearchPanel } from "./SearchPanel";
+import { screenSource, type ScreenSource } from "../model/screenSource";
 
 /** What the activity bar shows: a sidebar beside the tabs, or the git graph over the whole window. */
 export type ExplorerView = "files" | "search" | "changes" | "graph";
@@ -52,6 +63,11 @@ export interface GraphActions {
   onOpenDiff: (file: string) => void;
   /** Moves this window to another worktree of the repo. */
   onChangeBase: (worktreePath: string) => void;
+  /** The commit picked in the graph; the agent panel attaches it as what is on screen. */
+  selected: string | null;
+  onSelect: (sha: string | null) => void;
+  /** Puts a commit on the agent panel's next message and opens the panel. */
+  onAskCommit: (commit: GraphCommit) => void;
 }
 
 const ACTIVITIES: { view: ExplorerView; label: string; icon: React.ReactNode }[] = [
@@ -87,14 +103,13 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
   const [changesOnly, setChangesOnly] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [picks, setPicks] = useState<AskPick[]>([]);
+  const [panelFocus, setPanelFocus] = useState(0);
+  const [panelTabs, updatePanelTabs] = usePanelTabs(worktreePath);
   /** One attachment per file: a new drag in the same file replaces it, a drag in another file adds one. */
-  const addPick = (next: AskPick) =>
-    setPicks((previous) => {
-      const at = previous.findIndex((item) => item.anchor.file === next.anchor.file);
-      return at >= 0 ? previous.map((item, index) => (index === at ? next : item)) : [...previous, next];
-    });
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const addPick = (next: AskPick) => updatePanelTabs((state) => attach(state, { kind: "lines", pick: next }));
+  const [graphSelected, setGraphSelected] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchCase, setSearchCase] = useState(false);
   const [jump, setJump] = useState<{ tabId: string; line: number } | null>(null);
   const { tabs, active, open, activate, close } = useExplorerTabs();
   const queryClient = useQueryClient();
@@ -106,19 +121,30 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
   const git = gitDecorations(worktreePath, workingFiles);
   const changedPaths = [...new Set(workingFiles.map((file) => file.path))];
   const activeTab = tabs.find((tab) => tab.id === active) ?? null;
-  const currentFile = activeTab && activeTab.kind !== "reading" ? relativeTo(worktreePath, activeTab.path) : null;
+  const graph = useInfiniteQuery({ ...gitGraphQueryOptions(worktreePath), enabled: view === "graph" });
+  const graphCommits = graph.data?.pages.flatMap((page) => page.commits) ?? [];
+  const headSha = graph.data?.pages[0]?.headSha ?? null;
   /** A drag in an editor waits in the panel, opened or not; an empty selection keeps the last pick, as a browser agent does. */
   const selectLines = (file: string) => (selection: LineSelection | null) => {
     if (selection) addPick(linesPick(relativeTo(worktreePath, file), selection));
   };
+  const openPanel = () => {
+    setPanelOpen(true);
+    setPanelFocus((value) => value + 1);
+  };
+  const attachToPanel = (attachment: PanelAttachment) => {
+    updatePanelTabs((state) => attach(state, attachment));
+    openPanel();
+  };
   const askControl = {
-    pick: (next: AskPick) => {
-      addPick(next);
-      setPanelOpen(true);
-    },
+    pick: (next: AskPick) => attachToPanel({ kind: "lines", pick: next }),
+    /** A '질문 N' link: the tab already showing that conversation, else a new tab with it. */
     focus: (threadId: string) => {
-      setFocusId(threadId);
-      setPanelOpen(true);
+      updatePanelTabs((state) => {
+        const showing = state.tabs.find((tab) => tab.target.kind === "ask" && tab.target.threadId === threadId);
+        return showing ? { ...state, activeId: showing.id } : setTarget(openTab(state, crypto.randomUUID()), { kind: "ask", threadId });
+      });
+      openPanel();
     },
   };
   /** A whole file as an attachment; `file` is relative to the worktree. */
@@ -128,6 +154,59 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
     const lines = content.source.replace(/\n$/, "").split("\n");
     return linesPick(file, { startLine: 1, endLine: lines.length, text: lines.join("\n") });
   };
+  const commitAttachment = (commit: GraphCommit): PanelAttachment => ({
+    kind: "commit",
+    sha: commit.sha,
+    subject: commit.subject,
+    refs: commit.refs.filter((ref) => ref.kind !== "head").map((ref) => ref.name),
+  });
+  /** What the view in front of the reader puts on the next message, read only when the message is sent. */
+  const screenContent = (source: ScreenSource | null): ScreenContent | null => {
+    if (!source) return null;
+    switch (source.kind) {
+      case "file":
+        return {
+          key: `lines:${source.file}`,
+          label: baseName(source.file),
+          detail: source.file,
+          load: async () => ({ kind: "lines", pick: await loadFilePick(source.file) }),
+        };
+      case "diff": {
+        const title = `${source.file} 바뀐 부분`;
+        return {
+          key: `item:${title}`,
+          label: `${baseName(source.file)} (변경)`,
+          detail: source.file,
+          load: async () => ({ kind: "item", title, body: await queryClient.fetchQuery(workingDiffQueryOptions(worktreePath, source.file)) }),
+        };
+      }
+      case "item":
+        return { key: `item:${source.title}`, label: source.title, detail: null, load: async () => ({ kind: "item", title: source.title, body: "" }) };
+      case "commit": {
+        const attachment = commitAttachment(source.commit);
+        return { key: `commit:${source.commit.sha}`, label: `${source.commit.sha.slice(0, 7)} ${source.commit.subject}`, detail: null, load: async () => attachment };
+      }
+      case "search":
+        return {
+          key: "search",
+          label: `검색 "${source.query}"`,
+          detail: null,
+          load: async () => {
+            const result = await queryClient.fetchQuery(contentSearchQueryOptions(worktreePath, source.query, searchCase));
+            return { kind: "search", query: source.query, files: result.files.map((file) => relativeTo(worktreePath, file.path)) };
+          },
+        };
+    }
+  };
+  const screen = screenContent(
+    screenSource({
+      view,
+      worktreePath,
+      activeTab,
+      graph: { selected: graphCommits.find((commit) => commit.sha === graphSelected) ?? null, head: graphCommits.find((commit) => commit.sha === headSha) ?? null },
+      searchQuery,
+    }),
+  );
   const askFile = async (path: string) => {
     try {
       askControl.pick(await loadFilePick(relativeTo(worktreePath, path)));
@@ -163,7 +242,12 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.metaKey) return;
-      if (event.code === "KeyP" && !event.shiftKey) {
+      if (event.code === "KeyE") {
+        event.preventDefault();
+        if (event.shiftKey) updatePanelTabs((state) => openTab(state, crypto.randomUUID()));
+        setPanelOpen(true);
+        setPanelFocus((value) => value + 1);
+      } else if (event.code === "KeyP" && !event.shiftKey) {
         event.preventDefault();
         setQuickOpen(true);
       } else if (event.code === "KeyF" && event.shiftKey) {
@@ -174,6 +258,8 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+    // Registered once; the panel tabs writer only calls a state setter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const anyDirty = tabs.some((tab) => tab.dirty);
@@ -259,6 +345,10 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
       <SearchPanel
         root={worktreePath}
         focusKey={searchFocus}
+        query={searchQuery}
+        onQuery={setSearchQuery}
+        caseSensitive={searchCase}
+        onCaseSensitive={setSearchCase}
         onOpen={(path, line, preview) => {
           open({ kind: "file", path }, { preview });
           setJump({ tabId: `file:${path}`, line });
@@ -285,7 +375,8 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
         <button
           type="button"
           aria-pressed={panelOpen}
-          onClick={() => setPanelOpen(!panelOpen)}
+          title="에이전트 패널 (⌘E)"
+          onClick={() => (panelOpen ? setPanelOpen(false) : openPanel())}
           className={`ml-auto shrink-0 rounded-md px-2.5 py-1 text-[12px] font-semibold ${panelOpen ? "bg-fg text-bg" : "text-muted hover:bg-tint hover:text-fg"}`}
         >
           에이전트
@@ -315,6 +406,9 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
             {renderGraph({
               onOpenDiff: (file) => openDiff(`${worktreePath}/${file}`, false),
               onChangeBase: (next) => window.location.assign(filesHref(next)),
+              selected: graphSelected,
+              onSelect: setGraphSelected,
+              onAskCommit: (commit) => attachToPanel(commitAttachment(commit)),
             })}
           </main>
         ) : (
@@ -411,12 +505,12 @@ export function ExplorerWindow({ worktreePath, initialView, wrapReading, renderC
               className="absolute inset-y-0 -left-1"
             />
             <AskPanel
-              picks={picks}
-              onRemovePick={(file) => setPicks((previous) => previous.filter((item) => item.anchor.file !== file))}
-              onClearPicks={() => setPicks([])}
-              focusId={focusId}
-              currentFile={currentFile}
-              loadFile={loadFilePick}
+              worktreePath={worktreePath}
+              sessions={agents.filter((agent) => agent.worktreePath === worktreePath && agent.terminalHandle !== null && !agent.shell)}
+              tabs={panelTabs}
+              onTabs={updatePanelTabs}
+              screen={screen}
+              focusKey={panelFocus}
               onClose={() => setPanelOpen(false)}
             />
           </aside>

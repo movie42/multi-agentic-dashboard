@@ -286,7 +286,8 @@ export interface AskFix {
 export interface AskThread {
   id: string;
   worktreePath: string;
-  anchor: AskAnchor;
+  /** The code the conversation started from; null when it started with nothing attached. */
+  anchor: AskAnchor | null;
   /** What the lines are, for the header: the symbol name or the file. */
   label: string;
   target: AskTarget;
