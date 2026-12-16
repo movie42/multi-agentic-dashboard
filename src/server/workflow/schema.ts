@@ -9,6 +9,10 @@ export const pullRequestListSchema = z.array(
   }),
 );
 
+export const ghAuthStatusSchema = z.looseObject({
+  hosts: z.record(z.string(), z.array(z.looseObject({ login: z.string(), active: z.boolean() }))),
+});
+
 export const checklistItemSchema = z.looseObject({
   id: z.string().nullish(),
   done: z.boolean().nullish(),

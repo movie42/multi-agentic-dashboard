@@ -226,7 +226,13 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
                   PR #{pr.number}
                 </button>
               ) : (
-                <span className={EMPTY_SLOT}>{emptySlot("PR")}</span>
+                <span className={EMPTY_SLOT}>
+                  {worktree.pullRequest.kind === "unknown"
+                    ? "PR 확인 실패"
+                    : worktree.pullRequest.kind === "loading"
+                      ? "PR 확인 중"
+                      : emptySlot("PR")}
+                </span>
               )}
             </span>
             <span data-testid="frame-ports" className="flex shrink-0 items-center">

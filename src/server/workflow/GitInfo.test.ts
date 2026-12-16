@@ -56,6 +56,41 @@ describe("GitInfo.getPullRequest", () => {
   });
 });
 
+describe("GitInfo.getPullRequest with several gh accounts", () => {
+  const NO_ACCESS = "GraphQL: Could not resolve to a Repository with the name 'acme/repo'. (repository)";
+  const AUTH_STATUS = JSON.stringify({
+    hosts: { "github.com": [{ login: "me", active: true }, { login: "work", active: false }] },
+  });
+
+  function setup(prList: (token: string | undefined) => string | Error) {
+    const warn = vi.fn();
+    const execFile = fakeExecFile(({ args, options }) => {
+      if (args[0] === "auth" && args[1] === "status") return AUTH_STATUS;
+      if (args[0] === "auth" && args[1] === "token") return `token-of-${args[3]}\n`;
+      return prList(options?.env?.GH_TOKEN);
+    });
+    return { warn, execFile, git: new GitInfo({ execFile, fs: fakeFileSystem({}), warn }) };
+  }
+
+  it("finds the PR with another logged-in account when the active one cannot see the repo", async () => {
+    const { git, warn } = setup((token) =>
+      token === "token-of-work" ? PR_JSON : execError("gh failed", { stderr: NO_ACCESS }),
+    );
+    git.getPullRequest("/w", "feat/x");
+    await flush();
+    expect(git.getPullRequest("/w", "feat/x")).toMatchObject({ kind: "found", number: 7 });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("reports unknown, not none, when no account can see the repo", async () => {
+    const { git, warn } = setup(() => execError("gh failed", { stderr: NO_ACCESS }));
+    git.getPullRequest("/w", "feat/x");
+    await flush();
+    expect(git.getPullRequest("/w", "feat/x")).toEqual({ kind: "unknown" });
+    expect(warn).toHaveBeenCalledOnce();
+  });
+});
+
 describe("GitInfo.detectMode", () => {
   function setup(remote: string) {
     const files = { "/repo/.git/config": { content: "", mtimeMs: 1 } };

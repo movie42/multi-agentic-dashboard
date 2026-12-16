@@ -1,5 +1,5 @@
 import type { PullRequestInfo, WorkflowMode } from "@/common/workflow/types";
-import { pullRequestListSchema } from "./schema";
+import { ghAuthStatusSchema, pullRequestListSchema } from "./schema";
 
 const SHARED_BRANCH = /^(main|master|develop|staging|release\/.+|main-.+|develop-.+)$/;
 const NOT_APPLICABLE_STDERR = /no git remotes|not a git repository|none of the git remotes/i;
@@ -31,4 +31,14 @@ export function parsePullRequestList(stdout: string): PullRequestInfo {
 
 export function isPullRequestNotApplicable(stderr: string): boolean {
   return NOT_APPLICABLE_STDERR.test(stderr);
+}
+
+/** gh answers this when the account has no access to the repo, the same as when the repo does not exist. */
+export function isRepositoryInaccessible(stderr: string): boolean {
+  return /could not resolve to a repository/i.test(stderr);
+}
+
+export function inactiveGithubLogins(authStatusJson: string): string[] {
+  const { hosts } = ghAuthStatusSchema.parse(JSON.parse(authStatusJson));
+  return (hosts["github.com"] ?? []).filter((account) => !account.active).map((account) => account.login);
 }

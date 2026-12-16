@@ -4,7 +4,9 @@ import type { PullRequestInfo, WorkflowMode } from "@/common/workflow/types";
 import { errorField, isMissingPath, type ExecFileFn, type FileSystemPort, type ReportFn } from "@/server/shared/ports";
 import {
   isMissingRemote,
+  inactiveGithubLogins,
   isPullRequestNotApplicable,
+  isRepositoryInaccessible,
   isSharedBranch,
   modeOf,
   ownerFromRemoteUrl,
@@ -117,18 +119,43 @@ export class GitInfo {
   }
 
   private async fetchPullRequest(worktreePath: string, branch: string): Promise<PullRequestInfo> {
-    try {
-      const { stdout } = await this.execFile(
+    const listPullRequest = (env?: NodeJS.ProcessEnv) =>
+      this.execFile(
         "gh",
         ["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "number,state,isDraft,url"],
-        { cwd: worktreePath, timeout: 15_000 },
+        { cwd: worktreePath, timeout: 15_000, env },
       );
-      return parsePullRequestList(stdout);
+    try {
+      return parsePullRequestList((await listPullRequest()).stdout);
     } catch (error) {
       const stderr = errorField(error, "stderr");
       if (isPullRequestNotApplicable(stderr)) return { kind: "not-applicable" };
+      if (isRepositoryInaccessible(stderr)) {
+        // The active gh account may not see a company repo that another logged-in account can.
+        for (const login of await this.inactiveLogins()) {
+          try {
+            const { stdout: token } = await this.execFile("gh", ["auth", "token", "--user", login], { timeout: 5_000 });
+            const { stdout } = await listPullRequest({ ...process.env, GH_TOKEN: token.trim() });
+            return parsePullRequestList(stdout);
+          } catch (retryError) {
+            if (!isRepositoryInaccessible(errorField(retryError, "stderr"))) {
+              this.warn("pr", retryError, { worktreePath, branch, login });
+            }
+          }
+        }
+      }
       this.warn("pr", error, { worktreePath, branch, stderr: stderr.trim() });
       return { kind: "unknown" };
     }
+  }
+
+  private inactiveLogins(): Promise<string[]> {
+    return this.execFile("gh", ["auth", "status", "--json", "hosts"], { timeout: 5_000 }).then(
+      ({ stdout }) => inactiveGithubLogins(stdout),
+      (error: unknown) => {
+        this.warn("pr", error, { step: "gh auth status" });
+        return [];
+      },
+    );
   }
 }

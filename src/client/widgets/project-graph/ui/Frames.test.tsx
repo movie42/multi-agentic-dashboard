@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FlowTaskSummary, JiraIssueInfo } from "@/common/workflow/types";
+import type { FlowTaskSummary, JiraIssueInfo, PullRequestInfo } from "@/common/workflow/types";
 import { flowTask, worktreeSummary } from "../../../../../test/fixtures";
 import { ClusterFrame } from "./Frames";
 
@@ -44,6 +44,37 @@ describe("ClusterFrame Jira status", () => {
   it("keeps the Jira slot with the common empty text for a branch without an issue key", () => {
     renderFrame("main", { kind: "not-applicable" });
     expect(screen.getByTestId("frame-jira").textContent).toBe("Jira 없음");
+  });
+});
+
+describe("ClusterFrame PR slot", () => {
+  function renderWithPullRequest(pullRequest: PullRequestInfo) {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <svg>
+          <ClusterFrame
+            id="cluster"
+            rect={{ x: 0, y: 0, w: 800, h: 400 }}
+            worktree={worktreeSummary({ name: "feat-x", pullRequest })}
+            steps={null}
+            roundDoc={null}
+            sessions={1}
+            empty={false}
+            onOpen={vi.fn()}
+            onOpenDoc={vi.fn()}
+          />
+        </svg>
+      </QueryClientProvider>,
+    );
+    return screen.getByTestId("frame-pr").textContent;
+  }
+
+  it("tells a failed lookup and a running one apart from a branch without a PR", () => {
+    expect(renderWithPullRequest({ kind: "unknown" })).toBe("PR 확인 실패");
+    cleanup();
+    expect(renderWithPullRequest({ kind: "loading" })).toBe("PR 확인 중");
+    cleanup();
+    expect(renderWithPullRequest({ kind: "none" })).toBe("PR 없음");
   });
 });
 

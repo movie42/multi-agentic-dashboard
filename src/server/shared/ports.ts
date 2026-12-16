@@ -6,6 +6,7 @@ export interface ExecFileOptions {
   cwd?: string;
   timeout?: number;
   maxBuffer?: number;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface ExecFileResult {
