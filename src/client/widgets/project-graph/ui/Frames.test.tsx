@@ -76,6 +76,23 @@ describe("ClusterFrame PR slot", () => {
     cleanup();
     expect(renderWithPullRequest({ kind: "none" })).toBe("PR 없음");
   });
+
+  it("shows the PR state next to its number the way GitHub names it", () => {
+    const found = (state: "OPEN" | "MERGED" | "CLOSED", isDraft: boolean): PullRequestInfo => ({
+      kind: "found",
+      number: 32,
+      state,
+      isDraft,
+      url: "https://github.com/a/b/pull/32",
+    });
+    expect(renderWithPullRequest(found("OPEN", true))).toBe("PR #32draft");
+    cleanup();
+    expect(renderWithPullRequest(found("OPEN", false))).toBe("PR #32review");
+    cleanup();
+    expect(renderWithPullRequest(found("MERGED", false))).toBe("PR #32merge");
+    cleanup();
+    expect(renderWithPullRequest(found("CLOSED", false))).toBe("PR #32closed");
+  });
 });
 
 describe("ClusterFrame header", () => {

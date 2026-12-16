@@ -72,7 +72,11 @@ const emptySlot = (label: string) => `${label} 없음`;
 const EMPTY_SLOT = "shrink-0 text-canvas-worktree-soft opacity-70";
 const HEAD_ICON = "flex size-6 shrink-0 items-center justify-center rounded-[6px] hover:bg-tint-2 disabled:hover:bg-transparent [&>svg]:size-3.5";
 
-const HEAD_COUNT = "shrink-0 rounded-[6px] px-1 py-1 -mx-1 hover:bg-tint-2";
+const PR_STATE_BADGE = { draft: "bg-pr-draft", review: "bg-pr-review", merge: "bg-pr", closed: "bg-pr-closed" } as const;
+const prState = (pr: { state: "OPEN" | "MERGED" | "CLOSED"; isDraft: boolean }): keyof typeof PR_STATE_BADGE =>
+  pr.state === "MERGED" ? "merge" : pr.state === "CLOSED" ? "closed" : pr.isDraft ? "draft" : "review";
+
+const HEAD_COUNT ="shrink-0 rounded-[6px] px-1 py-1 -mx-1 hover:bg-tint-2";
 
 const JIRA_CHIP = "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-bg px-1.5 py-0.5 font-semibold shadow-[inset_0_0_0_1px_var(--hair)]";
 
@@ -81,7 +85,7 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
   const [flowMenu, setFlowMenu] = useState<MenuPoint | null>(null);
   const { leftRef, rightRef } = useHeadWidth(HEAD_SPARE, onMeasureHead);
   const current = steps?.findIndex((step) => step.status === "now" || step.status === "ask") ?? -1;
-  const pr = worktree.pullRequest.kind === "found" ? worktree.pullRequest : null;
+  const pr = worktree.pullRequest.kind === "found" ? { ...worktree.pullRequest, label: prState(worktree.pullRequest) } : null;
   const { jira } = worktree;
   const jiraStatus = jira.kind === "found" ? jira.status : jira.kind === "unknown" ? "조회 실패" : null;
   const jiraChip =
@@ -221,9 +225,12 @@ export function ClusterFrame({ id, rect, worktree, steps, roundDoc, sessions, em
                   type="button"
                   onClick={() => onOpenDoc(pr.url)}
                   title="PR 열기"
-                  className="shrink-0 font-semibold text-pr underline decoration-faint underline-offset-[3px] hover:decoration-current"
+                  className="flex shrink-0 items-center gap-1.5 font-semibold underline decoration-faint underline-offset-[3px] hover:decoration-current"
                 >
                   PR #{pr.number}
+                  <span className={`rounded-full px-1.5 py-px text-[10px] leading-[1.4] text-st-ink no-underline ${PR_STATE_BADGE[pr.label]}`}>
+                    {pr.label}
+                  </span>
                 </button>
               ) : (
                 <span className={EMPTY_SLOT}>

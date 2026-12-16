@@ -10,6 +10,10 @@
   --st-ask: #f08c00;
   --st-ink: #ffffff;
   --st-pr: #8250df;
+  /* GitHub's PR state badge colors. */
+  --st-pr-review: #1f883d;
+  --st-pr-draft: #59636e;
+  --st-pr-closed: #cf222e;
   --focus: #0b7a76;
   --muted: #5f6b7d;
   --faint: #b8c1ce;
@@ -66,6 +70,9 @@
     --prompt: #6e1a2e;
     --prompt-ink: #f7e9ec;
     --st-pr: #a371f7;
+    --st-pr-review: #238636;
+    --st-pr-draft: #6e7681;
+    --st-pr-closed: #da3633;
     --focus: #2bb5ae;
     /* Terminal palette: Ghostty's default dark, the dark theme Orca ships as "Ghostty Default Style Dark". */
     --term-bg: #282c34;
@@ -103,6 +110,9 @@
   --color-ask: var(--st-ask);
   --color-st-ink: var(--st-ink);
   --color-pr: var(--st-pr);
+  --color-pr-review: var(--st-pr-review);
+  --color-pr-draft: var(--st-pr-draft);
+  --color-pr-closed: var(--st-pr-closed);
   --color-focus: var(--focus);
   --color-muted: var(--muted);
   --color-faint: var(--faint);

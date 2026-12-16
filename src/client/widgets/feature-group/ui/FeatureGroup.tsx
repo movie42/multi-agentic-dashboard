@@ -17,7 +17,7 @@ function sharedWaitLine(wait: SharedWait): string {
   const pr = wait.reason.pullRequest;
   const state =
     pr.kind === "found"
-      ? `PR #${pr.number} ${pr.state === "CLOSED" ? "닫힘" : pr.isDraft ? "초안" : "리뷰 중"}`
+      ? `PR #${pr.number} ${pr.state === "MERGED" ? "머지됨" : pr.state === "CLOSED" ? "닫힘" : pr.isDraft ? "초안" : "리뷰 중"}`
       : pr.kind === "none"
         ? "PR 없음"
         : pr.kind === "loading"
