@@ -6,8 +6,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { isOurApp } from "../desktop/appId.mjs";
-import { mainCheckoutProblem, parseApplyArgs } from "./applyAppOptions.mjs";
+import { changedFilesOf, mainCheckoutProblem, parseApplyArgs } from "./applyAppOptions.mjs";
 
 const root = process.cwd();
 const statusFile = path.join(root, "dist", "app-build.json");
@@ -24,8 +25,8 @@ function git(args) {
 }
 
 if (options.fromMain) {
-  const changedFiles = git(["status", "--porcelain"]).split("\n").filter(Boolean).map((line) => line.slice(3));
-  const problem = mainCheckoutProblem({ branch: git(["branch", "--show-current"]), changedFiles });
+  const porcelain = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" });
+  const problem = mainCheckoutProblem({ branch: git(["branch", "--show-current"]), changedFiles: changedFilesOf(porcelain) });
   if (problem) {
     console.error(`[apply-app] ${problem}`);
     process.exit(1);
@@ -86,21 +87,34 @@ function runningCommit() {
   });
 }
 
-step("building", ["run", "desktop:build"]);
-step("installing", ["run", "desktop:install"]);
-step("installing", ["run", "skills:install"]);
+if (!options.relaunchOnly) {
+  step("building", ["run", "desktop:build"]);
+  step("installing", ["run", "desktop:install"]);
+  step("installing", ["run", "skills:install"]);
+}
+
+if (options.restartDaemon && !options.relaunchOnly) {
+  // The daemon is often this script's own ancestor (a session's shell) and stopping it can end this process,
+  // so a detached copy of this script restarts it, relaunches the app and records the result under its own pid.
+  const relauncher = spawn(process.execPath, [fileURLToPath(import.meta.url), "--relaunch-only", "--restart-daemon"], {
+    cwd: root,
+    detached: true,
+    stdio: "ignore",
+  });
+  relauncher.unref();
+  record({ phase: "relaunching", pid: relauncher.pid });
+  console.log(`[apply-app] restarting the session daemon and the app; ${statusFile} shows the result`);
+  process.exit(0);
+}
 
 record({ phase: "relaunching" });
 if (options.restartDaemon) {
-  // The daemon is often this script's own ancestor (a session's shell), so a detached shell stops it and
-  // opens the app, which starts a fresh daemon that restores the open sessions. -a: pkill skips ancestors
-  // by default. [d]aemon keeps the pattern from matching that shell's own command line.
-  spawn("sh", ["-c", `pkill -TERM -a -f '[d]aemon/main.ts'; sleep 2; open "${appPath}"`], { detached: true, stdio: "ignore" }).unref();
-  console.log("[apply-app] restarting the session daemon; open sessions come back after the app starts");
-} else {
-  const opened = spawnSync("open", [appPath], { stdio: "inherit" });
-  if (opened.status !== 0) fail("relaunching", `open "${appPath}" exited with ${opened.status ?? opened.signal}`);
+  // -a: pkill skips ancestors by default. The app starts a fresh daemon, which restores the open sessions.
+  spawnSync("pkill", ["-TERM", "-a", "-f", "/daemon/main\\.ts"], { stdio: "ignore" });
+  await new Promise((resolve) => setTimeout(resolve, 2000));
 }
+const opened = spawnSync("open", [appPath], { stdio: "inherit" });
+if (opened.status !== 0) fail("relaunching", `open "${appPath}" exited with ${opened.status ?? opened.signal}`);
 
 const deadline = Date.now() + RELAUNCH_TIMEOUT_MS;
 let seen = null;

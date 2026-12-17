@@ -25,10 +25,12 @@ The owner made each decision below, most of them more than once. Follow them wit
 
 ## Applying a change to the running app
 
-After a change is merged to `main`, run this from the main checkout (`~/projects/multi-agentic-dashboard`):
+After a change is merged to `main`, open a shell terminal inside the dashboard in the main checkout (`~/projects/multi-agentic-dashboard`), as decision 8 says, and run:
 
 ```bash
 bun run desktop:redeploy
 ```
 
-It pulls `main`, builds and installs the app, then restarts the session daemon and the app. The daemon restores the open sessions. It stops before building when the checkout is not on `main` or has uncommitted changes. The in-app "앱 빌드 · 재설치" button runs the same script without the pull and the daemon restart.
+Never run it in the agent's own shell: it restarts the session daemon, which ends the agent's turn.
+
+The script pulls `main`, builds and installs the app, then restarts the session daemon and the app. The daemon restores the open sessions. The script stops before building when the checkout is not on `main` or has uncommitted changes. `dist/app-build.json` shows the result. The in-app "앱 빌드 · 재설치" button runs the same script without the pull and the daemon restart.
