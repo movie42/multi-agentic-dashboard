@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { adopt, boundsOf, capPoints, centerOf, dragBox, moveItems, penPath, placed, resizeItem, simplify, unplaced } from "@/common/sketch/ops";
+import { clusterId, projectKey } from "../model/graph";
+import { boundsOf, capPoints, dragBox, moveItems, penPath, resizeItem, simplify } from "@/common/sketch/ops";
+import { type CommitOptions, commitTree, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/common/sketch/schema";
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
@@ -146,7 +148,7 @@ type PenPoint = [number, number];
 type Gesture =
   | { kind: "draw"; tool: SketchTool; start: SketchPoint; end: SketchPoint; points: PenPoint[]; moved: boolean }
   /** `open` is the agent a plain click on it opens in the session panel. */
-  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null }
+  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null; carrying: boolean }
   /** `offset` is from the pointer to the real corner, so the corner does not jump to where it was grabbed. */
   | { kind: "resize"; id: string; corner: SketchPoint; offset: SketchPoint }
   /** One end of an arrow being moved; it attaches to what it is dropped on. */
@@ -200,7 +202,7 @@ interface SketchToolsOptions {
   /** A shape was placed; the canvas goes back to the pointer like FigJam. */
   onDone: () => void;
   /** The worktree and project frames an item can sit in; without them every item is free. */
-  frames?: SketchFrames;
+  frames?: TreeFrames;
   newId?: () => string;
   /** Agents on the canvas: a memo newly pointed at a running one is sent to it once. */
   agents?: CanvasAgentContext;
@@ -209,6 +211,16 @@ interface SketchToolsOptions {
   onConnect?: (from: string, to: string, at: SketchPoint) => void;
   /** The agent tool's press: the box a new agent would take, before its setup places it. */
   onPlaceAgent?: (box: SketchRect) => void;
+  /** What a dragged section carries besides drawings: the canvas's frames and boxes inside it. */
+  carry?: SectionCarry;
+}
+
+export interface SectionCarry {
+  /** Takes hold of the frames the dragged sections hold. */
+  start: (frames: readonly string[]) => void;
+  move: (by: SketchPoint) => void;
+  /** Null when the press ended without a drag. */
+  drop: (by: SketchPoint | null) => void;
 }
 
 /** The words a memo gives an agent it points at. */
@@ -223,14 +235,10 @@ function forgetSecrets(item: SketchSecret) {
   });
 }
 
-export interface SketchFrames {
-  /** Each frame's top-left corner as shown now, by frame id. */
-  origins: ReadonlyMap<string, SketchPoint>;
-  /** The innermost frame under a point. */
-  frameAt: (point: SketchPoint) => string | undefined;
-}
+/** The shape being drawn: it has no place in the tree yet, so it shows over every frame until it is put down. */
+const DRAFT_ID = "draft";
 
-const NO_FRAMES: SketchFrames = { origins: new Map(), frameAt: () => undefined };
+const NO_FRAMES: TreeFrames = { frames: [], origins: new Map() };
 
 export type SketchUi = ReturnType<typeof useSketchTools>;
 
@@ -239,37 +247,39 @@ export type SketchUi = ReturnType<typeof useSketchTools>;
  * (or project) frame belongs to it and moves when the frame moves; dropped outside, it is free.
  * Presses on items are kept from the canvas, so a memo drags without moving the view.
  */
-export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent }: SketchToolsOptions) {
+export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, carry }: SketchToolsOptions) {
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [typingIn, setEditingId] = useState<string | null>(null);
+  /** The picked items the color bar was opened for with a right-click; picking anything else closes it. */
+  const [paletteFor, setPaletteFor] = useState<string | null>(null);
 
-  const items = sketch.items.map((item) => placed(item, frames.origins));
+  const items = resolveTree(sketch.items, frames);
   // An agent has no task box: its task is typed in the session panel, so it is never being edited.
   const editingId = typingIn !== null && items.some((item) => item.id === typingIn && item.kind !== "agent") ? typingIn : null;
   /** What an arrow end dropped at `point` attaches to: a drawn item, else a session box. */
   const attachAt = (point: SketchPoint): string | null => targetAt(point, items, []) ?? nodeAt?.(point) ?? null;
-  /** Edits shown items; the `moved` ones join the frame they now sit in, the rest keep theirs. */
-  const edit = (change: (current: SketchItem[]) => SketchItem[], moved: ReadonlySet<string> = new Set()) =>
+  /** Edits shown items; the `touched` ones were put down by a person and find their place in the tree again. */
+  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}) =>
     sketch.change((stored) => {
-      const before = new Map(stored.map((item) => [item.id, item]));
-      const shownNow = stored.map((item) => placed(item, frames.origins));
-      const shownBefore = new Map(shownNow.map((item) => [item.id, item]));
+      const shownNow = resolveTree(stored, frames);
       const next = change(shownNow);
-      if (next === shownNow) return stored;
-      return next.map((item) => {
-        const parent = before.get(item.id)?.parent;
-        if (!moved.has(item.id)) return parent ? unplaced(item, parent, frames.origins) : item;
-        const frame = frames.frameAt(centerOf(item));
-        const was = shownBefore.get(item.id);
-        // A frame that shrank away from its item still owns it: only a drag that starts inside the frame can take it out.
-        const shrunkAway = parent && was && frames.origins.has(parent.id) && frames.frameAt(centerOf(was)) !== parent.id;
-        return !frame && shrunkAway ? unplaced(item, parent, frames.origins) : adopt(item, frame, frames.origins);
-      });
+      return next === shownNow ? stored : commitTree(stored, next, touched, frames, options);
     });
   const live = new Set(items.map((item) => item.id));
   const picked = new Set([...selected].filter((id) => live.has(id)));
+  const keyOf = (ids: ReadonlySet<string>) => [...ids].sort().join("\n");
+  const paletteOpen = picked.size > 0 && paletteFor === keyOf(picked);
+
+  const onItemMenu = (id: string, event: React.MouseEvent<SVGElement>) => {
+    if (passive) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = picked.has(id) ? picked : new Set([id]);
+    setSelected(next);
+    setPaletteFor(keyOf(next));
+  };
 
   const update = (next: Gesture) => {
     gesture.current = next;
@@ -284,7 +294,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     if (preview?.kind === "move" && preview.moved) return moveItems(items, preview.ids, preview.by);
     if (preview?.kind === "resize") return items.map((item) => (item.id === preview.id ? resizeItem(item, preview.corner) : item));
     if (preview?.kind === "end") return items.map((item) => (item.id === preview.id && item.kind === "arrow" ? withEnd(item, preview.which, preview.at, null) : item));
-    if (preview?.kind === "draw" && (preview.moved || preview.tool === "pen")) return [...items, drawn(preview, "draft")];
+    if (preview?.kind === "draw" && (preview.moved || preview.tool === "pen")) return [...items, drawn(preview, DRAFT_ID)];
     return items;
   })();
 
@@ -293,7 +303,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     items.forEach((item) => {
       if (item.kind === "secret" && ids.has(item.id)) forgetSecrets(item);
     });
-    edit((current) => current.filter((item) => !ids.has(item.id)));
+    // What sat in a deleted section stays where it is shown and goes to whatever holds it there.
+    const orphans = new Set(items.filter((item) => !ids.has(item.id) && item.parent && ids.has(item.parent.id)).map((item) => item.id));
+    edit((current) => current.filter((item) => !ids.has(item.id)), orphans);
     setSelected(new Set());
   };
 
@@ -349,7 +361,17 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     capture(event.currentTarget, event.pointerId);
     const pressed = items.find((item) => item.id === id);
     const open = !event.shiftKey && pressed?.kind === "agent" ? pressed : null;
-    update({ kind: "move", ids: new Set(next), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open });
+    // A section carries what is in it: the drawings that are its own, and the frames it holds.
+    const sections = items.filter((item) => item.kind === "section" && next.has(item.id));
+    const carrying = sections.some((item) => sectionHolds(item).length > 0) && carry !== undefined;
+    if (carrying) carry.start(sections.flatMap(sectionHolds));
+    const hostOf = new Map(sketch.items.map((item) => [item.id, item.parent?.id]));
+    const inPicked = (id: string, depth = 0): boolean => {
+      const at = hostOf.get(id);
+      return at !== undefined && depth <= items.length && (next.has(at) || inPicked(at, depth + 1));
+    };
+    const carried = items.filter((item) => inPicked(item.id));
+    update({ kind: "move", ids: new Set([...next, ...carried.map((item) => item.id)]), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open, carrying });
   };
 
   const onResizeDown = (id: string, event: React.PointerEvent<SVGElement>) => {
@@ -381,7 +403,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       update({ ...current, end: at, moved, points: current.tool === "pen" ? [...current.points, [at.x, at.y]] : current.points });
     } else if (current.kind === "move") {
       const by = { x: at.x - current.start.x, y: at.y - current.start.y };
-      update({ ...current, by, moved: current.moved || Math.hypot(by.x, by.y) * zoom > DRAG_THRESHOLD });
+      const moved = current.moved || Math.hypot(by.x, by.y) * zoom > DRAG_THRESHOLD;
+      update({ ...current, by, moved });
+      if (current.carrying && moved) carry?.move(by);
     } else if (current.kind === "end") {
       update({ ...current, at });
     } else {
@@ -424,7 +448,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       }
       const item: SketchItem =
         shape.kind === "arrow" ? { ...shape, ...(from ? { from } : {}), ...(to && to !== from ? { to } : {}) } : shape;
-      place(item);
+      place(item, current.start);
       if (item.kind === "arrow" && item.from && item.to) {
         const target = items.find((entry) => entry.id === item.to);
         const words = wordsOf(items.find((entry) => entry.id === item.from));
@@ -432,6 +456,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       }
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
+      if (current.carrying) carry?.drop(current.moved ? current.by : null);
       if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids);
       else if (current.open?.sessionId) agents?.onOpen(current.open.sessionId);
       else if (current.open) agents?.onStart(current.open.id);
@@ -440,13 +465,13 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       edit((all) => all.map((item) => (item.id === current.id && item.kind === "arrow" ? withEnd(item, current.which, at, target === item.id ? null : target) : item)));
     } else {
       const corner = { x: at.x + current.offset.x, y: at.y + current.offset.y };
-      edit((all) => all.map((item) => (item.id === current.id ? resizeItem(item, corner) : item)), new Set([current.id]));
+      edit((all) => all.map((item) => (item.id === current.id ? resizeItem(item, corner) : item)), new Set([current.id]), { keep: new Set([current.id]) });
     }
   };
 
-  /** Adds an item where it was drawn; a memo or a text opens for typing. */
-  function place(item: SketchItem) {
-    edit((current) => [...current, item], new Set([item.id]));
+  /** Adds an item where it was drawn, in the frame or section it was started in; a memo or a text opens for typing. */
+  function place(item: SketchItem, start?: SketchPoint) {
+    edit((current) => [...current, item], new Set([item.id]), start ? { startAt: new Map([[item.id, start]]) } : {});
     if (item.kind === "note" || item.kind === "text" || item.kind === "secret") setEditingId(item.id);
     else setSelected(new Set([item.id]));
   }
@@ -477,6 +502,8 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     movingEnd: preview?.kind === "end",
     onCaptureDown,
     onItemDown,
+    onItemMenu,
+    paletteOpen,
     onResizeDown,
     onEndDown,
     onMove,
@@ -756,9 +783,10 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
     case "section":
       return (
         <>
-          <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={10} strokeWidth={1.5} className="fill-tint/40 stroke-hair" />
-          <foreignObject x={item.x} y={item.y - 26} width={item.w} height={24} className="overflow-visible">
-            <span className="inline-block max-w-full truncate rounded-[6px] bg-tint px-2 py-0.5 text-[12px] font-semibold text-muted">{item.title || "섹션"}</span>
+          {/* Like a FigJam section: a plain card with its name in a chip inside the top-left corner. */}
+          <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={3} strokeWidth={1} className="fill-canvas-card-fill stroke-hair" />
+          <foreignObject x={item.x + 8} y={item.y + 8} width={Math.max(0, item.w - 16)} height={30} className="overflow-visible">
+            <span className="inline-block max-w-full truncate rounded-[5px] border border-hair bg-tint px-2 py-0.5 text-[15px] font-semibold text-fg">{item.title || "섹션"}</span>
           </foreignObject>
         </>
       );
@@ -801,27 +829,59 @@ function union(rects: SketchRect[]): SketchRect | null {
   return { x, y, w: Math.max(...rects.map((rect) => rect.x + rect.w)) - x, h: Math.max(...rects.map((rect) => rect.y + rect.h)) - y };
 }
 
+export type SectionLayer = "sections" | "project-sections" | "worktree-sections";
+
+/**
+ * The layer a section is drawn in, and how deep it sits there: just under the frames it holds, else just over the
+ * frame or section it is in.
+ */
+function sectionLayerOf(item: SketchItem, byId: ReadonlyMap<string, SketchItem>, depth = 0): { layer: SectionLayer; depth: number } {
+  const held = sectionHolds(item)[0];
+  if (held) return { layer: held.startsWith(projectKey("")) ? "sections" : "project-sections", depth };
+  const host = item.parent?.id;
+  if (!host) return { layer: "sections", depth };
+  if (host.startsWith(clusterId(""))) return { layer: "worktree-sections", depth };
+  if (host.startsWith(projectKey(""))) return { layer: "project-sections", depth };
+  const section = byId.get(host);
+  return section && depth < byId.size ? sectionLayerOf(section, byId, depth + 1) : { layer: "sections", depth };
+}
+
 interface SketchItemsProps {
   ui: SketchUi;
+  /**
+   * Which drawings this layer holds. A section sits just over the frame it belongs to and under what it holds:
+   * `sections` are those in no frame (behind every frame), `project-sections` those in a project frame, and
+   * `worktree-sections` those in a worktree frame. `items` is everything else, with the selection on top.
+   */
+  layer?: SectionLayer | "items";
   agents?: CanvasAgentContext;
   nodeRectOf?: NodeRectOf;
 }
 
 /** The drawn items, under the session boxes, with the selection outline, its color bar and an arrow's end handles. */
-export function SketchItems({ ui, agents, nodeRectOf }: SketchItemsProps) {
+export function SketchItems({ ui, agents, nodeRectOf, layer }: SketchItemsProps) {
   const pickedItems = ui.items.filter((item) => ui.selected.has(item.id));
   const byId = new Map(ui.items.map((item) => [item.id, item]));
-  const frame = union(pickedItems.map(boundsOf));
+  const sectionsOnly = layer !== undefined && layer !== "items";
+  const frame = sectionsOnly ? null : union(pickedItems.map(boundsOf));
   const pad = 4 / ui.zoom;
-  const single = pickedItems.length === 1 ? pickedItems[0] : null;
+  const single = !sectionsOnly && pickedItems.length === 1 ? pickedItems[0] : null;
+  const sections = ui.items
+    .filter((item) => item.kind === "section" && item.id !== DRAFT_ID)
+    .map((item) => ({ item, ...sectionLayerOf(item, byId) }))
+    .filter((entry) => layer === undefined || layer === entry.layer)
+    .sort((a, b) => a.depth - b.depth)
+    .map((entry) => entry.item);
   return (
     <g onPointerMove={ui.onMove} onPointerUp={ui.onUp} onPointerCancel={ui.onUp}>
       {/* Sections sit under everything drawn in them. */}
-      {[...ui.items.filter((item) => item.kind === "section"), ...ui.items.filter((item) => item.kind !== "section")].map((item) => (
+      {[...(layer === "items" ? [] : sections), ...(sectionsOnly ? [] : ui.items.filter((item) => item.kind !== "section" || item.id === DRAFT_ID))].map((item) => (
         <g
           key={item.id}
           data-sketch={item.id}
+          data-sketch-kind={item.kind}
           onPointerDown={(event) => ui.onItemDown(item.id, event)}
+          onContextMenu={(event) => ui.onItemMenu(item.id, event)}
           onDoubleClick={() => (item.kind === "note" || item.kind === "text" || item.kind === "secret") && ui.onEdit(item.id)}
         >
           <ItemShape item={item} ui={ui} agents={agents} nodeRectOf={nodeRectOf} />
@@ -852,7 +912,7 @@ export function SketchItems({ ui, agents, nodeRectOf }: SketchItemsProps) {
           className="cursor-nwse-resize fill-bg stroke-focus"
         />
       )}
-      {frame && !ui.dragging && ui.editingId === null && (
+      {frame && ui.paletteOpen && !ui.dragging && ui.editingId === null && (
         <g data-sketch-ui transform={`translate(${frame.x - pad} ${frame.y - pad - (PALETTE_H + 8) / ui.zoom}) scale(${1 / ui.zoom})`}>
           <foreignObject width={360} height={PALETTE_H} className="overflow-visible">
             <div role="toolbar" aria-label="그림 색" className="inline-flex items-center gap-1 rounded-[8px] bg-bg px-1.5 py-1 shadow-[0_6px_18px_-8px_var(--faint),inset_0_0_0_1px_var(--hair)]">

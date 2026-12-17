@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adopt, boundsOf, capPoints, dragBox, hitItems, moveItems, penPath, placed, resizeItem, simplify } from "./ops";
+import { boundsOf, capPoints, dragBox, frameExtentsOf, hitItems, moveItems, penPath, resizeItem, simplify } from "./ops";
 import type { SketchItem } from "./types";
 
 const note: SketchItem = { kind: "note", id: "n", x: 0, y: 0, w: 100, h: 80, color: "yellow", text: "hi" };
@@ -43,23 +43,6 @@ describe("sketch ops", () => {
     expect(penPath([[3, 4]])).toBe("M 3 4 L 3.01 4");
   });
 
-  it("follows its frame by how far the frame moved since the item was placed", () => {
-    const inFrame: SketchItem = { ...note, parent: { id: "wt:a", x: -20, y: 0 } };
-    expect(placed(inFrame, new Map([["wt:a", { x: 30, y: 10 }]]))).toMatchObject({ x: 50, y: 10 });
-    expect(placed(note, new Map([["wt:a", { x: 30, y: 10 }]]))).toBe(note);
-  });
-
-  it("stays where it was last seen when its frame is gone", () => {
-    const orphan: SketchItem = { ...note, parent: { id: "wt:gone", x: 0, y: 0 } };
-    expect(placed(orphan, new Map())).toMatchObject({ x: 0, y: 0 });
-  });
-
-  it("joins the frame it is dropped in, or leaves every frame", () => {
-    const origins = new Map([["wt:a", { x: 5, y: 6 }]]);
-    expect(adopt(arrow, "wt:a", origins)).toMatchObject({ x1: 10, parent: { id: "wt:a", x: 5, y: 6 } });
-    expect(adopt({ ...note, parent: { id: "wt:a", x: 0, y: 0 } }, undefined, origins)).not.toHaveProperty("parent");
-  });
-
   it("thins a stroke past the save limit, keeping both ends", () => {
     const stroke = Array.from({ length: 10 }, (_, index): [number, number] => [index, 0]);
     const thinned = capPoints(stroke, 4);
@@ -67,5 +50,15 @@ describe("sketch ops", () => {
     expect(thinned[0]).toEqual([0, 0]);
     expect(thinned.at(-1)).toEqual([9, 0]);
     expect(capPoints(stroke, 20)).toBe(stroke);
+  });
+});
+
+describe("how far a frame's drawings reach", () => {
+  it("measures each frame's drawings from the frame's corner, leaving out a section that holds frames and anything in no frame", () => {
+    const section: SketchItem = { kind: "section", id: "sec", x: 100, y: 100, w: 400, h: 900, color: "gray", title: "섹션" };
+    const owned: SketchItem = { ...section, parent: { id: "wt", x: 20, y: 30 } };
+    const memo: SketchItem = { ...note, parent: { id: "wt", x: 20, y: 30 } };
+    const holding: SketchItem = { ...section, id: "hold", holds: ["wt:b"], parent: { id: "wt", x: 20, y: 30 } };
+    expect(frameExtentsOf([owned, memo, holding, section])).toEqual(new Map([["wt", [{ x: 80, y: 70, w: 400, h: 900 }, { x: -20, y: -30, w: 100, h: 80 }]]]));
   });
 });

@@ -9,9 +9,12 @@ import { requestDock, useSessionDockStore } from "@/client/entities/agent";
 import { useDocViewerStore } from "@/client/features/view-doc";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import { openWindow } from "@/client/shared/lib/openWindow";
+import { removeBot } from "@/client/entities/runner";
+import { useRemoveWorktreeRequest } from "@/client/features/remove-worktree";
 import { ProjectCanvas, type CanvasPanel } from "./ProjectCanvas";
 
 vi.mock("@/client/shared/lib/openWindow", () => ({ openWindow: vi.fn(() => true) }));
+vi.mock("@/client/entities/runner", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/client/entities/runner")>()), removeBot: vi.fn(async () => {}) }));
 
 const activeContent = (panel: CanvasPanel) => panel.tabs.find((tab) => tab.id === panel.activeId)?.content;
 
@@ -240,6 +243,247 @@ describe("ProjectCanvas", () => {
     expect(spot("s1")).not.toEqual({ x: before.x + dx, y: before.y });
     expect(JSON.parse(localStorage.getItem("agent-control:canvas:shop")!).positions.s1).toEqual(spot("s1"));
     localStorage.removeItem("agent-control:canvas:shop");
+  });
+
+  it("carries a 시아 put down inside a worktree frame along when the frame is dragged", async () => {
+    localStorage.setItem("agent-control:canvas:shop", JSON.stringify({ positions: { s1: { x: 1800, y: 1400 }, c: { x: 1850, y: 1380 } }, viewport: { x: 0, y: 0, zoom: 1 } }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).startsWith("/api/sketches") ? new Response(JSON.stringify({ ok: true, items: [] })) : new Response(JSON.stringify({ ok: false, error: "none" }), { status: 500 }),
+    );
+    renderCanvas([
+      agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" }),
+      agentCard({ id: "c", worktreeId: "/p/shop", title: "코디네이터", orchestration: { conductor, parentId: null, links: [] } }),
+    ]);
+    const spot = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")) };
+    };
+    const offset = () => ({ x: spot("c").x - spot("s1").x, y: spot("c").y - spot("s1").y });
+    const before = offset();
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!;
+    fireEvent.pointerDown(header, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 1, clientX: 600, clientY: 300 });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 1, clientX: 600, clientY: 300 });
+    expect(spot("s1")).not.toEqual({ x: 1800, y: 1400 });
+    expect(offset()).toEqual(before);
+    await act(async () => {});
+    fetchMock.mockRestore();
+    localStorage.removeItem("agent-control:canvas:shop");
+  });
+
+  it("carries a shape drawn inside a worktree frame along when 자동 정리 moves the frame", async () => {
+    localStorage.setItem("agent-control:canvas:shop", JSON.stringify({ positions: { s1: { x: 1800, y: 1400 } }, viewport: { x: 0, y: 0, zoom: 1 } }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).startsWith("/api/sketches") ? new Response(JSON.stringify({ ok: true, items: [] })) : new Response(JSON.stringify({ ok: false, error: "none" }), { status: 500 }),
+    );
+    renderCanvas([
+      agentCard({ id: "s0", worktreeId: "/p/shop", worktreeName: "shop", title: "메인" }),
+      agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" }),
+    ]);
+    await act(async () => {});
+    const spot = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")) };
+    };
+    fireEvent.keyDown(window, { key: "b", code: "KeyB" });
+    const surface = document.querySelector("[data-sketch-capture]")!;
+    const at = { x: 1800 + 20, y: 1400 + 60 };
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 3, clientX: at.x, clientY: at.y });
+    fireEvent.pointerMove(surface, { button: 0, pointerId: 3, clientX: at.x + 60, clientY: at.y + 40 });
+    fireEvent.pointerUp(surface, { button: 0, pointerId: 3, clientX: at.x + 60, clientY: at.y + 40 });
+    const shape = () => {
+      const rect = document.querySelector("[data-sketch] rect")!;
+      return { x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")) };
+    };
+    const offset = () => ({ x: shape().x - spot("s1").x, y: shape().y - spot("s1").y });
+    const before = offset();
+    fireEvent.keyDown(window, { key: "l" });
+    expect(spot("s1")).not.toEqual({ x: 1800, y: 1400 });
+    expect(offset()).toEqual(before);
+    fetchMock.mockRestore();
+    localStorage.removeItem("agent-control:canvas:shop");
+  });
+
+  describe("sections, one tree", () => {
+    const sketchesFetch = () =>
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+        String(input).startsWith("/api/sketches") ? new Response(JSON.stringify({ ok: true, items: [] })) : new Response(JSON.stringify({ ok: false, error: "none" }), { status: 500 }),
+      );
+    const start = async () => {
+      localStorage.setItem("agent-control:canvas:shop", JSON.stringify({ positions: { s1: { x: 1800, y: 1400 }, s0: { x: 1800, y: 2400 } }, viewport: { x: 0, y: 0, zoom: 1 } }));
+      const fetchMock = sketchesFetch();
+      renderCanvas([
+        agentCard({ id: "s0", worktreeId: "/p/shop", worktreeName: "shop", title: "메인" }),
+        agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" }),
+      ]);
+      await act(async () => {});
+      return () => {
+        fetchMock.mockRestore();
+        localStorage.removeItem("agent-control:canvas:shop");
+      };
+    };
+    /** Where a canvas point is on screen, through the canvas's pan and zoom. */
+    const client = (point: { x: number; y: number }) => {
+      const view = document.querySelector("g[transform^='translate']")!.getAttribute("transform")!;
+      const [x, y, zoom] = (view.match(/-?[\d.]+/g) ?? []).map(Number);
+      return { clientX: point.x * (zoom ?? 1) + (x ?? 0), clientY: point.y * (zoom ?? 1) + (y ?? 0) };
+    };
+    /** Draws with a sketch tool by its key, from one canvas point to another. */
+    const draw = (key: string, code: string, from: { x: number; y: number }, to: { x: number; y: number }) => {
+      fireEvent.keyDown(window, { key, code });
+      const surface = document.querySelector("[data-sketch-capture]")!;
+      fireEvent.pointerDown(surface, { button: 0, pointerId: 7, ...client(from) });
+      fireEvent.pointerMove(surface, { button: 0, pointerId: 7, ...client(to) });
+      fireEvent.pointerUp(surface, { button: 0, pointerId: 7, ...client(to) });
+    };
+    const rectOf = (selector: string) => {
+      const box = document.querySelector(selector)!;
+      return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")), w: Number(box.getAttribute("width")), h: Number(box.getAttribute("height")) };
+    };
+    const spot = (id: string) => rectOf(`[data-node="${id}"]`);
+    const frameOf = () => rectOf('[data-cluster="wt:/p/shop-a"] > rect');
+    const sectionRect = () => rectOf("[data-sketch-kind='section'] rect");
+    const sectionGroup = () => document.querySelector("[data-sketch-kind='section']")!;
+    const holds = (outer: { x: number; y: number; w: number; h: number }, inner: { x: number; y: number; w: number; h: number }) =>
+      inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+    const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+      a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+    it("puts a section started inside a worktree in it, over its frame and under its sessions, and the worktree grows to hold it and shrinks back", async () => {
+      const done = await start();
+      draw("f", "KeyF", { x: 1900, y: 1460 }, { x: 2500, y: 2100 });
+      expect(holds(frameOf(), sectionRect())).toBe(true);
+      const frame = document.querySelector('[data-cluster="wt:/p/shop-a"]')!;
+      expect(frame.compareDocumentPosition(sectionGroup()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(sectionGroup().compareDocumentPosition(document.querySelector('[data-node="s1"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const wide = frameOf();
+      const section = sectionRect();
+      const corner = document.querySelector('[aria-label="크기 조절"]')!;
+      const end = { x: section.x + section.w, y: section.y + section.h };
+      fireEvent.pointerDown(corner, { button: 0, pointerId: 6, ...client(end) });
+      fireEvent.pointerMove(corner, { button: 0, pointerId: 6, ...client({ x: end.x - 500, y: end.y - 550 }) });
+      fireEvent.pointerUp(corner, { button: 0, pointerId: 6, ...client({ x: end.x - 500, y: end.y - 550 }) });
+      expect(sectionRect()).toMatchObject({ w: section.w - 500, h: section.h - 550 });
+      expect(frameOf().w).toBeLessThan(wide.w);
+      expect(frameOf().h).toBeLessThan(wide.h);
+      done();
+    });
+
+    it("shows a section being drawn over the worktree it is drawn in, as it is drawn", async () => {
+      const done = await start();
+      fireEvent.keyDown(window, { key: "f", code: "KeyF" });
+      const surface = document.querySelector("[data-sketch-capture]")!;
+      fireEvent.pointerDown(surface, { button: 0, pointerId: 7, ...client({ x: 1900, y: 1460 }) });
+      fireEvent.pointerMove(surface, { button: 0, pointerId: 7, ...client({ x: 2000, y: 1500 }) });
+      const frame = document.querySelector('[data-cluster="wt:/p/shop-a"]')!;
+      expect(frame.compareDocumentPosition(sectionGroup()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.pointerUp(surface, { button: 0, pointerId: 7, ...client({ x: 2000, y: 1500 }) });
+      done();
+    });
+
+    it("lets a section started in a worktree grow out past its project without the canvas freezing, and then holds the worktree it covers most of", async () => {
+      localStorage.setItem("agent-control:canvas::all", JSON.stringify({ positions: {}, viewport: { x: 0, y: 0, zoom: 1 } }));
+      const fetchMock = sketchesFetch();
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" }), agentCard({ id: "w", repo: "web", worktreeId: "/p/web", title: "웹 일" })];
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop", true), worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web", projectPath: "/p/web" }]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+        </QueryClientProvider>,
+      );
+      await act(async () => {});
+      const project = () => rectOf('[data-project="shop"]');
+      const wt = rectOf('[data-cluster="wt:/p/shop-a"] > rect');
+      draw("f", "KeyF", { x: wt.x + 30, y: wt.y + 60 }, { x: wt.x + 80, y: wt.y + 100 });
+      const section = sectionRect();
+      const corner = document.querySelector('[aria-label="크기 조절"]')!;
+      const end = { x: section.x + section.w, y: section.y + section.h };
+      const around = project();
+      const target = { x: around.x + around.w + 200, y: around.y + around.h + 200 };
+      fireEvent.pointerDown(corner, { button: 0, pointerId: 6, ...client(end) });
+      for (let step = 1; step <= 8; step += 1)
+        fireEvent.pointerMove(corner, { button: 0, pointerId: 6, ...client({ x: end.x + ((target.x - end.x) * step) / 8, y: end.y + ((target.y - end.y) * step) / 8 }) });
+      fireEvent.pointerUp(corner, { button: 0, pointerId: 6, ...client(target) });
+      await act(async () => {});
+      expect(errors.mock.calls.filter((call) => String(call[0]).includes("Maximum update depth"))).toEqual([]);
+      // The section now covers most of the worktree it started in, so it holds it: dragging the section carries it.
+      const grown = sectionRect();
+      const before = rectOf('[data-cluster="wt:/p/shop-a"] > rect');
+      const from = { x: grown.x + 5, y: grown.y + 5 };
+      const to = { x: from.x - 1500, y: from.y - 1500 };
+      fireEvent.pointerDown(sectionGroup(), { button: 0, pointerId: 4, ...client(from) });
+      fireEvent.pointerMove(sectionGroup(), { button: 0, pointerId: 4, ...client(to) });
+      fireEvent.pointerUp(sectionGroup(), { button: 0, pointerId: 4, ...client(to) });
+      expect(rectOf('[data-cluster="wt:/p/shop-a"] > rect')).toMatchObject({ x: before.x - 1500, y: before.y - 1500 });
+      errors.mockRestore();
+      fetchMock.mockRestore();
+      localStorage.removeItem("agent-control:canvas::all");
+    });
+
+    it("makes a section put down around a whole worktree hold it: drawn under it, carrying it and its sessions when dragged", async () => {
+      const done = await start();
+      draw("f", "KeyF", { x: 1680, y: 1230 }, { x: 2200, y: 1650 });
+      expect(holds(sectionRect(), frameOf())).toBe(true);
+      const frame = document.querySelector('[data-cluster="wt:/p/shop-a"]')!;
+      expect(sectionGroup().compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const before = { s1: spot("s1"), s0: spot("s0"), section: sectionRect() };
+      const grip = sectionGroup();
+      const from = { x: before.section.x + 10, y: before.section.y + 10 };
+      const to = { x: before.section.x - 990, y: before.section.y - 990 };
+      fireEvent.pointerDown(grip, { button: 0, pointerId: 4, ...client(from) });
+      fireEvent.pointerMove(grip, { button: 0, pointerId: 4, ...client(to) });
+      fireEvent.pointerUp(grip, { button: 0, pointerId: 4, ...client(to) });
+      expect(spot("s1")).toMatchObject({ x: before.s1.x - 1000, y: before.s1.y - 1000 });
+      expect(sectionRect()).toMatchObject({ x: before.section.x - 1000, y: before.section.y - 1000 });
+      expect(spot("s0")).toEqual(before.s0);
+      done();
+    });
+
+    it("keeps a section holding a worktree, and what is drawn in it, together through 자동 정리, with other worktrees kept out", async () => {
+      const done = await start();
+      draw("f", "KeyF", { x: 1680, y: 1230 }, { x: 2200, y: 1650 });
+      draw("b", "KeyB", { x: 1700, y: 1250 }, { x: 1740, y: 1280 });
+      const shape = () => rectOf("[data-sketch-kind='rect'] rect");
+      const offsets = () => {
+        const s1 = spot("s1");
+        return { section: { x: sectionRect().x - s1.x, y: sectionRect().y - s1.y }, shape: { x: shape().x - s1.x, y: shape().y - s1.y } };
+      };
+      const before = offsets();
+      fireEvent.keyDown(window, { key: "l" });
+      expect(offsets()).toEqual(before);
+      expect(overlaps(sectionRect(), spot("s0"))).toBe(false);
+      done();
+    });
+
+    it("lets a worktree dragged out of the section holding it go, the section staying where it was", async () => {
+      const done = await start();
+      draw("f", "KeyF", { x: 1680, y: 1230 }, { x: 2200, y: 1650 });
+      const section = sectionRect();
+      const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!;
+      fireEvent.pointerDown(header, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(header, { button: 0, pointerId: 1, clientX: 900, clientY: 0 });
+      expect(sectionRect()).toEqual(section);
+      fireEvent.pointerUp(header, { button: 0, pointerId: 1, clientX: 900, clientY: 0 });
+      expect(sectionRect()).toEqual(section);
+      expect(holds(section, frameOf())).toBe(false);
+      fireEvent.keyDown(window, { key: "l" });
+      expect(sectionRect()).toEqual(section);
+      done();
+    });
+  });
+
+  it("draws a section behind the worktree frames and session boxes, as their background", async () => {
+    const items = [{ kind: "section", id: "sec", x: -2000, y: -2000, w: 6000, h: 6000, color: "gray", title: "섹션" }];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).startsWith("/api/sketches") ? new Response(JSON.stringify({ ok: true, items })) : new Response(JSON.stringify({ ok: false, error: "none" }), { status: 500 }),
+    );
+    renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);
+    await waitFor(() => expect(document.querySelector('[data-sketch="sec"]')).not.toBeNull());
+    const section = document.querySelector('[data-sketch="sec"]')!;
+    for (const later of [document.querySelector('[data-cluster="wt:/p/shop-a"]')!, document.querySelector('[data-node="s1"]')!]) {
+      expect(section.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    fetchMock.mockRestore();
   });
 
   it("keeps every box where it was drawn when a conductor opens, closes, or the canvas opens again", () => {
@@ -585,6 +829,171 @@ describe("ProjectCanvas", () => {
     if (offsetWidth) Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidth);
     vi.unstubAllGlobals();
     localStorage.removeItem("agent-control:canvas::all");
+  });
+
+  it("moves a sia into the project frame she is dropped in, and out of every project when dropped outside, pushing no frame", () => {
+    const appScope = { ...conductor, bot: "bx", scope: { kind: "app" as const, root: "/c", paths: [], projects: [] } };
+    const agents = [
+      agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" }),
+      agentCard({ id: "b", repo: "web", worktreeId: "/p/web", title: "웹 일" }),
+      agentCard({ id: "x", repo: "", worktreeId: "/c", title: "시아 엑스", orchestration: { conductor: appScope, parentId: null, links: [] } }),
+    ];
+    const onMoveSia = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+          agents={agents}
+          everyAgent={agents}
+          onOpenElsewhere={() => {}}
+          onMoveSia={onMoveSia}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    const rectOf = (selector: string) => {
+      const element = document.querySelector(selector)!;
+      return { x: Number(element.getAttribute("x")), y: Number(element.getAttribute("y")), w: Number(element.getAttribute("width")), h: Number(element.getAttribute("height")) };
+    };
+    const shopBefore = rectOf('[data-project="shop"]');
+    const drag = (to: { x: number; y: number }) => {
+      const from = rectOf('[data-node="x"]');
+      const box = screen.getByText("시아 엑스");
+      fireEvent.pointerDown(box, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(box, { button: 0, pointerId: 1, clientX: to.x - from.x, clientY: to.y - from.y });
+      fireEvent.pointerUp(box, { button: 0, pointerId: 1, clientX: to.x - from.x, clientY: to.y - from.y });
+    };
+    const web = rectOf('[data-project="web"]');
+    drag({ x: web.x + 20, y: web.y + 60 });
+    expect(onMoveSia).toHaveBeenLastCalledWith("bx", "web");
+    expect(rectOf('[data-project="shop"]')).toEqual(shopBefore);
+    drag({ x: web.x + web.w + 2000, y: web.y + 2000 });
+    expect(onMoveSia).toHaveBeenCalledTimes(1);
+    localStorage.removeItem("agent-control:canvas::all");
+  });
+
+  it("keeps a sia in her project when the worktree frame she sits in is dragged far within the canvas", () => {
+    const shopScope = { ...conductor, bot: "bs", scope: { kind: "app" as const, root: "/c", paths: [], projects: [] } };
+    const agents = [
+      agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" }),
+      agentCard({ id: "b", repo: "web", worktreeId: "/p/web", title: "웹 일" }),
+      agentCard({ id: "x", repo: "shop", worktreeId: "/c", title: "시아 쇼핑", orchestration: { conductor: shopScope, parentId: null, links: [] } }),
+    ];
+    const onMoveSia = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+          agents={agents}
+          everyAgent={agents}
+          onOpenElsewhere={() => {}}
+          onMoveSia={onMoveSia}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!;
+    // Put her down inside her own project first: nothing to change yet.
+    const rect = (selector: string) => ["x", "y", "width", "height"].map((key) => Number(document.querySelector(selector)!.getAttribute(key)));
+    const [sx, sy] = rect('[data-node="x"]');
+    const [px, py, pw, ph] = rect('[data-cluster="wt:/p/shop-a"] > rect');
+    const box = screen.getByText("시아 쇼핑");
+    const into = { clientX: px! + pw! / 2 - 130 - sx!, clientY: py! + ph! / 2 - 56 - sy! };
+    fireEvent.pointerDown(box, { button: 0, pointerId: 2, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(box, { button: 0, pointerId: 2, ...into });
+    fireEvent.pointerUp(box, { button: 0, pointerId: 2, ...into });
+    fireEvent.pointerDown(header, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 1, clientX: 3000, clientY: 3000 });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 1, clientX: 3000, clientY: 3000 });
+    expect(onMoveSia).not.toHaveBeenCalled();
+    localStorage.removeItem("agent-control:canvas::all");
+  });
+
+  describe("Delete and Backspace", () => {
+    const click = (target: Element) => {
+      fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+      fireEvent.pointerUp(target, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
+    };
+
+    it("closes the picked session only after the modal is confirmed", () => {
+      const onAction = renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API", terminalHandle: "t1" })]);
+      click(document.querySelector('[data-node="s1"]')!);
+      fireEvent.keyDown(window, { key: "Delete" });
+      const dialog = screen.getByRole("dialog", { name: "세션 닫기" });
+      expect(onAction).not.toHaveBeenCalledWith(expect.objectContaining({ type: "close-terminals" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "닫기" }));
+      expect(onAction).toHaveBeenCalledWith({ type: "close-terminals", terminalHandles: ["t1"] });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("puts the focus on 취소, so a stray Enter deletes nothing, and opens no modal for a key held down or pressed with ⌘ or Ctrl", () => {
+      renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API", terminalHandle: "t1" })]);
+      click(document.querySelector('[data-node="s1"]')!);
+      fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
+      fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "Delete", repeat: true });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.keyDown(window, { key: "Delete" });
+      expect(document.activeElement).toBe(within(screen.getByRole("dialog", { name: "세션 닫기" })).getByRole("button", { name: "취소" }));
+    });
+
+    it("leaves everything as it was when the modal is cancelled", () => {
+      const onAction = renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API", terminalHandle: "t1" })]);
+      click(document.querySelector('[data-node="s1"]')!);
+      fireEvent.keyDown(window, { key: "Backspace" });
+      fireEvent.click(within(screen.getByRole("dialog", { name: "세션 닫기" })).getByRole("button", { name: "취소" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(onAction).not.toHaveBeenCalledWith(expect.objectContaining({ type: "close-terminals" }));
+    });
+
+    it("removes a picked sia after the modal is confirmed", async () => {
+      const onAction = renderCanvas([agentCard({ id: "c", worktreeId: "/p/shop", title: "배포 시아", terminalHandle: "tc", orchestration: { conductor: { ...conductor, bot: "bx" }, parentId: null, links: [] } })]);
+      click(document.querySelector('[data-node="c"]')!);
+      fireEvent.keyDown(window, { key: "Delete" });
+      fireEvent.click(within(screen.getByRole("dialog", { name: "시아 지우기" })).getByRole("button", { name: "지우기" }));
+      await waitFor(() => expect(removeBot).toHaveBeenCalledWith("bx"));
+      expect(onAction).not.toHaveBeenCalledWith(expect.objectContaining({ type: "close-terminals" }));
+    });
+
+    it("opens the worktree delete modal for a picked worktree, which deletes it from disk", () => {
+      renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);
+      click(document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!);
+      fireEvent.keyDown(window, { key: "Delete" });
+      expect(useRemoveWorktreeRequest.getState().request?.worktree.path).toBe("/p/shop-a");
+      useRemoveWorktreeRequest.setState({ request: null });
+    });
+
+    it("takes a picked project off the list after the modal is confirmed, leaving its folder", () => {
+      const remove = vi.fn();
+      const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" })];
+      const projectMenu = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "개인", toggleMode: vi.fn(), remove };
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop-a")]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} projectMenu={projectMenu} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
+        </QueryClientProvider>,
+      );
+      click(document.querySelector('[data-project="shop"]')!);
+      fireEvent.keyDown(window, { key: "Delete" });
+      const dialog = screen.getByRole("dialog", { name: "프로젝트 목록에서 빼기" });
+      expect(within(dialog).getByText("shop 프로젝트를 목록에서 뺄까요? 폴더와 워크트리, 세션은 그대로 남아요.")).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "빼기" }));
+      expect(remove).toHaveBeenCalledWith("shop");
+      localStorage.clear();
+    });
   });
 
   it("opens a folded side panel when a box is double-clicked", () => {

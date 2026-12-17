@@ -29,6 +29,16 @@ describe("FlowDocReader", () => {
     });
   });
 
+  it("reads a task whose grill decisions are lists of lines, and counts an empty list as still open", async () => {
+    const grill = { rounds: [{ questions: [{ decision: ["백엔드에 요청 초안을 넘겨요.", "임시 데이터로 먼저 완성해요."] }, { decision: [] }] }] };
+    const fs = fakeFileSystem({
+      "/w/docs/d/domain.json": { content: "{}" },
+      "/w/docs/d/tasks/t1.json": { content: JSON.stringify({ id: "t1", branch: "feat/x", stages: { grill } }) },
+    });
+    const scan = await new FlowDocReader(fs, vi.fn()).scan("/w", "feat/x");
+    expect(scan.tasks[0]).toMatchObject({ taskId: "t1", grill: { open: 1, total: 2 } });
+  });
+
   it("returns nothing for a worktree without docs, without warning", async () => {
     const warn = vi.fn();
     expect((await new FlowDocReader(fakeFileSystem({}), warn).scan("/w", null)).tasks).toEqual([]);

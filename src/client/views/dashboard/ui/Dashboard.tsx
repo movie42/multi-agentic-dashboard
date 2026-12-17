@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { DiffTab } from "@/client/widgets/intent-diff";
 import type { ActionRequest } from "@/common/actions/schema";
 import type {
@@ -16,7 +16,7 @@ import { errorMessage } from "@/client/shared/model/errorMessage";
 import { toastError } from "@/client/shared/model/toastStore";
 import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
 import { botTeam, siaStatus, foldWorkers, groupAgents, needsInput, openSessionWindow, expectArrival, requestDock, settleArrivals, type FoldedAgents } from "@/client/entities/agent";
-import { botsQueryOptions } from "@/client/entities/runner";
+import { botKeys, saveBot } from "@/client/entities/runner";
 import { InputAlerts } from "@/client/widgets/input-alerts";
 import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/command-palette";
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
@@ -37,6 +37,7 @@ import { BotPage, useSiaPick, type ThreadSlots } from "@/client/widgets/bot-page
 import { WorkLogPage } from "@/client/widgets/work-log";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
+import { useSiaBots } from "../model/useSiaBots";
 import { canvasAgentsOf } from "../model/canvasAgents";
 import { AllLaunch } from "./AllLaunch";
 import { useKeyboardNav } from "@/client/shared/lib/useKeyboardNav";
@@ -282,7 +283,7 @@ export function Dashboard() {
   useAttention(board?.agents ?? null, needsMeCount, folded.foldedIds, jumpToAgent);
   useSessionDock({ main: scope === null, agents: board?.agents ?? null, selectRepo: prefs.selectRepo });
   useKeyboardNav();
-  const siaBots = useQuery(botsQueryOptions()).data ?? [];
+  const siaBots = useSiaBots();
   const [pickedSia, pickSia] = useSiaPick();
   const navFolded = useSideNavFolded();
   const openSiaPage = (botId: string) => {
@@ -404,7 +405,21 @@ export function Dashboard() {
   // Sias and other sessions outside every project are drawn whatever the focus or search.
   const canvasAgents = canvasAgentsOf(visibleAgents, board.agents, siaBots, board.worktrees);
   // Every sia is a bot of her own; the ones with a session open are listed in the side menu.
-  const siaTeams = siaBots.map((bot) => ({ bot, team: botTeam(board.agents, bot.id) }));
+  /** Saves a change to one sia: her name or the project she stands in. */
+  const updateSia = (botId: string, change: (bot: NonNullable<typeof siaBots>[number]) => NonNullable<typeof siaBots>[number]) => {
+    const bot = siaBots?.find((each) => each.id === botId);
+    if (!bot) return;
+    saveBot(change(bot))
+      .then(() => queryClient.invalidateQueries({ queryKey: botKeys.all }))
+      .catch((error: unknown) => toastError("bots", error, { botId }));
+  };
+  // A sia's name is her own, not her session's: renaming her box renames her, so the name stays after a restart.
+  const runCanvasAction = async (action: ActionRequest) => {
+    const botId = action.type === "rename-session" ? canvasAgents.find((agent) => agent.session?.id === action.sessionId)?.orchestration?.conductor?.bot : null;
+    if (action.type === "rename-session" && botId) return updateSia(botId, (bot) => ({ ...bot, name: action.title.trim() }));
+    return runAction(action);
+  };
+  const siaTeams = (siaBots ?? []).map((bot) => ({ bot, team: botTeam(board.agents, bot.id) }));
   const siaMembers = [...new Map(siaTeams.flatMap(({ team }) => team.members).map((agent) => [agent.id, agent])).values()];
   const siaGroups = groupAgents(siaMembers, rest.restOf);
   const botCounts = { needsInput: siaMembers.filter(needsInput).length, needsMe: siaGroups.needsMe.length, working: siaGroups.working.length };
@@ -618,7 +633,10 @@ export function Dashboard() {
               </div>
             }
             renderCard={canvasPanelCard}
-            onAction={runAction}
+            onAction={runCanvasAction}
+            onMoveSia={(botId, repo) =>
+              updateSia(botId, (bot) => ({ ...bot, originProject: repo ? (board.worktrees.find((worktree) => worktree.repo === repo)?.projectPath ?? null) : null }))
+            }
             onOpenWorktree={(worktreeId) => {
               const worktree = worktreeById.get(worktreeId);
               if (worktree) prefs.selectWorktree(worktree.repo, worktreeId);
