@@ -55,9 +55,9 @@ export function SiaNode({ spot, opened: children, selected }: SiaNodeProps) {
     return (
       <div
         title="시아와 대화 열기"
-        className={`flex h-full cursor-pointer items-center gap-3 rounded-[12px] border-[1.5px] border-dashed border-accent bg-accent/8 px-3 select-none ${total === 0 ? "opacity-50" : ""} ${ring}`}
+        className={`flex h-full cursor-pointer items-center gap-3 rounded-[12px] border-[1.5px] border-dashed border-sia bg-sia/8 px-3 select-none ${total === 0 ? "opacity-50" : ""} ${ring}`}
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[14px] font-bold text-accent-ink">S</span>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sia text-[14px] font-bold text-accent-ink">S</span>
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="text-[14px] font-bold text-canvas-card-ink">시아</span>
           <span className="truncate text-[12px] text-canvas-card-soft">
@@ -73,10 +73,10 @@ export function SiaNode({ spot, opened: children, selected }: SiaNodeProps) {
     <div
       title={asleep ? "시아가 잠들어 있어요. 눌러서 깨워요" : "시아와 대화 열기"}
       className={`flex h-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[18px] border-2 px-4 py-3 text-center select-none ${
-        asleep ? "border-dashed border-faint bg-canvas-card-fill text-muted" : "border-accent bg-accent/10 shadow-[0_0_0_6px_color-mix(in_srgb,var(--accent)_12%,transparent)]"
+        asleep ? "border-dashed border-faint bg-canvas-card-fill text-muted" : "border-sia bg-sia/10 shadow-[0_0_0_6px_color-mix(in_srgb,var(--color-sia)_12%,transparent)]"
       } ${ring}`}
     >
-      <span className={`flex size-10 items-center justify-center rounded-full text-[18px] font-bold ${asleep ? "bg-tint text-muted" : "bg-accent text-accent-ink"}`}>S</span>
+      <span className={`flex size-10 items-center justify-center rounded-full text-[18px] font-bold ${asleep ? "bg-tint text-muted" : "bg-sia text-accent-ink"}`}>S</span>
       <span className="text-[17px] leading-none font-bold text-canvas-card-ink">시아</span>
       <span className="flex items-center gap-1.5 text-[12px] text-canvas-card-soft">
         <span className={`size-1.5 rounded-full ${state.dot}`} />

@@ -20,7 +20,7 @@ export function boundsOf(item: SketchItem): SketchRect {
   return { x: item.x, y: item.y, w: item.w, h: item.h };
 }
 
-function shift(item: SketchItem, by: SketchPoint): SketchItem {
+export function shift(item: SketchItem, by: SketchPoint): SketchItem {
   if (item.kind === "arrow") return { ...item, x1: item.x1 + by.x, y1: item.y1 + by.y, x2: item.x2 + by.x, y2: item.y2 + by.y };
   if (item.kind === "pen") return { ...item, points: item.points.map(([x, y]): PenPoint => [x + by.x, y + by.y]) };
   return { ...item, x: item.x + by.x, y: item.y + by.y };
@@ -68,30 +68,14 @@ export function penPath(points: PenPoint[]): string {
   return [`M ${first[0]} ${first[1]}`, ...tail.map(([x, y]) => `L ${x} ${y}`)].join(" ");
 }
 
-/** Where the item shows now: shifted by how far its frame moved since it was put there; a gone frame leaves it put. */
-export function placed(item: SketchItem, origins: ReadonlyMap<string, SketchPoint>): SketchItem {
-  const origin = item.parent ? origins.get(item.parent.id) : undefined;
-  if (!item.parent || !origin) return item;
-  const by = { x: origin.x - item.parent.x, y: origin.y - item.parent.y };
-  return by.x === 0 && by.y === 0 ? item : shift(item, by);
-}
-
-/** An item at its shown spot, now belonging to frame `frameId` (or to none). */
-export function adopt(item: SketchItem, frameId: string | undefined, origins: ReadonlyMap<string, SketchPoint>): SketchItem {
-  const free = { ...item };
-  delete free.parent;
-  const origin = frameId ? origins.get(frameId) : undefined;
-  return frameId && origin ? { ...free, parent: { id: frameId, x: origin.x, y: origin.y } } : free;
-}
-
-export function centerOf(item: SketchItem): SketchPoint {
-  const box = boundsOf(item);
-  return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-}
-
-/** Back from the shown spot to the stored one, for an item that keeps its frame. */
-export function unplaced(item: SketchItem, parent: NonNullable<SketchItem["parent"]>, origins: ReadonlyMap<string, SketchPoint>): SketchItem {
-  const origin = origins.get(parent.id);
-  const back = origin ? shift(item, { x: parent.x - origin.x, y: parent.y - origin.y }) : item;
-  return { ...back, parent };
+/** How far the drawings in each frame reach, by frame id, measured from the frame's corner they were placed by. */
+export function frameExtentsOf(items: readonly SketchItem[]): Map<string, Array<{ x: number; y: number; w: number; h: number }>> {
+  const extents = new Map<string, Array<{ x: number; y: number; w: number; h: number }>>();
+  items.forEach((item) => {
+    // A frame is drawn around what is in it; a section holding frames is drawn with them instead.
+    if (!item.parent || (item.kind === "section" && (item.holds?.length ?? 0) > 0)) return;
+    const box = boundsOf(item);
+    extents.set(item.parent.id, [...(extents.get(item.parent.id) ?? []), { ...box, x: box.x - item.parent.x, y: box.y - item.parent.y }]);
+  });
+  return extents;
 }

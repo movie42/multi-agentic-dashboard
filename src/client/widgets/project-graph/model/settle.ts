@@ -1,7 +1,7 @@
 import { resolveLayout } from "./canvasState";
-import { boxSizeOf, frameRects, type AreaMembers, type ProjectFrameRect } from "./frames";
+import { boxSizeOf, frameRects, type AreaMembers, type FrameExtents, type ProjectFrameRect } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
-import { areaKey, CLUSTER_GAP, CONDUCTOR_GAP, MAX_COLUMNS, NODE_GAP, NODE_H, nodeRect, PROJECT_GAP, unionRect, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
+import { areaKey, CLUSTER_GAP, CONDUCTOR_GAP, intersects, MAX_COLUMNS, NODE_GAP, NODE_H, nodeRect, PROJECT_GAP, unionRect, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
 import { freeBelow, freeSpot, separate } from "./placement";
 
 /** What just changed: `lead` keeps its frame where it is, `yielding` is the frame that makes room. */
@@ -21,7 +21,18 @@ export interface SettleInput<A extends AreaMembers> {
   areas: ReadonlyArray<A>;
   projectFrames: boolean;
   headWidths?: HeadWidths;
+  /** How far the sections drawn in each frame reach; a frame grows to wrap them. */
+  extents?: FrameExtents;
+  /** Sections holding frames: they keep together with the frames they hold when frames make room. */
+  groups?: ReadonlyArray<SectionGroup>;
   focus?: SettleFocus;
+}
+
+/** A section holding frames: where it sits from the corner of the first frame it holds (`anchor`), and the frames. */
+export interface SectionGroup {
+  anchor: string;
+  offset: Rect;
+  frames: readonly string[];
 }
 
 export interface Settled {
@@ -56,7 +67,7 @@ const MAKES_ROOM = 3;
  * sits closer than the level's gap moves to the nearest clear spot, carrying everything in it. A
  * frame nothing crowds never moves.
  */
-export function settleLayout<A extends AreaMembers>({ graph, auto, saved, requested = {}, inArea, sizes, areas, projectFrames, headWidths = {}, focus = {} }: SettleInput<A>): Settled {
+export function settleLayout<A extends AreaMembers>({ graph, auto, saved, requested = {}, inArea, sizes, areas, projectFrames, headWidths = {}, extents, groups = [], focus = {} }: SettleInput<A>): Settled {
   const resolved = resolveLayout(auto, saved, inArea);
   const positions = new Map(resolved.positions);
   const anchors = new Map(resolved.anchors);
@@ -67,7 +78,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
   const loose = (cluster: GraphCluster) => cluster.nodeIds.filter((id) => !inArea.has(id) && positions.has(id));
   const areaKeysOf = (id: string) => areas.filter((entry) => entry.clusterId === id).map((entry) => areaKey(entry.area.id));
   const boxRect = (id: string) => nodeRect(positions.get(id) ?? { x: 0, y: 0 }, sizeOf(id));
-  const geometry = () => frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths });
+  const geometry = () => frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths, ...(extents ? { extents } : {}) });
   const moveBy = (ids: string[], dx: number, dy: number) =>
     ids.forEach((id) => {
       const point = positions.get(id);
@@ -174,6 +185,9 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
   if (projectFrames) [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].forEach((repo) => stackNew(graph.clusters.filter((cluster) => cluster.worktree.repo === repo)));
   else stackNew(graph.clusters);
 
+  const isSia = (id: string) => Boolean(graph.nodes.get(id)?.agent.orchestration?.conductor) || graph.sia?.id === id;
+  /** A frame a person just dropped, or the frame of a box they just dropped (a 시아 dropped in a frame moves no frame). */
+  const justDropped = (item: Item) => yielding.has(item.id) || item.inside.some((id) => yielding.has(id) && !isSia(id));
   const boxItem = (id: string): Item => ({ id, rect: boxRect(id), members: [id], inside: [], frame: false });
   const clusterItem = (cluster: GraphCluster, rect: Rect): Item => ({
     id: cluster.id,
@@ -195,7 +209,32 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     if (!placed(item.id) && !item.inside.some(placed)) return NEW;
     return item.inside.some((id) => !placed(id)) ? KEEPS : PLACED;
   };
-  const settleLevel = (items: Item[], gap: number) => {
+  /** The frames a section holds make room, and are made room for, as one block with the section. */
+  const grouped = (all: Item[]): Item[] => {
+    const corners = groups.length > 0 ? geometry().origins : new Map<string, Point>();
+    return groups.reduce((current, group) => {
+      const held = current.filter((item) => item.frame && group.frames.includes(item.id));
+      const first = held[0];
+      const corner = corners.get(group.anchor);
+      // The section moves with the frame it is kept by; a block without that frame would push away from a section that never follows it.
+      if (!first || !corner || !held.some((item) => item.id === group.anchor)) return current;
+      const section = { ...group.offset, x: corner.x + group.offset.x, y: corner.y + group.offset.y };
+      const block: Item = {
+        id: held.find((item) => yielding.has(item.id))?.id ?? first.id,
+        rect: unionRect([section, ...held.map((item) => item.rect)]) ?? first.rect,
+        members: held.flatMap((item) => item.members),
+        inside: [...held.map((item) => item.id), ...held.flatMap((item) => item.inside)],
+        frame: true,
+      };
+      return [...current.filter((item) => !held.includes(item)), block];
+    }, all);
+  };
+  const settleLevel = (given: Item[], gap: number) => {
+    const all = grouped(given);
+    // A 시아 may sit inside a frame, and a frame growing around her leaves her there. Only a frame a person drops onto
+    // her makes room, and she never moves for it.
+    const dropped = all.filter((item) => item.frame && justDropped(item)).map((item) => item.rect);
+    const items = all.filter((item) => item.frame || (!lead.has(item.id) && dropped.some((rect) => intersects(rect, item.rect))));
     const ordered = items
       .map((item, index) => ({ item, index, rank: rank(item) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
@@ -203,7 +242,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     const moved = separate(
       // Only what grew or was just dropped holds its spot; anything placed makes room once crowded, moving right or down.
       // A frame a person just dropped makes room the nearest way instead.
-      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM })),
+      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS || !item.frame, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM })),
       gap,
     );
     ordered.forEach((item) => {
@@ -212,6 +251,23 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     });
   };
   const siaItems = graph.sia && positions.has(graph.sia.id) ? [boxItem(graph.sia.id)] : [];
+  /** 시아 put down inside a frame ride along with it: each frame item takes the boxes whose centre lies in it. */
+  const withRiders = (frames: Item[], boxes: string[]): Item[] => {
+    const centre = (id: string) => {
+      const rect = boxRect(id);
+      return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    };
+    // A frame a person just dropped onto a 시아 takes no one and moves off her; one she was carried in with keeps her.
+    const holder = (id: string) => frames.find((frame) => (lead.has(id) || !justDropped(frame)) && within(centre(id), frame.rect));
+    const riders = new Map(boxes.map((id) => [id, holder(id)]));
+    return [
+      ...frames.map((frame) => {
+        const own = boxes.filter((id) => riders.get(id) === frame && !frame.members.includes(id));
+        return own.length > 0 ? { ...frame, members: [...frame.members, ...own] } : frame;
+      }),
+      ...boxes.filter((id) => !riders.get(id)).map(boxItem),
+    ];
+  };
 
   if (projectFrames) {
     const inner = geometry();
@@ -220,28 +276,34 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     const unframed = inner.projects.filter((project) => project.repo === "").flatMap((project) => project.conductorIds.filter((id) => positions.has(id)));
     framed(inner.projects).forEach((project) =>
       settleLevel(
-        [
-          ...project.clusters.flatMap((cluster) => {
+        withRiders(
+          project.clusters.flatMap((cluster) => {
             const rect = inner.clusters.get(cluster.id);
             return rect ? [clusterItem(cluster, rect)] : [];
           }),
-          ...project.conductorIds.filter((id) => positions.has(id)).map(boxItem),
-        ],
+          project.conductorIds.filter((id) => positions.has(id)),
+        ),
         CLUSTER_GAP,
       ),
     );
-    settleLevel([...framed(geometry().projects).map(projectItem), ...unframed.map(boxItem), ...siaItems], PROJECT_GAP);
+    settleLevel([...withRiders(framed(geometry().projects).map(projectItem), unframed), ...siaItems], PROJECT_GAP);
     // A frame with something in it is drawn around that, not at its anchor; the anchor follows, so the frame keeps its corner once it is empty.
-    geometry().projects.forEach((project) => anchors.set(projectKey(project.repo), { x: project.rect.x, y: project.rect.y }));
+    const settledFrames = geometry();
+    settledFrames.projects.forEach((project) => {
+      const key = projectKey(project.repo);
+      anchors.set(key, settledFrames.origins.get(key) ?? { x: project.rect.x, y: project.rect.y });
+    });
   } else {
     const frames = geometry();
     settleLevel(
       [
-        ...graph.clusters.flatMap((cluster) => {
-          const rect = frames.clusters.get(cluster.id);
-          return rect ? [clusterItem(cluster, rect)] : [];
-        }),
-        ...graph.conductors.map((node) => node.id).filter((id) => positions.has(id)).map(boxItem),
+        ...withRiders(
+          graph.clusters.flatMap((cluster) => {
+            const rect = frames.clusters.get(cluster.id);
+            return rect ? [clusterItem(cluster, rect)] : [];
+          }),
+          graph.conductors.map((node) => node.id).filter((id) => positions.has(id)),
+        ),
         ...siaItems,
       ],
       CLUSTER_GAP,
@@ -261,6 +323,8 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
  * draw puts them back exactly there, however the auto layout shifts when items come or go. Boxes in
  * an area and area headers stay out — their area lays them out.
  */
+const within = (point: Point, rect: Rect) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+
 export function missingPins(saved: Record<string, Point>, positions: ReadonlyMap<string, Point>, anchors: ReadonlyMap<string, Point>, inArea: ReadonlySet<string>): Map<string, Point> {
   const unsaved = ([id, point]: [string, Point]) => saved[id]?.x !== point.x || saved[id]?.y !== point.y;
   return new Map([

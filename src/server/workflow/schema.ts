@@ -22,7 +22,7 @@ export const flowStageSchema = z.looseObject({
   status: z.string().nullish(),
   blocks: z.array(z.looseObject({ type: z.string().nullish(), items: z.array(z.unknown()).nullish() })).nullish(),
   rounds: z
-    .array(z.looseObject({ questions: z.array(z.looseObject({ decision: z.string().nullish() })).nullish() }))
+    .array(z.looseObject({ questions: z.array(z.looseObject({ decision: z.union([z.string(), z.array(z.string())]).nullish() })).nullish() }))
     .nullish(),
 });
 

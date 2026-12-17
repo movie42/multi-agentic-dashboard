@@ -58,7 +58,7 @@ export function summarizeFlowTask(json: FlowTaskJson, location: FlowTaskLocation
     grillPage,
     prdExists: prdExists || linksPrd || Boolean(stages.plan),
     grill: grillStage
-      ? { open: questions.filter((question) => !question.decision).length, total: questions.length }
+      ? { open: questions.filter((question) => (question.decision?.length ?? 0) === 0).length, total: questions.length }
       : null,
     plan: stages.plan ? toStatus(stages.plan.status) : null,
     screen: stages.screen ? toStatus(stages.screen.status) : null,

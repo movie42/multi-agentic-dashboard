@@ -70,6 +70,19 @@ const projectRectOf = (frames: ReturnType<typeof settle>["frames"], repo: string
 };
 
 describe("settleLayout", () => {
+  it("comes to rest with a section stored holding frames of different levels, instead of pushing one away forever", () => {
+    const { graph, projectFrames } = allCanvas();
+    const auto = autoLayout(graph, { byProject: projectFrames });
+    // A section kept by a shop worktree that also holds the whole web project, and covers both.
+    const groups = [{ anchor: clusterId("/p/shop-a"), offset: { x: -40, y: -40, w: 3000, h: 3000 }, frames: [clusterId("/p/shop-a"), projectKey("web")] }];
+    const run = (saved: Record<string, Point>) =>
+      settleLayout({ graph, auto, saved, inArea: new Set(), sizes: {}, areas: [], projectFrames, groups });
+    const first = run({});
+    const saved = Object.fromEntries(missingPins({}, first.positions, first.anchors, new Set()));
+    const second = run(saved);
+    expect(missingPins(saved, second.positions, second.anchors, new Set()).size).toBe(0);
+  });
+
   it("leaves an auto layout as it is", () => {
     const canvas = projectCanvas();
     const { auto, settled } = settle(canvas, {});
@@ -334,6 +347,57 @@ describe("settleLayout: what a growing project pushes", () => {
     expect(withX.settled.positions.get("X")).toEqual({ x: centre.x + siaSize(false).w + PROJECT_GAP, y: centre.y });
     const { settled } = settle(canvasOf([...one, app("X"), app("Y")], shopOnly, ["shop"]), withX.saved);
     expect(settled.positions.get("Y")).toEqual({ x: centre.x + siaSize(false).w + PROJECT_GAP + 264 + PROJECT_GAP, y: centre.y });
+  });
+
+  it("lets a 시아 dropped onto a worktree stay there, moving no frame", () => {
+    const agents = [...start, lead("C1")];
+    const first = pinned(canvasOf(agents, worktrees), {});
+    const before = settle(canvasOf(agents, worktrees), first.saved).frames;
+    const target = before.clusters.get(clusterId("/p/shop-a"))!;
+    const dropped = { x: target.x + 10, y: target.y + 10 };
+    const { settled, frames } = settle(canvasOf(agents, worktrees), { ...first.saved, C1: dropped }, { lead: ["C1"] });
+    expect(settled.positions.get("C1")).toEqual(dropped);
+    expect(frames.clusters.get(clusterId("/p/shop-a"))).toEqual(target);
+    expect(projectRectOf(frames, "web")).toEqual(projectRectOf(before, "web"));
+  });
+
+  it("keeps a 시아 inside a worktree where she is when a session opens there and the worktree grows", () => {
+    const agents = [...start, lead("C1")];
+    const first = pinned(canvasOf(agents, worktrees), {});
+    const target = settle(canvasOf(agents, worktrees), first.saved).frames.clusters.get(clusterId("/p/shop-a"))!;
+    const inside = { ...first.saved, C1: { x: target.x + 10, y: target.y + 10 } };
+    const grown = canvasOf([...agents, session("k1", "/p/shop-a"), session("k2", "/p/shop-a")], worktrees);
+    for (const focus of [undefined, { lead: [clusterId("/p/shop-a")] }, { lead: ["k1"] }]) {
+      expect(settle(grown, inside, focus).settled.positions.get("C1")).toEqual(inside.C1);
+    }
+  });
+
+  it("carries a 시아 sitting in a worktree along when that worktree makes room for a growing neighbour", () => {
+    const shop = [worktree("/p/shop-a"), worktree("/p/shop-b"), worktree("/p/web-a", "web")];
+    const agents = [...start, session("b1", "/p/shop-b"), lead("C1")];
+    const first = pinned(canvasOf(agents, shop), {});
+    const rectOf = (frames: ReturnType<typeof settle>["frames"], id: string) => frames.clusters.get(clusterId(id))!;
+    const within = (point: Point, rect: { x: number; y: number; w: number; h: number }) =>
+      point.x >= rect.x && point.x + 264 <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+    for (const home of ["/p/shop-a", "/p/shop-b"]) {
+      const target = rectOf(settle(canvasOf(agents, shop), first.saved).frames, home);
+      const inside = { ...first.saved, C1: { x: target.x + 10, y: target.y + 40 } };
+      const grownAgents = [...agents, ...["k1", "k2", "k3", "k4", "k5"].map((id) => session(id, "/p/shop-a"))];
+      for (const focus of [undefined, { lead: [clusterId("/p/shop-a")] }]) {
+        const { settled, frames } = settle(canvasOf(grownAgents, shop), inside, focus);
+        expect(within(settled.positions.get("C1")!, rectOf(frames, home))).toBe(true);
+        expect(within(settled.positions.get("C1")!, rectOf(frames, home === "/p/shop-a" ? "/p/shop-b" : "/p/shop-a"))).toBe(false);
+      }
+    }
+  });
+
+  it("moves a worktree dropped onto a 시아 off her", () => {
+    const agents = [...start, lead("C1")];
+    const first = pinned(canvasOf(agents, worktrees), {});
+    const c1 = first.settled.positions.get("C1")!;
+    const { settled, frames } = settle(canvasOf(agents, worktrees), { ...first.saved, s1: { x: c1.x, y: c1.y + 20 } }, { yielding: [clusterId("/p/shop-a")] });
+    const sia = { ...settled.positions.get("C1")!, w: 264, h: 112 };
+    expect(intersects(frames.clusters.get(clusterId("/p/shop-a"))!, sia)).toBe(false);
   });
 
   it("puts a 시아 or a session started from a right-click where the click was", () => {

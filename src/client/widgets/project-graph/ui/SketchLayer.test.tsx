@@ -1,11 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLES } from "@/common/roles/roles";
 import type { SketchAgent, SketchItem, SketchPoint } from "@/common/sketch/types";
 import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
-import { SketchCapture, type SketchFrames, SketchItems, useSketchTools, type SketchTool } from "./SketchLayer";
+import type { TreeFrames } from "@/common/sketch/tree";
+import { SketchCapture, SketchItems, useSketchTools, type SketchTool } from "./SketchLayer";
 
 interface HarnessProps {
   tool: SketchTool | "select";
@@ -17,7 +18,7 @@ interface HarnessProps {
   initial?: SketchItem[];
   onDone?: () => void;
   onItems?: (items: SketchItem[]) => void;
-  frames?: SketchFrames;
+  frames?: TreeFrames;
 }
 
 function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames, agents, nodeAt, onConnect, nodeRectOf, onPlaceAgent }: HarnessProps) {
@@ -96,6 +97,18 @@ describe("SketchLayer", () => {
     expect(onItems).toHaveBeenLastCalledWith([]);
   });
 
+  it("shows no color bar when an item is picked, and opens it with a right-click on the item", () => {
+    const onItems = vi.fn();
+    const { container } = render(<Harness tool="select" initial={[note]} onItems={onItems} />);
+    const item = container.querySelector("[data-sketch='n1']")!;
+    fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(item, { clientX: 10, clientY: 10, pointerId: 1 });
+    expect(screen.queryByRole("toolbar", { name: "그림 색" })).toBeNull();
+    fireEvent.contextMenu(item);
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "그림 색" })).getByRole("button", { name: "파랑" }));
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ id: "n1", color: "blue" })]);
+  });
+
   it("moves a memo by dragging it", () => {
     const onItems = vi.fn();
     const { container } = render(<Harness tool="select" initial={[note]} onItems={onItems} />);
@@ -131,10 +144,7 @@ describe("SketchLayer", () => {
 
   it("joins the worktree frame it is dropped in and moves when that frame moves", () => {
     const onItems = vi.fn();
-    const frame = (x: number): SketchFrames => ({
-      origins: new Map([["wt:a", { x, y: 0 }]]),
-      frameAt: (point) => (point.x >= x && point.x <= x + 500 ? "wt:a" : undefined),
-    });
+    const frame = (x: number): TreeFrames => ({ frames: [{ id: "wt:a", rect: { x, y: 0, w: 500, h: 1000 } }], origins: new Map([["wt:a", { x, y: 0 }]]) });
     const { container, rerender } = render(<Harness tool="select" initial={[note]} onItems={onItems} frames={frame(300)} />);
     const item = container.querySelector("[data-sketch='n1']")!;
     fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
@@ -148,7 +158,7 @@ describe("SketchLayer", () => {
 
   it("leaves its frame when dragged out of it", () => {
     const onItems = vi.fn();
-    const frames: SketchFrames = { origins: new Map([["wt:a", { x: 0, y: 0 }]]), frameAt: (point) => (point.x < 500 ? "wt:a" : undefined) };
+    const frames: TreeFrames = { frames: [{ id: "wt:a", rect: { x: 0, y: 0, w: 500, h: 1000 } }], origins: new Map([["wt:a", { x: 0, y: 0 }]]) };
     const inFrame: SketchItem = { ...note, parent: { id: "wt:a", x: 0, y: 0 } };
     const { container } = render(<Harness tool="select" initial={[inFrame]} onItems={onItems} frames={frames} />);
     const item = container.querySelector("[data-sketch='n1']")!;
@@ -158,16 +168,16 @@ describe("SketchLayer", () => {
     expect(onItems.mock.lastCall?.[0][0]).not.toHaveProperty("parent");
   });
 
-  it("stays in its frame when dragged while the frame has shrunk away from it", () => {
+  it("joins the innermost section or frame that holds it whole where it is dropped", () => {
     const onItems = vi.fn();
-    const frames: SketchFrames = { origins: new Map([["project:shop", { x: 0, y: 0 }]]), frameAt: (point) => (point.y < 100 ? "project:shop" : undefined) };
-    const belowFrame: SketchItem = { ...note, y: 600, parent: { id: "project:shop", x: 0, y: 0 } };
-    const { container } = render(<Harness tool="select" initial={[belowFrame]} onItems={onItems} frames={frames} />);
+    const frames: TreeFrames = { frames: [{ id: "project:shop", rect: { x: 0, y: 0, w: 2000, h: 2000 } }], origins: new Map([["project:shop", { x: 0, y: 0 }]]) };
+    const section: SketchItem = { kind: "section", id: "s1", x: 500, y: 500, w: 600, h: 600, color: "gray", title: "섹션", parent: { id: "project:shop", x: 0, y: 0 } };
+    const { container } = render(<Harness tool="select" initial={[note, section]} onItems={onItems} frames={frames} />);
     const item = container.querySelector("[data-sketch='n1']")!;
-    fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 610, pointerId: 1 });
-    fireEvent.pointerMove(item, { clientX: 50, clientY: 640, pointerId: 1 });
-    fireEvent.pointerUp(item, { clientX: 50, clientY: 640, pointerId: 1 });
-    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ x: 40, y: 630, parent: { id: "project:shop", x: 0, y: 0 } })]);
+    fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(item, { clientX: 610, clientY: 610, pointerId: 1 });
+    fireEvent.pointerUp(item, { clientX: 610, clientY: 610, pointerId: 1 });
+    expect(onItems.mock.lastCall?.[0].find((entry: SketchItem) => entry.id === "n1")).toMatchObject({ x: 600, y: 600, parent: { id: "s1", x: 500, y: 500 } });
   });
 
   it("links the selected words when a URL is pasted over them, and shows the link by its name", () => {
@@ -271,6 +281,24 @@ describe("SketchLayer", () => {
     fireEvent.pointerMove(capture, { clientX: 500, clientY: 400, pointerId: 1 });
     fireEvent.pointerUp(capture, { clientX: 500, clientY: 400, pointerId: 1 });
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ kind: "section", title: "섹션", w: 500, h: 400 })]);
+  });
+
+  it("carries the drawings that are a section's own along when the section is dragged, and leaves the rest", () => {
+    const onItems = vi.fn();
+    const section: SketchItem = { kind: "section", id: "s", x: 0, y: 0, w: 500, h: 400, color: "gray", title: "섹션" };
+    const inside: SketchItem = { ...note, id: "in", x: 100, y: 100, parent: { id: "s", x: 0, y: 0 } };
+    const outside: SketchItem = { ...note, id: "out", x: 600, y: 0 };
+    const { container } = render(<Harness tool="select" initial={[section, inside, outside]} onItems={onItems} />);
+    const item = container.querySelector("[data-sketch='s']")!;
+    fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(item, { clientX: 60, clientY: 40, pointerId: 1 });
+    fireEvent.pointerUp(item, { clientX: 60, clientY: 40, pointerId: 1 });
+    expect(onItems).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: "s", x: 50, y: 30 }),
+      expect.objectContaining({ id: "in", x: 100, y: 100, parent: { id: "s", x: 0, y: 0 } }),
+      expect.objectContaining({ id: "out", x: 600, y: 0 }),
+    ]);
+    expect(container.querySelector("[data-sketch='in'] rect")?.getAttribute("x")).toBe("150");
   });
 
   it("shows a secret memo's key names and hides every value", () => {

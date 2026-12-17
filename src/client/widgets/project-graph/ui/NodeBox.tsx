@@ -96,8 +96,8 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
   return (
     <div
       data-color-key={colorKey({ scope: "card", id: agent.id })}
-      className={`flex h-full flex-col gap-1 overflow-hidden rounded-[10px] border-[1.5px] bg-canvas-card-fill px-3 py-2.5 select-none ${state.tone} ${
-        conductor ? "bg-linear-to-b from-now/5 to-now/5" : ""
+      className={`flex h-full flex-col gap-1 overflow-hidden rounded-[10px] border-[1.5px] bg-canvas-card-fill px-3 py-2.5 select-none ${
+        conductor ? `${state.tone.split(" ").filter((name) => !name.startsWith("border-")).join(" ")} border-2 border-sia bg-linear-to-b from-sia/10 to-sia/10` : state.tone
       } ${outside ? "border-dashed" : ""} ${selected ? "ring-2 ring-fg ring-offset-2 ring-offset-canvas" : ""}`}
     >
       <p className="flex shrink-0 items-center gap-1.5 text-[11px] leading-none font-semibold tracking-[0.02em]">
@@ -106,7 +106,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
           title={unseen ? "아직 확인하지 않은 내 차례" : undefined}
         />
         {conductor && (
-          <span className="truncate text-now">
+          <span className="truncate text-sia">
             {conductor.bot ? "시아 ·" : outside ? (outside.repo ? `${outside.repo} 프로젝트 시아 ·` : "시아 ·") : `시아 · ${SCOPE_TAG[conductor.scope.kind]} ·`}
           </span>
         )}
@@ -119,7 +119,7 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         workers.length > 0 && (
           <p className="flex min-w-0 shrink-0 gap-1 overflow-hidden text-[11px] leading-none" title={workers.map(nodeTitle).join("\n")}>
             {workers.slice(0, MAX_WORKER_CHIPS).map((worker) => (
-              <span key={worker.id} className="flex max-w-40 min-w-0 items-center gap-1 rounded-[5px] bg-now/10 px-1.5 py-1 text-canvas-card-ink">
+              <span key={worker.id} className="flex max-w-40 min-w-0 items-center gap-1 rounded-[5px] bg-sia/10 px-1.5 py-1 text-canvas-card-ink">
                 <span className={`size-1.5 shrink-0 rounded-full ${stateOf(worker, restOf).dot}`} />
                 <span className="truncate">{nodeTitle(worker)}</span>
               </span>

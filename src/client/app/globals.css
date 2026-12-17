@@ -107,6 +107,8 @@
   --color-accent-ink: var(--accent-ink);
   --color-done: var(--st-done);
   --color-now: var(--st-now);
+  /* Every sia box, so a sia never reads as an ordinary session. */
+  --color-sia: var(--swatch-green);
   --color-ask: var(--st-ask);
   --color-st-ink: var(--st-ink);
   --color-pr: var(--st-pr);

@@ -115,7 +115,7 @@ function sectioned({ open = [], create = [], state = [], arrange = [], danger = 
     .filter((group) => group.items.length > 0);
 }
 
-function closeSessions(agents: AgentCard[], onAction: MenuContext["onAction"]): void {
+export function closeSessions(agents: AgentCard[], onAction: MenuContext["onAction"]): void {
   const handles = agents.flatMap((agent) => (agent.terminalHandle ? [agent.terminalHandle] : []));
   const batches = Math.ceil(handles.length / MAX_CLOSE_TERMINALS);
   Array.from({ length: batches }, (_, index) => handles.slice(index * MAX_CLOSE_TERMINALS, (index + 1) * MAX_CLOSE_TERMINALS)).forEach(

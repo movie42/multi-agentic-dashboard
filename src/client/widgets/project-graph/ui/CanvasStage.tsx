@@ -24,19 +24,20 @@ import {
   type Sizes,
   unionRect,
 } from "../model/layout";
-import { boxSizeOf, frameRects } from "../model/frames";
+import { boxSizeOf, frameRects, sketchFramesOf } from "../model/frames";
 import { EdgeMarkers, GraphEdges } from "./GraphEdges";
 import { AreaFrame, ClusterFrame, ProjectFrame, ResizeCorner } from "./Frames";
 import { NodeBox, type NodeExtras } from "./NodeBox";
 import { SiaNode, siaChildren } from "./SiaNode";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
-import { isSketchTool, SKETCH_TOOLS, SketchCapture, type SketchFrames, SketchItems, useSketchTools } from "./SketchLayer";
+import { isSketchTool, type SectionCarry, SKETCH_TOOLS, SketchCapture, SketchItems, useSketchTools } from "./SketchLayer";
 import { CanvasToolbar, POINTER_TOOLS, type PointerTool } from "./CanvasToolbar";
 import { AgentSetup, NEW_AGENT, SETUP_WIDTH, setupSpot, type AgentDraft, type AgentSetupTarget, type SessionStarts } from "./AgentSetup";
 import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
-import { boundsOf } from "@/common/sketch/ops";
+import { boundsOf, frameExtentsOf } from "@/common/sketch/ops";
+import { commitTree, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
 import { keepsWheel } from "../model/wheel";
 
@@ -95,6 +96,8 @@ interface Drag {
   ids: ReadonlySet<string>;
   dx: number;
   dy: number;
+  /** Frames being dragged themselves (by a header, or carried by a section): a section holding them stays put meanwhile. */
+  frames?: readonly string[];
 }
 
 interface CanvasStageProps {
@@ -142,6 +145,8 @@ interface CanvasStageProps {
   /** Screen-space extras over the canvas (legend). */
   children?: React.ReactNode;
   onSelect: (ids: string[], additive: boolean) => void;
+  /** Delete or Backspace on the picked boxes, or else on the picked worktree or project frame. */
+  onDelete?: (picked: { ids: string[]; frame: string | null }) => void;
   /** A box clicked twice in a row without moving. */
   onOpenNode?: (id: string) => void;
   onSelectEdge: (edge: GraphEdge) => void;
@@ -216,6 +221,10 @@ export function CanvasStage(props: CanvasStageProps) {
   } = props;
   const svgRef = useRef<SVGSVGElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  /** What the section being dragged carries, taken when the drag starts. */
+  const carrying = useRef<string[]>([]);
+  /** The frames a dragged section holds: it is moved by its own drag, not by theirs. */
+  const carriedFrames = useRef<readonly string[]>([]);
   const [view, setView] = useState<Viewport>(
     viewport ?? { x: FIT_MARGIN, y: FIT_MARGIN, zoom: 1 },
   );
@@ -247,7 +256,8 @@ export function CanvasStage(props: CanvasStageProps) {
   );
   const shownAnchor = (id: string) =>
     resizing?.id === id ? { x: resizing.rect.x, y: resizing.rect.y } : shifted(anchors.get(id) ?? { x: 0, y: 0 }, drag, id);
-  const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
+  const frames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, extents: frameExtentsOf(sketch.items) });
+  const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frames;
   /** A cluster drag carries its area headers along, so an empty or folded one moves with the frame. */
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
   const rectOf = (id: string): Rect | null => {
@@ -271,17 +281,39 @@ export function CanvasStage(props: CanvasStageProps) {
   };
 
   const within = (point: Point, rect: Rect) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
-  const sketchFrames: SketchFrames = {
-    origins: new Map([
-      ...[...clusterRects].map(([id, rect]): [string, Point] => [id, { x: rect.x, y: rect.y }]),
-      ...projectRects.map(({ repo, rect }): [string, Point] => [`project:${repo}`, { x: rect.x, y: rect.y }]),
-    ]),
-    frameAt: (point) =>
-      [...clusterRects].find(([, rect]) => within(point, rect))?.[0] ??
-      (() => {
-        const project = projectRects.find(({ rect }) => within(point, rect));
-        return project ? `project:${project.repo}` : undefined;
-      })(),
+  // A section holding a frame being dragged stays where it was until the frame is dropped (or moves by its own drag).
+  const draggedFrames = drag?.frames ?? [];
+  const stillOrigins =
+    draggedFrames.length > 0
+      ? frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths, extents: frameExtentsOf(sketch.items) }).origins
+      : null;
+  // What a section covers is judged by the frames' own bodies: a frame grown to wrap a section never outruns it.
+  const bareFrames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
+  const sketchFrames: TreeFrames = {
+    ...sketchFramesOf(frames, bareFrames),
+    ...(stillOrigins
+      ? { still: new Map([...frames.origins, ...draggedFrames.flatMap((id): Array<[string, Point]> => { const corner = stillOrigins.get(id); return corner ? [[id, corner]] : []; })]) }
+      : {}),
+  };
+  /** A frame dropped by its header: the sections that held it or that it lands on decide again whether they hold it. */
+  const regroupSections = (frameId: string) => {
+    const landed = sketchFrames.frames.find((frame) => frame.id === frameId)?.rect;
+    if (!landed) return;
+    sketch.change((stored) => {
+      const world = resolveTree(stored, sketchFrames);
+      const touched = new Set(
+        world
+          .filter((item) => {
+            if (item.kind !== "section") return false;
+            const box = boundsOf(item);
+            // Any section the frame lands on is looked at again; the tree decides whether it now holds the frame.
+            const touches = landed.x < box.x + box.w && box.x < landed.x + landed.w && landed.y < box.y + box.h && box.y < landed.y + landed.h;
+            return sectionHolds(item).includes(frameId) || touches;
+          })
+          .map((item) => item.id),
+      );
+      return touched.size === 0 ? stored : commitTree(stored, world, touched, { frames: sketchFrames.frames, origins: sketchFrames.origins });
+    });
   };
   const folderOf = (frameId: string | undefined): string | null => {
     if (!frameId) return null;
@@ -306,6 +338,54 @@ export function CanvasStage(props: CanvasStageProps) {
     const point = shown.get(id);
     return point ? nodeRect(point, sizeOf(id)) : null;
   };
+  /** Everything a dragged project frame carries: its 시아, worktrees, their areas and sessions. */
+  const projectMembers = (repo: string) => [
+    projectKey(repo),
+    ...(graph.projects.find((project) => project.repo === repo)?.conductorIds.filter((member) => positions.has(member)) ?? []),
+    ...graph.clusters
+      .filter((cluster) => cluster.worktree.repo === repo)
+      .flatMap((cluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds.filter((member) => positions.has(member))]),
+  ];
+  /** A worktree frame moves with its sessions, and with any 시아 put down inside it. */
+  const clusterMembers = (id: string) => {
+    const rect = clusterRects.get(id);
+    const riders = rect
+      ? graph.conductors.flatMap((node) => {
+          const point = positions.get(node.id);
+          if (!point) return [];
+          const size = sizeOf(node.id);
+          const center = { x: point.x + size.w / 2, y: point.y + size.h / 2 };
+          return center.x >= rect.x && center.x <= rect.x + rect.w && center.y >= rect.y && center.y <= rect.y + rect.h ? [node.id] : [];
+        })
+      : [];
+    return [id, ...areaKeysOf(id), ...(graph.clusters.find((cluster) => cluster.id === id)?.nodeIds ?? []), ...riders];
+  };
+  /** A dragged section carries the frames it holds, with everything in them. */
+  const sectionCarry: SectionCarry = {
+    start: (held) => {
+      carriedFrames.current = held;
+      carrying.current = [
+        ...new Set(
+          held.flatMap((id) => (id.startsWith(projectKey("")) ? projectMembers(id.slice(projectKey("").length)) : graph.clusters.some((cluster) => cluster.id === id) ? clusterMembers(id) : [])),
+        ),
+      ];
+    },
+    move: (by) => setDrag({ ids: new Set(carrying.current), dx: by.x, dy: by.y, frames: carriedFrames.current }),
+    drop: (by) => {
+      const ids = carrying.current;
+      carrying.current = [];
+      setDrag(null);
+      if (!by || ids.length === 0) return;
+      props.onMove(
+        new Map(
+          ids.flatMap((id) => {
+            const base = positions.get(id) ?? anchors.get(id);
+            return base ? [[id, { x: Math.round(base.x + by.x), y: Math.round(base.y + by.y) }] as const] : [];
+          }),
+        ),
+      );
+    },
+  };
   const nodeAt = (point: Point): string | null => [...shown].find(([id, at]) => within(point, nodeRect(at, sizeOf(id))))?.[0] ?? null;
   const sketchUi = useSketchTools({
     sketch,
@@ -319,6 +399,7 @@ export function CanvasStage(props: CanvasStageProps) {
     nodeAt,
     onConnect: props.onConnect,
     onPlaceAgent: props.onAgentSetup && ((box) => props.onAgentSetup?.({ kind: "new", box })),
+    carry: sectionCarry,
   });
   const setupTarget = props.agentSetup ?? null;
   /** The setup's agent: where it is drawn, what it starts from, and what 만들기 or 저장 does with the choices. */
@@ -449,6 +530,21 @@ export function CanvasStage(props: CanvasStageProps) {
   }, []);
 
   useEffect(() => {
+    const onDeleteKey = (event: KeyboardEvent) => {
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside, [role=dialog]"))) return;
+      // A picked memo or drawing is the sketch layer's to delete.
+      if (sketchUi.selected.size > 0) return;
+      const ids = [...selectedIds].filter((id) => graph.nodes.has(id));
+      if (ids.length === 0 && !pickedFrame) return;
+      event.preventDefault();
+      props.onDelete?.({ ids, frame: ids.length > 0 ? null : pickedFrame });
+    };
+    window.addEventListener("keydown", onDeleteKey);
+    return () => window.removeEventListener("keydown", onDeleteKey);
+  });
+
+  useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (isTyping(event.target)) return;
       if (event.code === "Space") {
@@ -547,18 +643,7 @@ export function CanvasStage(props: CanvasStageProps) {
       const id = handle.getAttribute("data-id") ?? "";
       const dragKind = handle.getAttribute("data-drag");
       const clusterIdOf = dragKind === "area" ? areas.find((entry) => entry.area.id === id)?.clusterId : id;
-      const ids =
-        dragKind === "project"
-          ? [
-              projectKey(id),
-              ...(graph.projects.find((project) => project.repo === id)?.conductorIds.filter((member) => positions.has(member)) ?? []),
-              ...graph.clusters
-                .filter((cluster) => cluster.worktree.repo === id)
-                .flatMap((cluster) => [cluster.id, ...areaKeysOf(cluster.id), ...cluster.nodeIds.filter((member) => positions.has(member))]),
-            ]
-          : clusterIdOf
-            ? [clusterIdOf, ...areaKeysOf(clusterIdOf), ...(graph.clusters.find((cluster) => cluster.id === clusterIdOf)?.nodeIds ?? [])]
-            : [];
+      const ids = dragKind === "project" ? projectMembers(id) : clusterIdOf ? clusterMembers(clusterIdOf) : [];
       gesture.current = {
         kind: "move",
         ids,
@@ -614,7 +699,7 @@ export function CanvasStage(props: CanvasStageProps) {
         return;
       current.moved = true;
       current.delta = { x: dx, y: dy };
-      setDrag({ ids: new Set(current.ids), dx, dy });
+      setDrag({ ids: new Set(current.ids), dx, dy, ...(current.frameId ? { frames: [current.frameId] } : {}) });
     } else if (current.kind === "marquee") {
       current.rect = {
         x: Math.min(current.start.x, world.x),
@@ -663,6 +748,7 @@ export function CanvasStage(props: CanvasStageProps) {
         )?.area.id;
         // Several boxes landing outside every area are only being moved; only one box leaves its area that way.
         const dropArea = !current.clickId ? undefined : (hitArea ?? (current.ids.length > 1 ? undefined : null));
+        if (current.frameId) regroupSections(current.frameId);
         props.onMove(
           new Map(
             current.ids.flatMap((id) => {
@@ -816,6 +902,7 @@ export function CanvasStage(props: CanvasStageProps) {
         <EdgeMarkers />
         <rect width="100%" height="100%" fill="url(#canvas-dots)" />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} layer="sections" />
           {/* Sessions outside every project (sias) stand on the canvas with no frame of their own. */}
           {projectRects.filter(({ repo }) => repo !== "").map(({ repo, rect, clusters, conductorIds }) => (
             <g key={repo} className="group/box">
@@ -830,6 +917,7 @@ export function CanvasStage(props: CanvasStageProps) {
               <ResizeCorner id={projectKey(repo)} rect={rect} label="프로젝트 크기 조절" />
             </g>
           ))}
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} layer="project-sections" />
           {graph.clusters.map((cluster) => {
             const rect = clusterRects.get(cluster.id)!;
             return (
@@ -850,6 +938,7 @@ export function CanvasStage(props: CanvasStageProps) {
               </g>
             );
           })}
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} layer="worktree-sections" />
           {areaRects.map(({ area, memberIds, rect }) => (
             <AreaFrame
               key={area.id}
@@ -873,7 +962,7 @@ export function CanvasStage(props: CanvasStageProps) {
               className="pointer-events-none fill-none stroke-focus"
             />
           )}
-          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} />
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} layer="items" />
           <GraphEdges
             edges={graph.edges}
             rectOf={rectOf}

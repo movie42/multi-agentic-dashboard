@@ -14,7 +14,7 @@ export const SKETCH_COLORS = ["ink", "yellow", "orange", "red", "green", "teal",
 export const sketchColorSchema = z.enum(SKETCH_COLORS);
 
 const finite = z.number().finite();
-/** The worktree or project frame the item sits in, and where that frame's corner was when the item was put there. */
+/** The frame or section the item sits in (a section holding frames: the first of them), and where its corner was when the item was put there. */
 const parent = z.object({ id: z.string().min(1), x: finite, y: finite }).optional();
 const box = { id: z.string().min(1), x: finite, y: finite, w: finite.positive(), h: finite.positive(), color: sketchColorSchema, parent };
 
@@ -46,7 +46,13 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
   }),
   /** Key names only: the values live in the macOS keychain. */
   z.object({ kind: z.literal("secret"), ...box, keys: z.array(secretKeySchema).max(SKETCH_SECRET_LIMIT) }),
-  z.object({ kind: z.literal("section"), ...box, title: z.string().max(SKETCH_LABEL_LIMIT) }),
+  z.object({
+    kind: z.literal("section"),
+    ...box,
+    title: z.string().max(SKETCH_LABEL_LIMIT),
+    /** The worktree and project frames it holds whole, decided when it was put down; it is drawn and moved with them. */
+    holds: z.array(z.string().min(1)).max(SKETCH_ITEM_LIMIT).optional(),
+  }),
   z.object({
     kind: z.literal("agent"),
     ...box,

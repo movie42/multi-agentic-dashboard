@@ -11,7 +11,9 @@ import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
 import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
 import { boxSizeOf, frameRects } from "../model/frames";
-import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
+import { frameExtentsOf } from "@/common/sketch/ops";
+import { sectionHolds } from "@/common/sketch/tree";
+import { missingPins, settleLayout, type SectionGroup, type SettleFocus } from "../model/settle";
 import { CLAIM_TTL, claimedSpots, type SpotClaim } from "../model/spotClaims";
 import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
@@ -23,12 +25,14 @@ import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasS
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
 import { CanvasMenu } from "./CanvasMenu";
-import { menuFor, type ProjectMenuActions } from "./canvasMenuItems";
+import { closeSessions, menuFor, type ProjectMenuActions } from "./canvasMenuItems";
+import { DeleteConfirm, type DeleteRequest } from "./DeleteConfirm";
+import { requestRemoveWorktree } from "@/client/features/remove-worktree";
 import { useStoredList } from "@/client/shared/lib/useStoredList";
 import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import type { ScreenPoint } from "@/client/shared/lib/openWindow";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
-import { botKeys, botsQueryOptions, saveBot, useRunnerSessions } from "@/client/entities/runner";
+import { botKeys, botsQueryOptions, removeBot, saveBot, useRunnerSessions } from "@/client/entities/runner";
 import type { BotDefinition } from "@/common/bots/types";
 import { toastError } from "@/client/shared/model/toastStore";
 import { displayStateOf, openSessionWindow, requestDock, useRestOverrides, useSessionDockStore, useUnseenTurns } from "@/client/entities/agent";
@@ -115,6 +119,8 @@ interface ProjectCanvasProps {
   repos?: string[];
   /** A sia named in a panel pressed: goes to her screen. */
   onOpenSia?: (botId: string) => void;
+  /** A sia dropped in a project frame now belongs to that project; dropped outside every project, to none (null). */
+  onMoveSia?: (botId: string, repo: string | null) => void;
   /** A to-do chip on a box pressed. */
   onOpenCard?: (cardId: string) => void;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
@@ -145,7 +151,7 @@ function isTyping(target: EventTarget | null): boolean {
  * The project overview as a canvas: conductors on top, every worktree as a frame of session boxes,
  * the lines between them, and the selected session answered in the side panel.
  */
-export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onOpenCard, renderPanel }: ProjectCanvasProps) {
+export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onMoveSia, onOpenCard, renderPanel }: ProjectCanvasProps) {
   // Worktree lines (fork, same files) come from git, not from anything a person connected, so they stay off until asked for.
   const [showWorktreeLines, setShowWorktreeLines] = useState(false);
   const overlapPaths = showWorktreeLines ? worktrees.filter((worktree) => !worktree.isMain).map((worktree) => worktree.path) : [];
@@ -190,6 +196,25 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
   const claimed = claimedSpots(claims, drawn, canvas.positions);
   const requested = Object.fromEntries(claimed.map((claim) => [claim.nodeId, claim.at]));
+  /** Sections holding frames, placed by the first frame each holds. */
+  const sectionGroups: SectionGroup[] = sketch.items.flatMap((item) => {
+    const held = sectionHolds(item);
+    const anchor = held[0];
+    if (item.kind !== "section" || !anchor || item.parent?.id !== anchor) return [];
+    return [{ anchor, offset: { x: item.x - item.parent.x, y: item.y - item.parent.y, w: item.w, h: item.h }, frames: held }];
+  });
+  /** Everything that moves with a frame a section holds: 자동 정리 leaves them where they are, around their section. */
+  const heldByGroups = new Set(
+    sectionGroups.flatMap((group) =>
+      group.frames.flatMap((id) => {
+        if (id.startsWith(projectKey(""))) {
+          const repo = id.slice(projectKey("").length);
+          return [id, ...graph.clusters.filter((cluster) => cluster.worktree.repo === repo).flatMap((cluster) => [cluster.id, ...cluster.nodeIds])];
+        }
+        return [id, ...(graph.clusters.find((cluster) => cluster.id === id)?.nodeIds ?? [])];
+      }),
+    ),
+  );
   const settle = (state: CanvasState, focus?: SettleFocus) =>
     settleLayout({
       graph: drawn,
@@ -201,6 +226,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       areas: canvasAreas,
       projectFrames,
       headWidths: state.headWidths,
+      extents: frameExtentsOf(sketch.items),
+      groups: sectionGroups,
       ...(focus ? { focus } : {}),
     });
   const { positions, anchors } = settle(canvas);
@@ -232,6 +259,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [menu, setMenu] = useState<{ target: MenuTarget; at: Point; screen: Point } | null>(null);
   const [agentSetup, setAgentSetup] = useState<AgentSetupTarget | null>(null);
   const queryClient = useQueryClient();
+  const [deleting, setDeleting] = useState<DeleteRequest | null>(null);
   const [recoloring, setRecoloring] = useState<{ targets: ItemColorTarget[]; title: string; at: Point } | null>(null);
   /** Where the sia form is open, and for which worktree frame; a null cluster is a sia over every project. */
   const [conductorFor, setConductorFor] = useState<{ clusterId: string | null; at: Point } | null>(null);
@@ -355,7 +383,28 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const kept = new Map([...moved].filter(([id]) => !id.startsWith(areaKey("")) && !endsInArea(id)));
     // A dropped frame makes room; boxes dropped inside a frame keep it in place and push its neighbours.
     const frame = [...moved.keys()].find((id) => id.startsWith(projectKey(""))) ?? [...moved.keys()].find((id) => graph.clusters.some((cluster) => cluster.id === id));
-    save((current) => settleAfter(frame ? { yielding: [frame] } : { lead: sessions })(movePositions(current, kept)));
+    const sias = sessions.flatMap((id) => {
+      const bot = graph.nodes.get(id)?.agent.orchestration?.conductor?.bot;
+      const at = moved.get(id);
+      return bot && at ? [{ id, bot, at }] : [];
+    });
+    if (projectFrames && sias.length > 0) {
+      const { projects } = drawnIn(canvas).frames;
+      const sizeOf = boxSizeOf(drawn, canvas.sizes);
+      sias.forEach(({ id, bot, at }) => {
+        const size = sizeOf(id);
+        const center = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
+        const landed = projects.find(({ repo, rect }) => repo !== "" && center.x >= rect.x && center.x <= rect.x + rect.w && center.y >= rect.y && center.y <= rect.y + rect.h)?.repo ?? null;
+        if (landed !== (graph.nodes.get(id)?.agent.repo || null)) onMoveSia?.(bot, landed);
+      });
+    }
+    // A sia goes wherever she is dropped, even inside a frame: nothing makes room for her.
+    if (!frame && sias.length === sessions.length && sessions.length > 0) {
+      save((current) => movePositions(current, kept));
+      return;
+    }
+    // A 시아 riding in a dropped frame goes with it, not against it.
+    save((current) => settleAfter(frame ? { yielding: [frame], lead: sessions.filter((id) => graph.nodes.get(id)?.agent.orchestration?.conductor) } : { lead: sessions })(movePositions(current, kept)));
   };
 
   // A session put in an area from the session tabs forgets its dragged spot here too, the next time this canvas is open.
@@ -381,7 +430,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   }, [groupCount, nodeCount]);
   const drawnIn = (state: CanvasState) => {
     const { positions, anchors } = settle(state);
-    const frames = frameRects({ graph: drawn, positions, anchorOf: (anchorId) => anchors.get(anchorId) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths });
+    const frames = frameRects({ graph: drawn, positions, anchorOf: (anchorId) => anchors.get(anchorId) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths, extents: frameExtentsOf(sketch.items) });
     return { positions, frames };
   };
   /** Where a box or frame is drawn for this state, by its id in the layout (`wt:…`, `project:…`, `area:…` or a node id). */
@@ -410,7 +459,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const tidy = (target: MenuTarget | null, at: Point | null) => {
     const clicked = target?.kind === "node" || target?.kind === "cluster" ? target.id : target?.kind === "project" ? projectKey(target.id) : target?.kind === "area" ? areaKey(target.id) : null;
     save((current) => {
-      const reset = resetPositions(current);
+      const cleared = resetPositions(current);
+      // A section and the frames it holds stay one block where they are; everything else is laid out again.
+      const reset = { ...cleared, positions: Object.fromEntries(Object.entries(current.positions).filter(([id]) => heldByGroups.has(id))) };
       const view = current.viewport;
       // The window's middle stands in for the canvas's: picking the nearest frame needs no more precision.
       const middle = view && { x: (window.innerWidth / 2 - view.x) / view.zoom, y: (window.innerHeight / 2 - view.y) / view.zoom };
@@ -671,8 +722,45 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     dormant: states.filter((state) => state === "dormant").length,
   };
 
+  /**
+   * Delete or Backspace, always through a modal: picked sessions close, picked sias are removed, a picked worktree goes
+   * to the worktree delete modal (which deletes it from disk), and a picked project only leaves the list.
+   */
+  const askDelete = ({ ids, frame }: { ids: string[]; frame: string | null }) => {
+    if (ids.length > 0) {
+      const picked = ids.flatMap((id) => graph.nodes.get(id)?.agent ?? []);
+      const bots = picked.flatMap((agent) => agent.orchestration?.conductor?.bot ?? []);
+      const sessions = picked.filter((agent) => !agent.orchestration?.conductor?.bot && agent.terminalHandle);
+      if (bots.length === 0 && sessions.length === 0) return;
+      setDeleting({
+        title: bots.length === 0 ? "세션 닫기" : sessions.length === 0 ? "시아 지우기" : "세션 닫기 · 시아 지우기",
+        message: picked.map(nodeTitle).join(", "),
+        confirm: bots.length === 0 ? "닫기" : "지우기",
+        run: () => {
+          if (sessions.length > 0) closeSessions(sessions, onAction);
+          bots.forEach((botId) =>
+            removeBot(botId)
+              .then(() => queryClient.invalidateQueries({ queryKey: botKeys.all }))
+              .catch((error: unknown) => toastError("bots", error, { botId })),
+          );
+        },
+      });
+      return;
+    }
+    if (!frame) return;
+    if (frame.startsWith(projectKey(""))) {
+      const repo = frame.slice(projectKey("").length);
+      if (!projectMenu || !repo) return;
+      setDeleting({ title: "프로젝트 목록에서 빼기", message: `${repo} 프로젝트를 목록에서 뺄까요? 폴더와 워크트리, 세션은 그대로 남아요.`, confirm: "빼기", run: () => projectMenu.remove(repo) });
+      return;
+    }
+    const cluster = graph.clusters.find((entry) => entry.id === frame);
+    if (cluster && !cluster.worktree.isMain) requestRemoveWorktree(cluster.worktree, cluster.nodeIds.length);
+  };
+
   return (
     <div className="flex h-dvh min-w-0">
+      {deleting && <DeleteConfirm request={deleting} onClose={() => setDeleting(null)} />}
       {menuContent && menu && <CanvasMenu key={`${menu.screen.x}:${menu.screen.y}`} at={menu.screen} {...menuContent} onClose={() => setMenu(null)} />}
       {recoloring && <ItemColorEditor {...recoloring} onClose={() => setRecoloring(null)} />}
       {editing && (
@@ -821,6 +909,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             </>
           )}
           onSelect={select}
+          onDelete={askDelete}
           onOpenNode={openNode}
           onSelectEdge={(edge: GraphEdge) => {
             showLead();
