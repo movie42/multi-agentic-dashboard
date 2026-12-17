@@ -1,0 +1,34 @@
+# sia — working rules for agents
+
+Read `CONTEXT.md` for the product's terms before naming anything. The flow task documents live in `docs/agent-control/tasks/`.
+
+## Settled decisions
+
+The owner made each decision below, most of them more than once. Follow them without asking again. When a conversation settles a new one, add it here in the same turn, with the date and where it was said.
+
+| # | Decision | Said |
+|---|---|---|
+| 1 | A 시아 does not do the work itself. It opens a worktree and a session there, and hands the work to that session. | 11/25, 12/10 |
+| 2 | A new 시아 structure keeps every feature the old 시아 had, such as telling conversations apart by tag. Never drop one silently. | 12/10 |
+| 3 | A 시아 is shown as `시아`. Do not split 시아 into separate spaces. Only a 시아 made from a worktree shows that worktree. | 12/10 |
+| 4 | A 시아 is never labelled as owning a project or a domain (no `컴포즈 담당`). | 12/14 |
+| 5 | Never move what sits on the canvas. Positions change only when the person drags them. | 12/02 |
+| 6 | Agent questions and reviews always open in the one right-hand 에이전트 패널, like the Aside chat panel. | 12/11 |
+| 7 | The file window follows VS Code: 파일, 변경 and 깃 그래프 are views in one row. Clicking a file under 변경 opens its diff side by side, not the explorer. | 12/11 |
+| 8 | "새 세션 열어줘", "새 워크트리 열어줘", "빌드해줘", "개발 서버 실행해줘" open a new session, a new worktree, or a shell terminal inside the dashboard. Never run them in the agent's own shell. | 12/10 |
+| 9 | A terminal opens next to the session it belongs to, never at a random spot. | 12/14 |
+| 10 | 섹션 nesting follows what it encloses. A 섹션 around a 프로젝트 sits above it. A 섹션 inside a 프로젝트 groups worktrees. A 섹션 stays clickable and resizable. | 12/16 |
+| 11 | Menus tell 시아 and agents apart by icon only, not by separate groups. | 12/13 |
+| 12 | Text the person asks for to paste into Slack is answered in a `slack` block with its copy button, never in a plain code block. | 12/14 |
+| 13 | Screen work follows the Figma frame when one exists. Read it before changing the screen. | 12/14 |
+| 14 | A customization request applies to the one item it names. Make it global only when the person says so. | 11/24 |
+
+## Applying a change to the running app
+
+After a change is merged to `main`, run this from the main checkout (`~/projects/multi-agentic-dashboard`):
+
+```bash
+bun run desktop:redeploy
+```
+
+It pulls `main`, builds and installs the app, then restarts the session daemon and the app. The daemon restores the open sessions. It stops before building when the checkout is not on `main` or has uncommitted changes. The in-app "앱 빌드 · 재설치" button runs the same script without the pull and the daemon restart.

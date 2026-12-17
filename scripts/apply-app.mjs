@@ -1,12 +1,13 @@
 // Run by the dashboard's "앱 빌드 · 재설치" button in a shell box. It records each phase in
 // dist/app-build.json so the panel can follow the job across the app restart, which kills the
 // server that started it.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
 import { isOurApp } from "../desktop/appId.mjs";
+import { mainCheckoutProblem, parseApplyArgs } from "./applyAppOptions.mjs";
 
 const root = process.cwd();
 const statusFile = path.join(root, "dist", "app-build.json");
@@ -14,10 +15,30 @@ const appPath = path.join(homedir(), "Applications", "sia.app");
 const PORT = Number(process.env.SIA_PORT ?? process.env.AGENT_CONTROL_PORT ?? 3199);
 const RELAUNCH_TIMEOUT_MS = 90_000;
 
+const options = parseApplyArgs(process.argv.slice(2));
 const startedAt = Date.now();
 let commit = null;
+
+function git(args) {
+  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+if (options.fromMain) {
+  const changedFiles = git(["status", "--porcelain"]).split("\n").filter(Boolean).map((line) => line.slice(3));
+  const problem = mainCheckoutProblem({ branch: git(["branch", "--show-current"]), changedFiles });
+  if (problem) {
+    console.error(`[apply-app] ${problem}`);
+    process.exit(1);
+  }
+  const pulled = spawnSync("git", ["pull", "--ff-only", "origin", "main"], { cwd: root, stdio: "inherit" });
+  if (pulled.status !== 0) {
+    console.error(`[apply-app] git pull --ff-only origin main exited with ${pulled.status ?? pulled.signal}`);
+    process.exit(1);
+  }
+}
+
 try {
-  commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() || null;
+  commit = git(["rev-parse", "HEAD"]) || null;
 } catch (error) {
   console.warn("[apply-app] git rev-parse", error.message);
 }
@@ -70,8 +91,16 @@ step("installing", ["run", "desktop:install"]);
 step("installing", ["run", "skills:install"]);
 
 record({ phase: "relaunching" });
-const opened = spawnSync("open", [appPath], { stdio: "inherit" });
-if (opened.status !== 0) fail("relaunching", `open "${appPath}" exited with ${opened.status ?? opened.signal}`);
+if (options.restartDaemon) {
+  // The daemon is often this script's own ancestor (a session's shell), so a detached shell stops it and
+  // opens the app, which starts a fresh daemon that restores the open sessions. -a: pkill skips ancestors
+  // by default. [d]aemon keeps the pattern from matching that shell's own command line.
+  spawn("sh", ["-c", `pkill -TERM -a -f '[d]aemon/main.ts'; sleep 2; open "${appPath}"`], { detached: true, stdio: "ignore" }).unref();
+  console.log("[apply-app] restarting the session daemon; open sessions come back after the app starts");
+} else {
+  const opened = spawnSync("open", [appPath], { stdio: "inherit" });
+  if (opened.status !== 0) fail("relaunching", `open "${appPath}" exited with ${opened.status ?? opened.signal}`);
+}
 
 const deadline = Date.now() + RELAUNCH_TIMEOUT_MS;
 let seen = null;
