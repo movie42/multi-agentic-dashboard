@@ -11,6 +11,7 @@
     "desktop:build": "bun run build && node scripts/build-desktop.mjs",
     "desktop:install": "node scripts/install-desktop.mjs",
     "desktop": "bun run desktop:build && bun run desktop:install && bun run skills:install",
+    "desktop:redeploy": "node scripts/apply-app.mjs --from-main --restart-daemon",
     "hook:install": "node scripts/install-permission-hook.mjs",
     "hook:uninstall": "node scripts/install-permission-hook.mjs --uninstall",
     "snapshot:install": "node scripts/install-snapshot-hook.mjs",
