@@ -532,6 +532,8 @@ export function CanvasStage(props: CanvasStageProps) {
   useEffect(() => {
     const onDeleteKey = (event: KeyboardEvent) => {
       if (event.key !== "Delete" && event.key !== "Backspace") return;
+      // ⌘/Ctrl+Backspace edits text elsewhere, and a held key must not open the modal over and over.
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside, [role=dialog]"))) return;
       // A picked memo or drawing is the sketch layer's to delete.
       if (sketchUi.selected.size > 0) return;

@@ -303,7 +303,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     items.forEach((item) => {
       if (item.kind === "secret" && ids.has(item.id)) forgetSecrets(item);
     });
-    edit((current) => current.filter((item) => !ids.has(item.id)));
+    // What sat in a deleted section stays where it is shown and goes to whatever holds it there.
+    const orphans = new Set(items.filter((item) => !ids.has(item.id) && item.parent && ids.has(item.parent.id)).map((item) => item.id));
+    edit((current) => current.filter((item) => !ids.has(item.id)), orphans);
     setSelected(new Set());
   };
 

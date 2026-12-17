@@ -388,7 +388,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       const at = moved.get(id);
       return bot && at ? [{ id, bot, at }] : [];
     });
-    if (projectFrames && sias.length > 0) {
+    // Only a sia put down by herself changes project; one riding in a dropped frame keeps hers.
+    if (projectFrames && !frame && sias.length > 0) {
       const { projects } = drawnIn(canvas).frames;
       const sizeOf = boxSizeOf(drawn, canvas.sizes);
       sias.forEach(({ id, bot, at }) => {

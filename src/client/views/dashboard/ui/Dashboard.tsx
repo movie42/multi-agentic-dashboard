@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { DiffTab } from "@/client/widgets/intent-diff";
 import type { ActionRequest } from "@/common/actions/schema";
 import type {
@@ -16,7 +16,7 @@ import { errorMessage } from "@/client/shared/model/errorMessage";
 import { toastError } from "@/client/shared/model/toastStore";
 import { AgentCardView, ChatSteps, requestJump, type CardProgress, type CardSurface, type ChatLayout } from "@/client/widgets/agent-card";
 import { botTeam, siaStatus, foldWorkers, groupAgents, needsInput, openSessionWindow, expectArrival, requestDock, settleArrivals, type FoldedAgents } from "@/client/entities/agent";
-import { botKeys, botsQueryOptions, saveBot } from "@/client/entities/runner";
+import { botKeys, saveBot } from "@/client/entities/runner";
 import { InputAlerts } from "@/client/widgets/input-alerts";
 import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/command-palette";
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
@@ -37,6 +37,7 @@ import { BotPage, useSiaPick, type ThreadSlots } from "@/client/widgets/bot-page
 import { WorkLogPage } from "@/client/widgets/work-log";
 import { useAttention } from "../model/useAttention";
 import { useSessionDock } from "../model/useSessionDock";
+import { useSiaBots } from "../model/useSiaBots";
 import { canvasAgentsOf } from "../model/canvasAgents";
 import { AllLaunch } from "./AllLaunch";
 import { useKeyboardNav } from "@/client/shared/lib/useKeyboardNav";
@@ -282,7 +283,7 @@ export function Dashboard() {
   useAttention(board?.agents ?? null, needsMeCount, folded.foldedIds, jumpToAgent);
   useSessionDock({ main: scope === null, agents: board?.agents ?? null, selectRepo: prefs.selectRepo });
   useKeyboardNav();
-  const siaBots = useQuery(botsQueryOptions()).data;
+  const siaBots = useSiaBots();
   const [pickedSia, pickSia] = useSiaPick();
   const navFolded = useSideNavFolded();
   const openSiaPage = (botId: string) => {

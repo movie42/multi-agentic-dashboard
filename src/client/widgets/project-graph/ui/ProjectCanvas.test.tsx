@@ -879,6 +879,50 @@ describe("ProjectCanvas", () => {
     localStorage.removeItem("agent-control:canvas::all");
   });
 
+  it("keeps a sia in her project when the worktree frame she sits in is dragged far within the canvas", () => {
+    const shopScope = { ...conductor, bot: "bs", scope: { kind: "app" as const, root: "/c", paths: [], projects: [] } };
+    const agents = [
+      agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" }),
+      agentCard({ id: "b", repo: "web", worktreeId: "/p/web", title: "웹 일" }),
+      agentCard({ id: "x", repo: "shop", worktreeId: "/c", title: "시아 쇼핑", orchestration: { conductor: shopScope, parentId: null, links: [] } }),
+    ];
+    const onMoveSia = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectCanvas
+          scope={{ kind: "all" }}
+          worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+          agents={agents}
+          everyAgent={agents}
+          onOpenElsewhere={() => {}}
+          onMoveSia={onMoveSia}
+          modeOf={() => "personal"}
+          now={0}
+          header={null}
+          renderCard={() => null}
+          onAction={vi.fn(async () => {})}
+          onOpenWorktree={() => {}}
+          renderPanel={activeContent}
+        />
+      </QueryClientProvider>,
+    );
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-a"]')!;
+    // Put her down inside her own project first: nothing to change yet.
+    const rect = (selector: string) => ["x", "y", "width", "height"].map((key) => Number(document.querySelector(selector)!.getAttribute(key)));
+    const [sx, sy] = rect('[data-node="x"]');
+    const [px, py, pw, ph] = rect('[data-cluster="wt:/p/shop-a"] > rect');
+    const box = screen.getByText("시아 쇼핑");
+    const into = { clientX: px! + pw! / 2 - 130 - sx!, clientY: py! + ph! / 2 - 56 - sy! };
+    fireEvent.pointerDown(box, { button: 0, pointerId: 2, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(box, { button: 0, pointerId: 2, ...into });
+    fireEvent.pointerUp(box, { button: 0, pointerId: 2, ...into });
+    fireEvent.pointerDown(header, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 1, clientX: 3000, clientY: 3000 });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 1, clientX: 3000, clientY: 3000 });
+    expect(onMoveSia).not.toHaveBeenCalled();
+    localStorage.removeItem("agent-control:canvas::all");
+  });
+
   describe("Delete and Backspace", () => {
     const click = (target: Element) => {
       fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientX: 5, clientY: 5 });
@@ -894,6 +938,17 @@ describe("ProjectCanvas", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "닫기" }));
       expect(onAction).toHaveBeenCalledWith({ type: "close-terminals", terminalHandles: ["t1"] });
       expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("puts the focus on 취소, so a stray Enter deletes nothing, and opens no modal for a key held down or pressed with ⌘ or Ctrl", () => {
+      renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API", terminalHandle: "t1" })]);
+      click(document.querySelector('[data-node="s1"]')!);
+      fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
+      fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "Delete", repeat: true });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      fireEvent.keyDown(window, { key: "Delete" });
+      expect(document.activeElement).toBe(within(screen.getByRole("dialog", { name: "세션 닫기" })).getByRole("button", { name: "취소" }));
     });
 
     it("leaves everything as it was when the modal is cancelled", () => {

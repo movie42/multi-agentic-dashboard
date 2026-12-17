@@ -301,6 +301,21 @@ describe("SketchLayer", () => {
     expect(container.querySelector("[data-sketch='in'] rect")?.getAttribute("x")).toBe("150");
   });
 
+  it("leaves the drawings of a deleted section where they are shown, belonging to no section", () => {
+    const onItems = vi.fn();
+    const section: SketchItem = { kind: "section", id: "s", x: 0, y: 0, w: 500, h: 400, color: "gray", title: "섹션" };
+    const inside: SketchItem = { ...note, id: "in", x: 100, y: 100, parent: { id: "s", x: 0, y: 0 } };
+    const { container } = render(<Harness tool="select" initial={[section, inside]} onItems={onItems} />);
+    const item = container.querySelector("[data-sketch='s']")!;
+    fireEvent.pointerDown(item, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(item, { clientX: 310, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(item, { clientX: 310, clientY: 10, pointerId: 1 });
+    fireEvent.keyDown(window, { key: "Delete" });
+    const [left] = onItems.mock.lastCall?.[0] ?? [];
+    expect(left).toMatchObject({ id: "in", x: 400, y: 100 });
+    expect(left).not.toHaveProperty("parent");
+  });
+
   it("shows a secret memo's key names and hides every value", () => {
     render(<Harness tool="select" initial={[{ kind: "secret", id: "k", x: 0, y: 0, w: 200, h: 120, color: "gray", keys: ["DB_PASSWORD"] }]} />);
     expect(screen.getByText("DB_PASSWORD")).toBeTruthy();
