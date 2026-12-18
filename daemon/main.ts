@@ -326,6 +326,7 @@ relay.onChange = () => {
     const liveIds = new Set(sessions.filter((session) => session.status !== "exited").map((session) => session.id));
     orchestration.prune(new Set(sessions.map((session) => session.id)));
     runs.prune(liveIds);
+    workerHandoff.sessionsChanged(liveIds);
   }
   runner.broadcast({ type: "sessions", sessions: workerHandoff.decorate(orchestration.decorate(sessions)), runs: runs.list() });
   void runner.dispatcher?.follow(runs.list()).catch((error: unknown) => console.warn("[bots] following template runs failed", error));

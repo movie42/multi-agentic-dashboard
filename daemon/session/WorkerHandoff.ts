@@ -61,6 +61,8 @@ export class WorkerHandoff {
   #cooldownUntil = new Map<string, number>();
   #from = new Map<string, string>();
   #entries: HandoffEntry[] = [];
+  /** The journal keys a fresh session was written under at launch; its conversation id may come only later. */
+  #journalKeys = new Map<string, { old: string; fresh: string }>();
 
   constructor(deps: WorkerHandoffDeps) {
     this.#deps = {
@@ -125,7 +127,7 @@ export class WorkerHandoff {
     const fresh = [...this.#awaiting].find(([, old]) => old === id)?.[0];
     if (fresh !== undefined) {
       this.#awaiting.delete(fresh);
-      this.#setEntries(this.#entries.filter((entry) => entry.fresh !== this.#key(fresh)));
+      this.#dropEntry(fresh);
       this.#deps.close(fresh);
     }
     if (!cancelled && fresh === undefined) return;
@@ -140,14 +142,47 @@ export class WorkerHandoff {
    */
   async request(id: string): Promise<"started" | "reserved" | "refused"> {
     const session = this.#deps.get(id);
-    if (!session || session.kind !== "claude" || this.#deps.orchestration.conductor(id)?.bot) return "refused";
+    if (!session || session.kind !== "claude" || session.status === "exited" || this.#deps.orchestration.conductor(id)?.bot) return "refused";
     if (this.stateOf(id)?.phase === "handing-off") return "reserved";
     this.#pending.delete(id);
     if (await this.#start(id)) return "started";
     this.#reserved.add(id);
     this.#failed.delete(id);
+    if (session.status === "idle") this.#retry(id);
     this.#deps.onChange();
     return "reserved";
+  }
+
+  /**
+   * A reservation on an idle session gets no Stop to wait for, such as one running a background task: it is
+   * tried again until it starts. A session at work or on a question is left to its next Stop.
+   */
+  #retry(id: string): void {
+    this.#deps.setTimer(async () => {
+      if (!this.#reserved.has(id)) return;
+      const session = this.#deps.get(id);
+      if (!session || session.status === "exited") {
+        this.#reserved.delete(id);
+        this.#deps.onChange();
+        return;
+      }
+      if (session.status === "idle" && !this.#pending.has(id) && !(await this.#start(id))) this.#retry(id);
+    }, HANDOFF_DELAY_MS);
+  }
+
+  /**
+   * Called when the daemon's sessions change. A fresh session gone before its first answer leaves the old one
+   * to go on; reservations and handed-over marks of gone sessions are dropped.
+   */
+  sessionsChanged(liveIds: ReadonlySet<string>): void {
+    const lost = [...this.#awaiting].filter(([fresh]) => !liveIds.has(fresh));
+    lost.forEach(([fresh, old]) => {
+      this.#awaiting.delete(fresh);
+      this.#dropEntry(fresh);
+      this.#fail(old, "launch-failed");
+    });
+    [...this.#reserved].filter((id) => !liveIds.has(id)).forEach((id) => this.#reserved.delete(id));
+    [...this.#from.keys()].filter((id) => !liveIds.has(id)).forEach((id) => this.#from.delete(id));
   }
 
   /**
@@ -231,7 +266,9 @@ export class WorkerHandoff {
     if (conductor) this.#deps.orchestration.addConductor(fresh.id, conductor);
     this.#awaiting.set(fresh.id, id);
     this.#cooldownUntil.set(fresh.id, this.#deps.now() + HANDOFF_COOLDOWN_MS);
-    this.#setEntries([...this.#entries, { old: this.#key(id), fresh: this.#key(fresh.id), phase: "launched" }]);
+    const keys = { old: this.#key(id), fresh: this.#key(fresh.id) };
+    this.#journalKeys.set(fresh.id, keys);
+    this.#setEntries([...this.#entries, { ...keys, phase: "launched" }]);
     console.log("[handoff] opened the fresh session", id, "->", fresh.id, path);
     this.#deps.onChange();
   }
@@ -254,17 +291,23 @@ export class WorkerHandoff {
   }
 
   #finish(old: string, fresh: string): void {
-    const entry = { old: this.#key(old), fresh: this.#key(fresh) };
+    const launchedAs = this.#journalKeys.get(fresh)?.fresh ?? fresh;
     this.#deps.orchestration.handover(old, fresh);
-    this.#setEntries(this.#entries.map((each) => (each.fresh === entry.fresh ? { ...each, phase: "moved" as const } : each)));
-    this.#deps.recordLineage(entry.old, entry.fresh);
+    this.#setEntries(this.#entries.map((each) => (each.fresh === launchedAs ? { ...each, phase: "moved" as const } : each)));
+    this.#deps.recordLineage(this.#journalKeys.get(fresh)?.old ?? this.#key(old), this.#key(fresh));
     this.#from.set(fresh, old);
     this.#failures.delete(old);
     this.#failed.delete(old);
     this.#deps.close(old);
-    this.#setEntries(this.#entries.filter((each) => each.fresh !== entry.fresh));
+    this.#dropEntry(fresh);
     console.log("[handoff] handed over", old, "->", fresh);
     this.#deps.onChange();
+  }
+
+  #dropEntry(fresh: string): void {
+    const launchedAs = this.#journalKeys.get(fresh)?.fresh ?? this.#key(fresh);
+    this.#journalKeys.delete(fresh);
+    this.#setEntries(this.#entries.filter((entry) => entry.fresh !== launchedAs));
   }
 
   #key(id: string): string {

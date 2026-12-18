@@ -224,6 +224,37 @@ describe("WorkerHandoff — 넘기기 pressed while the session is busy", () => 
     expect(context.timers).toHaveLength(0);
   });
 
+  it("retries a reservation on an idle session until its background task ends, with no Stop in between", async () => {
+    const context = setup();
+    context.set("w", { context: { percent: 10, tokens: null, windowSize: null } });
+    await context.stop("w", "빌드를 돌려 뒀어요");
+    context.screens.set("w", [`${FOOTER} · 1 background task`]);
+    expect(await context.handoff.request("w")).toBe("reserved");
+    await context.runTimers();
+    expect(context.sent.some((each) => each.text === HANDOFF_COMMAND)).toBe(false);
+    context.screens.set("w", [FOOTER]);
+    await context.runTimers();
+    expect(context.sent.at(-1)).toEqual({ id: "w", text: HANDOFF_COMMAND });
+  });
+
+  it("drops a reservation on a session that exits meanwhile", async () => {
+    const context = setup();
+    context.set("w", { context: { percent: 10, tokens: null, windowSize: null } });
+    await context.stop("w", "빌드를 돌려 뒀어요");
+    context.screens.set("w", [`${FOOTER} · 1 background task`]);
+    await context.handoff.request("w");
+    context.set("w", { status: "exited" });
+    await context.runTimers();
+    expect(context.handoff.stateOf("w")).toBeNull();
+    expect(context.timers).toHaveLength(0);
+  });
+
+  it("refuses a session that has exited", async () => {
+    const context = setup();
+    context.set("w", { status: "exited" });
+    expect(await context.handoff.request("w")).toBe("refused");
+  });
+
   it("refuses only a session that does not exist", async () => {
     const context = setup();
     expect(await context.handoff.request("none")).toBe("refused");
@@ -379,3 +410,36 @@ describe("WorkerHandoff — after the fresh session answers", () => {
     expect(context.timers).toHaveLength(1);
   });
 });
+
+describe("WorkerHandoff — a fresh session that never answers", () => {
+  it("lets the old session go on when the fresh one exits before its first answer", async () => {
+    const context = setup();
+    const fresh = await context.handOff();
+    context.sessions.delete(fresh!);
+    context.handoff.sessionsChanged(new Set(["sia", "w"]));
+    expect(context.handoff.stateOf("w")).toEqual({ phase: "failed", reason: "launch-failed" });
+    expect(context.handoff.handedOverFrom(fresh!)).toBeNull();
+    expect(context.journal.at(-1)).toEqual([]);
+    expect(context.orchestration.isFree("w")).toBe(true);
+  });
+});
+
+describe("WorkerHandoff — the journal", () => {
+  it("clears the entry once handed over, though the fresh session's conversation id came only after launch", async () => {
+    const context = setup({
+      launch: (request) => {
+        context.launched.push(request);
+        const created = session("f1", { status: "working", context: null, conversationId: null });
+        context.sessions.set(created.id, created);
+        return created;
+      },
+    });
+    await context.handOff();
+    expect(context.journal.at(-1)).toEqual([{ old: "w", fresh: "f1", phase: "launched" }]);
+    context.set("f1", { conversationId: "conv-f1" });
+    await context.stop("f1", "이어서 했어요");
+    expect(context.journal.at(-1)).toEqual([]);
+    expect(context.lineage.at(-1)).toEqual({ from: "w", to: "conv-f1" });
+  });
+});
+

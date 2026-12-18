@@ -958,6 +958,10 @@
                   "지시서 4-4-1), 4-4-2)"
                 ],
                 [
+                  "결정",
+                  "쉬는 세션에서 백그라운드 작업 때문에 예약된 넘기기는 5초마다 다시 시도한다. 세션이 끝나면 예약을 지운다. 끝난 세션의 넘기기는 거절한다."
+                ],
+                [
                   "파일",
                   "<code>daemon/session/WorkerHandoff.ts</code>"
                 ],
@@ -1041,6 +1045,14 @@
                 [
                   "결정",
                   "지시서 4-4-5), 4-4-6): 보고 관계, 캔버스 카드, 세션 옆 터미널을 옮긴 뒤 지난 세션을 닫는다."
+                ],
+                [
+                  "결정",
+                  "새 세션이 첫 답 전에 사라지면 넘기기를 '새 세션 시작 실패'로 끝낸다. 지난 세션은 막힌 상태에서 풀려 계속 일한다."
+                ],
+                [
+                  "결정",
+                  "진행 기록은 새 세션을 띄울 때의 키로 지운다. 새 세션의 conversation id는 띄운 뒤에야 생기기 때문이다."
                 ],
                 [
                   "파일",
@@ -1243,7 +1255,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/common/runner/schema.ts</code> · <code>src/common/runner/schema.test.ts</code>"
+                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/common/runner/schema.ts</code> · <code>src/common/runner/schema.test.ts</code> · <code>src/server/runner/RunnerClient.test.ts</code>"
                 ]
               ]
             },
@@ -1263,6 +1275,10 @@
                 [
                   "결정",
                   "지난 세션이 닫힌 직후 프레임 머리글 측정이 캔버스를 저장한다. 이 저장이 지난 카드의 자리를 먼저 지웠다. <code>pruneCanvas</code>는 살아 있는 새 세션이 이어받을 지난 자리를 남긴다."
+                ],
+                [
+                  "결정",
+                  "지난 카드가 섹션 안에 있었으면 새 카드는 섹션 소속을 이어받지 않는다. 이번 범위에서 다루지 않았다."
                 ],
                 [
                   "파일",
@@ -1464,16 +1480,16 @@
             },
             "P4": {
               "red": {
-                "at": "2026-12-18 14:42:10",
-                "ts": 1797572530.170785,
+                "at": "2026-12-18 16:01:59",
+                "ts": 1797577319.741985,
                 "cmd": "bunx vitest run --project node daemon/session/WorkerHandoff.test.ts",
                 "files": [
                   "daemon/session/WorkerHandoff.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-18 14:43:24",
-                "ts": 1797572604.153037,
+                "at": "2026-12-18 16:02:00",
+                "ts": 1797577320.137381,
                 "cmd": "bunx vitest run --project node daemon/session/WorkerHandoff.test.ts",
                 "files": [
                   "daemon/session/WorkerHandoff.test.ts"
@@ -1586,8 +1602,8 @@
       ]
     },
     "done": {
-      "status": "wait",
-      "summary": "리뷰 전",
+      "status": "now",
+      "summary": "PR 준비",
       "conclusion": [],
       "blocks": [
         {
@@ -1598,17 +1614,23 @@
             {
               "id": "D1",
               "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
-              "done": false
+              "done": true
             },
             {
               "id": "D2",
               "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
-              "done": false
+              "done": true
             },
             {
               "id": "D3",
               "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "<code>/code-review medium</code>의 지적 8건 중 5건을 고쳤다. 나머지 3건은 코드를 읽고 해당하지 않는다고 판단했다."
+                ]
+              ]
             },
             {
               "id": "D4",
