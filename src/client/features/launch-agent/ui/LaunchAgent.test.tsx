@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,6 +6,12 @@ import type { WorktreeSummary } from "@/common/board/types";
 import { postAction } from "@/client/shared/api/actions";
 import { useToastStore } from "@/client/shared/model/toastStore";
 import { LaunchAgent } from "./LaunchAgent";
+
+function boxText(): string {
+  const view = EditorView.findFromDOM(screen.getByRole("textbox"));
+  if (!view) throw new Error("editor missing");
+  return view.state.doc.toString();
+}
 
 vi.mock("@/client/shared/api/actions", () => ({ postAction: vi.fn(), uploadAttachment: vi.fn() }));
 
@@ -46,7 +53,7 @@ describe("LaunchAgent", () => {
     await userEvent.click(screen.getByRole("button", { name: "새 세션 시작" }));
     expect(post).toHaveBeenCalledWith({ type: "launch-agent", worktreePath: "/work/repo", prompt: "테스트 고쳐줘" });
     expect(await screen.findByText("repo / main에서 새 세션을 열었어요. 몇 초 안에 카드로 나타나요.")).toBeTruthy();
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    expect(boxText()).toBe("");
   });
 
   it("shows the failure inline and as a toast", async () => {
@@ -77,6 +84,6 @@ describe("LaunchAgent", () => {
     unmount();
 
     render(<LaunchAgent worktrees={[worktree]} showRepo draftKey="all" />);
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("아직 안 보냄");
+    expect(boxText()).toBe("아직 안 보냄");
   });
 });

@@ -1,5 +1,35 @@
-import { describe, expect, it } from "vitest";
-import { composePrompt, insertToken, nextTokenNumber, removeToken } from "./useAttachments";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { useRef, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { composePrompt, insertToken, nextTokenNumber, removeToken, useAttachments, type DraftCursor } from "./useAttachments";
+
+vi.mock("@/client/shared/api/actions", () => ({ uploadAttachment: vi.fn(() => new Promise(() => undefined)) }));
+
+function renderDraft(initial: string, cursor: DraftCursor | null) {
+  return renderHook(() => {
+    const [text, setText] = useState(initial);
+    const cursorRef = useRef<DraftCursor | null>(cursor);
+    return { text, attachments: useAttachments("test", { text, setText, cursorRef }) };
+  });
+}
+
+describe("useAttachments", () => {
+  const shot = () => new File(["x"], "shot.png", { type: "image/png" });
+
+  it("puts the placeholder at the editor's caret and moves the caret after it", async () => {
+    const place = vi.fn();
+    const { result } = renderDraft("이거 봐줘", { selection: () => [2, 2], place });
+    act(() => result.current.attachments.addFiles([shot()]));
+    expect(result.current.text).toBe("이거 [Image #1] 봐줘");
+    await waitFor(() => expect(place).toHaveBeenCalledWith(13));
+  });
+
+  it("adds the placeholder at the end when no editor is mounted", () => {
+    const { result } = renderDraft("이거", null);
+    act(() => result.current.attachments.addFiles([shot()]));
+    expect(result.current.text).toBe("이거 [Image #1] ");
+  });
+});
 
 describe("insertToken", () => {
   it("puts the placeholder at the caret, spaced from the words around it", () => {
