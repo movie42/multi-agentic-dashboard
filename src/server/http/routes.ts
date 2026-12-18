@@ -57,6 +57,7 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/app-status", handler: appStatus.GET },
   { method: "POST", path: "/api/app-status", handler: appStatus.POST },
   { method: "POST", path: "/api/attachments", handler: attachments.POST },
+  { method: "GET", path: "/api/attachments/raw", handler: attachments.GET },
   { method: "GET", path: "/api/board", handler: board.GET },
   { method: "GET", path: "/api/branch-status", handler: branchStatus.GET },
   { method: "GET", path: "/api/chat", handler: chat.GET },

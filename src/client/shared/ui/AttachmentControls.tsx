@@ -15,7 +15,7 @@ export function AttachmentList({ attachments, onRemove }: AttachmentListProps) {
       {attachments.map((attachment) => (
         <li
           key={attachment.id}
-          title={attachment.kind === "error" ? `${attachment.name}\n${attachment.message}` : attachment.name}
+          title={`${attachment.token} ${attachment.name}${attachment.kind === "error" ? `\n${attachment.message}` : ""}`}
           className={`group relative h-14 overflow-hidden rounded-md bg-tint-2 ${
             attachment.previewUrl ? "w-14" : "w-36"
           } ${attachment.kind === "error" ? "shadow-[inset_0_0_0_1.5px_var(--accent)]" : ""}`}
@@ -27,7 +27,12 @@ export function AttachmentList({ attachments, onRemove }: AttachmentListProps) {
               className={`size-full object-cover ${attachment.kind === "ready" ? "" : "opacity-40"}`}
             />
           ) : (
-            <FileChip name={attachment.name} dimmed={attachment.kind !== "ready"} />
+            <FileChip name={attachment.name} token={attachment.token} dimmed={attachment.kind !== "ready"} />
+          )}
+          {attachment.previewUrl && (
+            <span className="absolute inset-x-0 bottom-0 truncate bg-fg/70 px-1 text-center text-[10px] leading-4 font-semibold text-bg">
+              {attachment.token.slice(1, -1)}
+            </span>
           )}
           {attachment.kind === "uploading" && (
             <span className="absolute inset-0 grid place-items-center text-[11px] font-semibold text-fg">올리는 중</span>
@@ -51,15 +56,15 @@ export function AttachmentList({ attachments, onRemove }: AttachmentListProps) {
 
 interface FileChipProps {
   name: string;
+  /** The placeholder standing for the file in the draft, such as `[PDF #1]`. */
+  token: string;
   dimmed: boolean;
 }
 
-function FileChip({ name, dimmed }: FileChipProps) {
-  const dot = name.lastIndexOf(".");
-  const extension = dot > 0 ? name.slice(dot + 1).toUpperCase() : "FILE";
+function FileChip({ name, token, dimmed }: FileChipProps) {
   return (
     <div className={`flex size-full flex-col justify-center gap-0.5 px-2.5 ${dimmed ? "opacity-40" : ""}`}>
-      <span className="truncate text-[11px] font-semibold text-muted">{extension}</span>
+      <span className="truncate text-[11px] font-semibold text-muted">{token.slice(1, -1)}</span>
       <span className="truncate text-[12px] text-fg">{name}</span>
     </div>
   );

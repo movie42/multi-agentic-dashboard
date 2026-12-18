@@ -29,6 +29,7 @@ const BEFORE = [
   "GET /api/app-status",
   "POST /api/app-status",
   "POST /api/attachments",
+  "GET /api/attachments/raw",
   "GET /api/board",
   "GET /api/branch-status",
   "GET /api/chat",
