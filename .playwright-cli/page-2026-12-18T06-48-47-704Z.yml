@@ -1,0 +1,344 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - link "Skip to content" [ref=e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner "Global navigation menu" [ref=e8]:
+      - generic [ref=e9]:
+        - generic [ref=e10]:
+          - button "Open menu" [ref=e12] [cursor=pointer]
+          - link "Homepage (g then d)" [ref=e15] [cursor=pointer]:
+            - /url: /
+        - generic [ref=e18]:
+          - navigation "Breadcrumbs" [ref=e19]:
+            - list [ref=e20]:
+              - listitem [ref=e21]:
+                - link "movie42" [ref=e22] [cursor=pointer]:
+                  - /url: /movie42
+              - listitem [ref=e24]:
+                - link "multi-agentic-dashboard" [ref=e25] [cursor=pointer]:
+                  - /url: /movie42/multi-agentic-dashboard
+                - button "Switch repository (alt shift r)" [ref=e27] [cursor=pointer]
+          - generic [ref=e30]:
+            - button "Open quick search dialog, type / to search" [ref=e32] [cursor=pointer]:
+              - generic [ref=e34]:
+                - generic:
+                  - text: Type
+                  - generic: /
+                  - text: to search
+            - button "Command palette" [disabled] [ref=e36]
+        - generic [ref=e39]:
+          - generic [ref=e40]:
+            - generic [ref=e43]:
+              - button "Chat with Copilot" [ref=e46] [cursor=pointer]
+              - button "Open Copilot…" [ref=e51] [cursor=pointer]
+            - button "Create new..." [ref=e53] [cursor=pointer]
+            - generic [ref=e55]:
+              - link "All issues" [ref=e56] [cursor=pointer]:
+                - /url: /issues
+              - link "All pull requests" [ref=e60] [cursor=pointer]:
+                - /url: /pulls
+              - link "All repositories" [ref=e63] [cursor=pointer]:
+                - /url: /repos
+          - link "You have no unread notifications (g then n)" [ref=e66] [cursor=pointer]:
+            - /url: /notifications
+          - button "Open user navigation menu" [ref=e70] [cursor=pointer]:
+            - img "User avatar" [ref=e71]
+      - heading "Repository navigation" [level=2] [ref=e72]
+      - navigation "Repository" [ref=e73]:
+        - list [ref=e74]:
+          - listitem [ref=e75]:
+            - link "Code" [ref=e76] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard
+          - listitem [ref=e81]:
+            - link "Issues" [ref=e82] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/issues
+          - listitem [ref=e88]:
+            - link "Pull requests (2)" [ref=e89] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/pulls
+              - generic [ref=e93]: Pull requests
+              - generic [ref=e94]:
+                - generic [aria-hidden] [ref=e95]: "2"
+                - generic [ref=e96]: (2)
+          - listitem [ref=e97]:
+            - link "Agents" [ref=e98] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/agents?author=AeiYo
+          - listitem [ref=e104]:
+            - link "Actions" [ref=e105] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/actions
+          - listitem [ref=e110]:
+            - link "Projects" [ref=e111] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/projects
+          - listitem [ref=e116]:
+            - link "Security and quality" [ref=e117] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/security
+          - listitem [ref=e122]:
+            - link "Insights" [ref=e123] [cursor=pointer]:
+              - /url: /movie42/multi-agentic-dashboard/pulse
+  - main [ref=e131]:
+    - generic [ref=e136]:
+      - generic [ref=e139]:
+        - generic [ref=e140]:
+          - generic [ref=e141]: "#50"
+          - generic [ref=e142]:
+            - link "[canvas-focus-filter] 캔버스 세션 상태 칩 필터와 프로젝트·워크트리 포커스" [ref=e143] [cursor=pointer]:
+              - /url: "#top"
+            - button "Copy link" [ref=e144] [cursor=pointer]
+        - generic [ref=e148]:
+          - button "Merge status" [ref=e149] [cursor=pointer]:
+            - generic [ref=e150]:
+              - generic:
+                - generic [aria-hidden]:
+                  - generic: Loading
+              - generic [ref=e151]: Merge status
+          - button "Submit review" [ref=e152] [cursor=pointer]
+          - button "Open comments panel" [ref=e158] [cursor=pointer]
+          - button "Open Copilot panel" [ref=e162] [cursor=pointer]
+          - button "Open panel" [ref=e166] [cursor=pointer]
+      - generic [ref=e171]:
+        - generic [ref=e175]:
+          - 'heading "[canvas-focus-filter] 캔버스 세션 상태 칩 필터와 프로젝트·워크트리 포커스 - #50" [level=1] [ref=e178]':
+            - text: "[canvas-focus-filter] 캔버스 세션 상태 칩 필터와 프로젝트·워크트리 포커스"
+            - generic [ref=e179]: "- #50"
+          - generic [ref=e180]:
+            - 'button "Preview: Overview preview options" [ref=e182] [cursor=pointer]':
+              - generic [ref=e183]: Preview
+            - generic [ref=e186]:
+              - button "Code" [ref=e187] [cursor=pointer]
+              - button "Subscribe" [ref=e189] [cursor=pointer]
+          - generic [ref=e195]:
+            - generic [ref=e196]:
+              - generic [ref=e198]:
+                - img "Pull request" [ref=e199]
+                - text: Draft
+              - generic [ref=e201]:
+                - link "movie42" [ref=e202] [cursor=pointer]:
+                  - /url: /movie42
+                - generic [ref=e203]: opened Dec 18, 2026
+            - generic [ref=e205]:
+              - generic [ref=e206]:
+                - generic [ref=e207]: "Base branch:"
+                - link "main" [ref=e208] [cursor=pointer]:
+                  - /url: /movie42/multi-agentic-dashboard/tree/main
+              - generic [ref=e211]:
+                - generic [ref=e212]: "Head branch:"
+                - generic [ref=e213]:
+                  - link "feat/canvas-focus-filter" [ref=e214] [cursor=pointer]:
+                    - /url: /movie42/multi-agentic-dashboard/tree/feat/canvas-focus-filter
+                  - button "Copy head branch name" [ref=e215] [cursor=pointer]
+          - generic [ref=e221]:
+            - heading "Pull request navigation" [level=2] [ref=e222]
+            - navigation "Pull request" [ref=e223]:
+              - list [ref=e224]:
+                - listitem [ref=e225]:
+                  - link "Overview" [ref=e226] [cursor=pointer]:
+                    - /url: /movie42/multi-agentic-dashboard/pull/50
+                - listitem [ref=e231]:
+                  - link "Commits" [ref=e232] [cursor=pointer]:
+                    - /url: /movie42/multi-agentic-dashboard/pull/50/commits
+                - listitem [ref=e239]:
+                  - link "Checks" [ref=e240] [cursor=pointer]:
+                    - /url: /movie42/multi-agentic-dashboard/pull/50/checks
+                - listitem [ref=e247]:
+                  - link "Files changed" [ref=e248] [cursor=pointer]:
+                    - /url: /movie42/multi-agentic-dashboard/pull/50/changes
+        - generic [ref=e259]:
+          - generic [ref=e261]:
+            - generic [ref=e262]:
+              - generic [ref=e263]:
+                - region "Recommended action" [ref=e264]:
+                  - list [ref=e265]:
+                    - listitem [ref=e266]:
+                      - generic [ref=e267]: These are not the commits you're looking for…
+                - region "Merge status" [ref=e275]:
+                  - region "Loading. Expand checks" [ref=e276]:
+                    - button "Checks Loading. Expand checks" [ref=e277] [cursor=pointer]:
+                      - generic [ref=e278]: Loading. Expand checks
+                    - strong [ref=e281]: Checks
+                  - region "Expand comments" [ref=e285]:
+                    - button "Comments 0 Expand comments" [ref=e286] [cursor=pointer]:
+                      - generic [ref=e287]: Expand comments
+                    - generic [ref=e289]:
+                      - strong [ref=e290]: Comments
+                      - generic [ref=e291]: "0"
+                    - paragraph [ref=e296]: Loading comments
+                  - region "Loading. View Approvals" [ref=e297]:
+                    - button "Approvals Loading. View Approvals" [ref=e298] [cursor=pointer]:
+                      - generic [ref=e299]: Loading. View Approvals
+                    - strong [ref=e302]: Approvals
+              - region "Description" [ref=e306]:
+                - generic [ref=e307]:
+                  - heading "Description" [level=2] [ref=e308]
+                  - generic [ref=e309]:
+                    - generic [ref=e310]: Created by movie42 Dec 18, 2026
+                    - generic "This user is the owner of the multi-agentic-dashboard repository." [ref=e313]: Owner
+                  - generic [ref=e314]:
+                    - generic [ref=e317]:
+                      - heading "변경사항" [level=2] [ref=e318]
+                      - paragraph [ref=e319]:
+                        - text: "flow 작업:"
+                        - code [ref=e320]: docs/agent-control/tasks/canvas-focus-filter.json
+                      - heading "세션 상태 칩" [level=3] [ref=e321]
+                      - list [ref=e322]:
+                        - listitem [ref=e323]: "캔버스 머리의 세션 수 줄 — 누를 수 있는 칩 5개로 교체: 내 차례, 작업 중, 중단, 대기, 터미널"
+                        - listitem [ref=e324]: 칩 묶음 — 내 차례는 다 끝남·막힘·내 입력 대기, 중단은 멈춤, 대기는 쉬는 중과 잠자는 중
+                        - listitem [ref=e325]: 칩을 켜면 맞는 세션만 그림. 맞는 세션이 없는 워크트리 틀과 프로젝트 틀은 숨김. 시아 상자는 항상 그림
+                        - listitem [ref=e326]: 칩 숫자는 거르기 전 전체 기준. 켜 둔 칩은 캔버스마다 따로 저장
+                        - listitem [ref=e327]: 칩에 가려진 세션을 바깥에서 열면 칩을 모두 끔
+                      - heading "칩이 켜진 동안 자리를 저장하지 않는 이유" [level=4] [ref=e328]
+                      - paragraph [ref=e329]: 캔버스는 처음 그린 상자의 자리를 바로 저장한다. 칩이 켜진 동안 그 자리를 저장하면, 숨은 상자가 돌아올 때 겹칠 수 있다. 그래서 칩이 모두 꺼진 뒤에 자리를 저장한다.
+                      - heading "프로젝트·워크트리 포커스" [level=3] [ref=e330]
+                      - list [ref=e331]:
+                        - listitem [ref=e332]: 검색창 옆 포커스 버튼 — 프로젝트와 그 워크트리 목록을 체크해 포커스에 넣고 뺌
+                        - listitem [ref=e333]: 워크트리 틀 우클릭 메뉴 — 정리 묶음에 포커스에 넣기·빼기 추가
+                        - listitem [ref=e334]:
+                          - text: 포커스 칩 — 프로젝트 칩에 더해
+                          - code [ref=e335]: 프로젝트 · 워크트리
+                          - text: 칩 표시, 모두 해제는 둘 다 비움
+                        - listitem [ref=e336]:
+                          - text: 워크트리 포커스는
+                          - code [ref=e337]: agent-control:overview-focus-worktrees
+                          - text: 에 따로 저장. 프로젝트 포커스 저장 칸은 그대로 둠
+                      - separator [ref=e338]
+                      - heading "구현 화면" [level=2] [ref=e339]
+                      - paragraph [ref=e340]: 칩 켜고 끄기 → 포커스 버튼으로 프로젝트 고르기 → 워크트리 틀 우클릭으로 포커스에 넣기
+                      - paragraph [ref=e341]: /tmp/git-pr-shots/feat-canvas-focus-filter/canvas-focus-filter.mp4
+                    - toolbar "Reactions for the description" [ref=e343]:
+                      - button "React to the description" [ref=e344] [cursor=pointer]
+              - generic [ref=e347]:
+                - generic [ref=e348]:
+                  - generic [ref=e350]:
+                    - heading "Comments" [level=2] [ref=e351]
+                    - link "Skip comments" [ref=e353] [cursor=pointer]:
+                      - /url: "#overview-status-and-details"
+                  - generic [ref=e354]:
+                    - list "Comments view mode" [ref=e356]:
+                      - listitem [ref=e357]:
+                        - button "All" [pressed] [ref=e358] [cursor=pointer]
+                      - listitem [ref=e361]:
+                        - button "Unresolved" [ref=e362] [cursor=pointer]
+                      - listitem [ref=e365]:
+                        - button "Mine" [ref=e366] [cursor=pointer]
+                    - generic [ref=e369]:
+                      - button "Additional comment filters" [ref=e372] [cursor=pointer]
+                      - 'button "Sort comments: Newest" [ref=e376] [cursor=pointer]'
+                - generic [ref=e380]:
+                  - form "Add comment form" [ref=e381]:
+                    - group "Add a comment" [ref=e383]:
+                      - generic [ref=e385]:
+                        - generic [ref=e386]: "Markdown input: edit mode selected."
+                        - generic [ref=e387]:
+                          - generic [ref=e388]:
+                            - generic [ref=e389]:
+                              - navigation "View mode" [ref=e392]:
+                                - tablist "View mode" [ref=e393]:
+                                  - tab "Write" [selected] [ref=e394] [cursor=pointer]
+                                  - tab "Preview" [ref=e395] [cursor=pointer]
+                              - generic [ref=e396]:
+                                - toolbar "Formatting tools" [ref=e398]:
+                                  - generic [ref=e399]:
+                                    - button "Heading" [ref=e400] [cursor=pointer]
+                                    - button "Bold (control b)" [ref=e403] [cursor=pointer]
+                                    - button "Italic (control i)" [ref=e406] [cursor=pointer]
+                                    - button "Quote (control shift right angle bracket)" [ref=e409] [cursor=pointer]
+                                    - button "Code (control e)" [ref=e412] [cursor=pointer]
+                                    - button "Link (control k)" [ref=e415] [cursor=pointer]
+                                    - generic [ref=e418]:
+                                      - button "Unordered list (control 8)" [ref=e420] [cursor=pointer]
+                                      - button "Numbered list (control shift ampersand)" [ref=e423] [cursor=pointer]
+                                      - button "Task list (control shift l)" [ref=e426] [cursor=pointer]
+                                    - generic [ref=e429]:
+                                      - button "Mention" [ref=e431] [cursor=pointer]
+                                      - button "Reference" [ref=e434] [cursor=pointer]
+                                    - button "Slash commands" [ref=e437] [cursor=pointer]
+                                - button "Saved replies" [ref=e440] [cursor=pointer]
+                            - textbox "Markdown value" [ref=e447]:
+                              - /placeholder: Leave a comment
+                            - status
+                            - button "Paste, drop, or click to add files" [ref=e450] [cursor=pointer]
+                          - button "Comment" [disabled] [ref=e455]
+                  - generic [ref=e458]:
+                    - paragraph [ref=e459]: Loading comments...
+                    - article [ref=e460]
+                    - article [ref=e467]
+                    - article [ref=e477]
+            - paragraph [ref=e487]:
+              - strong [ref=e488]: Looking for an old friend?
+              - text: Try visiting the new homes for
+              - button "merge box" [ref=e489] [cursor=pointer]
+              - text: and the
+              - button "timeline" [ref=e490] [cursor=pointer]
+              - text: .
+          - generic [ref=e502]:
+            - heading "Status and details" [level=3] [ref=e503]
+            - generic [ref=e504]:
+              - region "Activity" [ref=e505]:
+                - heading [level=4] [ref=e506]:
+                  - 'button "Filter activity: Since this pull request was created" [ref=e507] [cursor=pointer]':
+                    - generic [ref=e508]: Activity (since this pull request was created)
+              - region "Reviewers" [ref=e522]:
+                - heading [level=4] [ref=e523]:
+                  - button "Manage reviewers" [ref=e524] [cursor=pointer]:
+                    - generic [ref=e525]: Reviewers
+                - list [ref=e529]:
+                  - listitem [ref=e530]
+                  - listitem [ref=e534]
+              - region "Assignees" [ref=e538]:
+                - heading "Assignees" [level=4] [ref=e540]
+                - list [ref=e542]:
+                  - listitem [ref=e543]
+              - region "Labels" [ref=e547]:
+                - heading "Labels" [level=4] [ref=e549]
+                - generic [ref=e550]: Loading...
+              - region "Projects" [ref=e556]:
+                - heading [level=4] [ref=e557]:
+                  - button "Loading projects" [disabled] [ref=e558]:
+                    - generic [ref=e559]: Projects
+                - generic [ref=e562]: Loading...
+              - region "Milestone" [ref=e567]:
+                - heading [level=4] [ref=e568]:
+                  - button "Loading milestone" [disabled] [ref=e569]:
+                    - generic [ref=e570]: Milestone
+                - generic [ref=e573]: Loading...
+              - region "Development" [ref=e576]:
+                - heading "Development" [level=4] [ref=e578]
+                - list [ref=e580]:
+                  - listitem [ref=e581]
+              - region "Participants" [ref=e585]:
+                - heading "Participants" [level=4] [ref=e587]
+                - list [ref=e589]:
+                  - listitem [ref=e590]
+  - contentinfo [ref=e594]:
+    - heading "Footer" [level=2] [ref=e595]
+    - generic [ref=e596]:
+      - generic [ref=e597]:
+        - link "GitHub Homepage" [ref=e598] [cursor=pointer]:
+          - /url: https://github.com
+        - generic [ref=e601]: © 2026 GitHub, Inc.
+      - navigation "Footer" [ref=e602]:
+        - heading "Footer navigation" [level=3] [ref=e603]
+        - list "Footer navigation" [ref=e604]:
+          - listitem [ref=e605]:
+            - link "Terms" [ref=e606] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/github-terms/github-terms-of-service
+          - listitem [ref=e607]:
+            - link "Privacy" [ref=e608] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/privacy-policies/github-privacy-statement
+          - listitem [ref=e609]:
+            - link "Security" [ref=e610] [cursor=pointer]:
+              - /url: https://github.com/security
+          - listitem [ref=e611]:
+            - link "Status" [ref=e612] [cursor=pointer]:
+              - /url: https://www.githubstatus.com/
+          - listitem [ref=e613]:
+            - link "Community" [ref=e614] [cursor=pointer]:
+              - /url: https://github.community/
+          - listitem [ref=e615]:
+            - link "Docs" [ref=e616] [cursor=pointer]:
+              - /url: https://docs.github.com/
+          - listitem [ref=e617]:
+            - link "Contact" [ref=e618] [cursor=pointer]:
+              - /url: https://support.github.com?tags=dotcom-footer
+          - listitem [ref=e619]:
+            - button "Manage cookies" [ref=e621] [cursor=pointer]
+          - listitem [ref=e622]:
+            - button "Do not share my personal information" [ref=e624] [cursor=pointer]

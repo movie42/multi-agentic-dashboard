@@ -3,7 +3,12 @@
   "title": "캔버스 포커스 복원과 세션 상태 칩 필터",
   "type": "기능 개발",
   "branch": "feat/canvas-focus-filter",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #50",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/50"
+    }
+  ],
   "stages": {
     "tasks": {
       "status": "done",
@@ -308,9 +313,12 @@
       }
     },
     "done": {
-      "status": "wait",
-      "summary": "리뷰 전",
-      "conclusion": [],
+      "status": "done",
+      "summary": "PR #50",
+      "conclusion": [
+        "PR #50을 열었다: [캔버스 세션 상태 칩 필터와 프로젝트·워크트리 포커스](https://github.com/movie42/multi-agentic-dashboard/pull/50).",
+        "머지는 사람이 한다. 머지 뒤 main 체크아웃에서 <code>bun run desktop:redeploy</code>를 돌려야 앱에 반영된다."
+      ],
       "blocks": [
         {
           "slot": "pr",
@@ -320,27 +328,57 @@
             {
               "id": "D1",
               "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵 행이 없다."
+                ]
+              ]
             },
             {
               "id": "D2",
               "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버나 기획에 넘길 요청이 없다."
+                ]
+              ]
             },
             {
               "id": "D3",
               "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "<code>/code-review medium</code>이 중요한 지적 2건을 냈다. 두 건 모두 고쳤다. 칩 묶음에 대한 지적은 사용자가 고른 묶음이라 그대로 둔다."
+                ]
+              ]
             },
             {
               "id": "D4",
               "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "고친 뒤 전체 테스트 2028개, tsc, lint가 통과했다."
+                ]
+              ]
             },
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "<code>/git-pr</code>로 PR #50을 열었다. 동작 영상을 본문에 넣었다."
+                ]
+              ]
             }
           ]
         }
