@@ -43,7 +43,8 @@ class AttachmentWidget extends WidgetType {
   eq(other: AttachmentWidget): boolean {
     const a = this.attachment;
     const b = other.attachment;
-    return a.id === b.id && a.kind === b.kind && a.previewUrl === b.previewUrl && a.token === b.token;
+    const message = (attachment: Attachment) => (attachment.kind === "error" ? attachment.message : "");
+    return a.id === b.id && a.kind === b.kind && a.previewUrl === b.previewUrl && a.token === b.token && a.name === b.name && message(a) === message(b);
   }
 
   toDOM(): HTMLElement {
@@ -141,6 +142,9 @@ export function PromptEditor(props: PromptEditorProps) {
   const viewRef = useRef<EditorView | null>(null);
   const propsRef = useRef(props);
   const placeholderRef = useRef(new Compartment());
+  /** A caret asked for before the text it points into has reached the editor. */
+  const pendingCaretRef = useRef<number | null>(null);
+  const composingKeyRef = useRef(false);
 
   useEffect(() => {
     propsRef.current = props;
@@ -156,12 +160,22 @@ export function PromptEditor(props: PromptEditorProps) {
         doc: current.value,
         extensions: [
           removeFacet.of((id) => propsRef.current.onRemove(id)),
+          // An Enter or Esc that ends a Korean composition belongs to the composition, not to sending.
+          // `view.composing` turns on only after the first composed change, so the key event itself is read.
+          Prec.highest(
+            EditorView.domEventHandlers({
+              keydown(event) {
+                composingKeyRef.current = event.isComposing || event.keyCode === 229;
+                return false;
+              },
+            }),
+          ),
           attachmentField,
           history(),
           Prec.high(
             keymap.of([
-              { key: "Enter", run: () => (propsRef.current.onSubmit(), true), shift: insertNewline },
-              { key: "Escape", run: () => propsRef.current.onEscape?.() ?? false },
+              { key: "Enter", run: () => !composingKeyRef.current && (propsRef.current.onSubmit(), true), shift: insertNewline },
+              { key: "Escape", run: () => !composingKeyRef.current && (propsRef.current.onEscape?.() ?? false) },
             ]),
           ),
           keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -193,8 +207,7 @@ export function PromptEditor(props: PromptEditorProps) {
       cursorRef.current = {
         selection: () => [view.state.selection.main.from, view.state.selection.main.to],
         place: (caret) => {
-          view.dispatch({ selection: { anchor: Math.min(caret, view.state.doc.length) }, scrollIntoView: true });
-          view.focus();
+          pendingCaretRef.current = caret;
         },
       };
     }
@@ -209,7 +222,15 @@ export function PromptEditor(props: PromptEditorProps) {
   useEffect(() => {
     const view = viewRef.current;
     if (!view || view.state.doc.toString() === value) return;
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value }, annotations: fromProps.of(true) });
+    const caret = pendingCaretRef.current;
+    pendingCaretRef.current = null;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      selection: caret === null ? undefined : { anchor: Math.min(caret, value.length) },
+      scrollIntoView: caret !== null,
+      annotations: fromProps.of(true),
+    });
+    if (caret !== null) view.focus();
   }, [value]);
 
   useEffect(() => {

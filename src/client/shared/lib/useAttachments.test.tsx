@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { composePrompt, insertToken, nextTokenNumber, removeToken, useAttachments, type DraftCursor } from "./useAttachments";
@@ -16,12 +16,12 @@ function renderDraft(initial: string, cursor: DraftCursor | null) {
 describe("useAttachments", () => {
   const shot = () => new File(["x"], "shot.png", { type: "image/png" });
 
-  it("puts the placeholder at the editor's caret and moves the caret after it", async () => {
+  it("puts the placeholder at the editor's caret and moves the caret after it", () => {
     const place = vi.fn();
     const { result } = renderDraft("이거 봐줘", { selection: () => [2, 2], place });
     act(() => result.current.attachments.addFiles([shot()]));
     expect(result.current.text).toBe("이거 [Image #1] 봐줘");
-    await waitFor(() => expect(place).toHaveBeenCalledWith(13));
+    expect(place).toHaveBeenCalledWith(13);
   });
 
   it("adds the placeholder at the end when no editor is mounted", () => {
