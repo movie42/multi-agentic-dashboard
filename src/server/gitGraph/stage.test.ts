@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readWorkingTree } from "./readWorkingTree";
-import { readHeadVersion, stageFiles, unstageFiles } from "./stage";
+import { readHeadBytes, readHeadVersion, stageFiles, unstageFiles } from "./stage";
 import { createTestRepo, type TestRepo } from "./testRepo";
 
 describe("stage · unstage", () => {
@@ -50,5 +50,23 @@ describe("readHeadVersion", () => {
     writeFileSync(path.join(repo.dir, "a.txt"), "changed\n");
     expect(await readHeadVersion(repo.dir, "a.txt")).toBe("first\n");
     expect(await readHeadVersion(repo.dir, "brand-new.txt")).toBe("");
+  });
+});
+
+describe("readHeadBytes", () => {
+  let repo: TestRepo;
+  beforeEach(() => {
+    repo = createTestRepo();
+  });
+  afterEach(() => repo.cleanup());
+
+  it("reads a committed binary byte for byte, and null for a file HEAD does not have", async () => {
+    const bytes = Buffer.from([137, 80, 78, 71, 0, 255, 1]);
+    writeFileSync(path.join(repo.dir, "logo.png"), bytes);
+    repo.git("add", "logo.png");
+    repo.git("commit", "-q", "-m", "logo");
+    writeFileSync(path.join(repo.dir, "logo.png"), Buffer.from([1, 2]));
+    expect(await readHeadBytes(repo.dir, "logo.png")).toEqual(bytes);
+    expect(await readHeadBytes(repo.dir, "brand-new.png")).toBeNull();
   });
 });

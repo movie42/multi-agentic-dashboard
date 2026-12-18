@@ -68,4 +68,47 @@ describe("DiffEditorTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "전체 파일" }));
     await waitFor(() => expect(container.querySelector(".cm-collapsedLines")).toBeNull());
   });
+
+  it("shows an image as HEAD has it beside the working one instead of a text diff", async () => {
+    const image = "/repo/shots/a fail.png";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/files/stat")) return Response.json({ ok: true, stat: { path: image, mtimeMs: 7 } });
+        if (url.startsWith("/api/files/read")) return Response.json({ ok: true, path: image, size: 4, mtimeMs: 7, content: { kind: "image" } });
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DiffEditorTab tabId="diff:/repo/shots/a fail.png" file={image} root="/repo" active onSelectLines={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const head = await screen.findByAltText("HEAD shots/a fail.png");
+    expect(head.getAttribute("src")).toBe("/api/git-graph/working/base/raw?path=%2Frepo&file=shots%2Fa+fail.png");
+    const working = await screen.findByAltText("지금 워크트리 shots/a fail.png");
+    expect(working.getAttribute("src")).toBe("/api/files/raw?path=%2Frepo%2Fshots%2Fa%20fail.png&v=7");
+    expect(screen.queryByText("글자로 비교할 수 없는 파일이에요.")).toBeNull();
+    fireEvent.error(head);
+    expect(await screen.findByText("HEAD에 없는 새 파일이에요.")).not.toBeNull();
+  });
+
+  it("shows only the HEAD image for an image deleted from the working tree", async () => {
+    const image = "/repo/logo.png";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/files/stat") || url.startsWith("/api/files/read")) return Response.json({ ok: false, error: "not found" }, { status: 404 });
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DiffEditorTab tabId="diff:/repo/logo.png" file={image} root="/repo" active onSelectLines={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByAltText("HEAD logo.png")).not.toBeNull();
+    expect(await screen.findByText("지금 워크트리에서 지운 파일이에요.")).not.toBeNull();
+    expect(screen.queryByAltText("지금 워크트리 logo.png")).toBeNull();
+  });
 });

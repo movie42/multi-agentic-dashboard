@@ -60,7 +60,7 @@ import { MergedReader } from "./gitGraph/readMerged";
 import { switchBranch } from "./gitGraph/switchBranch";
 import { syncBranch } from "./gitGraph/syncBranch";
 import { readWorkingDiff, readWorkingTree } from "./gitGraph/readWorkingTree";
-import { readHeadVersion, stageFiles, unstageFiles } from "./gitGraph/stage";
+import { readHeadBytes, readHeadVersion, stageFiles, unstageFiles } from "./gitGraph/stage";
 import { readFileOverlaps } from "./projects/fileOverlaps";
 import { ConductorActions } from "./orchestration/conductorActions";
 import { createWorkflowServices, type WorkflowServices } from "./workflow/services";
@@ -136,6 +136,7 @@ export interface Services {
     stageFiles: typeof stageFiles;
     unstageFiles: typeof unstageFiles;
     readHeadVersion: typeof readHeadVersion;
+    readHeadBytes: typeof readHeadBytes;
   };
   fileOverlaps: (worktreePaths: string[]) => ReturnType<typeof readFileOverlaps>;
 }
@@ -270,7 +271,7 @@ function createServices(): Services {
     fileWriter: new FileWriter({ worktreePaths: (options) => board.worktreePaths(options) }),
     searchContent,
     flowAnswers: new FlowAnswerStore({ isViewable: (file) => docs.isViewable(file) }),
-    gitGraph: { readGraph: graphReader(new MergedReader()), readCommit, readCommitDiff, switchBranch, syncBranch, readWorkingTree, readWorkingDiff, stageFiles, unstageFiles, readHeadVersion },
+    gitGraph: { readGraph: graphReader(new MergedReader()), readCommit, readCommitDiff, switchBranch, syncBranch, readWorkingTree, readWorkingDiff, stageFiles, unstageFiles, readHeadVersion, readHeadBytes },
     fileOverlaps: (worktreePaths) => readFileOverlaps(worktreePaths, warn),
   };
 }

@@ -73,6 +73,15 @@ describe("FileBrowser", () => {
     expect(binary.ok && binary.content.kind).toBe("binary");
   });
 
+  it("reads an SVG as text so its code can be shown next to the picture, and still serves it raw", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
+    await writeFile(path.join(root, "icon.svg"), svg);
+    const read = await browser.read(path.join(root, "icon.svg"));
+    expect(read.ok && read.content).toMatchObject({ kind: "text", source: svg, language: "svg" });
+    const raw = await browser.raw(path.join(root, "icon.svg"));
+    expect(raw.ok && raw.contentType).toBe("image/svg+xml");
+  });
+
   it("searches without node_modules by default and with it when asked", async () => {
     const light = await browser.search(root, false);
     expect(light.ok && light.files).toEqual([".env", "README.md", "blob.bin", "logo.png", "src/a.ts"]);

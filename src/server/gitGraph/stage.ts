@@ -1,5 +1,9 @@
+import { execFile } from "node:child_process";
 import path from "node:path";
+import { promisify } from "node:util";
 import { runGit, tryGit } from "./git";
+
+const execFileAsync = promisify(execFile);
 
 function checkInside(worktreePath: string, files: string[]): void {
   for (const file of files) {
@@ -23,12 +27,29 @@ export async function unstageFiles(worktreePath: string, files: string[]): Promi
   else await runGit(worktreePath, ["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--", ...files]);
 }
 
-/** The file as HEAD has it — the left side of a diff. A file HEAD does not have reads as empty. */
-export async function readHeadVersion(worktreePath: string, file: string): Promise<string> {
+/** The repository top and HEAD's object name for `file`, or null when HEAD does not have the file. */
+async function headObject(worktreePath: string, file: string): Promise<{ top: string; object: string } | null> {
   checkInside(worktreePath, [file]);
   const top = (await runGit(worktreePath, ["rev-parse", "--show-toplevel"])).trim();
   const fromTop = path.relative(top, path.resolve(worktreePath, file)).split(path.sep).join("/");
-  const exists = await tryGit(top, ["cat-file", "-e", `HEAD:${fromTop}`]);
-  if (exists === null) return "";
-  return runGit(top, ["show", `HEAD:${fromTop}`]);
+  const object = `HEAD:${fromTop}`;
+  return (await tryGit(top, ["cat-file", "-e", object])) === null ? null : { top, object };
+}
+
+/** The file as HEAD has it — the left side of a diff. A file HEAD does not have reads as empty. */
+export async function readHeadVersion(worktreePath: string, file: string): Promise<string> {
+  const head = await headObject(worktreePath, file);
+  return head ? runGit(head.top, ["show", head.object]) : "";
+}
+
+/** The file's bytes as HEAD has them, for a binary such as an image; null when HEAD does not have it. */
+export async function readHeadBytes(worktreePath: string, file: string): Promise<Buffer | null> {
+  const head = await headObject(worktreePath, file);
+  if (!head) return null;
+  const { stdout } = await execFileAsync("git", ["-C", head.top, "cat-file", "blob", head.object], {
+    encoding: "buffer",
+    maxBuffer: 32 * 1024 * 1024,
+    timeout: 30_000,
+  });
+  return stdout;
 }

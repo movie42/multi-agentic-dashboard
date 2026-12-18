@@ -57,4 +57,28 @@ describe("FileView", () => {
     );
     vi.unstubAllGlobals();
   });
+
+  it("shows an SVG as code with the picture beside it", async () => {
+    const file = "/repo/icon.svg";
+    const source = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/files/stat")) return Response.json({ ok: true, stat: { path: file, mtimeMs: 3 } });
+        if (url.startsWith("/api/files/read")) {
+          return Response.json({ ok: true, path: file, size: source.length, mtimeMs: 3, content: { kind: "text", source, lines: [], language: "svg" } });
+        }
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FileView file={file} active root="/repo" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.querySelector(".cm-content")?.textContent).toContain("<svg"));
+    expect(screen.getByAltText(file).getAttribute("src")).toBe("/api/files/raw?path=%2Frepo%2Ficon.svg&v=3");
+    vi.unstubAllGlobals();
+  });
 });

@@ -1,5 +1,6 @@
 import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { imageTypeOf, isSvg } from "@/common/files/imageTypes";
 import type { DirEntry, FileContent, FileStat } from "@/common/files/types";
 import { isMissingPath } from "@/server/shared/ports";
 
@@ -8,17 +9,6 @@ const SNIFF_BYTES = 8 * 1024;
 const SEARCH_CAP = 200_000;
 const SEARCH_TTL_MS = 10_000;
 const HEAVY_DIRS: ReadonlySet<string> = new Set(["node_modules", ".git"]);
-
-export const IMAGE_TYPES: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-  ".avif": "image/avif",
-};
 
 export type FileError = { ok: false; status: 403 | 404 | 400 };
 
@@ -91,7 +81,7 @@ export class FileBrowser {
     if (!info.isFile()) return { ok: false, status: 400 };
     const base = { ok: true as const, path: file, size: info.size, mtimeMs: info.mtimeMs };
     const extension = path.extname(file).toLowerCase();
-    if (IMAGE_TYPES[extension]) return { ...base, content: { kind: "image" } };
+    if (imageTypeOf(file) && !isSvg(file)) return { ...base, content: { kind: "image" } };
     if (info.size > MAX_TEXT_BYTES) return { ...base, content: { kind: "too-large", maxBytes: MAX_TEXT_BYTES } };
     if (await looksBinary(resolved.file)) return { ...base, content: { kind: "binary" } };
     const code = await readFile(resolved.file, "utf8");
@@ -101,7 +91,7 @@ export class FileBrowser {
   }
 
   async raw(requested: string): Promise<{ ok: true; body: Uint8Array<ArrayBuffer>; contentType: string } | FileError> {
-    const contentType = IMAGE_TYPES[path.extname(requested).toLowerCase()];
+    const contentType = imageTypeOf(requested);
     if (!contentType) return { ok: false, status: 400 };
     const resolved = await this.resolve(requested);
     if (!resolved.ok) return resolved;
