@@ -35,7 +35,7 @@ import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { botKeys, botsQueryOptions, removeBot, saveBot, useRunnerSessions } from "@/client/entities/runner";
 import type { BotDefinition } from "@/common/bots/types";
 import { toastError } from "@/client/shared/model/toastStore";
-import { displayStateOf, openSessionWindow, requestDock, useRestOverrides, useSessionDockStore, useUnseenTurns } from "@/client/entities/agent";
+import { countChips, matchesChips, openSessionWindow, requestDock, STATE_CHIPS, useRestOverrides, useSessionDockStore, useUnseenTurns, type StateChip } from "@/client/entities/agent";
 import { blankTemplate, TemplateEditor } from "@/client/features/edit-template";
 import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customize-canvas-color";
 import type { TemplateRun, WorkflowTemplate } from "@/common/templates/types";
@@ -50,6 +50,7 @@ import { useRoles } from "@/client/entities/role";
 import { boardKeys } from "@/client/entities/board";
 import { importPickedProject } from "@/client/features/import-project";
 import { Legend } from "./Legend";
+import { StateChips } from "./StateChips";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
 
@@ -158,7 +159,15 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const overlaps = useQuery(fileOverlapsQueryOptions(overlapPaths)).data ?? [];
   const runner = useRunnerSessions();
   const runs = runner.state === "online" ? runner.runs : [];
-  const built = buildGraph(agents, worktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(repos ? { repos } : {}) });
+  const rest = useRestOverrides();
+  const [chipPref, writeChips] = useStoredList(`agent-control:canvas-chips:${canvasKey(scope)}`);
+  const chipsOn = STATE_CHIPS.filter((chip) => chipPref.includes(chip));
+  const toggleChip = (chip: StateChip) => writeChips(chipsOn.includes(chip) ? chipsOn.filter((on) => on !== chip) : [...chipsOn, chip]);
+  // A conductor stays whatever the chips: she is where the other sessions are sent from.
+  const shownAgents = agents.filter((agent) => agent.orchestration?.conductor || matchesChips(agent, chipsOn, rest.restOf));
+  const shownWorktrees = chipsOn.length === 0 ? worktrees : worktrees.filter((worktree) => shownAgents.some((agent) => agent.worktreeId === worktree.worktreeId));
+  const shownRepos = repos && chipsOn.length > 0 ? repos.filter((repo) => shownAgents.some((agent) => agent.repo === repo)) : repos;
+  const built = buildGraph(shownAgents, shownWorktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(shownRepos ? { repos: shownRepos } : {}) });
   const todoBoard = useQuery(todoBoardQueryOptions()).data ?? null;
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
   const openers = everyAgent;
@@ -232,7 +241,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     });
   const { positions, anchors } = settle(canvas);
   // Everything drawn keeps its spot from then on: new boxes and frames are saved where they first land.
-  const pins = canvasReady ? missingPins(canvas.positions, positions, anchors, inArea) : new Map<string, Point>();
+  // Not while chips hide boxes: a spot picked among fewer boxes could overlap the hidden ones once they come back.
+  const pins = canvasReady && chipsOn.length === 0 ? missingPins(canvas.positions, positions, anchors, inArea) : new Map<string, Point>();
   const pinSignature = [...pins].map(([id, point]) => `${id}:${point.x},${point.y}`).join("\u0000");
   useEffect(() => {
     if (!pinSignature) return;
@@ -247,7 +257,6 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
 
-  const rest = useRestOverrides();
   const unseenTurns = useUnseenTurns();
   const markSeen = (ids: string[]) => unseenTurns.markSeen(ids.flatMap((id) => graph.nodes.get(id)?.agent ?? []));
   const [selected, setSelected] = useState<string[]>([]);
@@ -476,6 +485,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   // A session sent here from another window — dropped on the panel or "메인 창으로" — opens as a panel tab.
   const dockPending = useSessionDockStore((state) => state.pending);
   const dockReady = dockPending !== null && graph.nodes.has(dockPending);
+  const dockHidden = dockPending !== null && !dockReady && agents.some((agent) => agent.id === dockPending);
+  useEffect(() => {
+    // A session opened from elsewhere that the chips hide brings the whole canvas back.
+    if (dockHidden) writeChips([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dockHidden]);
   const [dockedId, setDockedId] = useState<string | null>(null);
   if (dockReady && dockPending !== dockedId) {
     setDockedId(dockPending);
@@ -712,16 +727,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (panelCollapsed) writePanelPref([]);
   };
 
-  const sessionAgents = agents.filter((agent) => agent.agentType !== "shell");
-  const states = sessionAgents.map((agent) => displayStateOf(agent, rest.restOf));
-  const counts = {
-    sessions: sessionAgents.length,
-    terminals: agents.length - sessionAgents.length,
-    myTurn: states.filter((state) => state === "done" || state === "blocked" || state === "waiting").length,
-    working: states.filter((state) => state === "working").length,
-    paused: states.filter((state) => state === "paused").length,
-    dormant: states.filter((state) => state === "dormant").length,
-  };
+  const chipCounts = countChips(agents, rest.restOf);
 
   /**
    * Delete or Backspace, always through a modal: picked sessions close, picked sias are removed, a picked worktree goes
@@ -947,13 +953,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         >
           <div className="pointer-events-none absolute top-4 left-4 flex max-w-[45%] flex-col gap-1.5">
             <div className="pointer-events-auto">{header}</div>
-            <p className="text-[12px] text-muted">
-              세션 {counts.sessions} · <span className="text-ask">내 차례 {counts.myTurn}</span> · <span className="text-now">작업 중 {counts.working}</span>
-              {counts.paused > 0 && <> · <span className="text-accent">멈춤 {counts.paused}</span></>}
-              {counts.dormant > 0 && <> · <span className="text-faint">잠자는 중 {counts.dormant}</span></>}
-              {counts.terminals > 0 && <> · 터미널 {counts.terminals}</>}
-              {connecting && <span className="ml-2 font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</span>}
-            </p>
+            <div className="pointer-events-auto">
+              <StateChips sessions={agents.length - chipCounts.terminal} counts={chipCounts} on={chipsOn} onToggle={toggleChip} onClear={() => writeChips([])} />
+            </div>
+            {connecting && <p className="text-[12px] font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</p>}
             {agentError && (
               <p role="alert" className="pointer-events-auto text-[12px] text-accent">
                 {agentError}

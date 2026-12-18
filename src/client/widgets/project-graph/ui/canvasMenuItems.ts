@@ -56,6 +56,8 @@ export interface ProjectMenuActions {
   openWindow: (repo: string) => void;
   isFocused: (repo: string) => boolean;
   toggleFocus: (repo: string) => void;
+  isWorktreeFocused: (worktreeId: string) => boolean;
+  toggleWorktreeFocus: (worktreeId: string) => void;
   /** 회사 or 개인, for the hint under 워크플로 바꾸기. */
   modeLabel: (repo: string) => string;
   toggleMode: (repo: string) => void;
@@ -410,7 +412,13 @@ function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | nul
           { label: "파일 · 깃 그래프", run: () => window.open(filesHref(worktree.path), "_blank", "noopener") },
         ],
         state: bulk?.state,
-        arrange: bulk?.arrange,
+        arrange: [
+          context.project ? {
+            label: context.project.isWorktreeFocused(worktree.worktreeId) ? "포커스에서 빼기" : "포커스에 넣기",
+            run: () => context.project?.toggleWorktreeFocus(worktree.worktreeId),
+          } : null,
+          ...(bulk?.arrange ?? []),
+        ],
         danger: [...(bulk?.danger ?? []), !worktree.isMain && { label: "워크트리 삭제", danger: true, run: () => requestRemoveWorktree(worktree, sessions.length) }],
       }),
       colors: colorsOf([{ scope: "worktree", id: worktree.worktreeId }], `워크트리 · ${worktree.name}`, context),
