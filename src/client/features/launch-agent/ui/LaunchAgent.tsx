@@ -1,12 +1,12 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import type { WorktreeSummary } from "@/common/board/types";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { Spinner } from "@/client/shared/ui/Spinner";
 import { AttachButton, AttachmentList } from "@/client/shared/ui/AttachmentControls";
-import { appendPaths, useAttachments } from "@/client/shared/lib/useAttachments";
+import { useAttachments } from "@/client/shared/lib/useAttachments";
 import { useDraft } from "@/client/shared/lib/useDraft";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
 
@@ -34,7 +34,8 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
   const sorted = [...worktrees].sort((a, b) => a.repo.localeCompare(b.repo) || (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0));
   const [chosenPath, setChosenPath] = useState("");
   const [prompt, setPrompt] = useDraft(`launch-agent-draft:${draftKey}`);
-  const attachments = useAttachments("launch-agent");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const attachments = useAttachments("launch-agent", { text: prompt, setText: setPrompt, textareaRef });
   const target = sorted.find((worktree) => worktree.path === chosenPath) ?? sorted[0];
 
   const [result, dispatch, sending] = useActionState(
@@ -55,7 +56,7 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
 
   const launch = () => {
     if (!target || sending || attachments.uploading) return;
-    const request = { worktree: target, prompt: appendPaths(prompt, attachments.readyPaths) };
+    const request = { worktree: target, prompt: attachments.compose(prompt) };
     startTransition(() => dispatch(request));
   };
 
@@ -91,6 +92,7 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
           <div className="flex flex-1 items-end gap-2">
             <AttachButton onFiles={attachments.addFiles} className="mb-0.5 hover:bg-bg" />
             <textarea
+              ref={textareaRef}
               rows={1}
               value={prompt}
               onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setPrompt(event.target.value)}

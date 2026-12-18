@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
+import { attachmentKind, attachmentToken, type AttachmentKind } from "@/common/attachments/inline";
 import { uploadAttachment } from "@/client/shared/api/actions";
 
 interface AttachmentBase {
   id: string;
   name: string;
+  type: AttachmentKind;
+  /** The placeholder standing for this file in the draft, such as `[Image #1]`. */
+  token: string;
   previewUrl: string | null;
 }
 
@@ -16,35 +20,87 @@ export type Attachment =
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
-export function useAttachments(logTag: string) {
+interface DraftBox {
+  text: string;
+  setText: (text: string) => void;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+}
+
+export function insertToken(text: string, start: number, end: number, token: string): { text: string; caret: number } {
+  const before = text.slice(0, start);
+  const after = text.slice(end);
+  const lead = before === "" || /\s$/.test(before) ? "" : " ";
+  const trail = /^\s/.test(after) ? "" : " ";
+  const inserted = `${lead}${token}${trail}`;
+  return { text: before + inserted + after, caret: before.length + inserted.length };
+}
+
+export function removeToken(text: string, token: string): string {
+  const at = text.indexOf(token);
+  if (at < 0) return text;
+  const before = text.slice(0, at);
+  const after = text.slice(at + token.length);
+  if (after.startsWith(" ")) return before + after.slice(1);
+  if (before.endsWith(" ")) return before.slice(0, -1) + after;
+  return before + after;
+}
+
+export function nextTokenNumber(kinds: AttachmentKind[], kind: AttachmentKind): number {
+  return kinds.filter((each) => each === kind).length + 1;
+}
+
+export function composePrompt(text: string, attachments: { token: string; path: string }[]): string {
+  return attachments.reduce((prompt, attachment) => prompt.replace(attachment.token, attachment.path), text).trim();
+}
+
+export function useAttachments(logTag: string, box: DraftBox) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
   const [rejected, setRejected] = useState(false);
 
-  const uploading = attachments.some((attachment) => attachment.kind === "uploading");
-  const readyPaths = attachments.flatMap((attachment) => (attachment.kind === "ready" ? [attachment.path] : []));
+  // A file whose placeholder the person deleted from the draft is no longer part of the message.
+  const list = attachments.filter((attachment) => box.text.includes(attachment.token));
+  const uploading = list.some((attachment) => attachment.kind === "uploading");
+  const ready = list.flatMap((attachment) => (attachment.kind === "ready" ? [attachment] : []));
 
   const addFiles = (files: File[]) => {
     const accepted = files.filter((file) => file.size <= MAX_ATTACHMENT_BYTES);
     setRejected(accepted.length < files.length);
-    for (const file of accepted) {
-      const id = crypto.randomUUID();
-      const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-      setAttachments((current) => [...current, { id, name: file.name, previewUrl, kind: "uploading" }]);
+    if (accepted.length === 0) return;
+
+    const kinds = attachments.map((attachment) => attachment.type);
+    const uploads = accepted.map((file) => {
+      const type = attachmentKind(file.name);
+      const token = attachmentToken(type, nextTokenNumber(kinds, type));
+      kinds.push(type);
+      const previewUrl = type === "image" ? URL.createObjectURL(file) : null;
+      const attachment: Attachment = { id: crypto.randomUUID(), name: file.name, type, token, previewUrl, kind: "uploading" };
+      return { file, attachment };
+    });
+    setAttachments((current) => [...current, ...uploads.map((upload) => upload.attachment)]);
+
+    const textarea = box.textareaRef.current;
+    const start = textarea?.selectionStart ?? box.text.length;
+    const end = textarea?.selectionEnd ?? box.text.length;
+    const next = insertToken(box.text, start, end, uploads.map((upload) => upload.attachment.token).join(" "));
+    box.setText(next.text);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(next.caret, next.caret);
+    });
+
+    for (const { file, attachment } of uploads) {
+      const { id } = attachment;
       uploadAttachment(file)
         .then((filePath) => {
           setAttachments((current) =>
-            current.map((item) =>
-              item.id === id ? { id, name: item.name, previewUrl, kind: "ready", path: filePath } : item,
-            ),
+            current.map((item) => (item.id === id ? { ...item, kind: "ready", path: filePath } : item)),
           );
         })
         .catch((error: unknown) => {
           console.error(`[${logTag}] upload`, error);
           const message = error instanceof Error ? error.message : String(error);
-          setAttachments((current) =>
-            current.map((item) => (item.id === id ? { id, name: item.name, previewUrl, kind: "error", message } : item)),
-          );
+          setAttachments((current) => current.map((item) => (item.id === id ? { ...item, kind: "error", message } : item)));
         });
     }
   };
@@ -54,11 +110,11 @@ export function useAttachments(logTag: string) {
   };
 
   const remove = (id: string) => {
-    setAttachments((current) => {
-      const target = current.find((item) => item.id === id);
-      if (target) revoke(target);
-      return current.filter((item) => item.id !== id);
-    });
+    const target = attachments.find((item) => item.id === id);
+    if (!target) return;
+    revoke(target);
+    box.setText(removeToken(box.text, target.token));
+    setAttachments((current) => current.filter((item) => item.id !== id));
   };
 
   const clear = () => {
@@ -94,9 +150,11 @@ export function useAttachments(logTag: string) {
   };
 
   return {
-    list: attachments,
+    list,
     uploading,
-    readyPaths,
+    hasReady: ready.length > 0,
+    /** The text to send: each placeholder replaced by its uploaded file's path. */
+    compose: (text: string) => composePrompt(text, ready),
     dragging,
     rejected,
     addFiles,
@@ -105,8 +163,4 @@ export function useAttachments(logTag: string) {
     onPaste,
     dropzone: { onDragOver, onDragLeave, onDrop },
   };
-}
-
-export function appendPaths(text: string, paths: string[]): string {
-  return [text.trim(), ...paths].filter(Boolean).join(" ");
 }

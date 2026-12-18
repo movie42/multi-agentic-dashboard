@@ -15,6 +15,7 @@ import { setJump, setUnseen } from "../model/newMessagesStore";
 import { waitingCardIds } from "../model/waitingAsk";
 import { withoutLiveQuestion } from "../lib/chatSteps";
 import { AT_END_PX, chatMark, distanceFromEnd, followMove, scrollerOf, scrollToEnd, type ChatMark } from "../lib/followEnd";
+import { PromptContent } from "./PromptContent";
 import { SlackCopyButton } from "./SlackCopyButton";
 import { answerPlainText, SlackDraftMarkdown } from "./SlackDraftMarkdown";
 import { UiActionTarget, UiRow } from "./UiRow";
@@ -464,7 +465,12 @@ function PromptBubble({ stepId, text }: PromptBubbleProps) {
   const addon = useContext(ChatStepAddon)?.(stepId);
   return (
     <li data-step={stepId} data-step-kind="prompt" className="flex flex-col items-end gap-1.5 py-1">
-      <p className="max-w-[85%] rounded-2xl rounded-br-md bg-prompt px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap text-prompt-ink">{text}</p>
+      <div
+        data-prompt-bubble
+        className="flex max-w-[85%] flex-col items-start gap-2 rounded-2xl rounded-br-md bg-prompt px-3.5 py-2 text-[14px] leading-relaxed text-prompt-ink"
+      >
+        <PromptContent text={text} />
+      </div>
       {addon && <div className="w-full">{addon}</div>}
     </li>
   );
@@ -518,9 +524,12 @@ function ChatRow({ step, copyable, waiting = false }: ChatRowProps) {
   if (step.kind === "prompt" && step.queued) {
     return (
       <li className="flex flex-col items-end gap-1 py-1">
-        <p className="max-w-[85%] rounded-2xl rounded-br-md border border-dashed border-faint px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap text-muted">
-          {step.text}
-        </p>
+        <div
+          data-prompt-bubble
+          className="flex max-w-[85%] flex-col items-start gap-2 rounded-2xl rounded-br-md border border-dashed border-faint px-3.5 py-2 text-[14px] leading-relaxed text-muted"
+        >
+          <PromptContent text={step.text} />
+        </div>
         <span className="text-[11px] text-muted">대기 중 · 지금 하는 일이 끝나면 전달돼요</span>
       </li>
     );

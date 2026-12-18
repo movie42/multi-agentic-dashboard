@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AttachmentResponse } from "@/common/actions/schema";
+import { imageTypeOf, isSvg } from "@/common/files/imageTypes";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const ATTACHMENT_DIR = path.join(os.tmpdir(), "agent-control", "attachments");
@@ -38,5 +39,74 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("[attachments]", message);
     return Response.json({ ok: false, error: message } satisfies AttachmentResponse, { status: 500 });
+  }
+}
+
+const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  mkv: "video/x-matroska",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+  pdf: "application/pdf",
+};
+
+function contentTypeOf(file: string): string {
+  const extension = path.extname(file).slice(1).toLowerCase();
+  return imageTypeOf(file) ?? MEDIA_TYPES[extension] ?? "application/octet-stream";
+}
+
+/** The real file behind `requested` when it lies inside the attachment folder; null otherwise or when it is gone. */
+async function attachedFile(requested: string): Promise<string | null> {
+  try {
+    const [root, file] = await Promise.all([realpath(ATTACHMENT_DIR), realpath(requested)]);
+    return file.startsWith(root + path.sep) ? file : null;
+  } catch {
+    return null;
+  }
+}
+
+function byteRange(header: string | null, size: number): { start: number; end: number } | null {
+  const match = header ? /^bytes=(\d*)-(\d*)$/.exec(header.trim()) : null;
+  if (!match || (!match[1] && !match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  return start <= end ? { start, end } : null;
+}
+
+export async function GET(request: Request) {
+  const requested = new URL(request.url).searchParams.get("path");
+  const file = requested ? await attachedFile(requested) : null;
+  if (!file) return new Response("첨부 파일이 없어요", { status: 404 });
+
+  const handle = await open(file, "r");
+  try {
+    const { size } = await handle.stat();
+    const range = byteRange(request.headers.get("Range"), size);
+    const start = range?.start ?? 0;
+    const length = (range?.end ?? size - 1) - start + 1;
+    const body = new Uint8Array(new ArrayBuffer(Math.max(0, length)));
+    if (length > 0) await handle.read(body, 0, length, start);
+    const headers: Record<string, string> = {
+      "Content-Type": contentTypeOf(file),
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-store",
+    };
+    // An SVG opened directly must not run its scripts on this origin. The sandbox would also stop Chromium's PDF viewer, so it stays off other files.
+    if (isSvg(file)) headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    if (!range) return new Response(body, { headers });
+    return new Response(body, {
+      status: 206,
+      headers: { ...headers, "Content-Range": `bytes ${range.start}-${range.end}/${size}` },
+    });
+  } finally {
+    await handle.close();
   }
 }

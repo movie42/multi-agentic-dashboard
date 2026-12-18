@@ -1,11 +1,11 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import { requestTerminal } from "@/client/entities/runner";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { AttachButton, AttachmentList } from "@/client/shared/ui/AttachmentControls";
-import { appendPaths, useAttachments } from "@/client/shared/lib/useAttachments";
+import { useAttachments } from "@/client/shared/lib/useAttachments";
 import { useDraft } from "@/client/shared/lib/useDraft";
 import { isResumePicker, opensTerminalDialog } from "../lib/terminalDialog";
 import { useVoice } from "@/client/shared/lib/useVoice";
@@ -31,7 +31,8 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
   const [dismissedId, setDismissedId] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
-  const attachments = useAttachments("quick-reply");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const attachments = useAttachments("quick-reply", { text, setText, textareaRef });
 
   const [result, dispatch, sending] = useActionState(async (previous: SendResult, message: string): Promise<SendResult> => {
     const id = previous.id + 1;
@@ -48,7 +49,7 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
   }, { kind: "idle", id: 0 });
 
   const status: SendStatus = sending || stopping ? { kind: "sending" } : result.id === dismissedId ? { kind: "idle" } : result;
-  const canSend = (text.trim().length > 0 || attachments.readyPaths.length > 0) && !attachments.uploading && !sending;
+  const canSend = text.trim().length > 0 && !attachments.uploading && !sending;
   const dismiss = () => setDismissedId(result.id);
   const voice = useVoice(terminalHandle, (transcript) => {
     setText(text.trim() ? `${text.trimEnd()} ${transcript}` : transcript);
@@ -67,8 +68,8 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
     setStopping(false);
     if (transcript === null) return;
     const body = [text.trim(), transcript].filter(Boolean).join(" ");
-    if (!body && attachments.readyPaths.length === 0) return;
-    startTransition(() => dispatch(appendPaths(body, attachments.readyPaths)));
+    if (!body) return;
+    startTransition(() => dispatch(attachments.compose(body)));
   };
 
   const send = () => {
@@ -77,11 +78,11 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
       return;
     }
     if (!canSend) return;
-    if (cwd && isResumePicker(text) && attachments.readyPaths.length === 0) {
+    if (cwd && isResumePicker(text) && !attachments.hasReady) {
       setPicking(true);
       return;
     }
-    const message = appendPaths(text, attachments.readyPaths);
+    const message = attachments.compose(text);
     startTransition(() => dispatch(message));
   };
 
@@ -157,6 +158,7 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
             onToggle={voice.toggle}
           />
           <textarea
+            ref={textareaRef}
             data-quick-reply
             autoFocus={autoFocus}
             rows={1}
