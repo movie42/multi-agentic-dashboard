@@ -163,7 +163,18 @@ describe("worker handoff", () => {
   it("refuses 넘기기 on a session that does not exist", async () => {
     const { runner } = setup();
     await listen(runner);
-    expect((await fetch(`${BASE}/sessions/none/worker-handoff`, { method: "POST" })).status).toBe(409);
+    expect((await fetch(`${BASE}/sessions/none/worker-handoff`, { method: "POST" })).status).toBe(404);
+  });
+
+  it("takes 넘기기 on a working session as a reservation", async () => {
+    const { runner, written } = setup();
+    await listen(runner);
+    await hook("UserPromptSubmit");
+    const response = await fetch(`${BASE}/sessions/s1/worker-handoff`, { method: "POST" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, handoff: "reserved" });
+    expect(written.join("")).not.toContain("/handoff");
+    expect(await handoffOf()).toEqual({ phase: "handing-off" });
   });
 });
 

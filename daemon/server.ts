@@ -562,8 +562,8 @@ export function createRunnerServer({
 
       const workerHandoffPath = WORKER_HANDOFF_PATH.exec(url.pathname);
       if (workerHandoffPath && request.method === "POST") {
-        const started = await workerHandoff.request(decodeURIComponent(workerHandoffPath[1] ?? ""));
-        respond(response, origin, started ? 200 : 409, started ? { ok: true } : { ok: false, error: "지금은 넘길 수 없어요. 세션이 쉬는 중일 때 다시 눌러 주세요." });
+        const handoff = await workerHandoff.request(decodeURIComponent(workerHandoffPath[1] ?? ""));
+        respond(response, origin, handoff === "refused" ? 404 : 200, handoff === "refused" ? { ok: false, error: "세션이 없어요." } : { ok: true, handoff });
         return;
       }
 

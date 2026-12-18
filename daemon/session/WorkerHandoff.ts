@@ -50,6 +50,8 @@ export interface WorkerHandoffDeps {
 export class WorkerHandoff {
   #deps: Required<WorkerHandoffDeps>;
   #pending = new Map<string, symbol>();
+  /** 넘기기 pressed while the session was busy: it hands off at the next turn's end it can. */
+  #reserved = new Set<string>();
   /** Sessions in their /handoff turn. */
   #turns = new Set<string>();
   /** Fresh session → the old one it replaces, until the fresh one's first answer. */
@@ -78,7 +80,7 @@ export class WorkerHandoff {
   }
 
   stateOf(id: string): WorkerHandoffState | null {
-    if (this.#turns.has(id) || [...this.#awaiting.values()].includes(id)) return { phase: "handing-off" };
+    if (this.#reserved.has(id) || this.#turns.has(id) || [...this.#awaiting.values()].includes(id)) return { phase: "handing-off" };
     const reason = this.#failed.get(id);
     return reason ? { phase: "failed", reason } : null;
   }
@@ -113,13 +115,13 @@ export class WorkerHandoff {
       await this.#launchFrom(id, answer);
       return "handoff";
     }
-    if (this.#isDue(id)) this.#schedule(id);
+    if (this.#reserved.has(id) ? !this.#pending.has(id) : this.#isDue(id)) this.#schedule(id);
     return null;
   }
 
   /** A person typed into the session: a handoff waiting or under way gives way to them. */
   personPrompted(id: string): void {
-    const cancelled = this.#pending.delete(id) || this.#turns.delete(id);
+    const cancelled = [this.#pending.delete(id), this.#reserved.delete(id), this.#turns.delete(id)].some(Boolean);
     const fresh = [...this.#awaiting].find(([, old]) => old === id)?.[0];
     if (fresh !== undefined) {
       this.#awaiting.delete(fresh);
@@ -132,11 +134,20 @@ export class WorkerHandoff {
     this.#deps.onChange();
   }
 
-  /** The person pressed 넘기기: the same sequence, whatever the session's context or lines. */
-  async request(id: string): Promise<boolean> {
-    if (this.#deps.orchestration.conductor(id)?.bot || this.stateOf(id)?.phase === "handing-off") return false;
+  /**
+   * The person pressed 넘기기: the same sequence, whatever the session's context or lines. A busy session — at
+   * work, waiting on a question, running something in the background — hands off once it is free.
+   */
+  async request(id: string): Promise<"started" | "reserved" | "refused"> {
+    const session = this.#deps.get(id);
+    if (!session || session.kind !== "claude" || this.#deps.orchestration.conductor(id)?.bot) return "refused";
+    if (this.stateOf(id)?.phase === "handing-off") return "reserved";
     this.#pending.delete(id);
-    return this.#start(id);
+    if (await this.#start(id)) return "started";
+    this.#reserved.add(id);
+    this.#failed.delete(id);
+    this.#deps.onChange();
+    return "reserved";
   }
 
   /**
@@ -185,6 +196,7 @@ export class WorkerHandoff {
     if (background || !orchestration.isFree(id)) return false;
     orchestration.deliver(id, HANDOFF_COMMAND, null);
     orchestration.hold(id);
+    this.#reserved.delete(id);
     this.#turns.add(id);
     this.#failed.delete(id);
     console.log("[handoff] asked for a handoff document", id);

@@ -128,7 +128,7 @@ describe("WorkerHandoff — who is handed off", () => {
     await context.stop("w", "중간 보고");
     expect(context.timers).toHaveLength(0);
 
-    expect(await context.handoff.request("w")).toBe(true);
+    expect(await context.handoff.request("w")).toBe("started");
     expect(context.sent.at(-1)).toEqual({ id: "w", text: HANDOFF_COMMAND });
   });
 
@@ -174,6 +174,59 @@ describe("WorkerHandoff — the wait after a turn", () => {
     await context.stop("w", "중간 보고");
     await context.runTimers();
     expect(context.sent.some((each) => each.text === HANDOFF_COMMAND)).toBe(false);
+  });
+});
+
+describe("WorkerHandoff — 넘기기 pressed while the session is busy", () => {
+  it("reserves it while the session works, reports the turn as usual, then hands off after the wait", async () => {
+    const context = setup();
+    context.set("w", { status: "working", context: { percent: 10, tokens: null, windowSize: null } });
+    expect(await context.handoff.request("w")).toBe("reserved");
+    expect(context.handoff.stateOf("w")).toEqual({ phase: "handing-off" });
+    expect(context.sent.some((each) => each.text === HANDOFF_COMMAND)).toBe(false);
+    await context.stop("w", "고쳤어요");
+    expect(reportsOf(context.sent).at(-1)?.text).toContain("고쳤어요");
+    await context.runTimers();
+    expect(context.sent.at(-1)).toEqual({ id: "w", text: HANDOFF_COMMAND });
+  });
+
+  it("reserves it while a question card waits", async () => {
+    const context = setup();
+    context.set("w", { status: "waiting", permission: { id: "p", receivedAt: 1, toolName: "AskUserQuestion", toolInput: {}, suggestions: [] } });
+    expect(await context.handoff.request("w")).toBe("reserved");
+    context.set("w", { permission: null });
+    await context.stop("w", "답을 받아 마쳤어요");
+    await context.runTimers();
+    expect(context.sent.at(-1)).toEqual({ id: "w", text: HANDOFF_COMMAND });
+  });
+
+  it("keeps the reservation until no background task runs", async () => {
+    const context = setup();
+    context.screens.set("w", [`${FOOTER} · 1 background task`]);
+    expect(await context.handoff.request("w")).toBe("reserved");
+    await context.stop("w", "빌드를 돌려 뒀어요");
+    await context.runTimers();
+    expect(context.sent.some((each) => each.text === HANDOFF_COMMAND)).toBe(false);
+    context.screens.set("w", [FOOTER]);
+    await context.stop("w", "빌드가 끝났어요");
+    await context.runTimers();
+    expect(context.sent.at(-1)).toEqual({ id: "w", text: HANDOFF_COMMAND });
+  });
+
+  it("drops the reservation when a person types", async () => {
+    const context = setup();
+    context.prompt("w");
+    context.set("w", { context: { percent: 10, tokens: null, windowSize: null } });
+    await context.handoff.request("w");
+    context.prompt("w");
+    expect(context.handoff.stateOf("w")).toBeNull();
+    await context.stop("w", "답");
+    expect(context.timers).toHaveLength(0);
+  });
+
+  it("refuses only a session that does not exist", async () => {
+    const context = setup();
+    expect(await context.handoff.request("none")).toBe("refused");
   });
 });
 
