@@ -1024,7 +1024,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/common/runner/types.ts</code> · <code>daemon/session/command.ts</code> · <code>daemon/session/command.test.ts</code> · <code>daemon/session/SessionRegistry.ts</code>"
+                  "<code>src/common/runner/types.ts</code> · <code>daemon/session/command.ts</code> · <code>daemon/session/command.test.ts</code> · <code>daemon/session/SessionRegistry.ts</code> · <code>daemon/session/statusLine.ts</code> · <code>daemon/session/statusLine.test.ts</code> · <code>daemon/session/SessionRegistry.test.ts</code>"
                 ]
               ]
             },
