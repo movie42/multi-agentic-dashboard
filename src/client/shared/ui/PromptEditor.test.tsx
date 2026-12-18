@@ -1,7 +1,8 @@
 import { EditorView } from "@codemirror/view";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Attachment } from "../lib/useAttachments";
+import { createRef } from "react";
+import type { Attachment, DraftCursor } from "../lib/useAttachments";
 import { PromptEditor } from "./PromptEditor";
 
 const shot: Attachment = {
@@ -96,5 +97,29 @@ describe("PromptEditor", () => {
     const file = new File(["x"], "shot.png", { type: "image/png" });
     fireEvent.paste(view.contentDOM, { clipboardData: { files: [file], types: ["Files"], getData: () => "" } });
     expect(onFiles).toHaveBeenCalledWith([file]);
+  });
+
+  it("does not send while a Korean syllable is still being composed", () => {
+    const { view, onSubmit } = setup("계속");
+    fireEvent.compositionStart(view.contentDOM);
+    fireEvent.keyDown(view.contentDOM, { key: "Enter", code: "Enter", keyCode: 13, isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("puts the caret where it was asked, once the new text from outside arrives", () => {
+    const props = { onChange: vi.fn(), onSubmit: vi.fn(), onRemove: vi.fn(), onFiles: vi.fn() };
+    const cursorRef = createRef<DraftCursor | null>();
+    const { container, rerender } = render(<PromptEditor value="이거 봐줘" attachments={[]} placeholder="" cursorRef={cursorRef} {...props} />);
+    cursorRef.current?.place(13);
+    rerender(<PromptEditor value="이거 [Image #1] 봐줘" attachments={[]} placeholder="" cursorRef={cursorRef} {...props} />);
+    expect(viewOf(container).state.selection.main.head).toBe(13);
+  });
+
+  it("redraws a widget whose upload error changed", () => {
+    const failed: Attachment = { ...shot, kind: "error", message: "first" };
+    const props = { onChange: vi.fn(), onSubmit: vi.fn(), onRemove: vi.fn(), onFiles: vi.fn() };
+    const { container, rerender } = render(<PromptEditor value="[Image #1]" attachments={[failed]} placeholder="" {...props} />);
+    rerender(<PromptEditor value="[Image #1]" attachments={[{ ...failed, message: "second" }]} placeholder="" {...props} />);
+    expect(container.querySelector("[title*='[Image #1]']")?.getAttribute("title")).toContain("second");
   });
 });

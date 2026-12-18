@@ -20,9 +20,10 @@ export type Attachment =
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
-/** The caret of the box the draft is typed in: what is selected now, and where to put the caret next. */
+/** The caret of the box the draft is typed in. */
 export interface DraftCursor {
   selection: () => [number, number];
+  /** Puts the caret at `caret` in the next text the box receives through `setText`. */
   place: (caret: number) => void;
 }
 
@@ -98,8 +99,7 @@ export function useAttachments(logTag: string, box: DraftBox) {
     const [start, end] = cursor?.selection() ?? [box.text.length, box.text.length];
     const next = insertToken(box.text, start, end, uploads.map((upload) => upload.attachment.token).join(" "));
     box.setText(next.text);
-    // The editor shows the new text after React renders it, so the caret moves on the next frame.
-    requestAnimationFrame(() => cursor?.place(next.caret));
+    cursor?.place(next.caret);
 
     for (const { file, attachment } of uploads) {
       const { id } = attachment;
