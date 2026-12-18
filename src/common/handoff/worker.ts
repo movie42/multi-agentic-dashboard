@@ -16,7 +16,9 @@ export const HANDOFF_ATTEMPTS = 2;
 export const HANDOFF_COMMAND = "/handoff 지금 하던 작업을 이어서 진행";
 const PATH_LINE = /^HANDOFF:\s*(\/\S.*?)\s*$/;
 
-export type HandoffFailure = "turn-failed" | "no-path-line" | "missing-file" | "empty-file" | "launch-failed";
+export const HANDOFF_FAILURES = ["turn-failed", "no-path-line", "missing-file", "empty-file", "launch-failed"] as const;
+
+export type HandoffFailure = (typeof HANDOFF_FAILURES)[number];
 
 export type WorkerHandoffState = { phase: "handing-off" } | { phase: "failed"; reason: HandoffFailure };
 

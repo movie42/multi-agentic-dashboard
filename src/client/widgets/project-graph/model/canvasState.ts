@@ -155,7 +155,12 @@ export function groupsToAreas(
 const FRAME_PREFIXES = ["project:", "wt:", "area:"];
 
 /** Drops spots, sizes and group members of sessions that closed; frame spots and sizes stay. */
-export function pruneCanvas(state: CanvasState, liveIds: ReadonlySet<string>): CanvasState {
+/**
+ * Drops what belongs to boxes no longer live. A closed session a live one took over from keeps its spot
+ * until the fresh box moves into it (`inheritHandedOver`): a save can land between the two.
+ */
+export function pruneCanvas(state: CanvasState, live: ReadonlySet<string>, handedOver: ReadonlyArray<{ from: string; to: string }> = []): CanvasState {
+  const liveIds = new Set([...live, ...handedOver.filter((pair) => live.has(pair.to)).map((pair) => pair.from)]);
   const positions = Object.fromEntries(Object.entries(state.positions).filter(([id]) => liveIds.has(id) || FRAME_PREFIXES.some((prefix) => id.startsWith(prefix))));
   const sizes = Object.fromEntries(Object.entries(state.sizes).filter(([id]) => liveIds.has(id) || FRAME_PREFIXES.some((prefix) => id.startsWith(prefix))));
   const groups = state.groups

@@ -299,7 +299,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     ...(graph.sia ? [graph.sia.id] : []),
     ...graph.projects.map((project) => projectKey(project.repo)),
   ]);
-  const save = (change: (current: typeof canvas) => typeof canvas) => updateCanvas((current) => pruneCanvas(change(current), liveIds));
+  const handOffs = [...graph.nodes.values()].flatMap((node) => (node.agent.handedOverFrom ? [{ from: node.agent.handedOverFrom, to: node.id }] : []));
+  const save = (change: (current: typeof canvas) => typeof canvas) => updateCanvas((current) => pruneCanvas(change(current), liveIds, handOffs));
   const liveSelected = selected.filter((id) => graph.nodes.has(id) || graph.reserved.has(id));
   const selectedSessions = liveSelected.filter((id) => graph.nodes.has(id));
   const selectedEdge = graph.edges.find((edge) => edge.id === edgeId) ?? null;

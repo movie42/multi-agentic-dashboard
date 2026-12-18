@@ -607,14 +607,14 @@
       ]
     },
     "tasks": {
-      "status": "ask",
-      "summary": "카드 화면 확인 대기",
+      "status": "done",
+      "summary": "구현·화면 확인 완료",
       "conclusion": [
         "[[P1]]은 dotfiles <code>58ca833</code>로 따로 커밋했다.",
         "[[P2]]와 [[P3]]은 공용 상수와 세션 상태 감지를 만들었다.",
         "[[P4]]는 넘기기 순서와 예외 14가지를 만들었다. [[P5]]는 재시작 복구와 이어짐 기록을 만들었다.",
         "[[P6]]은 카드와 지난 세션 화면을 바꿨다. [[P7]]은 데몬에 연결했고 실제 데몬으로 넘기기 전체를 확인했다.",
-        "[[P7-V]]의 카드 화면 확인과 [[P3-1]]의 백그라운드 표시 문구 확인이 남았다."
+        "[[P7-V]]에서 카드 화면을 녹화로 확인했다. 그 과정에서 찾은 버그 2건을 고쳤다. [[P3-1]]의 백그라운드 표시 문구는 아직 추정이다."
       ],
       "blocks": [
         {
@@ -1238,8 +1238,12 @@
                   "[[R1-Q4]]에서 정한 두 문구를 그대로 쓴다."
                 ],
                 [
+                  "결정",
+                  "앱 서버의 데몬 응답 스키마 <code>runnerSessionSchema</code>가 <code>handoff</code>와 <code>handedOverFrom</code>을 지웠다. 두 필드와 <code>modelId</code>를 스키마에 넣었다."
+                ],
+                [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code>"
+                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/common/runner/schema.ts</code> · <code>src/common/runner/schema.test.ts</code>"
                 ]
               ]
             },
@@ -1255,6 +1259,10 @@
                 [
                   "결정",
                   "새 세션 카드는 지난 세션 카드가 사라진 뒤 한 번만 그 자리와 크기를 이어받는다(<code>inheritHandedOver</code>)."
+                ],
+                [
+                  "결정",
+                  "지난 세션이 닫힌 직후 프레임 머리글 측정이 캔버스를 저장한다. 이 저장이 지난 카드의 자리를 먼저 지웠다. <code>pruneCanvas</code>는 살아 있는 새 세션이 이어받을 지난 자리를 남긴다."
                 ],
                 [
                   "파일",
@@ -1361,7 +1369,7 @@
             {
               "id": "P7-V",
               "title": "검증: <code>bun run test</code>, eslint, tsc 통과. 기준을 낮춘 일꾼 1개가 문서 생성, 새 세션, 보고·카드 이동, 지난 세션 닫힘까지 가는 것을 녹화",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "결정",
@@ -1380,8 +1388,16 @@
                   "<code>session-lineage.json</code>에 이어짐이 남았고 진행 기록은 비었다. 새 세션은 10분 제한으로 다시 넘겨지지 않았다."
                 ],
                 [
-                  "blocker",
-                  "카드 화면(넘기기 버튼, 상태 문구, 카드 자리 이어받기)은 아직 화면에서 보지 않았다. 머지 뒤 실제 앱에서 확인한다."
+                  "결정",
+                  "같은 데몬에 이 브랜치의 앱 dev 서버(포트 3110)를 붙여 캔버스를 녹화했다."
+                ],
+                [
+                  "결정",
+                  "작업 중인 일꾼 카드에서 넘기기를 누르자 버튼이 숨고 \"넘기는 중 · handoff 문서 작성\"이 보였다. 답이 끝난 뒤 새 세션 카드가 지난 카드 자리(x 340)에 섰다."
+                ],
+                [
+                  "결정",
+                  "녹화 중 버그 2건을 찾아 고쳤다: [[P6-2]] 스키마가 넘기기 필드를 지움, [[P6-3]] 저장이 지난 자리를 먼저 지움."
                 ]
               ]
             }
@@ -1484,23 +1500,19 @@
             },
             "P6": {
               "red": {
-                "at": "2026-12-18 14:46:59",
-                "ts": 1797572819.449586,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/NodeBox.test.tsx src/client/widgets/project-graph/model/canvasState.test.ts src/client/widgets/session-list/ui/SessionsPage.test.tsx",
+                "at": "2026-12-18 15:53:21",
+                "ts": 1797576801.7188349,
+                "cmd": "bunx vitest run src/common/runner/schema.test.ts",
                 "files": [
-                  "src/client/widgets/project-graph/ui/NodeBox.test.tsx",
-                  "src/client/widgets/project-graph/model/canvasState.test.ts",
-                  "src/client/widgets/session-list/ui/SessionsPage.test.tsx"
+                  "src/common/runner/schema.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-18 14:47:26",
-                "ts": 1797572846.501921,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/NodeBox.test.tsx src/client/widgets/project-graph/model/canvasState.test.ts src/client/widgets/session-list/ui/SessionsPage.test.tsx",
+                "at": "2026-12-18 15:53:30",
+                "ts": 1797576810.447674,
+                "cmd": "bunx vitest run src/common/runner/schema.test.ts",
                 "files": [
-                  "src/client/widgets/project-graph/ui/NodeBox.test.tsx",
-                  "src/client/widgets/project-graph/model/canvasState.test.ts",
-                  "src/client/widgets/session-list/ui/SessionsPage.test.tsx"
+                  "src/common/runner/schema.test.ts"
                 ]
               }
             },
