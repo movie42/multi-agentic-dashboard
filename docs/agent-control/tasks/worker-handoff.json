@@ -11,6 +11,10 @@
     {
       "label": "AI Hero handoff 스킬 원본",
       "url": "https://github.com/mattpocock/skills/raw/refs/heads/main/skills/productivity/handoff/SKILL.md"
+    },
+    {
+      "label": "PR #51",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/51"
     }
   ],
   "stages": {
@@ -1603,8 +1607,11 @@
     },
     "done": {
       "status": "now",
-      "summary": "PR 준비",
-      "conclusion": [],
+      "summary": "PR 열림",
+      "conclusion": [
+        "PR #51 \"일꾼 세션이 자동 compact 전에 handoff 문서를 남기고 새 세션으로 넘어가게 하기\"를 열었다.",
+        "머지 뒤 대시보드 터미널에서 <code>bun run desktop:redeploy</code>를 실행해야 한다."
+      ],
       "blocks": [
         {
           "slot": "pr",
@@ -1640,7 +1647,7 @@
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true
             }
           ]
         }
