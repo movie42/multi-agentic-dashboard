@@ -3,6 +3,8 @@ import { CONDUCTOR_SCOPE_KINDS, LINK_KINDS } from "../orchestration/types";
 import { BOOKMARK_MEMO_LIMIT, SESSION_ID, TITLE_LIMIT } from "../sessions/limits";
 
 export const MAX_PROMPT = 8000;
+/** A message typed into a session; pasted logs and stack traces run far past `MAX_PROMPT`. Stays well under the daemon's 1 MiB body limit. */
+export const MAX_SESSION_INPUT = 200_000;
 export const MAX_CLOSE_TERMINALS = 50;
 export const MODEL_CHOICES = ["default", "fable", "opus", "sonnet", "haiku"] as const;
 export type ModelChoice = (typeof MODEL_CHOICES)[number];
@@ -40,7 +42,7 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("send-prompt"),
     terminalHandle: z.string(),
-    text: z.string().max(MAX_PROMPT).refine((value) => value.trim().length > 0),
+    text: z.string().max(MAX_SESSION_INPUT).refine((value) => value.trim().length > 0),
   }),
   z.object({
     type: z.literal("answer-permission"),
@@ -115,3 +117,13 @@ export type VoiceToggleResponse =
 export type VoiceReadResponse = { ok: true; recording: boolean; transcript: string } | { ok: false; error: string };
 export type FolderPickResponse = { ok: true; path: string | null } | { ok: false; error: string };
 export type AttachmentResponse = { ok: true; path: string } | { ok: false; error: string };
+
+const tooLongInputSchema = z.object({ type: z.literal("send-prompt"), text: z.string().min(MAX_SESSION_INPUT + 1) });
+
+/** Why `actionRequestSchema` refused a body, in words the sender can act on. */
+export function invalidActionMessage(body: unknown): string {
+  const tooLong = tooLongInputSchema.safeParse(body);
+  if (!tooLong.success) return "invalid action";
+  const count = (value: number) => value.toLocaleString("ko-KR");
+  return `보낼 내용이 너무 길어요 (${count(tooLong.data.text.length)}자 / 최대 ${count(MAX_SESSION_INPUT)}자)`;
+}

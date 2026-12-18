@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { actionRequestSchema, type ActionResponse, type TerminalKey, type VoiceReadResponse, type VoiceToggleResponse } from "@/common/actions/schema";
+import { actionRequestSchema, invalidActionMessage, type ActionResponse, type TerminalKey, type VoiceReadResponse, type VoiceToggleResponse } from "@/common/actions/schema";
 import { services } from "@/server/container";
 import { actionText } from "@/common/a2ui/actionText";
 
@@ -35,9 +35,10 @@ async function closeAndTally(handles: readonly string[], close: () => Promise<re
 }
 
 export async function POST(request: Request) {
-  const parsed = actionRequestSchema.safeParse(await request.json().catch(() => null));
+  const raw: unknown = await request.json().catch(() => null);
+  const parsed = actionRequestSchema.safeParse(raw);
   if (!parsed.success) {
-    return Response.json({ ok: false, error: "invalid action" } satisfies ActionResponse, {
+    return Response.json({ ok: false, error: invalidActionMessage(raw) } satisfies ActionResponse, {
       status: 400,
     });
   }
