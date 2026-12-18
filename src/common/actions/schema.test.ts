@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionRequestSchema, MAX_CLOSE_TERMINALS, MAX_PROMPT } from "./schema";
+import { actionRequestSchema, invalidActionMessage, MAX_CLOSE_TERMINALS, MAX_PROMPT, MAX_SESSION_INPUT } from "./schema";
 
 const SESSION = "0b8c1a7e-1234-4abc-8def-0123456789ab";
 const ok = (value: unknown) => actionRequestSchema.safeParse(value).success;
@@ -15,7 +15,8 @@ describe("actionRequestSchema", () => {
   it.each([
     [{ type: "send-prompt", terminalHandle: "t", text: "hi" }, true],
     [{ type: "send-prompt", terminalHandle: "t", text: "   " }, false],
-    [{ type: "send-prompt", terminalHandle: "t", text: "x".repeat(MAX_PROMPT + 1) }, false],
+    [{ type: "send-prompt", terminalHandle: "t", text: "x".repeat(20_000) }, true],
+    [{ type: "send-prompt", terminalHandle: "t", text: "x".repeat(MAX_SESSION_INPUT + 1) }, false],
     [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick", name: "choose", context: { plan: "A" } }, true],
     [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick me", name: "choose", context: {} }, false],
     [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "p".repeat(129), name: "choose", context: {} }, false],
@@ -50,5 +51,17 @@ describe("actionRequestSchema", () => {
     [null, false],
   ])("%j → %s", (value, expected) => {
     expect(ok(value)).toBe(expected);
+  });
+});
+
+describe("invalidActionMessage", () => {
+  it("says how long a session input was and how long it may be", () => {
+    const body = { type: "send-prompt", terminalHandle: "t", text: "x".repeat(MAX_SESSION_INPUT + 1) };
+    expect(invalidActionMessage(body)).toBe(`보낼 내용이 너무 길어요 (${(MAX_SESSION_INPUT + 1).toLocaleString("ko-KR")}자 / 최대 ${MAX_SESSION_INPUT.toLocaleString("ko-KR")}자)`);
+  });
+
+  it("keeps the plain message for any other invalid action", () => {
+    expect(invalidActionMessage({ type: "unknown" })).toBe("invalid action");
+    expect(invalidActionMessage(null)).toBe("invalid action");
   });
 });
