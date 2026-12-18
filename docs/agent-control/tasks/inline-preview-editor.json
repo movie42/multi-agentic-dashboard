@@ -1,0 +1,368 @@
+{
+  "id": "inline-preview-editor",
+  "title": "입력창 첨부 미리보기 — 글 사이에 이미지를 바로 보이기",
+  "type": "기능 수정",
+  "branch": "feat/inline-preview-editor",
+  "base": "89440a31",
+  "links": [
+    {
+      "label": "앞 작업 inline-attachments · PR #49",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/49"
+    }
+  ],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "Phase 3개 구현 · 화면 확인 끝",
+      "conclusion": [
+        "[[P1]] 공용 입력 컴포넌트 PromptEditor가 textarea를 대신한다. 이 컴포넌트는 이미 쓰는 CodeMirror 6으로 만든다.",
+        "[[P1]] 글 속 자리표시 `[Image #1]`는 그 자리에 썸네일로 그려진다. 지우기는 글자 하나처럼 한 번에 지워진다.",
+        "[[P2]] useAttachments는 textarea 대신 PromptEditor의 커서 위치를 쓴다. 보낼 글을 만드는 규칙은 그대로다.",
+        "[[P3]] QuickReply와 LaunchAgent가 PromptEditor로 바뀐다. 입력창 위의 미리보기 줄은 없앤다."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · PromptEditor 컴포넌트",
+          "tests": {
+            "core": "글 속 자리표시가 그 첨부의 미리보기로 그려진다.",
+            "items": [
+              "이미지 자리표시는 썸네일 img로 그려진다",
+              "이미지가 아닌 첨부는 파일 이름 칩으로 그려진다",
+              "올리는 중과 실패 상태가 위젯에 보인다",
+              "위젯의 × 버튼은 onRemove를 부른다",
+              "Enter는 onSubmit을 부르고 Shift+Enter는 줄을 바꾼다",
+              "글을 고치면 onChange가 새 글로 불린다",
+              "밖에서 value가 바뀌면 입력창 글이 바뀐다"
+            ],
+            "file": "src/client/shared/ui/PromptEditor.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "PromptEditor — CodeMirror 6 기반 글 입력창",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "textarea는 글자만 그린다. 그래서 글 사이에 그림을 넣을 수 있는 입력창이 필요하다."
+                ],
+                [
+                  "결정",
+                  "편집기는 이미 의존성에 있는 CodeMirror 6으로 만든다. 새 패키지를 넣지 않는다."
+                ],
+                [
+                  "결정",
+                  "글의 원본은 지금처럼 문자열이다. 자리표시가 든 문자열을 그대로 저장하고 보내서 useDraft와 composePrompt가 바뀌지 않는다."
+                ],
+                [
+                  "결정",
+                  "한글 조합 입력은 CodeMirror가 처리한다. 조합 중의 Enter는 보내지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/shared/ui/PromptEditor.tsx</code>, <code>src/client/shared/ui/PromptEditor.test.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "편집기 테마 함수 <code>usePrefersDark</code> (<code>src/client/features/edit-file/lib/codeMirror.ts</code>)"
+                ],
+                [
+                  "패턴",
+                  "CodeMirror 뷰 생성 <code>src/client/features/edit-file/ui/CodeEditor.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "자리표시를 첨부 위젯으로 바꿔 그리기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 어느 자리에 어떤 화면을 붙였는지 글을 읽으며 바로 본다."
+                ],
+                [
+                  "결정",
+                  "이미지는 높이 80px 썸네일로 그린다. 아래에 자리표시 이름을 붙인다."
+                ],
+                [
+                  "결정",
+                  "위젯은 앞 작업의 미리보기 줄이 보이던 것을 모두 보인다: 썸네일, 파일 이름 칩, 올리는 중, 실패, × 버튼."
+                ],
+                [
+                  "결정",
+                  "자리표시는 하나의 덩어리다. 커서가 그 안으로 들어가지 않고 Backspace 한 번에 지워진다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/shared/ui/PromptEditor.tsx</code>, <code>src/client/shared/ui/AttachmentControls.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>PromptEditor.test.tsx</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · useAttachments 연결부",
+          "tests": {
+            "core": "붙이면 편집기 커서 자리에 자리표시가 들어간다.",
+            "items": [
+              "커서 자리에 자리표시가 들어가고 커서가 그 뒤로 간다",
+              "선택한 글은 자리표시로 바뀐다",
+              "편집기가 없으면 글 끝에 붙는다"
+            ],
+            "file": "src/client/shared/lib/useAttachments.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "textareaRef를 편집기 손잡이로 바꾸기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "useAttachments가 textarea에 묶이지 않고 PromptEditor의 커서를 읽는다."
+                ],
+                [
+                  "결정",
+                  "손잡이는 두 가지만 연다: 지금 선택 범위 읽기, 커서 옮기고 초점 주기."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/shared/lib/useAttachments.ts</code>, <code>src/client/shared/lib/useAttachments.test.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "자리표시 끼우기 함수 <code>insertToken</code>"
+                ],
+                [
+                  "결정",
+                  "붙여넣기는 PromptEditor가 받아 onFiles로 넘긴다. 그래서 useAttachments의 onPaste를 없앴다."
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>useAttachments.test.ts</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 두 입력창 교체",
+          "tests": {
+            "core": "QuickReply와 LaunchAgent가 PromptEditor로 보내기, 멈추기, 음성 입력을 지금처럼 한다.",
+            "items": [
+              "QuickReply 기존 테스트가 PromptEditor 위에서 통과한다",
+              "QuickReply에 이미지를 붙이면 입력창 안에 썸네일이 보인다",
+              "LaunchAgent에서 Enter로 새 세션을 시작한다"
+            ],
+            "file": "src/client/features/quick-reply/ui/QuickReply.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "QuickReply · LaunchAgent의 textarea를 PromptEditor로 바꾸기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "두 입력창 모두에서 붙인 화면을 글 사이에서 본다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/quick-reply/ui/QuickReply.tsx</code>, <code>src/client/features/launch-agent/ui/LaunchAgent.tsx</code>, <code>src/client/features/quick-reply/ui/QuickReply.test.tsx</code>, <code>src/client/features/launch-agent/ui/LaunchAgent.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "입력창 위 미리보기 줄 없애기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "같은 첨부가 입력창 안과 위에 두 번 보이지 않게 한다."
+                ],
+                [
+                  "결정",
+                  "AttachmentList는 호출하는 곳이 없어지므로 지운다. 보이던 상태는 [[P1-2]] 위젯이 모두 보인다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/shared/ui/AttachmentControls.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: vitest · tsc · eslint 통과, 앱 화면에서 이미지 붙여넣기 확인",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "dev 서버의 빠른 답장에서 이미지를 붙였다. 글 사이에 썸네일과 Image #1 이름이 보였다. × 버튼으로 빼면 글만 남았다."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-18 15:59:37",
+                "ts": 1797577177.0588539,
+                "cmd": "npx vitest run src/client/shared/ui/PromptEditor.test.tsx",
+                "files": [
+                  "src/client/shared/ui/PromptEditor.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 16:00:22",
+                "ts": 1797577222.11309,
+                "cmd": "npx vitest run src/client/shared/ui/PromptEditor.test.tsx",
+                "files": [
+                  "src/client/shared/ui/PromptEditor.test.tsx"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-18 16:00:41",
+                "ts": 1797577241.9271832,
+                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.tsx",
+                "files": [
+                  "src/client/shared/lib/useAttachments.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 16:00:49",
+                "ts": 1797577249.390673,
+                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.tsx",
+                "files": [
+                  "src/client/shared/lib/useAttachments.test.tsx"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-18 16:01:59",
+                "ts": 1797577319.1874602,
+                "cmd": "npx vitest run src/client/features/quick-reply/ui/QuickReply.test.tsx -t pasted screenshot",
+                "files": [
+                  "src/client/features/quick-reply/ui/QuickReply.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 16:02:36",
+                "ts": 1797577356.7870111,
+                "cmd": "npx vitest run src/client/features/quick-reply/ui/QuickReply.test.tsx src/client/features/launch-agent",
+                "files": [
+                  "src/client/features/quick-reply/ui/QuickReply.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "ask",
+      "summary": "PR 여부 확인 대기",
+      "conclusion": [
+        "코드 리뷰 지적 중 3건을 고쳤다. 고친 뒤 검사가 모두 통과했다.",
+        "PR을 열지 사람이 정한다."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업은 SOT 맵 행을 쓰지 않는다. 바꿀 근거가 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버 · 기획에 요청할 것이 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "리뷰 지적 6건 중 3건을 고쳤다: 한글 조합 중 Enter, 첨부 뒤 커서 위치, 위젯 다시 그리기."
+                ],
+                [
+                  "결정",
+                  "붙여넣기 알림 지적은 오판이다. QuickReply의 addFiles가 이미 dismiss를 부른다."
+                ],
+                [
+                  "결정",
+                  "접근성 지적 2건은 CodeMirror가 이미 처리한다. 입력 영역에 role=textbox를 붙이고 위젯은 contenteditable=false다."
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "리뷰 수정 뒤 tsc와 eslint가 통과했다. 전체 vitest 2046개 테스트가 통과했다."
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "입력창에 붙인 화면을 보내기 전에 글 사이에서 바로 보며 확인한다.",
+      "state": "guess",
+      "basis": "대화 12/18"
+    }
+  ]
+}

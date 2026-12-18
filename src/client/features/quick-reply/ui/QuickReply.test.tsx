@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { EditorView } from "@codemirror/view";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { postAction, readVoice, toggleVoice } from "@/client/shared/api/actions";
+import { postAction, readVoice, toggleVoice, uploadAttachment } from "@/client/shared/api/actions";
 import { useToastStore } from "@/client/shared/model/toastStore";
 import { QuickReply } from "./QuickReply";
 
@@ -10,6 +11,13 @@ vi.mock("@/client/shared/api/actions", () => ({ postAction: vi.fn(), uploadAttac
 const post = vi.mocked(postAction);
 const toggle = vi.mocked(toggleVoice);
 const read = vi.mocked(readVoice);
+const upload = vi.mocked(uploadAttachment);
+
+function boxText(): string {
+  const view = EditorView.findFromDOM(screen.getByRole("textbox"));
+  if (!view) throw new Error("editor missing");
+  return view.state.doc.toString();
+}
 
 beforeEach(() => {
   post.mockReset();
@@ -55,7 +63,7 @@ describe("QuickReply", () => {
     await userEvent.click(screen.getByRole("button", { name: /음성으로 말하기/ }));
     await userEvent.click(await screen.findByRole("button", { name: /듣는 중/ }));
     await screen.findByRole("button", { name: /음성으로 말하기/ });
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("고쳐줘");
+    expect(boxText()).toBe("고쳐줘");
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -67,7 +75,7 @@ describe("QuickReply", () => {
     await userEvent.click(screen.getByRole("button", { name: "보내기" }));
     expect(post).toHaveBeenCalledWith({ type: "send-prompt", terminalHandle: "term-1", text: "계속해" });
     expect(await screen.findByText("보냈어요. 상태가 곧 바뀌어요.")).toBeTruthy();
-    expect((box as HTMLTextAreaElement).value).toBe("");
+    expect(boxText()).toBe("");
   });
 
   it("shows the failure inline and as a toast", async () => {
@@ -78,7 +86,7 @@ describe("QuickReply", () => {
     expect(await screen.findByText("못 보냈어요: 터미널을 찾을 수 없어요")).toBeTruthy();
     expect(useToastStore.getState().toasts).toMatchObject([{ tone: "error", message: "터미널을 찾을 수 없어요" }]);
     expect(console.error).toHaveBeenCalledWith("[quick-reply]", "터미널을 찾을 수 없어요", {}, expect.any(Error));
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("계속해");
+    expect(boxText()).toBe("계속해");
   });
 
   it("ignores a second click while the first send is in flight", async () => {
@@ -111,7 +119,7 @@ describe("QuickReply", () => {
     unmount();
 
     render(<QuickReply terminalHandle="term-1" working={false} />);
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("아직 안 보냄");
+    expect(boxText()).toBe("아직 안 보냄");
   });
 
   it("drops the stored draft once the message is sent", async () => {
@@ -122,6 +130,24 @@ describe("QuickReply", () => {
     unmount();
 
     render(<QuickReply terminalHandle="term-1" working={false} />);
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    expect(boxText()).toBe("");
+  });
+
+  it("shows a pasted screenshot inside the box where it was pasted, and sends its path there", async () => {
+    post.mockResolvedValue();
+    upload.mockResolvedValue("/tmp/agent-control/attachments/0f8fad5b-d9cb-469f-a165-70867728950e/shot.png");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:shot", revokeObjectURL: () => undefined }));
+    render(<QuickReply terminalHandle="term-1" working={false} />);
+    const box = screen.getByRole("textbox");
+    await userEvent.type(box, "이 화면");
+    fireEvent.paste(box, { clipboardData: { files: [new File(["x"], "shot.png", { type: "image/png" })], types: ["Files"], getData: () => "" } });
+    await waitFor(() => expect(within(box).queryByRole("img", { name: "shot.png" })).not.toBeNull());
+    await waitFor(() => expect((screen.getByRole("button", { name: "보내기" }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: "보내기" }));
+    expect(post).toHaveBeenCalledWith({
+      type: "send-prompt",
+      terminalHandle: "term-1",
+      text: "이 화면 /tmp/agent-control/attachments/0f8fad5b-d9cb-469f-a165-70867728950e/shot.png",
+    });
   });
 });
