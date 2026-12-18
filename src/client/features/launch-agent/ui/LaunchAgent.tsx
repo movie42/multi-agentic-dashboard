@@ -5,8 +5,9 @@ import type { WorktreeSummary } from "@/common/board/types";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { Spinner } from "@/client/shared/ui/Spinner";
-import { AttachButton, AttachmentList } from "@/client/shared/ui/AttachmentControls";
-import { useAttachments } from "@/client/shared/lib/useAttachments";
+import { AttachButton } from "@/client/shared/ui/AttachmentControls";
+import { PromptEditor } from "@/client/shared/ui/PromptEditor";
+import { useAttachments, type DraftCursor } from "@/client/shared/lib/useAttachments";
 import { useDraft } from "@/client/shared/lib/useDraft";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
 
@@ -34,8 +35,8 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
   const sorted = [...worktrees].sort((a, b) => a.repo.localeCompare(b.repo) || (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0));
   const [chosenPath, setChosenPath] = useState("");
   const [prompt, setPrompt] = useDraft(`launch-agent-draft:${draftKey}`);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const attachments = useAttachments("launch-agent", { text: prompt, setText: setPrompt, textareaRef });
+  const cursorRef = useRef<DraftCursor | null>(null);
+  const attachments = useAttachments("launch-agent", { text: prompt, setText: setPrompt, cursorRef });
   const target = sorted.find((worktree) => worktree.path === chosenPath) ?? sorted[0];
 
   const [result, dispatch, sending] = useActionState(
@@ -60,12 +61,6 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
     startTransition(() => dispatch(request));
   };
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    launch();
-  };
-
   if (!target) return null;
 
   return (
@@ -76,7 +71,6 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
           attachments.dragging ? "shadow-[inset_0_0_0_1.5px_var(--st-now)]" : ""
         }`}
       >
-        <AttachmentList attachments={attachments.list} onRemove={attachments.remove} />
         <div className="flex flex-col gap-2 @xl:flex-row @xl:items-end">
           <select
             value={target.path}
@@ -91,19 +85,20 @@ export function LaunchAgent({ worktrees, showRepo, draftKey }: LaunchAgentProps)
           </select>
           <div className="flex flex-1 items-end gap-2">
             <AttachButton onFiles={attachments.addFiles} className="mb-0.5 hover:bg-bg" />
-            <textarea
-              ref={textareaRef}
-              rows={1}
+            <PromptEditor
               value={prompt}
-              onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setPrompt(event.target.value)}
-              onKeyDown={onKeyDown}
-              onPaste={attachments.onPaste}
+              attachments={attachments.list}
+              onChange={setPrompt}
+              onSubmit={launch}
+              onRemove={attachments.remove}
+              onFiles={attachments.addFiles}
+              cursorRef={cursorRef}
               placeholder={
                 attachments.dragging
                   ? "여기에 놓으면 파일이 붙어요"
                   : "새 Claude 세션에 보낼 첫 요청 · 비워 두면 빈 세션 · Enter 시작"
               }
-              className="field-sizing-content max-h-40 min-h-8 flex-1 resize-none rounded-[8px] bg-bg px-3 py-1.5 text-[14px] leading-relaxed outline-none placeholder:text-muted"
+              className="min-h-8 rounded-[8px] bg-bg px-3 py-1.5"
             />
             <DictationButton onText={(text) => setPrompt(appendDictation(prompt, text))} className="mb-0.5" />
           </div>
