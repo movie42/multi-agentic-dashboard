@@ -1364,5 +1364,15 @@
       "why": "사용자가 2026-12-12에 main에 머지된 작업은 닫고 남은 항목은 청사진으로 넘기라고 함"
     }
   ],
-  "pruned": "2026-12-12"
+  "pruned": "2026-12-12",
+  "followUps": [
+    {
+      "date": "2026-12-18",
+      "text": "2026-12-18 바뀐 이미지는 HEAD와 좌우 비교(/api/git-graph/working/base/raw 추가), SVG는 파일 탭·문서 패널에서 코드 옆에 그림 표시",
+      "files": [
+        "src/client/widgets/file-explorer/ui/DiffEditorTab.tsx"
+      ],
+      "sha": "c18ad37c"
+    }
+  ]
 }
