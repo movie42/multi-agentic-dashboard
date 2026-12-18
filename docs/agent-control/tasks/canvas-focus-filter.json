@@ -159,6 +159,14 @@
                 [
                   "결정",
                   "칩 숫자는 거르기 전 전체 세션으로 센다. 켜진 칩은 캔버스마다 따로 저장한다."
+                ],
+                [
+                  "결정",
+                  "칩이 켜진 동안에는 새 상자의 자리를 저장하지 않는다. 걸러진 상자들 사이에서 고른 자리는 숨은 상자와 겹칠 수 있기 때문이다."
+                ],
+                [
+                  "결정",
+                  "칩에 가려진 세션을 바깥에서 열면 칩을 모두 끈다."
                 ]
               ]
             },
@@ -279,19 +287,19 @@
             },
             "P3": {
               "red": {
-                "at": "2026-12-18 15:29:01",
-                "ts": 1797575341.661414,
-                "cmd": "bunx vitest run src/client/features/focus-projects/ui/FocusPicker.test.tsx",
+                "at": "2026-12-18 15:37:04",
+                "ts": 1797575824.326165,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx -t state chips",
                 "files": [
-                  "src/client/features/focus-projects/ui/FocusPicker.test.tsx"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
                 ]
               },
               "green": {
-                "at": "2026-12-18 15:29:17",
-                "ts": 1797575357.033267,
-                "cmd": "bunx vitest run src/client/features/focus-projects/ui/FocusPicker.test.tsx",
+                "at": "2026-12-18 15:37:06",
+                "ts": 1797575826.1424818,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
                 "files": [
-                  "src/client/features/focus-projects/ui/FocusPicker.test.tsx"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
                 ]
               }
             }

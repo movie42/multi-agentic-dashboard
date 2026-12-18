@@ -136,6 +136,36 @@ describe("ProjectCanvas", () => {
       fireEvent.click(screen.getByRole("button", { name: "모두 보기" }));
       expect(spot("idle")).not.toBeNull();
     });
+
+    const chipsOn = (chips: string[]) => {
+      localStorage.setItem("agent-control:canvas-chips:shop", JSON.stringify(chips));
+      useStoredListStore.setState((state) => ({ lists: { ...state.lists, "agent-control:canvas-chips:shop": chips } }));
+    };
+    const saved = () => JSON.parse(localStorage.getItem("agent-control:canvas:shop") ?? "{\"positions\":{}}").positions;
+
+    it("saves no spot for a box laid out while a chip hides its neighbours", () => {
+      chipsOn(["working"]);
+      renderCanvas([
+        agentCard({ id: "idle", worktreeId: "/p/shop", worktreeName: "shop", title: "쉬는 세션", state: "idle" }),
+        agentCard({ id: "busy", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "도는 세션", state: "working" }),
+      ]);
+      expect(saved().busy).toBeUndefined();
+      fireEvent.click(screen.getByRole("button", { name: "모두 보기" }));
+      expect(saved().busy).toBeDefined();
+      expect(saved().idle).toBeDefined();
+    });
+
+    it("turns the chips off when a session they hide is opened from elsewhere", () => {
+      chipsOn(["working"]);
+      renderCanvas([
+        agentCard({ id: "idle", worktreeId: "/p/shop", worktreeName: "shop", title: "쉬는 세션", state: "idle" }),
+        agentCard({ id: "busy", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "도는 세션", state: "working" }),
+      ]);
+      expect(document.querySelector('[data-node="idle"]')).toBeNull();
+      act(() => requestDock("idle"));
+      expect(document.querySelector('[data-node="idle"]')).not.toBeNull();
+      expect(screen.getByRole("button", { name: "작업 중 1" }).getAttribute("aria-pressed")).toBe("false");
+    });
   });
 
   it("opens without a conductor and shows every worktree frame", () => {
