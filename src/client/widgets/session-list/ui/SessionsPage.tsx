@@ -257,6 +257,22 @@ export function SessionsPage({ onAction }: SessionsPageProps) {
                     {copied === session.sessionId ? "복사했어요" : "resume 명령 복사"}
                   </button>
                   <span className="font-mono text-[11px] text-faint">{session.sessionId}</span>
+                  {[
+                    { label: "이전 세션", id: session.lineage?.previous ?? null },
+                    { label: "다음 세션", id: session.lineage?.next ?? null },
+                  ].map(
+                    (link) =>
+                      link.id && (
+                        <button
+                          key={link.label}
+                          type="button"
+                          onClick={() => setQuery(link.id ?? "")}
+                          className="text-muted underline decoration-faint underline-offset-[3px] hover:text-fg"
+                        >
+                          {link.label}
+                        </button>
+                      ),
+                  )}
                 </div>
               </div>
             </li>

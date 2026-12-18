@@ -24,6 +24,10 @@ import { BotScheduler } from "./bots/Schedule.ts";
 import { commandFor } from "./session/command.ts";
 import { Dictation } from "./session/Dictation.ts";
 import { SessionRegistry } from "./session/SessionRegistry.ts";
+import { WorkerHandoff } from "./session/WorkerHandoff.ts";
+import { HANDOFF_JOURNAL_FILE, parseHandoffJournal } from "./session/handoffJournal.ts";
+import { handoffPercentOf } from "../src/common/handoff/worker.ts";
+import { parseLineage, SESSION_LINEAGE_FILE } from "../src/common/handoff/lineage.ts";
 import { parseSavedSessions, restoreRequestsOf, savedSessionsOf, SESSIONS_FILE } from "./session/restore.ts";
 import { bunPtySpawner } from "./session/bunPty.ts";
 import { readShellEnv } from "./session/shellEnv.ts";
@@ -61,6 +65,8 @@ const templatesFile = process.env.RUNNER_TEMPLATES_FILE ?? path.join(dataDir, TE
 const projectsFile = process.env.PROJECTS_FILE ?? path.join(dataDir, "projects.json");
 const botsFile = process.env.RUNNER_BOTS_FILE ?? path.join(dataDir, BOTS_FILE);
 const botsFolder = path.join(dataDir, BOT_HOME_FOLDER);
+const handoffJournalFile = path.join(dataDir, HANDOFF_JOURNAL_FILE);
+const lineageFile = process.env.SESSION_LINEAGE_FILE ?? path.join(dataDir, SESSION_LINEAGE_FILE);
 const botsDbFile = process.env.RUNNER_BOTS_DB ?? path.join(dataDir, "bots.db");
 const SUBMIT_DELAY_MS = 300;
 const CHECK_TIMEOUT_MS = 120_000;
@@ -97,6 +103,8 @@ const savers = {
   sessions: { file: sessionsFile, label: "sessions", last: "", queue: Promise.resolve() } satisfies Saver,
   orchestration: { file: orchestrationFile, label: "orchestration", last: "", queue: Promise.resolve() } satisfies Saver,
   runs: { file: runsFile, label: "runs", last: "", queue: Promise.resolve() } satisfies Saver,
+  handoffs: { file: handoffJournalFile, label: "worker handoffs", last: "", queue: Promise.resolve() } satisfies Saver,
+  lineage: { file: lineageFile, label: "session lineage", last: "", queue: Promise.resolve() } satisfies Saver,
 };
 
 function save(saver: Saver, body: string): void {
@@ -114,7 +122,7 @@ const SAVE_FLUSH_MS = 2000;
 
 function flushSaves(): Promise<void> {
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, SAVE_FLUSH_MS).unref());
-  return Promise.race([Promise.all([savers.sessions.queue, savers.orchestration.queue, savers.runs.queue]).then(() => {}), timeout]);
+  return Promise.race([Promise.all([savers.sessions.queue, savers.orchestration.queue, savers.runs.queue, savers.handoffs.queue, savers.lineage.queue]).then(() => {}), timeout]);
 }
 
 const shellEnv = await readShellEnv(shell);
@@ -176,6 +184,24 @@ const orchestration = new Orchestration({
   logUrl: (id) => `http://127.0.0.1:${port}/sessions/${encodeURIComponent(id)}/log`,
 });
 orchestration.load(parseSavedOrchestration(await readSaved(orchestrationFile, "orchestration")));
+
+const savedHandoffs = parseHandoffJournal(await readSaved(handoffJournalFile, "worker handoffs"));
+const lineage = parseLineage(await readSaved(lineageFile, "session lineage"));
+const workerHandoff = new WorkerHandoff({
+  orchestration,
+  get: (id) => registry.get(id),
+  launch: (request) => registry.launch(request),
+  close: (id) => registry.close(id),
+  screen: (id) => registry.screen(id),
+  readFile: (file) => readFile(file, "utf8").catch(() => null),
+  percent: handoffPercentOf(process.env.SIA_WORKER_HANDOFF_PERCENT),
+  onChange: () => relay.onChange(),
+  saveJournal: (entries) => save(savers.handoffs, JSON.stringify({ entries })),
+  recordLineage: (from, to) => {
+    lineage.push({ from, to, at: Date.now() });
+    save(savers.lineage, JSON.stringify({ links: lineage }));
+  },
+});
 
 function runCheck(cwd: string, command: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -259,6 +285,7 @@ const runner = createRunnerServer({
   trustFolder: trustForSessions,
   todos: new TodoClient({ origins: appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
+  workerHandoff,
   canvas: {
     afterTurn: async (id, answer, picked) => {
       await sketches.update((boards) => writeAnswer(boards, id, answer, Date.now()));
@@ -300,7 +327,7 @@ relay.onChange = () => {
     orchestration.prune(new Set(sessions.map((session) => session.id)));
     runs.prune(liveIds);
   }
-  runner.broadcast({ type: "sessions", sessions: orchestration.decorate(sessions), runs: runs.list() });
+  runner.broadcast({ type: "sessions", sessions: workerHandoff.decorate(orchestration.decorate(sessions)), runs: runs.list() });
   void runner.dispatcher?.follow(runs.list()).catch((error: unknown) => console.warn("[bots] following template runs failed", error));
   persist(sessions);
 };
@@ -318,6 +345,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   console.log(`[runner] listening on ${baseUrl} (claude: ${command})`);
   if (saved.length === 0) {
     lifecycle.restored = true;
+    workerHandoff.recover(savedHandoffs);
     relay.onChange();
     void scheduler.tick();
     return;
@@ -343,6 +371,7 @@ runner.server.listen(port, "127.0.0.1", () => {
   const restored = registry.restore(requests);
   savers.stopped = false;
   lifecycle.restored = true;
+  workerHandoff.recover(savedHandoffs);
   relay.onChange();
   void scheduler.tick();
   void closeRemovedSias();

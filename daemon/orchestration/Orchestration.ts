@@ -145,6 +145,7 @@ export class Orchestration {
   /** The branch a judge agent picked this turn; its labelled lines fire only the picked one. */
   #choices = new Map<string, string>();
   #inflight = new Map<string, number>();
+  #held = new Set<string>();
   #deps: Required<OrchestrationDeps>;
 
   constructor(deps: OrchestrationDeps) {
@@ -182,6 +183,7 @@ export class Orchestration {
     [this.#answers, this.#queues, this.#fedBy, this.#inflight].forEach((map) => {
       [...map.keys()].filter((id) => !liveIds.has(id)).forEach((id) => map.delete(id));
     });
+    [...this.#held].filter((id) => !liveIds.has(id)).forEach((id) => this.#held.delete(id));
     this.#deps.onChange();
   }
 
@@ -422,6 +424,12 @@ export class Orchestration {
   /** Stop: the session finished a turn. Fire its report / next lines, then hand it anything queued. */
   /** Ends a turn: fires the lines leaving the session and returns the branch it picked, or null. */
   onStop(id: string, answer: string | null): string | null {
+    if (this.#held.has(id)) {
+      this.#choices.delete(id);
+      this.#inflight.delete(id);
+      this.#fedBy.delete(id);
+      return null;
+    }
     if (answer?.trim()) this.#answers.set(id, answer);
     const picked = this.#choices.get(id);
     this.#inflight.delete(id);
@@ -436,6 +444,20 @@ export class Orchestration {
     if (picked !== undefined) this.#choices.delete(id);
     this.flush(id);
     return picked ?? null;
+  }
+
+  /**
+   * A session handing off to a fresh one: its turn fires no lines and nothing is typed into it, so the
+   * waiting messages stay queued for `handover` to move.
+   */
+  hold(id: string): void {
+    this.#held.add(id);
+  }
+
+  /** The handoff did not happen: the session takes its lines and queue back. */
+  release(id: string): void {
+    if (!this.#held.delete(id)) return;
+    this.flush(id);
   }
 
   /** Puts text into a session now if it is free, otherwise queues it until its next Stop. */
@@ -455,7 +477,7 @@ export class Orchestration {
   isFree(id: string): boolean {
     const target = this.#deps.get(id);
     const sentAt = this.#inflight.get(id);
-    return target !== null && target.status === "idle" && target.permission === null && (sentAt === undefined || this.#deps.now() - sentAt >= INFLIGHT_MS);
+    return target !== null && !this.#held.has(id) && target.status === "idle" && target.permission === null && (sentAt === undefined || this.#deps.now() - sentAt >= INFLIGHT_MS);
   }
 
   /**
@@ -470,6 +492,7 @@ export class Orchestration {
     const waiting = this.#queues.get(from) ?? [];
     this.#queues.delete(from);
     [this.#answers, this.#fedBy, this.#inflight].forEach((map) => map.delete(from));
+    this.#held.delete(from);
     if (waiting.length > 0) this.#queues.set(to, [...(this.#queues.get(to) ?? []), ...waiting]);
     this.#deps.onChange();
     this.flush(to);
@@ -478,7 +501,7 @@ export class Orchestration {
   flush(id: string): void {
     const target = this.#deps.get(id);
     const queue = this.#queues.get(id) ?? [];
-    if (!target || queue.length === 0) return;
+    if (!target || queue.length === 0 || this.#held.has(id)) return;
     if (target.status === "exited") {
       this.#queues.delete(id);
       return;

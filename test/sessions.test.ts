@@ -16,6 +16,7 @@ process.env.CLAUDE_SESSIONS_DIR = path.join(ROOT, "live");
 process.env.SIA_CACHE_DIR = path.join(ROOT, "cache");
 process.env.SIA_ASK_FILE = path.join(ROOT, "ask-threads.json");
 process.env.SB_FILE = path.join(ROOT, "bookmarks.jsonl");
+process.env.SESSION_LINEAGE_FILE = path.join(ROOT, "session-lineage.json");
 
 const line = (value: unknown) => JSON.stringify(value);
 
@@ -126,5 +127,17 @@ describe("bookmarks", () => {
     expect(raw).toHaveLength(2);
     await removeBookmark(S1);
     expect((await readBookmarks()).size).toBe(0);
+  });
+});
+
+describe("sessions route", () => {
+  it("links a conversation to the one it was handed off to", async () => {
+    await writeFile(path.join(ROOT, "session-lineage.json"), JSON.stringify({ links: [{ from: S2, to: S1, at: 1 }] }));
+    const { GET } = await import("@/server/http/routes/sessions");
+    const body: unknown = await (await GET()).json();
+    const sessions = typeof body === "object" && body !== null && "sessions" in body && Array.isArray(body.sessions) ? body.sessions : [];
+    const lineageOf = (id: string) => sessions.find((session: { sessionId: string }) => session.sessionId === id)?.lineage;
+    expect(lineageOf(S1)).toEqual({ previous: S2, next: null });
+    expect(lineageOf(S2)).toEqual({ previous: null, next: S1 });
   });
 });

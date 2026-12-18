@@ -66,6 +66,7 @@ export interface CommandRequest {
   extraRole?: string;
   disallowedTools?: string[];
   harness?: string;
+  permissionMode?: string;
 }
 
 export interface Command {
@@ -217,6 +218,7 @@ export class SessionRegistry {
       ...(conductor && request.extraRole ? { extraRole: request.extraRole } : {}),
       ...(claude && request.disallowedTools?.length ? { disallowedTools: request.disallowedTools } : {}),
       ...(claude && request.harness ? { harness: request.harness } : {}),
+      ...(claude && request.permissionMode ? { permissionMode: request.permissionMode } : {}),
     });
     const secrets = claude ? (request.secrets ?? []) : [];
     const secretEnv = Object.fromEntries(
@@ -248,7 +250,7 @@ export class SessionRegistry {
         model: running?.session.model ?? null,
         context: null,
         effort: running?.session.effort ?? null,
-        permissionMode: claude ? "bypassPermissions" : null,
+        permissionMode: claude ? (request.permissionMode ?? "bypassPermissions") : null,
         conversationId: null,
         permission: null,
         orchestration: null,

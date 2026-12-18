@@ -47,6 +47,8 @@ describe("actionRequestSchema", () => {
     [{ type: "close-terminals", terminalHandles: ["a", "b"] }, true],
     [{ type: "close-terminals", terminalHandles: [] }, false],
     [{ type: "close-terminals", terminalHandles: Array.from({ length: MAX_CLOSE_TERMINALS + 1 }, (_, i) => `t${i}`) }, false],
+    [{ type: "hand-off-session", terminalHandle: "t" }, true],
+    [{ type: "hand-off-session", terminalHandle: "" }, false],
     [{ type: "unknown" }, false],
     [null, false],
   ])("%j → %s", (value, expected) => {

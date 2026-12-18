@@ -1,3 +1,4 @@
+import type { WorkerHandoffState } from "../handoff/worker";
 import type { ConductorLaunch, SessionOrchestration } from "../orchestration/types";
 import type { TemplateRun } from "../templates/types";
 
@@ -55,6 +56,10 @@ export interface RunnerSession {
   agent?: AgentLaunch;
   /** The work a shell was opened for, given when it was opened; null for Claude sessions and from older daemons. */
   title?: string | null;
+  /** Filled by the daemon's worker handoff: a handoff under way or failed. */
+  handoff?: WorkerHandoffState | null;
+  /** Filled by the daemon's worker handoff: the session this one replaces. */
+  handedOverFrom?: string | null;
 }
 
 export interface ShellState {
@@ -131,6 +136,8 @@ export interface RunnerLaunchRequest {
   harness?: string;
   /** Read from the keychain into the process environment at every start; never on the command line. */
   secrets?: SecretRef[];
+  /** Daemon-only: a session handed off from another starts in that one's mode instead of `bypassPermissions`. */
+  permissionMode?: string;
 }
 
 export interface RunnerInputRequest {

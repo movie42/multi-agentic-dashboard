@@ -14,7 +14,7 @@ let BASE = "";
 
 const botsRoot = mkdtempSync(`${tmpdir()}/agent-control-test-bots-`);
 
-function setup() {
+function setup(options: { readAnswer?: () => Promise<string | null> } = {}) {
   PORT += 1;
   const botsFolder = `${botsRoot}/${PORT}`;
   BASE = `http://127.0.0.1:${PORT}`;
@@ -39,7 +39,7 @@ function setup() {
   });
   registry.launch({ cwd: "/repo" });
   const orchestration = new Orchestration({ get: (id) => registry.get(id), send: (id, text) => registry.write(id, text), onChange: () => {} });
-  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder });
+  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder, ...(options.readAnswer ? { readAnswer: options.readAnswer } : {}) });
   return { runner, registry, orchestration, written, emit: (data: string) => emit(data) };
 }
 
@@ -129,6 +129,41 @@ describe("handoff", () => {
     await listen(runner);
     const response = await fetch(`${BASE}/sessions/s1/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: "s1" }) });
     expect(response.status).toBe(409);
+  });
+});
+
+describe("worker handoff", () => {
+  const hook = (event: string) => fetch(`${BASE}/hooks/s1/${event}`, { method: "POST", body: JSON.stringify({ session_id: "s1" }) });
+  const handoffOf = async () => {
+    const body = await (await fetch(`${BASE}/sessions`)).json();
+    return body.sessions.find((session: { id: string }) => session.id === "s1")?.handoff ?? null;
+  };
+
+  it("sends /handoff when 넘기기 is pressed, and the Stop hook reads the handoff turn's answer", async () => {
+    const { runner, written } = setup({ readAnswer: async () => "문서를 남겼어요.\nHANDOFF: /nonexistent/handoff.md" });
+    await listen(runner);
+    const response = await fetch(`${BASE}/sessions/s1/worker-handoff`, { method: "POST" });
+    expect(response.status).toBe(200);
+    expect(written.join("")).toContain("/handoff 지금 하던 작업을 이어서 진행");
+    expect(await handoffOf()).toEqual({ phase: "handing-off" });
+    await hook("UserPromptSubmit");
+    await hook("Stop");
+    expect(await handoffOf()).toEqual({ phase: "failed", reason: "missing-file" });
+  });
+
+  it("calls the handoff off when a person types during it", async () => {
+    const { runner } = setup();
+    await listen(runner);
+    await fetch(`${BASE}/sessions/s1/worker-handoff`, { method: "POST" });
+    await hook("UserPromptSubmit");
+    await hook("UserPromptSubmit");
+    expect(await handoffOf()).toBeNull();
+  });
+
+  it("refuses 넘기기 on a session that does not exist", async () => {
+    const { runner } = setup();
+    await listen(runner);
+    expect((await fetch(`${BASE}/sessions/none/worker-handoff`, { method: "POST" })).status).toBe(409);
   });
 });
 

@@ -44,6 +44,11 @@ describe("commandFor", () => {
     expect(command.args[command.args.indexOf("--permission-mode") + 1]).toBe("bypassPermissions");
   });
 
+  it("starts a session handed off from another in that session's permission mode", () => {
+    const command = commandFor({ id: "s1", kind: "claude", permissionMode: "plan" }, environment);
+    expect(command.args[command.args.indexOf("--permission-mode") + 1]).toBe("plan");
+  });
+
   it("passes the first prompt after --, so a prompt starting with a dash is not read as a flag", () => {
     const command = commandFor({ id: "s1", kind: "claude", prompt: "--help me" }, environment);
     expect(command.args.slice(-2)).toEqual(["--", "--help me"]);

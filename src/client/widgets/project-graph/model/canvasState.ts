@@ -113,6 +113,20 @@ export function resolveLayout(auto: AutoLayout, saved: Record<string, Point>, in
   };
 }
 
+/**
+ * A session handed off to a fresh one: once the old box is gone, the fresh box takes its spot and size. The
+ * old entries go, so this happens once and never moves a box the person placed afterwards.
+ */
+export function inheritHandedOver(state: CanvasState, pairs: ReadonlyArray<{ from: string; to: string }>, drawn: ReadonlySet<string>): CanvasState {
+  const due = new Map(pairs.filter((pair) => !drawn.has(pair.from) && drawn.has(pair.to) && state.positions[pair.from]).map((pair) => [pair.from, pair.to]));
+  if (due.size === 0) return state;
+  const moveKeys = <T,>(record: Record<string, T>): Record<string, T> => {
+    const kept = Object.entries(record).filter(([id]) => ![...due.values()].includes(id));
+    return Object.fromEntries(kept.map(([id, value]) => [due.get(id) ?? id, value]));
+  };
+  return { ...state, positions: moveKeys(state.positions), sizes: moveKeys(state.sizes) };
+}
+
 export function movePositions(state: CanvasState, moved: ReadonlyMap<string, Point>): CanvasState {
   return { ...state, positions: { ...state.positions, ...Object.fromEntries(moved) } };
 }

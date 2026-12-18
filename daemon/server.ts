@@ -1,4 +1,4 @@
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import http from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -17,6 +17,8 @@ import { callerOf } from "./guard.ts";
 import { handoffText } from "./canvas/canvasFlow.ts";
 import { handleMcpMessage, type ConductorToolDeps } from "./orchestration/conductorMcp.ts";
 import { lastAnswerOf } from "./orchestration/lastAnswer.ts";
+import { WorkerHandoff } from "./session/WorkerHandoff.ts";
+import { handoffPercentOf } from "../src/common/handoff/worker.ts";
 import { waitingText, type Orchestration } from "./orchestration/Orchestration.ts";
 import { handleJudgeMessage } from "./templates/judgeMcp.ts";
 import { withUiTool } from "./ui/uiMcp.ts";
@@ -80,6 +82,8 @@ export interface RunnerServerOptions {
     /** A person, not the daemon, wrote the prompt a session just took. */
     personPrompted: (id: string) => void;
   };
+  /** Moves worker sessions into fresh ones before auto-compact; one made here, without saving, when left out. */
+  workerHandoff?: WorkerHandoff;
 }
 
 export interface RunnerServer {
@@ -96,6 +100,7 @@ const SESSION_PATH = /^\/sessions\/([^/]+)$/;
 const INPUT_PATH = /^\/sessions\/([^/]+)\/input$/;
 const SCREEN_PATH = /^\/sessions\/([^/]+)\/screen$/;
 const HANDOFF_PATH = /^\/sessions\/([^/]+)\/handoff$/;
+const WORKER_HANDOFF_PATH = /^\/sessions\/([^/]+)\/worker-handoff$/;
 const LOG_PATH = /^\/sessions\/([^/]+)\/log$/;
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 5000;
@@ -261,10 +266,19 @@ export function createRunnerServer({
   worktreesOf = projectWorktreeLister(),
   projects,
   canvas,
+  workerHandoff = new WorkerHandoff({
+    orchestration,
+    get: (id) => registry.get(id),
+    launch: (request) => registry.launch(request),
+    close: (id) => registry.close(id),
+    screen: (id) => registry.screen(id),
+    readFile: (file) => readFile(file, "utf8").catch(() => null),
+    percent: handoffPercentOf(process.env.SIA_WORKER_HANDOFF_PERCENT),
+  }),
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
-  const view = () => orchestration.decorate(registry.list());
+  const view = () => workerHandoff.decorate(orchestration.decorate(registry.list()));
   const toolDeps: ConductorToolDeps = {
     orchestration,
     list: () => registry.list(),
@@ -449,13 +463,23 @@ export function createRunnerServer({
             notificationType: typeof notificationType === "string" ? notificationType : null,
             conversationId: typeof conversationId === "string" && conversationId ? conversationId : null,
           });
-          if (event === "UserPromptSubmit" && orchestration.onPrompt(id)) canvas?.personPrompted(id);
+          if (event === "UserPromptSubmit" && orchestration.onPrompt(id)) {
+            canvas?.personPrompted(id);
+            workerHandoff.personPrompted(id);
+          }
         }
         // Lines fire before the hook returns, so a prompt the next turn submits cannot reach onPrompt ahead of onStop.
         if (event === "Stop") {
           try {
             const answer = await readAnswer(body);
+            // A fresh session's first answer takes over the old one's lines before they fire, so it is reported.
+            workerHandoff.beforeStop(id);
             const picked = orchestration.onStop(id, answer);
+            // The /handoff turn's answer is the document path, for no one else.
+            if ((await workerHandoff.turnEnded(id, answer)) === "handoff") {
+              respond(response, undefined, 200, {});
+              return;
+            }
             waker.turnEnded(id);
             void cardFacts?.turnEnded(id, answer);
             runs.onStop(id, answer).catch((error: unknown) => console.warn("[runner] template run stop failed", id, error));
@@ -533,6 +557,13 @@ export function createRunnerServer({
       if (linkResume && request.method === "POST") {
         const resumed = orchestration.resume(decodeURIComponent(linkResume[1] ?? ""));
         respond(response, origin, resumed ? 200 : 404, resumed ? { ok: true } : { ok: false, error: "선이 없어요." });
+        return;
+      }
+
+      const workerHandoffPath = WORKER_HANDOFF_PATH.exec(url.pathname);
+      if (workerHandoffPath && request.method === "POST") {
+        const started = await workerHandoff.request(decodeURIComponent(workerHandoffPath[1] ?? ""));
+        respond(response, origin, started ? 200 : 409, started ? { ok: true } : { ok: false, error: "지금은 넘길 수 없어요. 세션이 쉬는 중일 때 다시 눌러 주세요." });
         return;
       }
 

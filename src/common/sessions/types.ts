@@ -1,6 +1,7 @@
 import type { A2uiMessage } from "@/common/a2ui/messages";
 import type { UiAction } from "@/common/a2ui/actionText";
 import type { RunnerQuestion } from "@/common/runner/questions";
+import type { SessionLineage } from "@/common/handoff/lineage";
 
 export type TitleSource = "custom" | "ai" | "none";
 
@@ -29,6 +30,8 @@ export interface SessionSummary {
   sizeBytes: number;
   origin: SessionOrigin;
   bookmark: SessionBookmark | null;
+  /** The conversations this one continued from and in after a handoff; filled by the sessions route. */
+  lineage?: SessionLineage;
 }
 
 export type SessionsResponse =

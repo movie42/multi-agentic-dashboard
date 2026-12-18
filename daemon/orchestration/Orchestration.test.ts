@@ -380,3 +380,31 @@ describe("handing a session over to its replacement", () => {
     expect(orchestration.isFree("missing")).toBe(false);
   });
 });
+
+describe("holding a session while it hands off", () => {
+  it("fires no report and delivers nothing to a held session until it is released", () => {
+    const { orchestration, sent, setStatus, runTurn } = setup(["sia", "w"]);
+    orchestration.connect("w", "sia", "report");
+    orchestration.hold("w");
+    expect(orchestration.isFree("w")).toBe(false);
+    orchestration.deliver("w", "새 지시", null);
+    runTurn("w", "HANDOFF: /tmp/handoff.md");
+    expect(sent).toEqual([]);
+    expect(orchestration.lastAnswer("w")).toBeNull();
+
+    setStatus("w", "idle");
+    orchestration.release("w");
+    expect(sent).toEqual([{ id: "w", text: "새 지시" }]);
+  });
+
+  it("hands the held session's waiting messages to its replacement", () => {
+    const { orchestration, sent } = setup(["sia", "old", "new"]);
+    orchestration.connect("old", "sia", "report");
+    orchestration.hold("old");
+    orchestration.deliver("old", "새 지시", null);
+    orchestration.handover("old", "new");
+    expect(sent).toEqual([{ id: "new", text: "새 지시" }]);
+    expect(orchestration.isFree("new")).toBe(false);
+    expect(orchestration.links().map(({ from, to, kind }) => `${from}>${to}:${kind}`)).toEqual(["new>sia:report"]);
+  });
+});
