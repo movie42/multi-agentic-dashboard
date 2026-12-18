@@ -66,6 +66,8 @@ export interface RunnerServerOptions {
   readAnswer?: (body: unknown) => Promise<string | null>;
   /** Every worktree of the git project a folder belongs to; git is asked when left out. */
   worktreesOf?: (folder: string) => Promise<string[]>;
+  /** The project folders registered on the dashboard; a session may open sessions and terminals in any of them. */
+  projects?: () => Promise<string[]>;
   /** Records a folder as trusted in Claude Code's config; sias' sessions open in folders made for them. */
   trustFolder?: (folder: string) => Promise<unknown>;
   /** The canvas file: a canvas agent's answer goes into its notes, and read_canvas reads its links. */
@@ -257,6 +259,7 @@ export function createRunnerServer({
   readAnswer = lastAnswerOf,
   trustFolder,
   worktreesOf = projectWorktreeLister(),
+  projects,
   canvas,
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
@@ -286,6 +289,7 @@ export function createRunnerServer({
     write: (id, data) => registry.write(id, data),
     log: (id, lines) => registry.log(id, lines),
     worktreesOf,
+    ...(projects ? { projects } : {}),
     isDirectory,
     ...(canvas
       ? {

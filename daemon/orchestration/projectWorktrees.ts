@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { execFile } from "node:child_process";
 
 /** Worktree folders from `git worktree list --porcelain`, bare and prunable entries left out. */
@@ -32,4 +33,14 @@ export function projectWorktreeLister(now: () => number = Date.now): (project: s
     cache.set(project, { at: now(), folders });
     return folders;
   };
+}
+
+/** The project folders in the dashboard's projects.json, the list the app keeps of what is on the board. */
+export function projectFoldersOf(saved: unknown): string[] {
+  const projects = saved && typeof saved === "object" && "projects" in saved ? saved.projects : null;
+  if (!Array.isArray(projects)) return [];
+  return projects.flatMap((project: unknown) => {
+    const folder = project && typeof project === "object" && "path" in project ? project.path : null;
+    return typeof folder === "string" && isAbsolute(folder) ? [folder] : [];
+  });
 }

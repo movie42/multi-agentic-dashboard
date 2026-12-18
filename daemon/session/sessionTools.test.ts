@@ -4,6 +4,8 @@ import { callSessionTool, handleSessionMessage, sessionInstructions, type Sessio
 
 const ROOT = "/code/shop";
 const OTHER = "/code/shop-COMP-1";
+const SKILLS = "/code/skills";
+const SKILLS_WORKTREE = "/code/skills-docs";
 
 function session(id: string, cwd: string, kind: "claude" | "shell" = "claude"): RunnerSession {
   return { id, cwd, kind, status: "idle", permission: null } as unknown as RunnerSession;
@@ -28,7 +30,8 @@ function setup() {
     lastAnswer: () => "done",
     write: (id, data) => void writes.push({ id, data }),
     log: async () => "line 1\nline 2",
-    worktreesOf: async () => [ROOT, OTHER],
+    worktreesOf: async (folder) => (folder === SKILLS ? [SKILLS, SKILLS_WORKTREE] : [ROOT, OTHER]),
+    projects: async () => [ROOT, SKILLS],
     isDirectory: async () => true,
   };
   return { deps, launched, links, writes };
@@ -52,11 +55,20 @@ describe("tools for a session a person opened", () => {
     expect(writes).toEqual([{ id: "new1", data: "bun run dev -p 3130\r" }]);
   });
 
-  it("refuses a folder outside its project's worktrees", async () => {
+  it("opens a new session in a worktree of another project registered on the dashboard", async () => {
+    const { deps, launched } = setup();
+    const result = await callSessionTool("me", "start_session", { cwd: SKILLS_WORKTREE, prompt: "update the flow skill" }, deps);
+    expect(result.isError).toBeUndefined();
+    expect(launched).toEqual([{ cwd: SKILLS_WORKTREE, prompt: "update the flow skill" }]);
+  });
+
+  it("refuses a folder outside every dashboard project and lists the folders it allows", async () => {
     const { deps, launched } = setup();
     const result = await callSessionTool("me", "start_terminal", { cwd: "/etc" }, deps);
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain("/code/shop-COMP-1");
+    expect(result.content[0]?.text).toContain("is not a worktree of a project on the dashboard");
+    expect(result.content[0]?.text).toContain(OTHER);
+    expect(result.content[0]?.text).toContain(SKILLS_WORKTREE);
     expect(launched).toEqual([]);
   });
 
@@ -76,6 +88,7 @@ describe("tools for a session a person opened", () => {
     expect(names).toEqual(expect.arrayContaining(["start_session", "start_terminal", "read_result", "render_ui"]));
     expect(sessionInstructions()).toContain("start_terminal");
     expect(sessionInstructions()).toContain("ac-worktree");
+    expect(sessionInstructions()).toContain("any project on the dashboard");
   });
 });
 
