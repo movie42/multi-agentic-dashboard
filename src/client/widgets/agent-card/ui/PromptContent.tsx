@@ -35,7 +35,7 @@ function AttachmentPreview({ path, name, type }: AttachmentPreviewProps) {
         title={path}
         className="flex max-w-full flex-col gap-0.5 rounded-lg bg-tint-2 px-2.5 py-1.5 no-underline"
       >
-        <span className="text-[11px] font-semibold text-muted">{failed ? "파일을 찾을 수 없어요" : KIND_LABEL[type]}</span>
+        <span className="text-[11px] font-semibold text-muted">{failed ? "미리볼 수 없어요" : KIND_LABEL[type]}</span>
         <span className="truncate text-[12px] text-fg">{name}</span>
       </a>
     );

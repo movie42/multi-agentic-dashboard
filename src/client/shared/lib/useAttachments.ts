@@ -45,12 +45,21 @@ export function removeToken(text: string, token: string): string {
   return before + after;
 }
 
-export function nextTokenNumber(kinds: AttachmentKind[], kind: AttachmentKind): number {
-  return kinds.filter((each) => each === kind).length + 1;
+/** The shape of every placeholder `attachmentToken` makes, such as `[Image #1]` or `[PDF #2]`. */
+const TOKEN = /\[(?:Image|Video|Audio|PDF|File) #\d+\]/g;
+
+export function nextTokenNumber(tokens: string[], kind: AttachmentKind): number {
+  const prefix = attachmentToken(kind, 0).slice(0, -2);
+  const used = tokens.filter((token) => token.startsWith(prefix)).map((token) => Number(token.slice(prefix.length, -1)));
+  return Math.max(0, ...used) + 1;
 }
 
 export function composePrompt(text: string, attachments: { token: string; path: string }[]): string {
-  return attachments.reduce((prompt, attachment) => prompt.replace(attachment.token, attachment.path), text).trim();
+  const paths = new Map(attachments.map((attachment) => [attachment.token, attachment.path]));
+  return text
+    .replace(TOKEN, (token) => paths.get(token) ?? "")
+    .replace(/ {2,}/g, " ")
+    .trim();
 }
 
 export function useAttachments(logTag: string, box: DraftBox) {
@@ -68,11 +77,11 @@ export function useAttachments(logTag: string, box: DraftBox) {
     setRejected(accepted.length < files.length);
     if (accepted.length === 0) return;
 
-    const kinds = attachments.map((attachment) => attachment.type);
+    const tokens = attachments.map((attachment) => attachment.token);
     const uploads = accepted.map((file) => {
       const type = attachmentKind(file.name);
-      const token = attachmentToken(type, nextTokenNumber(kinds, type));
-      kinds.push(type);
+      const token = attachmentToken(type, nextTokenNumber(tokens, type));
+      tokens.push(token);
       const previewUrl = type === "image" ? URL.createObjectURL(file) : null;
       const attachment: Attachment = { id: crypto.randomUUID(), name: file.name, type, token, previewUrl, kind: "uploading" };
       return { file, attachment };

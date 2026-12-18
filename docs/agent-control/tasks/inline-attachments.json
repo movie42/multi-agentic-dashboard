@@ -295,19 +295,23 @@
             },
             "P3": {
               "red": {
-                "at": "2026-12-18 14:35:55",
-                "ts": 1797572155.696882,
-                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.ts",
+                "at": "2026-12-18 15:30:10",
+                "ts": 1797575410.8691368,
+                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.ts src/common/attachments/inline.test.ts src/server/http/routes/attachments.test.ts",
                 "files": [
-                  "src/client/shared/lib/useAttachments.test.ts"
+                  "src/client/shared/lib/useAttachments.test.ts",
+                  "src/common/attachments/inline.test.ts",
+                  "src/server/http/routes/attachments.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-18 14:36:19",
-                "ts": 1797572179.2582881,
-                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.ts",
+                "at": "2026-12-18 15:30:31",
+                "ts": 1797575431.2130618,
+                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.ts src/common/attachments/inline.test.ts src/server/http/routes/attachments.test.ts",
                 "files": [
-                  "src/client/shared/lib/useAttachments.test.ts"
+                  "src/client/shared/lib/useAttachments.test.ts",
+                  "src/common/attachments/inline.test.ts",
+                  "src/server/http/routes/attachments.test.ts"
                 ]
               }
             },

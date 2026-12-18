@@ -25,9 +25,13 @@ describe("removeToken", () => {
 describe("nextTokenNumber", () => {
   it("counts each kind from 1", () => {
     expect(nextTokenNumber([], "image")).toBe(1);
-    expect(nextTokenNumber(["image", "video", "image"], "image")).toBe(3);
-    expect(nextTokenNumber(["image", "video", "image"], "video")).toBe(2);
-    expect(nextTokenNumber(["image"], "pdf")).toBe(1);
+    expect(nextTokenNumber(["[Image #1]", "[Video #1]", "[Image #2]"], "image")).toBe(3);
+    expect(nextTokenNumber(["[Image #1]", "[Video #1]"], "video")).toBe(2);
+    expect(nextTokenNumber(["[Image #1]"], "pdf")).toBe(1);
+  });
+
+  it("never hands out a number still in use after an earlier file was removed", () => {
+    expect(nextTokenNumber(["[Image #2]"], "image")).toBe(3);
   });
 });
 
@@ -45,5 +49,15 @@ describe("composePrompt", () => {
 
   it("leaves out a file whose placeholder was deleted", () => {
     expect(composePrompt("기획서만 [PDF #1]", attachments)).toBe("기획서만 /tmp/agent-control/attachments/b/spec.pdf");
+  });
+
+  it("drops a placeholder no uploaded file stands behind, such as a failed upload or a restored draft", () => {
+    expect(composePrompt("이거 [Image #1] 그리고 [Image #2] 봐줘", [attachments[0]!])).toBe(
+      "이거 /tmp/agent-control/attachments/a/shot.png 그리고 봐줘",
+    );
+  });
+
+  it("keeps a path holding a dollar sign as it is", () => {
+    expect(composePrompt("[Image #1]", [{ token: "[Image #1]", path: "/tmp/$&/shot.png" }])).toBe("/tmp/$&/shot.png");
   });
 });

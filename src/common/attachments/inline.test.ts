@@ -14,6 +14,7 @@ describe("attachmentKind", () => {
     expect(attachmentKind("a.mp3")).toBe("audio");
     expect(attachmentKind("a.pdf")).toBe("pdf");
     expect(attachmentKind("a.zip")).toBe("file");
+    expect(attachmentKind("a.heic")).toBe("file");
     expect(attachmentKind("README")).toBe("file");
   });
 });
@@ -45,5 +46,13 @@ describe("splitAttachments", () => {
   it("leaves a path outside the attachment folder as text", () => {
     const text = "열어 봐 /Users/me/project/shot.png";
     expect(splitAttachments(text)).toEqual([{ kind: "text", text }]);
+  });
+
+  it("leaves punctuation after a path out of the file name", () => {
+    expect(splitAttachments(`(${IMAGE}).`)).toEqual([
+      { kind: "text", text: "(" },
+      { kind: "attachment", path: IMAGE, name: "스크린샷_오전_9.46.51.png", type: "image" },
+      { kind: "text", text: ")." },
+    ]);
   });
 });

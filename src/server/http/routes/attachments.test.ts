@@ -47,4 +47,10 @@ describe("GET /api/attachments/raw", () => {
     expect(response.headers.get("Content-Type")).toBe("video/mp4");
     expect(await response.text()).toBe("2345");
   });
+
+  it("answers a Range past the end with 416", async () => {
+    const response = await request(video, { Range: "bytes=50-" });
+    expect(response.status).toBe(416);
+    expect(response.headers.get("Content-Range")).toBe("bytes */10");
+  });
 });

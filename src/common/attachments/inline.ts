@@ -5,8 +5,8 @@ export type MessagePart =
   | { kind: "attachment"; path: string; name: string; type: AttachmentKind };
 
 const EXTENSIONS: readonly (readonly [AttachmentKind, readonly string[]])[] = [
-  ["image", ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "heic"]],
-  ["video", ["mp4", "mov", "webm", "m4v", "mkv"]],
+  ["image", ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"]],
+  ["video", ["mp4", "mov", "webm", "m4v"]],
   ["audio", ["mp3", "m4a", "wav", "ogg", "aac", "flac", "opus"]],
   ["pdf", ["pdf"]],
 ];
@@ -19,8 +19,11 @@ const TOKEN_LABEL: Record<AttachmentKind, string> = {
   file: "File",
 };
 
-/** The upload route stores every file as `<tmpdir>/agent-control/attachments/<uuid>/<name>`, and its names hold no spaces. */
-const ATTACHMENT_PATH = /(?<=^|\s)(\/\S*?\/agent-control\/attachments\/[0-9a-f-]{36}\/\S+)/;
+/**
+ * The upload route stores every file as `<tmpdir>/agent-control/attachments/<uuid>/<name>`, and its names hold only
+ * letters, digits, `.`, `_` and `-`. A name never ends in `.`, so a full stop after the path stays text.
+ */
+const ATTACHMENT_PATH = /(?<=^|[\s(\[<"'])(\/\S*?\/agent-control\/attachments\/[0-9a-f-]{36}\/[\p{L}\p{N}._-]*[\p{L}\p{N}_-])/u;
 
 export function attachmentKind(name: string): AttachmentKind {
   const dot = name.lastIndexOf(".");
