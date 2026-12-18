@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FileContent } from "@/common/files/types";
-import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl } from "@/client/entities/files";
+import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl, SvgBeside } from "@/client/entities/files";
 import { CodeEditor } from "@/client/features/edit-file";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
@@ -81,7 +81,9 @@ export function FileView({ file, active, root, className = "" }: FileViewProps) 
       ) : !content || !read.data ? (
         <Notice>불러오는 중…</Notice>
       ) : editable !== null ? (
-        <CodeEditor file={file} root={root} disk={{ content: editable, mtimeMs: read.data.mtimeMs }} onDirtyChange={setDirty} />
+        <SvgBeside file={file} mtimeMs={read.data.mtimeMs}>
+          <CodeEditor file={file} root={root} disk={{ content: editable, mtimeMs: read.data.mtimeMs }} onDirtyChange={setDirty} />
+        </SvgBeside>
       ) : content.kind === "text" ? null : (
         <div className="min-h-0 flex-1 overflow-auto">
           <OtherContent file={file} content={content} mtimeMs={read.data.mtimeMs} onOpenInEditor={() => void openInEditor()} />

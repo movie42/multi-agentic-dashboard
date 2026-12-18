@@ -150,6 +150,11 @@ export async function postStage(request: StageRequest): Promise<void> {
   if (!body.ok) throw new Error(body.error);
 }
 
+/** An image as HEAD has it, the left side of an image diff; the request fails when HEAD does not have it. */
+export function headImageUrl(worktreePath: string, file: string): string {
+  return `/api/git-graph/working/base/raw?${new URLSearchParams({ path: worktreePath, file }).toString()}`;
+}
+
 /** The file as HEAD has it, the left side of a side-by-side diff. */
 export function headVersionQueryOptions(worktreePath: string, file: string) {
   return queryOptions({

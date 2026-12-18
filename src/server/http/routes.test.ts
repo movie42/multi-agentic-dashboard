@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const fake = vi.hoisted(() => ({
   requestRefresh: vi.fn(),
   docsRead: vi.fn(),
+  readHeadBytes: vi.fn(),
 }));
 
 vi.mock("@/server/container", () => ({
@@ -10,11 +11,12 @@ vi.mock("@/server/container", () => ({
   services: () => ({
     appStatus: { runningBuild: async () => ({ commit: "abc123" }) },
     sessionIndex: { warm: () => undefined },
-    board: { load: async () => ({ projects: [] }) },
     todoLaunches: { observe: async () => undefined },
     todoLinker: { observe: async () => undefined },
     workflow: { jira: { requestRefresh: fake.requestRefresh } },
     docs: { read: fake.docsRead },
+    board: { load: async () => ({ projects: [] }), worktreePaths: async () => ["/repo"] },
+    gitGraph: { readHeadBytes: fake.readHeadBytes },
   }),
 }));
 
@@ -50,6 +52,7 @@ const BEFORE = [
   "POST /api/git-graph/switch",
   "POST /api/git-graph/sync",
   "GET /api/git-graph/working/base",
+  "GET /api/git-graph/working/base/raw",
   "GET /api/git-graph/working/diff",
   "GET /api/git-graph/working",
   "GET /api/health",
@@ -91,6 +94,7 @@ const app = createApp(routes);
 beforeEach(() => {
   fake.requestRefresh.mockClear();
   fake.docsRead.mockReset();
+  fake.readHeadBytes.mockReset();
 });
 
 describe("routes", () => {
@@ -121,5 +125,26 @@ describe("routes", () => {
     const response = await app.request("http://127.0.0.1:3100/api/board", { headers: LOCAL_HOST });
     expect(response.status).toBe(200);
     expect(fake.requestRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves an image as HEAD has it, and 404 when HEAD does not have it", async () => {
+    fake.readHeadBytes.mockResolvedValueOnce(Buffer.from([137, 80, 78, 71]));
+    const found = await app.request("http://127.0.0.1:3100/api/git-graph/working/base/raw?path=/repo&file=shots/a.png", { headers: LOCAL_HOST });
+    expect(found.status).toBe(200);
+    expect(found.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await found.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+    expect(fake.readHeadBytes).toHaveBeenCalledWith("/repo", "shots/a.png");
+
+    fake.readHeadBytes.mockResolvedValueOnce(null);
+    const missing = await app.request("http://127.0.0.1:3100/api/git-graph/working/base/raw?path=/repo&file=new.png", { headers: LOCAL_HOST });
+    expect(missing.status).toBe(404);
+  });
+
+  it("refuses a HEAD file that is not an image, or a worktree the app does not know", async () => {
+    const text = await app.request("http://127.0.0.1:3100/api/git-graph/working/base/raw?path=/repo&file=a.ts", { headers: LOCAL_HOST });
+    expect(text.status).toBe(400);
+    const unknown = await app.request("http://127.0.0.1:3100/api/git-graph/working/base/raw?path=/elsewhere&file=a.png", { headers: LOCAL_HOST });
+    expect(unknown.status).toBe(403);
+    expect(fake.readHeadBytes).not.toHaveBeenCalled();
   });
 });

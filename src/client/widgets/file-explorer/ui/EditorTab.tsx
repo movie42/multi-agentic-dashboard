@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { FileContent } from "@/common/files/types";
-import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl } from "@/client/entities/files";
+import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl, SvgBeside } from "@/client/entities/files";
 import { useExplorerTabs } from "@/client/features/browse-files";
 import { CodeEditor, type LineSelection } from "@/client/features/edit-file";
 import { postAction } from "@/client/shared/api/actions";
@@ -58,14 +58,16 @@ export function EditorTab({ tabId, file, root, active, line, onSelectLines }: Ed
       ) : !content || !read.data ? (
         <p className="px-5 py-8 text-[13px] text-muted">불러오는 중…</p>
       ) : content.kind === "text" || content.kind === "markdown" ? (
-        <CodeEditor
-          file={file}
-          root={root}
-          disk={{ content: content.source, mtimeMs: read.data.mtimeMs }}
-          line={line}
-          onDirtyChange={(dirty) => setDirty(tabId, dirty)}
-          onSelectLines={onSelectLines}
-        />
+        <SvgBeside file={file} mtimeMs={read.data.mtimeMs}>
+          <CodeEditor
+            file={file}
+            root={root}
+            disk={{ content: content.source, mtimeMs: read.data.mtimeMs }}
+            line={line}
+            onDirtyChange={(dirty) => setDirty(tabId, dirty)}
+            onSelectLines={onSelectLines}
+          />
+        </SvgBeside>
       ) : (
         <OtherContent file={file} content={content} mtimeMs={read.data.mtimeMs} onOpenInEditor={() => void openInEditor()} />
       )}

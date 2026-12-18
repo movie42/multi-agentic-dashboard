@@ -3,6 +3,7 @@ export {
   commitDiffQueryOptions,
   gitGraphKeys,
   gitGraphQueryOptions,
+  headImageUrl,
   headVersionQueryOptions,
   postStage,
   postSwitchBranch,

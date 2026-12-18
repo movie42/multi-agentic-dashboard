@@ -13,3 +13,4 @@ export {
 } from "./api/fileQueries";
 export { FileIcon, FolderIcon } from "./ui/FileIcon";
 export { HitLabel } from "./ui/HitLabel";
+export { SvgBeside } from "./ui/SvgBeside";

@@ -27,6 +27,7 @@ import * as gitGraphSwitch from "./routes/git-graph/switch";
 import * as gitGraphSync from "./routes/git-graph/sync";
 import * as gitGraphWorking from "./routes/git-graph/working";
 import * as gitGraphWorkingBase from "./routes/git-graph/working/base";
+import * as gitGraphWorkingBaseRaw from "./routes/git-graph/working/baseRaw";
 import * as gitGraphWorkingDiff from "./routes/git-graph/working/diff";
 import * as health from "./routes/health";
 import * as hooksPermission from "./routes/hooks/permission";
@@ -79,6 +80,7 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/git-graph/switch", handler: gitGraphSwitch.POST },
   { method: "POST", path: "/api/git-graph/sync", handler: gitGraphSync.POST },
   { method: "GET", path: "/api/git-graph/working/base", handler: gitGraphWorkingBase.GET },
+  { method: "GET", path: "/api/git-graph/working/base/raw", handler: gitGraphWorkingBaseRaw.GET },
   { method: "GET", path: "/api/git-graph/working/diff", handler: gitGraphWorkingDiff.GET },
   { method: "GET", path: "/api/git-graph/working", handler: gitGraphWorking.GET },
   { method: "GET", path: "/api/health", handler: health.GET },
