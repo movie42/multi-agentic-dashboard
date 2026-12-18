@@ -1,0 +1,350 @@
+{
+  "id": "canvas-focus-filter",
+  "title": "캔버스 포커스 복원과 세션 상태 칩 필터",
+  "type": "기능 개발",
+  "branch": "feat/canvas-focus-filter",
+  "links": [],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "상태 칩 다섯 개를 모델 함수로 정한다: 내 차례, 작업 중, 중단, 대기, 터미널 [[P1]].",
+        "캔버스 머리의 숫자 줄을 누를 수 있는 칩 줄로 바꾼다 [[P2]].",
+        "포커스는 프로젝트와 워크트리 둘 다 받는다. 머리의 포커스 버튼과 틀 우클릭 메뉴로 넣고 뺀다 [[P3]].",
+        "걸러진 상자와 틀은 저장된 자리를 그대로 지킨다. 칩을 켜도 남은 상자는 움직이지 않는다 [[P3-1]] [[P3-4]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 상태 칩과 포커스 범위 모델",
+          "tests": {
+            "core": "칩 하나를 켜면 그 칩에 속한 세션만 남는다",
+            "items": [
+              "done·blocked·waiting 세션은 내 차례 칩에 속한다",
+              "paused 세션은 중단 칩에 속한다",
+              "쉬는 중·잠자는 중 세션은 대기 칩에 속한다",
+              "shell 세션은 터미널 칩에만 속한다",
+              "칩이 비어 있으면 모든 세션이 남는다",
+              "워크트리 포커스만 있으면 그 워크트리의 세션만 남는다",
+              "프로젝트 포커스와 워크트리 포커스는 합집합으로 남긴다"
+            ],
+            "file": "<code>src/client/entities/agent/model/stateChips.test.ts</code> · <code>src/client/features/focus-projects/model/focusScope.test.ts</code>"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "상태 칩 타입과 분류 함수 <code>chipOf</code> · <code>countChips</code> · <code>matchesChips</code>",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "캔버스와 칩 줄이 같은 기준으로 세고 거르게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/entities/agent/model/stateChips.ts</code> · <code>src/client/entities/agent/model/stateChips.test.ts</code> · <code>src/client/entities/agent/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "사용자가 칩 묶음을 골랐다: 내 차례는 다 끝남·막힘·내 입력 대기, 중단은 멈춤, 대기는 쉬는 중과 잠자는 중이다."
+                ],
+                [
+                  "재사용",
+                  "<code>displayStateOf</code> (<code>classify.ts</code>)"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "포커스 범위 함수 <code>focusScope</code>: 프로젝트 목록과 워크트리 목록을 받아 워크트리 하나가 범위 안인지 답한다",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "Dashboard 안에 흩어진 <code>inFocus</code> 계산을 한곳에 모은다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/focus-projects/model/focusScope.ts</code> · <code>src/client/features/focus-projects/model/focusScope.test.ts</code> · <code>src/client/features/focus-projects/index.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>bun run test</code> 두 테스트 파일 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 상태 칩 줄",
+          "tests": {
+            "core": "칩을 누르면 켜지고 다시 누르면 꺼진다",
+            "items": [
+              "칩마다 세션 수를 보여 준다",
+              "켜진 칩은 aria-pressed가 true다",
+              "칩이 하나라도 켜지면 '모두 보기' 버튼이 나온다"
+            ],
+            "file": "<code>src/client/widgets/project-graph/ui/StateChips.test.tsx</code>"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "<code>StateChips</code> 컴포넌트: 세션 수 · 칩 다섯 개 · 모두 보기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "캔버스 위에서 상태별로 세션을 바로 걸러 보게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/StateChips.tsx</code> · <code>src/client/widgets/project-graph/ui/StateChips.test.tsx</code>"
+                ],
+                [
+                  "패턴",
+                  "색은 기존 상태 색을 쓴다: <code>text-ask</code>, <code>text-now</code>, <code>text-accent</code>, <code>text-faint</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>StateChips.test.tsx</code> 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 캔버스 연결",
+          "tests": {
+            "core": "칩과 포커스가 걸러도 남은 상자의 자리는 바뀌지 않는다",
+            "items": [
+              "칩을 켜면 맞는 세션이 없는 워크트리 틀이 사라진다",
+              "워크트리 틀 우클릭 메뉴에 '포커스에 넣기'가 있다",
+              "포커스 밖 워크트리 틀의 저장된 자리가 지워지지 않는다"
+            ],
+            "file": "<code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code> · <code>src/client/widgets/project-graph/ui/canvasMenuItems.test.ts</code>"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "<code>ProjectCanvas</code>가 칩 상태를 저장하고 <code>buildGraph</code> 전에 세션과 워크트리를 거른다",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "숫자는 거르기 전 전체 기준으로 보여 주고 상자만 거른다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "시아 상자는 칩과 상관없이 항상 그린다. 시아는 다른 세션을 지휘하는 자리이기 때문이다."
+                ],
+                [
+                  "재사용",
+                  "<code>useStoredList</code>"
+                ],
+                [
+                  "결정",
+                  "칩 숫자는 거르기 전 전체 세션으로 센다. 켜진 칩은 캔버스마다 따로 저장한다."
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "워크트리 포커스 저장과 포커스 칩에 워크트리 칩 추가",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "프로젝트보다 좁은 범위로 캔버스를 모아 보게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "워크트리 포커스는 <code>agent-control:overview-focus-worktrees</code>에 따로 저장한다. 프로젝트 포커스 저장 칸은 그대로 둔다."
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "캔버스 머리에 <code>FocusPicker</code> 버튼: 프로젝트와 그 워크트리를 체크해 포커스에 넣는다",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "우클릭 메뉴를 모르는 사람도 포커스를 찾게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/focus-projects/ui/FocusPicker.tsx</code> · <code>src/client/features/focus-projects/ui/FocusPicker.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-4",
+              "title": "워크트리 틀 우클릭 메뉴에 포커스 넣기·빼기 추가",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "캔버스 위에서 바로 워크트리를 포커스에 넣고 빼게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/canvasMenuItems.ts</code> · <code>src/client/widgets/project-graph/ui/canvasMenuItems.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "틀 자리는 이미 지워지지 않는다. <code>canvasState.ts</code>의 <code>FRAME_PREFIXES</code>가 틀 자리를 지킨다. 그래서 자리 저장은 고치지 않는다."
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun run test</code> · <code>bunx tsc --noEmit</code> · <code>bun run lint</code> 통과, 개발 서버 캔버스에서 칩과 포커스를 눌러 본다",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "전체 테스트 310개 파일, 2026개가 통과했다. tsc와 lint는 오류가 없다."
+                ],
+                [
+                  "결정",
+                  "개발 서버 3100 포트에서 '작업 중' 칩을 눌렀다. 상자가 17개에서 4개로 줄었다. 남은 상자는 자리를 지켰다."
+                ],
+                [
+                  "결정",
+                  "포커스 버튼으로 <code>worker-handoff</code> 워크트리를 골랐다. 캔버스에 그 워크트리만 남았다. 머리에 포커스 칩이 나왔다."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-18 15:27:12",
+                "ts": 1797575232.6492002,
+                "cmd": "bunx vitest run src/client/features/focus-projects/model/focusScope.test.ts",
+                "files": [
+                  "src/client/features/focus-projects/model/focusScope.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 15:27:13",
+                "ts": 1797575233.116294,
+                "cmd": "bunx vitest run src/client/features/focus-projects/model/focusScope.test.ts",
+                "files": [
+                  "src/client/features/focus-projects/model/focusScope.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-18 15:27:26",
+                "ts": 1797575246.227492,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/StateChips.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/StateChips.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 15:27:40",
+                "ts": 1797575260.56419,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/StateChips.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/StateChips.test.tsx"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-18 15:29:01",
+                "ts": 1797575341.661414,
+                "cmd": "bunx vitest run src/client/features/focus-projects/ui/FocusPicker.test.tsx",
+                "files": [
+                  "src/client/features/focus-projects/ui/FocusPicker.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 15:29:17",
+                "ts": 1797575357.033267,
+                "cmd": "bunx vitest run src/client/features/focus-projects/ui/FocusPicker.test.tsx",
+                "files": [
+                  "src/client/features/focus-projects/ui/FocusPicker.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "wait",
+      "summary": "리뷰 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": false
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": false
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": false
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": false
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "시아의 출발점은 지금 어떤 에이전트가 움직이는지 지켜보는 것이다. 캔버스 위에서 상태와 범위로 세션을 걸러 본다.",
+      "state": "said",
+      "basis": "사용자 요청 12/18"
+    }
+  ],
+  "skipped": []
+}
