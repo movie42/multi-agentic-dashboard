@@ -3,7 +3,12 @@
   "title": "첨부를 대화 흐름 안에 넣기 — 입력창 자리표시 · 대화 미리보기",
   "type": "기능 개발",
   "branch": "feat/inline-attachments",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #49",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/49"
+    }
+  ],
   "stages": {
     "tasks": {
       "status": "done",
@@ -12,7 +17,6 @@
         "[[P1]] 첨부 경로를 알아보는 규칙 하나를 입력창과 대화가 같이 쓴다. 종류는 확장자로 고른다.",
         "[[P2]] 서버는 첨부 폴더 안의 파일만 내려준다. 파일이 지워졌으면 말풍선은 파일 칩만 보인다.",
         "[[P3]] 입력창에 파일을 붙이면 커서 자리에 `[Image #1]` 같은 자리표시가 들어간다. 보낼 때 자리표시는 파일 경로로 바뀐다.",
-        "[[P4]] 사용자 말풍선은 첨부 경로가 있던 자리에 미리보기를 그린다. 이미지는 그림, 동영상과 음성은 플레이어, PDF는 문서 창, 그 밖은 파일 칩이다.",
         "[[P4]] 사용자 말풍선은 첨부 경로가 있던 자리에 미리보기를 그린다. 시연 영상에서 이미지, 동영상, 음성, PDF를 확인했다."
       ],
       "blocks": [
@@ -38,10 +42,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "입력창, 서버, 대화 화면이 같은 규칙으로 첨부를 알아보게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/common/attachments/inline.ts</code>, <code>src/common/attachments/inline.test.ts</code>"
                 ]
@@ -50,8 +50,7 @@
             {
               "id": "P1-V",
               "title": "검증: vitest inline.test.ts 통과",
-              "done": true,
-              "rows": []
+              "done": true
             }
           ]
         },
@@ -77,16 +76,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "대화 화면이 첨부를 그림과 플레이어로 그릴 수 있게 파일을 내려준다."
-                ],
-                [
                   "파일",
                   "<code>src/server/http/routes/attachments.ts</code>, <code>src/server/http/routes.ts</code>, <code>src/server/http/routes/attachments.test.ts</code>, <code>src/server/http/routes.test.ts</code>"
-                ],
-                [
-                  "재사용",
-                  "<code>routes/files/raw.ts</code>의 <code>imageResponse</code> 보안 헤더"
                 ],
                 [
                   "결정",
@@ -133,10 +124,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "터미널처럼 파일이 글 흐름 안 제자리에 들어가게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/shared/lib/useAttachments.ts</code>, <code>src/client/shared/lib/useAttachments.test.ts</code>"
                 ],
@@ -160,10 +147,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "글 속 자리표시가 어느 파일인지 입력창에서 바로 맞춰 보게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/shared/ui/AttachmentControls.tsx</code>"
                 ]
@@ -174,10 +157,6 @@
               "title": "QuickReply · LaunchAgent 연결",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "세션 답장과 새 세션 시작이 같은 방식으로 첨부를 보낸다."
-                ],
                 [
                   "파일",
                   "<code>src/client/features/quick-reply/ui/QuickReply.tsx</code>, <code>src/client/features/launch-agent/ui/LaunchAgent.tsx</code>"
@@ -220,10 +199,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "종류마다 가장 알아보기 쉬운 미리보기를 보인다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/agent-card/ui/PromptContent.tsx</code>"
                 ],
@@ -242,10 +217,6 @@
               "title": "PromptBubble과 대기 중 말풍선에서 글을 나눠 그리기",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "말 사이 제자리에 미리보기가 보여 어떤 말이 어떤 파일을 가리키는지 알게 한다."
-                ],
                 [
                   "파일",
                   "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code>, <code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
@@ -351,10 +322,12 @@
       }
     },
     "done": {
-      "status": "now",
-      "summary": "PR 생성 중",
+      "status": "done",
+      "summary": "PR #49 draft",
       "conclusion": [
-        "코드 리뷰의 중요 지적 2건과 작은 지적 5건을 고쳤다. 고친 뒤 전체 테스트 2030개가 통과했다."
+        "[PR #49](https://github.com/movie42/multi-agentic-dashboard/pull/49) [inline-attachments] 첨부를 입력창 자리표시와 대화 말풍선 미리보기로 글 흐름 안에 넣기. draft 상태다.",
+        "코드 리뷰의 중요 지적 2건과 작은 지적 5건을 고쳤다. 고친 뒤 전체 테스트 2030개가 통과했다.",
+        "사람이 할 일은 PR을 리뷰 요청 상태로 바꾸고 머지하는 것이다."
       ],
       "blocks": [
         {
@@ -397,11 +370,17 @@
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "vault": "2026-12-18 · 업무일지"
+        }
+      }
     }
   },
   "intent": [
@@ -410,5 +389,6 @@
       "state": "confirmed",
       "basis": "채팅 요청"
     }
-  ]
+  ],
+  "pruned": "2026-12-18"
 }
