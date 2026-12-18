@@ -45,20 +45,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "캔버스와 칩 줄이 같은 기준으로 세고 거르게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/entities/agent/model/stateChips.ts</code> · <code>src/client/entities/agent/model/stateChips.test.ts</code> · <code>src/client/entities/agent/index.ts</code>"
                 ],
                 [
                   "결정",
                   "사용자가 칩 묶음을 골랐다: 내 차례는 다 끝남·막힘·내 입력 대기, 중단은 멈춤, 대기는 쉬는 중과 잠자는 중이다."
-                ],
-                [
-                  "재사용",
-                  "<code>displayStateOf</code> (<code>classify.ts</code>)"
                 ]
               ]
             },
@@ -67,10 +59,6 @@
               "title": "포커스 범위 함수 <code>focusScope</code>: 프로젝트 목록과 워크트리 목록을 받아 워크트리 하나가 범위 안인지 답한다",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "Dashboard 안에 흩어진 <code>inFocus</code> 계산을 한곳에 모은다."
-                ],
                 [
                   "파일",
                   "<code>src/client/features/focus-projects/model/focusScope.ts</code> · <code>src/client/features/focus-projects/model/focusScope.test.ts</code> · <code>src/client/features/focus-projects/index.ts</code>"
@@ -105,16 +93,8 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "캔버스 위에서 상태별로 세션을 바로 걸러 보게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/project-graph/ui/StateChips.tsx</code> · <code>src/client/widgets/project-graph/ui/StateChips.test.tsx</code>"
-                ],
-                [
-                  "패턴",
-                  "색은 기존 상태 색을 쓴다: <code>text-ask</code>, <code>text-now</code>, <code>text-accent</code>, <code>text-faint</code>"
                 ]
               ]
             },
@@ -146,20 +126,12 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "숫자는 거르기 전 전체 기준으로 보여 주고 상자만 거른다."
-                ],
-                [
                   "파일",
                   "<code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
                 ],
                 [
                   "결정",
                   "시아 상자는 칩과 상관없이 항상 그린다. 시아는 다른 세션을 지휘하는 자리이기 때문이다."
-                ],
-                [
-                  "재사용",
-                  "<code>useStoredList</code>"
                 ],
                 [
                   "결정",
@@ -181,10 +153,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "프로젝트보다 좁은 범위로 캔버스를 모아 보게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
                 ],
@@ -200,10 +168,6 @@
               "done": true,
               "rows": [
                 [
-                  "의도",
-                  "우클릭 메뉴를 모르는 사람도 포커스를 찾게 한다."
-                ],
-                [
                   "파일",
                   "<code>src/client/features/focus-projects/ui/FocusPicker.tsx</code> · <code>src/client/features/focus-projects/ui/FocusPicker.test.tsx</code>"
                 ]
@@ -214,10 +178,6 @@
               "title": "워크트리 틀 우클릭 메뉴에 포커스 넣기·빼기 추가",
               "done": true,
               "rows": [
-                [
-                  "의도",
-                  "캔버스 위에서 바로 워크트리를 포커스에 넣고 빼게 한다."
-                ],
                 [
                   "파일",
                   "<code>src/client/widgets/project-graph/ui/canvasMenuItems.ts</code> · <code>src/client/widgets/project-graph/ui/canvasMenuItems.test.ts</code>"
@@ -382,7 +342,13 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "vault": "2026-12-18 · 업무일지"
+        }
+      }
     }
   },
   "intent": [
@@ -392,5 +358,6 @@
       "basis": "사용자 요청 12/18"
     }
   ],
-  "skipped": []
+  "skipped": [],
+  "pruned": "2026-12-18"
 }
