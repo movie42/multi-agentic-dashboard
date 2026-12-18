@@ -338,21 +338,21 @@ describe("SessionRegistry", () => {
     });
     withUsage.launch({ cwd: "/repo" });
     const usage = { session: { percent: 10, resetsAt: null }, weekly: null };
-    withUsage.report("u1", { model: "Opus 5.5", context: { percent: 30, tokens: 120000, windowSize: 1000000 }, effort: "high", usage });
+    withUsage.report("u1", { model: "Opus 5.5", context: { percent: 30, tokens: 120000, windowSize: 1000000 }, effort: "high", modelId: null, usage });
     expect(withUsage.get("u1")).toMatchObject({ model: "Opus 5.5", context: { percent: 30, tokens: 120000, windowSize: 1000000 }, effort: "high" });
     expect(onUsage).toHaveBeenCalledWith({ ...usage, receivedAt: 5000 });
-    withUsage.report("u1", { model: null, context: null, effort: null, usage: null });
+    withUsage.report("u1", { model: null, context: null, effort: null, modelId: null, usage: null });
     expect(withUsage.get("u1")?.effort).toBe("high");
     expect(withUsage.get("u1")?.context).toBeNull();
-    withUsage.report("u1", { model: "Haiku", context: null, effort: null, usage: null });
+    withUsage.report("u1", { model: "Haiku", context: null, effort: null, modelId: null, usage: null });
     expect(withUsage.get("u1")?.effort).toBeNull();
 
     registry.launch({ cwd: "/repo" });
     onChange.mockClear();
-    registry.report("s1", { model: "Sonnet", context: null, effort: null, usage: null });
-    registry.report("s1", { model: "Sonnet", context: null, effort: null, usage: null });
+    registry.report("s1", { model: "Sonnet", context: null, effort: null, modelId: null, usage: null });
+    registry.report("s1", { model: "Sonnet", context: null, effort: null, modelId: null, usage: null });
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(registry.report("none", { model: null, context: null, effort: null, usage: null })).toBe(false);
+    expect(registry.report("none", { model: null, context: null, effort: null, modelId: null, usage: null })).toBe(false);
   });
 
   it("reopens saved sessions with their original start time, skipping one that fails to spawn", () => {

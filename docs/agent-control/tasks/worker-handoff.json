@@ -1019,6 +1019,10 @@
                   "<code>RunnerLaunchRequest.permissionMode</code>를 더했다. 넘긴 세션은 지난 세션의 권한 모드로 시작한다. 다른 세션은 지금처럼 <code>bypassPermissions</code>다."
                 ],
                 [
+                  "결정",
+                  "새 세션의 <code>--model</code>은 상태줄의 표시 이름이 아니라 모델 id(<code>RunnerSession.modelId</code>)로 넘긴다. 표시 이름(<code>Opus 5.5</code>)은 <code>--model</code>이 받지 않는다."
+                ],
+                [
                   "파일",
                   "<code>src/common/runner/types.ts</code> · <code>daemon/session/command.ts</code> · <code>daemon/session/command.test.ts</code> · <code>daemon/session/SessionRegistry.ts</code>"
                 ]
@@ -1475,19 +1479,21 @@
             },
             "P7": {
               "red": {
-                "at": "2026-12-18 14:48:40",
-                "ts": 1797572920.319324,
-                "cmd": "bunx vitest run --project node daemon/server.test.ts",
+                "at": "2026-12-18 14:52:51",
+                "ts": 1797573171.6718369,
+                "cmd": "bunx vitest run --project node daemon/session/statusLine.test.ts daemon/session/WorkerHandoff.test.ts",
                 "files": [
-                  "daemon/server.test.ts"
+                  "daemon/session/statusLine.test.ts",
+                  "daemon/session/WorkerHandoff.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-18 14:49:05",
-                "ts": 1797572945.49039,
-                "cmd": "bunx vitest run --project node daemon/server.test.ts",
+                "at": "2026-12-18 14:52:58",
+                "ts": 1797573178.120298,
+                "cmd": "bunx vitest run --project node daemon/session/statusLine.test.ts daemon/session/WorkerHandoff.test.ts",
                 "files": [
-                  "daemon/server.test.ts"
+                  "daemon/session/statusLine.test.ts",
+                  "daemon/session/WorkerHandoff.test.ts"
                 ]
               }
             }

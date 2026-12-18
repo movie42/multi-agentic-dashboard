@@ -33,6 +33,8 @@ export interface RunnerSession {
   updatedAt: number;
   exitCode: number | null;
   model: string | null;
+  /** The model id Claude Code reports (`claude-opus-5-5`), the one `--model` takes; absent before the first report. */
+  modelId?: string | null;
   /** How full the conversation is, from Claude Code's status line input; null before the first answer and after /clear. */
   context: SessionContext | null;
   /** Effort level from Claude Code's status line input; null before the first report or on a model without effort. */

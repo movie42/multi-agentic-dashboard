@@ -206,7 +206,7 @@ export class WorkerHandoff {
     const fresh = this.#tryLaunch({
       cwd: old.cwd,
       prompt: continueText(path),
-      ...(old.model ? { model: old.model } : {}),
+      ...(old.modelId ? { model: old.modelId } : {}),
       ...(old.effort ? { effort: old.effort } : {}),
       ...(old.permissionMode ? { permissionMode: old.permissionMode } : {}),
       ...(conductor ? { conductor } : {}),
