@@ -1,0 +1,1702 @@
+{
+  "id": "worker-handoff",
+  "title": "시아 일꾼 세션 context 넘기기(handoff)",
+  "type": "기능 개발",
+  "branch": "feat/worker-handoff",
+  "links": [
+    {
+      "label": "작업 지시서",
+      "url": "file:///Users/fehyunsu/.local/share/agent-control/handoffs/2026-12-18-worker-handoff.md"
+    },
+    {
+      "label": "AI Hero handoff 스킬 원본",
+      "url": "https://github.com/mattpocock/skills/raw/refs/heads/main/skills/productivity/handoff/SKILL.md"
+    }
+  ],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "범위 확정",
+      "conclusion": [
+        "데몬이 report 선이 있는 세션을 시아 기준 85%에서 새 세션으로 넘긴다. report 선이 없는 세션에는 넘기기 버튼만 둔다.",
+        "dotfiles에 handoff 스킬을 두고, compact-nudge의 기준을 compact 기준 창 85%로 바꾼다.",
+        "시아 봇 넘기기, 자동 compact 설정, 대시보드 밖 세션 자동 넘기기는 바꾸지 않는다.",
+        "[[R1-Q1]]로 범위를 정했다. 사람이 그린 report 선 아래 세션도 자동 대상이다.",
+        "대조: 작업 지시서 1–6절의 57개 항목(하위 항목 포함)이 모두 flow에 들어 있다. 빠진 항목은 0개다."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "compact보다 세션이 40%차면 handoff 를 flow에 해서 작업을 새로운 세션으로 이어나가게 하는게 토큰을 훨씬 덜먹을것같은데? handoff는 ai hero의 스킬을 사용하는게 좋을것같고",
+              "source": "대화 12/18 (작업 지시서 1절)"
+            },
+            {
+              "text": "지난 세션은 자동으로 닫고",
+              "source": "대화 12/18 (작업 지시서 1절)"
+            },
+            {
+              "text": "이 하네스를 sia에 넣을수 있니? 지금 너가 나에게 보고하기로는 sia의 하네스가 그렇게 동작한다고 했으니까",
+              "source": "대화 12/18 (작업 지시서 1절)"
+            },
+            {
+              "text": "multi-agentic-dashboard flow 작업을 진행할때 현재 논의한것중 빈 틈 없이 들어갈수 있도록 해줘",
+              "source": "대화 12/18 (작업 지시서 1절)"
+            },
+            {
+              "text": "여기서 \"40%\"는 터미널 상태줄 기준이다. 시아 화면 기준으로는 약 100%(자동 compact 지점)다.",
+              "source": "대화 12/18 (작업 지시서 1절)"
+            },
+            {
+              "text": "compact는 비용을 키우지 않는다. 11/16 이후 답당 평균 입력: compact 안 된 세션 15.4만, compact된 세션의 compact 전 21.5만, compact 후 21.5만, compact 직후 첫 답 10.4만, 새 세션 첫 답 6.1만 토큰.",
+              "source": "작업 지시서 3절 · 확인한 사실"
+            },
+            {
+              "text": "자동 compact는 켜져 있다(설정에 끄는 값 없음). 지난 한 달 자동 183회, 수동 22회, 트리거 미기록 90회. 자동 compact 직전 입력은 약 21만–37만 토큰.",
+              "source": "작업 지시서 3절 · 확인한 사실"
+            },
+            {
+              "text": "시아에서 연 세션도 CLAUDE_CODE_ENTRYPOINT=cli다. 자동 compact는 시아 전용 동작이 아니다.",
+              "source": "작업 지시서 3절 · 확인한 사실"
+            },
+            {
+              "text": "AI Hero handoff 스킬: mattpocock/skills 저장소 skills/productivity/handoff/SKILL.md. frontmatter: name: handoff, argument-hint: What will the next session be used for?, disable-model-invocation: true.",
+              "source": "작업 지시서 3절 · 확인한 사실"
+            },
+            {
+              "text": "본문 요지: 대화를 handoff 문서로 정리 / $TMPDIR(없으면 /tmp)에 저장 / 맨 위에 날짜·시각과 \"그때 기준이니 브랜치·PR·이슈 상태를 다시 확인\" / 다음 세션이 쓸 스킬 추천 / 다른 산출물(spec, 계획, ADR, 이슈, 커밋, diff)에 있는 내용은 반복하지 않고 경로·URL로 가리킴 / 비밀 값·개인 정보 제거 / 인자가 있으면 다음 세션의 초점으로 삼음.",
+              "source": "작업 지시서 3절 · 확인한 사실"
+            },
+            {
+              "text": "설치 방법은 플러그인 claude plugin install mattpocock-skills@claude-plugins-official 또는 npx skills@latest add mattpocock/skills이지만, 전체 설치는 이미 쓰는 grilling 등과 겹친다.",
+              "source": "작업 지시서 3절 · 확인한 사실"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "handoff 스킬",
+              "함",
+              "지시서 4-1<br>원본 SKILL.md를 dotfiles <code>claude/skills/handoff/</code>에 두고 고친다"
+            ],
+            [
+              "handoff 문서 위치",
+              "함",
+              "지시서 4-1<br>flow 작업이 있으면 작업 JSON 먼저 반영, 나머지만 <code>handoff.md</code><br>flow 작업이 없으면 <code>$TMPDIR</code>"
+            ],
+            [
+              "문서 경로 출력 줄",
+              "함",
+              "지시서 4-1<br>[[P1-3]]"
+            ],
+            [
+              "넘기는 기준",
+              "함",
+              "지시서 4-2<br>시아 기준 85%(터미널 약 34%) 상수"
+            ],
+            [
+              "report 선이 있는 세션 자동 넘기기",
+              "함",
+              "지시서 4-3, 4-4<br>[[R1-Q1]]"
+            ],
+            [
+              "모든 세션 카드의 넘기기 버튼",
+              "함",
+              "지시서 4-3<br>[[R1-Q3]] [[P6-1]]"
+            ],
+            [
+              "넘기기 예외 처리",
+              "함",
+              "지시서 5절<br>[[P4]] [[P5]]의 테스트 목록"
+            ],
+            [
+              "지난 세션 목록의 이어짐 표시",
+              "함",
+              "지시서 5절"
+            ],
+            [
+              "compact-nudge 기준과 문구",
+              "함",
+              "지시서 4-7"
+            ],
+            [
+              "캔버스 에이전트 등 사람이 그린 선 아래 세션",
+              "함",
+              "[[R1-Q1]]<br>report 선이 있으면 누가 그렸든 자동"
+            ],
+            [
+              "시아 봇의 기존 넘기기",
+              "안 함",
+              "지시서 4-5, 6절<br>일꾼 세션 효과를 본 뒤 따로 정한다"
+            ],
+            [
+              "자동 compact 설정",
+              "안 함",
+              "지시서 4-6<br>handoff 실패 때의 안전망"
+            ],
+            [
+              "대시보드 밖 터미널 세션 자동 넘기기",
+              "안 함",
+              "지시서 4-7<br>세션을 대신 닫을 수 없다"
+            ],
+            [
+              "팀 저장소, 전역 <code>~/AGENTS.md</code> 변경",
+              "안 함",
+              "지시서 6절"
+            ],
+            [
+              "mattpocock 스킬 패키지 전체 설치",
+              "안 함",
+              "지시서 4-1, 6절"
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "시아 봇 넘기기",
+              "데몬 <code>BotWaker</code>가 시아 봇만 60%에서 새 세션으로 옮긴다.<br>넘기는 내용은 대화 끝 5번 또는 봇의 메모다.",
+              "바꾸지 않는다.<br>같은 모양(쉬는지 확인, launch, handover, close)으로 일꾼용을 만든다.",
+              "데몬 봇 깨우기 <code>daemon/bots/BotWaker.ts:122</code> <code>turnEnded</code><br><code>BotWaker.ts:95</code> <code>rotate</code><br>공용 상수 <code>src/common/bots/thread.ts:12</code> <code>CONTEXT_LIMIT_PERCENT</code>"
+            ],
+            [
+              "턴 종료 훅",
+              "Stop 훅이 <code>orchestration.onStop</code> 다음에 <code>waker.turnEnded</code>를 부른다.<br>일꾼 세션에는 넘기기 판단이 없다.",
+              "같은 자리에서 일꾼 넘기기 판단을 부른다.",
+              "데몬 서버 <code>daemon/server.ts:451</code>"
+            ],
+            [
+              "보고 관계",
+              "시아가 연 일꾼은 delegate 선과 report 선 두 개로 시아에 이어진다.",
+              "report 선 유무로 자동 대상을 고른다([[R1-Q1]]).<br><code>handover</code>가 선과 대기 메시지를 새 세션으로 옮긴다.",
+              "데몬 MCP 서버 <code>daemon/orchestration/conductorMcp.ts:374</code><br>데몬 연결 저장소 <code>daemon/orchestration/Orchestration.ts:465</code> <code>handover</code>"
+            ],
+            [
+              "쉬는지 판단",
+              "<code>isFree</code>는 세 가지를 본다: idle, 권한 대기 없음, 데몬 입력 전달 끝.<br>질문 카드도 권한 요청이라 여기에 걸린다.",
+              "백그라운드 작업 조건을 더한다.",
+              "데몬 연결 저장소 <code>Orchestration.ts:455</code> <code>isFree</code>"
+            ],
+            [
+              "백그라운드 작업 감지",
+              "감지가 없다.<br>보드 카드 값이 <code>false</code>로 고정돼 있다.",
+              "세션 화면 아래줄에서 감지한다.",
+              "앱 서버 보드 카드 <code>src/server/board/boardCards.ts:111</code><br>화면 읽기 선례 <code>daemon/session/SessionRegistry.ts:452</code>"
+            ],
+            [
+              "context 값",
+              "상태줄 <code>used_percentage</code>를 compact 기준 창으로 받는다.<br>시아 화면 100%가 자동 compact 지점이다.",
+              "85% 비교에 이 값을 그대로 쓴다.",
+              "데몬 상태줄 <code>daemon/session/statusLine.ts:27</code><br>화면 툴팁 <code>src/client/entities/agent/model/contextLabel.ts:5</code>"
+            ],
+            [
+              "새 세션 실행",
+              "실행 요청에 cwd, model, effort가 있다.<br>권한 모드는 항상 <code>bypassPermissions</code>로 시작한다.",
+              "지난 세션의 값을 그대로 넘긴다.",
+              "공용 타입 <code>src/common/runner/types.ts:114</code> <code>RunnerLaunchRequest</code><br>데몬 세션 등록 <code>SessionRegistry.ts:251</code>"
+            ],
+            [
+              "세션 옆 터미널",
+              "세션이 연 터미널도 delegate 선으로 이어진다.<br>캔버스가 이 선으로 터미널을 세션 아래에 놓는다.",
+              "<code>handover</code>로 함께 옮겨지는지 테스트로 확인한다.",
+              "캔버스 배치 <code>src/client/widgets/project-graph/model/layout.ts:88</code>"
+            ],
+            [
+              "캔버스 카드 위치",
+              "브라우저 localStorage에 세션 id를 키로 저장한다.",
+              "새 세션 id로 지난 위치를 복사한다.",
+              "캔버스 상태 훅 <code>src/client/widgets/project-graph/model/useCanvasState.ts:7</code>"
+            ],
+            [
+              "데몬 재시작",
+              "세션 목록과 연결 상태를 파일로 저장하고 시작할 때 복원한다.",
+              "넘기기 진행 기록을 같은 방식으로 저장한다.",
+              "데몬 진입점 <code>daemon/main.ts:288</code>"
+            ],
+            [
+              "지난 세션 목록",
+              "Claude Code 기록 파일 목록이다.<br>세션 사이의 이어짐 정보가 없다.",
+              "이어짐 기록을 목록 응답에 싣고 화면에 보인다.",
+              "공용 타입 <code>src/common/sessions/types.ts:16</code> <code>SessionSummary</code><br>목록 화면 <code>src/client/widgets/session-list/ui/SessionsPage.tsx</code>"
+            ],
+            [
+              "데몬 알림 접두어",
+              "데몬이 보내는 메시지는 <code>[sia]</code>로 시작한다.<br>세션은 이 메시지를 사용자 입력과 같게 처리한다.",
+              "<code>/handoff</code>와 새 세션 첫 입력에 쓴다.",
+              "공용 상수 <code>thread.ts:2</code> <code>NOTICE_PREFIX</code>"
+            ],
+            [
+              "compact-nudge",
+              "모델 창 기준 40%에서 알린다.<br>문구는 <code>/compact</code> 실행을 권한다.",
+              "compact 기준 창 85%에서 알린다.<br>문구를 handoff 안내로 바꾼다.",
+              "dotfiles mod <code>claude/mods/compact-nudge/hooks/register.tsx:4</code> <code>THRESHOLD</code>"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "이 작업은 제품 영역 지도가 아니다. 사용 지표로 그릴 여정이 없다."
+          }
+        }
+      }
+    },
+    "grill": {
+      "status": "done",
+      "summary": "질문 닫힘",
+      "conclusion": [
+        "[[R1]] 8개와 [[R2]] 1개에 모두 답이 왔다. 열린 질문은 없다.",
+        "[[R1-Q1]]만 추천과 다르게 골랐다. [[R2-Q1]]에서 그 이유를 확인했다."
+      ],
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/18",
+          "from": "작업 지시서 4절에서 정하지 않은 것",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "사람이 그린 선 아래 세션도 자동으로 넘길까요?",
+              "said": "지시서 4-3: \"자동 대상은 시아가 연 일꾼 세션(보고 관계가 있는 세션)만이다.\"",
+              "intent": "자동으로 닫히는 세션의 범위를 정한다. 사람이 직접 보던 세션이 말없이 닫히면 사람이 작업을 잃었다고 느낀다.",
+              "body": "보고 관계는 데몬의 report 선이다. report 선은 두 경우에 생긴다. 시아가 일꾼을 열 때 데몬이 만든다. 사람이 캔버스에서 세션 사이에 보고 선을 직접 그릴 때도 생긴다. 두 번째 경우를 자동 대상에 넣을지 정해야 한다.",
+              "context": [
+                [
+                  "지금 코드",
+                  "시아가 연 일꾼: 데몬 MCP 서버 <code>conductorMcp.ts:374</code>"
+                ],
+                [
+                  "판별 방법",
+                  "데몬 연결 저장소 <code>Orchestration.botAbove</code>로 시아 아래인지 안다"
+                ]
+              ],
+              "options": [
+                {
+                  "value": "a",
+                  "label": "시아가 연 일꾼만 자동. 사람이 선을 그린 세션은 버튼만"
+                },
+                {
+                  "value": "b",
+                  "label": "report 선이 있는 세션은 누가 그렸든 자동"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 사람이 연 세션은 버튼만 둔다는 4-3 결정과 맞습니다. 사람이 그린 선 아래 세션도 사람이 연 세션입니다.",
+              "answer": {
+                "choice": "b",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "report 선이 있는 세션은 누가 그렸든 자동으로 넘긴다.",
+                "report 선이 없는 세션에는 넘기기 버튼만 둔다.",
+                "판별은 데몬 연결 저장소의 report 선 유무로 한다. <code>botAbove</code>는 쓰지 않는다."
+              ],
+              "reason": {
+                "text": "report 선이 있으면 그 세션의 보고를 받는 쪽이 있다. <code>handover</code>가 선을 새 세션으로 옮기므로 보고가 끊기지 않는다. 그래서 선을 누가 그렸는지는 가르지 않는다.",
+                "by": "user"
+              },
+              "appliedTo": "기획 범위 표 · [[P3-2]] · [[P3]] 테스트 · [[P4]] 테스트"
+            },
+            {
+              "id": "Q2",
+              "title": "데몬이 보내는 /handoff 뒤에 무엇을 적을까요?",
+              "said": "지시서 4-4-2): \"데몬이 /handoff <이어서 할 일>을 보낸다.\"",
+              "intent": "다음 세션이 무엇부터 할지 정한다. 이 인자가 틀리면 새 세션이 엉뚱한 일부터 시작한다.",
+              "body": "handoff 스킬은 인자를 다음 세션의 초점으로 쓴다. 데몬은 일꾼이 지금 무엇을 하는지 모른다. 데몬이 아는 것은 시아가 처음 맡긴 지시뿐이다. 그 지시는 이미 끝났을 수도 있다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "고정 문장: \"지금 하던 작업을 이어서 진행\""
+                },
+                {
+                  "value": "b",
+                  "label": "시아가 처음 맡긴 지시의 첫 줄"
+                },
+                {
+                  "value": "c",
+                  "label": "인자 없이 /handoff만"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 지금 하던 일은 세션 자신이 가장 잘 압니다. 처음 지시는 handoff 문서 안에서 세션이 스스로 정리합니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "데몬은 <code>/handoff 지금 하던 작업을 이어서 진행</code>을 보낸다.",
+                "시아가 처음 맡긴 지시는 세션이 handoff 문서 안에서 스스로 정리한다."
+              ],
+              "reason": {
+                "text": "지금 하던 일은 세션 자신이 가장 잘 안다. 데몬이 아는 첫 지시는 이미 끝났을 수 있다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P2-3]]"
+            },
+            {
+              "id": "Q3",
+              "title": "넘기기 버튼을 언제 보일까요?",
+              "said": "지시서 4-3: \"사람이 연 세션은 자동으로 넘기지 않고, 세션 카드에 '넘기기' 버튼만 보인다.\"",
+              "intent": "버튼이 보이는 때를 정한다. 항상 보이면 카드가 복잡해지고, 늦게 보이면 사람이 넘길 때를 놓친다.",
+              "body": "버튼은 캔버스의 세션 카드에 둔다. 버튼을 누르면 자동 넘기기와 같은 순서가 돈다. 시아 일꾼 세션에도 버튼을 둘지 함께 정한다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "모든 세션 카드에 항상 보임. 85%를 넘으면 강조"
+                },
+                {
+                  "value": "b",
+                  "label": "85%를 넘은 세션 카드에만 보임"
+                },
+                {
+                  "value": "c",
+                  "label": "사람이 연 세션 카드에만 항상 보임"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 85% 전에도 일을 끊고 넘기고 싶을 때가 있습니다. 강조 표시로 넘길 때를 알려 줍니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "넘기기 버튼은 모든 세션 카드에 항상 보인다.",
+                "시아 일꾼 세션 카드에도 보인다.",
+                "시아 기준 85%를 넘으면 버튼을 강조한다."
+              ],
+              "reason": {
+                "text": "85% 전에도 일을 끊고 넘기고 싶을 때가 있다. 강조 표시가 넘길 때를 알린다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P6-1]] · [[P6]] 테스트"
+            },
+            {
+              "id": "Q4",
+              "title": "넘기기 상태와 실패를 카드에 어떤 문구로 보일까요?",
+              "said": "지시서 5절: \"지난 세션을 유지하고 카드에 실패를 표시한다.\"",
+              "intent": "사람이 카드만 보고 넘기기가 진행 중인지 실패했는지 알게 한다. 문구는 지어내지 않고 사람이 정한다.",
+              "body": "카드에 두 가지 문구가 필요하다: 넘기는 중, 실패. 실패 문구 뒤에는 이유가 붙는다. 이유는 다음 다섯 가지다: handoff 턴 실패, 경로 줄 없음, 파일 없음, 빈 파일, 새 세션 시작 실패.",
+              "recommendation": "넘기는 중: \"넘기는 중 · handoff 문서 작성\". 실패: \"넘기기 실패 · {이유} · 이 세션을 계속 씁니다\".",
+              "copy": {
+                "label": "넘기는 중 문구 / 실패 문구",
+                "placeholder": "넘기는 중 · handoff 문서 작성 / 넘기기 실패 · {이유} · 이 세션을 계속 씁니다"
+              },
+              "preview": {
+                "copy": {
+                  "banner": {
+                    "body": "{copy}"
+                  }
+                }
+              },
+              "answer": {
+                "choice": "yes",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "넘기는 중 문구는 \"넘기는 중 · handoff 문서 작성\"이다.",
+                "실패 문구는 \"넘기기 실패 · {이유} · 이 세션을 계속 씁니다\"이다.",
+                "{이유}는 다섯 가지다: handoff 턴 실패, 경로 줄 없음, 파일 없음, 빈 파일, 새 세션 시작 실패."
+              ],
+              "reason": {
+                "text": "카드만 보고 진행 중인지, 실패했는지, 지금 세션을 계속 쓰는지 알 수 있다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P6-2]]"
+            },
+            {
+              "id": "Q5",
+              "title": "실패한 뒤 재시도 1번은 언제 할까요?",
+              "said": "지시서 5절: \"같은 세션에서 재시도는 1번까지만 한다.\"",
+              "intent": "실패한 세션을 다시 넘기는 때를 정한다. 사람이 모르게 같은 실패가 되풀이되면 안 된다.",
+              "body": "재시도 횟수는 1번으로 정해져 있다. 재시도를 데몬이 자동으로 할지, 사람이 버튼으로 할지는 정하지 않았다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "다음 답이 끝날 때 데몬이 자동으로 1번 더"
+                },
+                {
+                  "value": "b",
+                  "label": "자동 재시도 없음. 사람이 넘기기 버튼으로 1번"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 일꾼 세션은 사람이 보지 않는 때가 많습니다. 두 번 실패하면 자동 compact가 안전망으로 남습니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "실패하면 다음 답이 끝날 때 데몬이 자동으로 1번 더 넘긴다.",
+                "두 번째도 실패하면 더 넘기지 않는다. 자동 compact가 안전망으로 남는다."
+              ],
+              "reason": {
+                "text": "일꾼 세션은 사람이 보지 않는 때가 많다. 두 번 실패해도 자동 compact가 남는다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P4-2]]"
+            },
+            {
+              "id": "Q6",
+              "title": "넘기는 도중 데몬이 재시작되면 마무리할까요, 되돌릴까요?",
+              "said": "지시서 5절: \"지난 세션을 닫기 전에 이동할 정보를 기록하고, 재시작 뒤 마무리하거나 되돌린다.\"",
+              "intent": "재시작 뒤 세션 두 개가 함께 남거나 보고가 끊기는 일을 막는다.",
+              "body": "재시작 시점에 따라 상태가 다르다. 새 세션을 열기 전이면 되돌리는 것이 자연스럽다. 새 세션이 이미 열렸다면 마무리할지 새 세션을 닫을지 정해야 한다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "새 세션이 열려 있으면 마무리. 없으면 되돌림"
+                },
+                {
+                  "value": "b",
+                  "label": "언제나 되돌림. 열린 새 세션은 닫음"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 새 세션은 이미 handoff 문서를 읽고 일을 시작했을 수 있습니다. 닫으면 그 일이 사라집니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "재시작 때 새 세션이 열려 있으면 넘기기를 마무리한다.",
+                "새 세션이 없으면 넘기기를 되돌리고 지난 세션을 유지한다."
+              ],
+              "reason": {
+                "text": "새 세션은 이미 handoff 문서를 읽고 일을 시작했을 수 있다. 닫으면 그 일이 사라진다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P5-2]] · [[P5]] 테스트"
+            },
+            {
+              "id": "Q7",
+              "title": "지난 세션 목록에서 이어진 세션을 어떻게 보일까요?",
+              "said": "지시서 5절: \"지난 세션 목록에서 지난 세션과 새 세션이 이어진 것으로 보인다.\"",
+              "intent": "넘긴 뒤 사람이 지난 대화를 찾을 때 길을 잃지 않게 한다.",
+              "body": "지난 세션 목록은 Claude Code 기록 파일 한 개를 한 행으로 보인다. 넘기면 행이 두 개가 된다. 두 행을 어떻게 이을지 정한다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "각 행에 \"이전 세션\" / \"다음 세션\" 링크"
+                },
+                {
+                  "value": "b",
+                  "label": "이어진 세션을 한 행으로 묶고 펼쳐서 봄"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 목록 구조를 그대로 둡니다. 검색과 북마크가 행 단위로 그대로 동작합니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "지난 세션 목록의 각 행에 \"이전 세션\" / \"다음 세션\" 링크를 둔다.",
+                "목록은 지금처럼 기록 파일 한 개가 한 행이다."
+              ],
+              "reason": {
+                "text": "목록 구조를 그대로 둔다. 검색과 북마크가 행 단위로 그대로 동작한다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P6-4]] · [[P6]] 테스트"
+            },
+            {
+              "id": "Q8",
+              "title": "handoff.md를 덮어쓸까요, 쌓을까요?",
+              "said": "지시서 4-1: \"flow에 없는 내용만 docs/<domain>/<task>/handoff.md에 쓴다(커밋하지 않음).\"",
+              "intent": "한 작업에서 여러 번 넘길 때 앞선 handoff 문서를 남길지 정한다.",
+              "body": "이 폴더는 flow의 <code>.gitignore</code> 블록이 이미 무시한다(<code>docs/.gitignore</code>의 <code>/agent-control/*/</code>). 한 작업에서 여러 번 넘기면 파일 이름이 겹친다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "handoff.md 하나를 매번 덮어씀"
+                },
+                {
+                  "value": "b",
+                  "label": "시각을 붙여 쌓음: handoff-1218-1530.md"
+                }
+              ],
+              "recommended": "b",
+              "recommendation": "b를 권합니다. 앞선 문서와 비교해 무엇이 빠졌는지 볼 수 있습니다. 커밋하지 않으니 저장소가 커지지 않습니다.",
+              "answer": {
+                "choice": "a",
+                "why": "앞선 문서와 비교할때는 문서 내부에서 히스토리를 관리하도록 skill 에 추가",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "<code>handoff.md</code> 하나를 매번 덮어쓴다.",
+                "handoff 스킬은 덮어쓰기 전에 앞선 문서의 시각과 요지를 문서 안 히스토리 절에 옮긴다.",
+                "앞선 넘기기와 비교는 이 히스토리 절로 한다."
+              ],
+              "reason": {
+                "text": "앞선 문서와 비교할때는 문서 내부에서 히스토리를 관리하도록 skill 에 추가",
+                "by": "user"
+              },
+              "appliedTo": "[[P1-2]] · [[P1]] 테스트"
+            }
+          ]
+        },
+        {
+          "id": "R2",
+          "askedAt": "12/18",
+          "from": "[[R1-Q1]] 추천과 다른 답의 이유 확인",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "사람이 그린 선 아래 세션을 자동으로 넘기는 이유를 이렇게 이해했어요. 맞나요?",
+              "said": "[[R1-Q1]] 답: \"report 선이 있는 세션은 누가 그렸든 자동\" (이유 없음)",
+              "intent": "추천과 다른 답의 이유를 확인한다. 이유가 다르면 자동 대상의 경계가 달라진다.",
+              "body": "추정한 이유는 이렇다. report 선이 있으면 그 세션의 보고를 받는 쪽이 있다. <code>handover</code>가 선을 새 세션으로 옮기므로 보고가 끊기지 않는다. 그래서 선을 누가 그렸는지는 가르지 않는다. 이 이유가 맞으면 계획은 그대로다. 다르면 이유를 적어 주세요.",
+              "recommendation": "맞다면 추천대로를 고르세요. 계획은 이미 이 이유로 고쳤습니다.",
+              "context": [
+                [
+                  "바뀐 곳",
+                  "[[P3-2]] 자동 대상 판별 · [[P4]] 테스트"
+                ]
+              ],
+              "answer": {
+                "choice": "yes",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "[[R1-Q1]]의 추정 이유가 맞다. 자동 대상의 경계는 report 선 유무 하나다.",
+                "계획은 바꾸지 않는다."
+              ],
+              "reason": {
+                "text": "사람이 추정한 이유를 그대로 확인했다.",
+                "by": "user"
+              },
+              "appliedTo": "[[R1-Q1]] 의도 · 작업 의도"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "구현·화면 확인 완료",
+      "conclusion": [
+        "[[P1]]은 dotfiles <code>58ca833</code>로 따로 커밋했다.",
+        "[[P2]]와 [[P3]]은 공용 상수와 세션 상태 감지를 만들었다.",
+        "[[P4]]는 넘기기 순서와 예외 14가지를 만들었다. [[P5]]는 재시작 복구와 이어짐 기록을 만들었다.",
+        "[[P6]]은 카드와 지난 세션 화면을 바꿨다. [[P7]]은 데몬에 연결했고 실제 데몬으로 넘기기 전체를 확인했다.",
+        "[[P7-V]]에서 카드 화면을 녹화로 확인했다. 그 과정에서 찾은 버그 2건을 고쳤다. [[P3-1]]의 백그라운드 표시 문구는 아직 추정이다."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · dotfiles handoff 스킬과 compact-nudge",
+          "sub": "dotfiles 저장소에서 따로 커밋",
+          "tests": {
+            "core": "compact-nudge는 compact 기준 창 85% 이상에서만 handoff 안내를 띄운다",
+            "items": [
+              "compact 기준 창 84%면 알림이 없다",
+              "compact 기준 창 85%면 \"/handoff로 넘김 문서를 남기고 새 세션으로 이어 가세요\" 알림을 띄운다",
+              "모델 창 기준 값이 높아도 compact 기준 창이 85% 미만이면 알림이 없다",
+              "handoff 스킬 점검: 마지막 줄 형식과 저장 위치 규칙이 SKILL.md에 있다",
+              "handoff 스킬 점검: 덮어쓰기와 히스토리 절 규칙이 SKILL.md에 있다"
+            ],
+            "file": "dotfiles claude/mods/compact-nudge/tests/nudge.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "handoff 스킬 원본을 dotfiles에 두기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "패키지 전체를 설치하지 않고 스킬 하나만 고쳐 쓴다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-1: 출처 URL과 라이선스를 적는다. 스킬 문서는 영어로 쓴다."
+                ],
+                [
+                  "결정",
+                  "<code>disable-model-invocation: true</code>를 유지한다. 데몬 또는 사람이 <code>/handoff</code>로 부른다."
+                ],
+                [
+                  "파일",
+                  "dotfiles <code>claude/skills/handoff/SKILL.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "flow 작업이 있으면 작업 JSON부터 반영하기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "결정이 flow 문서에 남게 해서 새 세션이 같은 곳을 읽게 한다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-1: <code>flow.py current</code>가 작업을 찾으면 진행 상태와 결정을 작업 JSON에 먼저 반영한다. flow에 없는 내용만 handoff 문서에 쓴다."
+                ],
+                [
+                  "결정",
+                  "flow 작업이 없으면 원본처럼 <code>$TMPDIR</code>에 쓴다."
+                ],
+                [
+                  "결정",
+                  "handoff 문서 폴더는 flow의 <code>.gitignore</code> 블록이 이미 무시한다(<code>docs/.gitignore</code>의 <code>/agent-control/*/</code>)."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q8]] 덮어쓰기와 문서 안 히스토리 절 규칙을 SKILL.md에 적는다."
+                ],
+                [
+                  "파일",
+                  "dotfiles <code>claude/skills/handoff/SKILL.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "마지막 줄에 문서 경로 출력하기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "데몬이 handoff 문서 위치를 한 줄로 찾게 한다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-1: 마지막 줄은 <code>HANDOFF: &lt;절대 경로&gt;</code>다."
+                ],
+                [
+                  "파일",
+                  "dotfiles <code>claude/skills/handoff/SKILL.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-4",
+              "title": "compact-nudge를 compact 기준 창 85%로 바꾸기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "대시보드 밖 세션에서도 자동 compact 전에 넘길 때를 알린다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-7: 퍼센트는 <code>$.session.usage({ breakdown })</code>의 <code>percentage</code>로 잰다."
+                ],
+                [
+                  "결정",
+                  "알림 문구는 \"/handoff로 넘김 문서를 남기고 새 세션으로 이어 가세요\"다."
+                ],
+                [
+                  "파일",
+                  "dotfiles <code>claude/mods/compact-nudge/hooks/register.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "mod 상태 <code>percentAtom</code> 그대로"
+                ],
+                [
+                  "결정",
+                  "쓰이지 않게 된 compact 횟수 상태 <code>compactionsAtom</code>을 지웠다. 문구가 compact 여부와 상관없이 하나가 됐기 때문이다."
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: <code>claude plugin test</code> 통과, dotfiles에서 사용자의 미커밋 변경을 빼고 따로 커밋",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "dotfiles <code>58ca833</code> · <code>claude plugin test</code> 6 pass"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 공용 상수와 형식",
+          "tests": {
+            "core": "handoff 턴의 마지막 줄에서만 문서 경로를 읽는다",
+            "items": [
+              "마지막 줄이 HANDOFF: /abs/path면 그 경로를 돌려준다",
+              "경로 줄이 없으면 null을 돌려준다",
+              "상대 경로면 null을 돌려준다",
+              "새 세션 첫 입력이 지시서 4-4-4)의 문장과 같다",
+              "기준 기본값은 85%다"
+            ],
+            "file": "src/common/handoff/worker.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "넘기기 상수",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "기준과 시간을 한 곳에서 바꾸고 테스트에서 덮어쓰게 한다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-2: 기준은 시아 기준 85%다. 자동 compact(100%)보다 먼저다."
+                ],
+                [
+                  "결정",
+                  "대기 5초, 연속 넘기기 간격 10분이다."
+                ],
+                [
+                  "패턴",
+                  "공용 상수 <code>src/common/bots/thread.ts:12</code>"
+                ],
+                [
+                  "파일",
+                  "<code>src/common/handoff/worker.ts</code> · <code>src/common/handoff/worker.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "경로 줄 읽기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "handoff 턴의 답에서 문서 경로를 꺼낸다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/handoff/worker.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "/handoff 명령과 새 세션 첫 입력",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "데몬이 보내는 두 문장을 한 곳에 둔다."
+                ],
+                [
+                  "결정",
+                  "첫 입력: <code>[sia] 지난 세션이 길어져 이어서 진행합니다. &lt;경로&gt;를 읽고 이어서 진행하세요.</code>"
+                ],
+                [
+                  "결정",
+                  "[[R1-Q2]] 고정 인자 문장을 상수로 둔다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/handoff/worker.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "공용 상수 <code>NOTICE_PREFIX</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: <code>bun run test src/common/handoff</code> 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 세션 상태 감지",
+          "tests": {
+            "core": "백그라운드 작업이 도는 세션은 넘기지 않는다",
+            "items": [
+              "화면 아래줄에 백그라운드 작업 표시가 있으면 실행 중으로 본다",
+              "표시가 사라지면 실행 중이 아니다",
+              "질문 카드 대기 세션은 쉬는 중이 아니다",
+              "자동 대상 판별: report 선이 있으면 시아가 열었든 사람이 그렸든 대상이다",
+              "자동 대상 판별: report 선이 없는 세션은 대상이 아니다"
+            ],
+            "file": "daemon/session/background.test.ts · daemon/session/WorkerHandoff.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "백그라운드 작업 감지",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "실행 중인 작업이 넘기기로 끊기지 않게 한다."
+                ],
+                [
+                  "패턴",
+                  "화면 읽기 <code>SessionRegistry.ts:452</code> <code>permissionModeOnScreen</code>"
+                ],
+                [
+                  "결정",
+                  "화면 아래줄의 \"· N background task\", \"N shell\", \"N bashes running\" 표시로 감지한다. 문구는 Claude Code 바이너리에서 확인하지 못해 추정이다. [[P7-V]] 실제 앱에서 확인한다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/background.ts</code> · <code>daemon/session/background.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "자동 대상 판별",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "보고를 받는 쪽이 있는 세션을 자동으로 넘기게 한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q1]] report 선이 있는 세션은 누가 그렸든 자동 대상이다. report 선이 없는 세션은 대상이 아니다."
+                ],
+                [
+                  "재사용",
+                  "데몬 연결 저장소의 report 선 조회 · <code>parentOf</code>"
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/WorkerHandoff.ts</code> · <code>daemon/session/WorkerHandoff.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: <code>bun run test daemon/session</code> 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 데몬 넘기기 순서",
+          "tests": {
+            "core": "쉬는 일꾼 세션만 handoff 문서를 확인한 뒤 넘기고, 새 세션이 첫 답을 한 뒤에만 지난 세션을 닫는다",
+            "items": [
+              "답이 끝났을 때 85% 이상이면 대기하고, 5초 뒤에도 쉬면 /handoff를 보낸다",
+              "대기 중에 사람이 입력하면 넘기기를 취소하고 다음 답이 끝날 때 다시 판단한다",
+              "권한 승인 대기, 질문 카드 대기, 백그라운드 작업 실행 중이면 넘기지 않는다",
+              "handoff 턴 실패, 경로 줄 없음, 파일 없음, 빈 파일이면 지난 세션을 유지하고 실패를 기록한다",
+              "실패하면 다음 답이 끝날 때 1번만 다시 넘긴다",
+              "handoff 턴 도중 사람이 입력하면 입력을 막지 않고 넘기기를 취소한다",
+              "새 세션 시작이 실패하면 지난 세션을 닫지 않는다",
+              "새 세션은 같은 cwd, model, effort, 권한 설정으로 열린다",
+              "새 세션이 첫 답을 하면 handover 다음에 close가 불린다",
+              "handover 뒤 세션 옆 터미널 선도 새 세션에 붙는다",
+              "넘긴 뒤 새 세션의 결과가 같은 시아에 보고된다",
+              "넘긴 직후 새 세션이 다시 85% 이상이어도 10분 안에는 넘기지 않는다",
+              "이미 자동 compact된 세션도 다음에 85%가 되면 똑같이 넘긴다",
+              "report 선이 없는 세션은 자동으로 넘기지 않는다. 넘기기 요청은 같은 순서를 실행한다",
+              "작업 중, 질문 카드 대기, 백그라운드 작업 중에 누른 넘기기는 예약되고, 답이 끝나 쉴 때 시작한다"
+            ],
+            "file": "daemon/session/WorkerHandoff.test.ts · daemon/orchestration/Orchestration.test.ts · daemon/session/command.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "답 끝 판단과 대기 취소",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 말하는 중에는 넘기지 않는다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-4-1), 4-4-2)"
+                ],
+                [
+                  "결정",
+                  "쉬는 세션에서 백그라운드 작업 때문에 예약된 넘기기는 5초마다 다시 시도한다. 세션이 끝나면 예약을 지운다. 끝난 세션의 넘기기는 거절한다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/WorkerHandoff.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "데몬 봇 깨우기 <code>BotWaker</code>의 <code>#pending</code> · <code>setTimer</code> · <code>ROTATE_DELAY_MS</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "/handoff 보내고 문서 확인하기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "문서가 실제로 생긴 경우에만 넘긴다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-4-3): 경로 줄을 읽고 파일이 있는지, 비어 있지 않은지 확인한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q5]] 실패 횟수를 세션마다 세고 자동 재시도를 1번 건다."
+                ],
+                [
+                  "재사용",
+                  "데몬 연결 저장소 <code>Orchestration.deliver</code> · <code>isFree</code>"
+                ],
+                [
+                  "결정",
+                  "데몬 연결 저장소 <code>Orchestration</code>에 <code>hold</code> / <code>release</code>를 더했다. 넘기는 동안 report 선이 발사되지 않고 새 메시지는 쌓인다. <code>handover</code>가 쌓인 메시지를 새 세션으로 옮긴다."
+                ],
+                [
+                  "결정",
+                  "handoff 턴의 답은 시아에 보고하지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/orchestration/Orchestration.ts</code> · <code>daemon/orchestration/Orchestration.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-3",
+              "title": "같은 설정으로 새 세션 열기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "새 세션이 지난 세션과 같은 자리, 같은 조건에서 일한다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-4-4): 같은 cwd(워크트리), 모델, effort, 권한 설정이다."
+                ],
+                [
+                  "결정",
+                  "<code>RunnerLaunchRequest.permissionMode</code>를 더했다. 넘긴 세션은 지난 세션의 권한 모드로 시작한다. 다른 세션은 지금처럼 <code>bypassPermissions</code>다."
+                ],
+                [
+                  "결정",
+                  "새 세션의 <code>--model</code>은 상태줄의 표시 이름이 아니라 모델 id(<code>RunnerSession.modelId</code>)로 넘긴다. 표시 이름(<code>Opus 5.5</code>)은 <code>--model</code>이 받지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/runner/types.ts</code> · <code>daemon/session/command.ts</code> · <code>daemon/session/command.test.ts</code> · <code>daemon/session/SessionRegistry.ts</code> · <code>daemon/session/statusLine.ts</code> · <code>daemon/session/statusLine.test.ts</code> · <code>daemon/session/SessionRegistry.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-4",
+              "title": "첫 답 뒤 옮기고 닫기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "새 세션이 일을 받은 것을 본 뒤에만 지난 세션을 닫는다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-4-5), 4-4-6): 보고 관계, 캔버스 카드, 세션 옆 터미널을 옮긴 뒤 지난 세션을 닫는다."
+                ],
+                [
+                  "결정",
+                  "새 세션이 첫 답 전에 사라지면 넘기기를 '새 세션 시작 실패'로 끝낸다. 지난 세션은 막힌 상태에서 풀려 계속 일한다."
+                ],
+                [
+                  "결정",
+                  "진행 기록은 새 세션을 띄울 때의 키로 지운다. 새 세션의 conversation id는 띄운 뒤에야 생기기 때문이다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/WorkerHandoff.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "데몬 연결 저장소 <code>Orchestration.handover</code> · 세션 등록 <code>close</code>"
+                ],
+                [
+                  "결정",
+                  "새 세션의 첫 Stop에서 <code>beforeStop</code>이 선을 먼저 옮긴다. 그래서 첫 답부터 같은 시아에 보고된다."
+                ],
+                [
+                  "결정",
+                  "handoff 턴 뒤 새 세션이 첫 답을 하기 전에 사람이 지난 세션에 입력하면, 새 세션을 닫고 넘기기를 취소한다."
+                ]
+              ]
+            },
+            {
+              "id": "P4-5",
+              "title": "연속 넘기기 제한",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "handoff 문서가 너무 커도 넘기기가 되풀이되지 않게 한다."
+                ],
+                [
+                  "결정",
+                  "같은 작업에서 연속 넘기기는 10분에 1번까지다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/WorkerHandoff.ts</code>"
+                ],
+                [
+                  "결정",
+                  "10분 제한은 자동 넘기기에만 건다. 넘기기 버튼은 제한 없이 같은 순서를 실행한다."
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: <code>bun run test daemon/session/WorkerHandoff.test.ts</code> 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · 재시작 복구와 이어짐 기록",
+          "tests": {
+            "core": "넘기는 도중 데몬이 재시작돼도 반쯤 넘긴 상태가 남지 않는다",
+            "items": [
+              "새 세션을 열기 전에 재시작하면 넘기기를 되돌리고 지난 세션을 유지한다",
+              "새 세션을 연 뒤 재시작하면 넘기기를 마무리한다",
+              "옮김을 기록한 뒤 close 전에 재시작하면 지난 세션을 닫아 마무리한다",
+              "지난 대화 id와 새 대화 id의 이어짐 기록이 남는다"
+            ],
+            "file": "daemon/session/handoffJournal.test.ts · test/sessions.test.ts"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "넘기기 진행 기록 파일",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "지난 세션을 닫기 전에 옮길 정보를 디스크에 남긴다."
+                ],
+                [
+                  "패턴",
+                  "데몬 진입점 <code>daemon/main.ts:288</code> 저장 방식"
+                ],
+                [
+                  "결정",
+                  "진행 기록은 데몬 데이터 폴더의 <code>worker-handoffs.json</code>, 이어짐 기록은 <code>session-lineage.json</code>이다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/handoffJournal.ts</code> · <code>daemon/session/handoffJournal.test.ts</code> · <code>daemon/main.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "재시작 뒤 마무리 또는 되돌리기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "재시작 뒤 세션 두 개가 함께 남지 않게 한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q6]] 새 세션이 열렸는지로 마무리와 되돌리기를 가른다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/session/handoffJournal.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-3",
+              "title": "이어짐 기록을 세션 목록 응답에 싣기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "지난 세션 목록이 두 세션을 이을 수 있게 한다."
+                ],
+                [
+                  "결정",
+                  "앱 서버 세션 목록 라우트가 <code>services().lineage</code>로 이어짐 기록을 읽어 <code>SessionSummary.lineage</code>에 싣는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/handoff/lineage.ts</code> · <code>src/common/sessions/types.ts</code> · <code>src/server/sessions/lineage.ts</code> · <code>src/server/container.ts</code> · <code>src/server/projects/paths.ts</code> · <code>src/server/http/routes/sessions.ts</code> · <code>test/sessions.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: <code>bun run test daemon/session</code> 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P6",
+          "title": "Phase 6 · 화면",
+          "tests": {
+            "core": "넘기기 상태가 세션 카드에 보이고, 새 세션 카드는 지난 카드 자리에 놓인다",
+            "items": [
+              "넘기기 버튼이 모든 카드에 보이고 85% 이상이면 강조된다",
+              "넘기는 중과 실패 문구가 카드에 보인다",
+              "넘긴 뒤 새 세션 카드가 지난 카드의 위치를 이어받는다",
+              "지난 세션 목록의 두 행에 \"이전 세션\" / \"다음 세션\" 링크가 있다",
+              "세션이 바쁠 때 누른 넘기기는 예약되고, 카드에 넘기는 중 문구가 보인다"
+            ],
+            "file": "NodeBox.test.tsx · model/canvasState.test.ts · session-list/ui/SessionsPage.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P6-1",
+              "title": "넘기기 버튼",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "어느 세션이든 사람이 원할 때 같은 순서로 넘길 수 있게 한다."
+                ],
+                [
+                  "결정",
+                  "지시서 4-3: 버튼은 자동 넘기기와 같은 순서를 실행한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q3]] 버튼은 항상 보이고 85% 이상에서 강조된다."
+                ],
+                [
+                  "결정",
+                  "터미널 카드와 시아 봇 카드에는 버튼이 없다. 시아 봇은 기존 <code>BotWaker</code>가 넘긴다."
+                ],
+                [
+                  "결정",
+                  "넘기는 중에는 버튼을 숨긴다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/client/widgets/project-graph/ui/NodeBox.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-2",
+              "title": "넘기는 중과 실패 표시",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 카드만 보고 넘기기 상태를 안다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q4]]에서 정한 두 문구를 그대로 쓴다."
+                ],
+                [
+                  "결정",
+                  "앱 서버의 데몬 응답 스키마 <code>runnerSessionSchema</code>가 <code>handoff</code>와 <code>handedOverFrom</code>을 지웠다. 두 필드와 <code>modelId</code>를 스키마에 넣었다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/common/runner/schema.ts</code> · <code>src/common/runner/schema.test.ts</code> · <code>src/server/runner/RunnerClient.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-3",
+              "title": "카드 위치 이어받기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "캔버스 카드가 사람 손 없이 움직이지 않게 한다(결정 5)."
+                ],
+                [
+                  "결정",
+                  "새 세션 카드는 지난 세션 카드가 사라진 뒤 한 번만 그 자리와 크기를 이어받는다(<code>inheritHandedOver</code>)."
+                ],
+                [
+                  "결정",
+                  "지난 세션이 닫힌 직후 프레임 머리글 측정이 캔버스를 저장한다. 이 저장이 지난 카드의 자리를 먼저 지웠다. <code>pruneCanvas</code>는 살아 있는 새 세션이 이어받을 지난 자리를 남긴다."
+                ],
+                [
+                  "결정",
+                  "지난 카드가 섹션 안에 있었으면 새 카드는 섹션 소속을 이어받지 않는다. 이번 범위에서 다루지 않았다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/canvasState.ts</code> · <code>src/client/widgets/project-graph/model/canvasState.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-4",
+              "title": "지난 세션 목록의 이어짐 표시",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "넘긴 뒤 지난 대화를 찾기 쉽게 한다."
+                ],
+                [
+                  "결정",
+                  "[[R1-Q7]] 각 행에 \"이전 세션\" / \"다음 세션\" 링크를 둔다."
+                ],
+                [
+                  "결정",
+                  "\"이전 세션\" / \"다음 세션\"을 누르면 검색칸에 그 세션 id가 들어가 그 행이 보인다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/session-list/ui/SessionsPage.tsx</code> · <code>src/client/widgets/session-list/ui/SessionsPage.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-V",
+              "title": "검증: <code>bun run test src/client</code> 통과",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · 연결과 실제 앱 확인",
+          "tests": {
+            "core": "Stop 훅과 사람 입력 훅이 넘기기 판단에 닿는다",
+            "items": [
+              "Stop 훅이 일꾼 넘기기 판단을 부른다",
+              "사람 입력 훅이 대기 중인 넘기기를 취소한다",
+              "환경 변수로 기준을 낮출 수 있다"
+            ],
+            "file": "daemon/server.test.ts · src/common/actions/schema.test.ts"
+          },
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "데몬 서버 연결",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "턴 종료와 사람 입력이 넘기기 판단에 전달된다."
+                ],
+                [
+                  "패턴",
+                  "데몬 서버 <code>server.ts:451</code>의 <code>waker.turnEnded</code> 호출"
+                ],
+                [
+                  "결정",
+                  "넘기기 버튼은 액션 <code>hand-off-session</code> → 데몬 <code>POST /sessions/:id/worker-handoff</code>로 간다. 기존 <code>/sessions/:id/handoff</code>는 캔버스 답 전달용이라 따로 뒀다."
+                ],
+                [
+                  "결정",
+                  "[대화 12/18] 바쁜 세션에서 누른 넘기기는 거절하지 않고 예약한다. 지금 답이 끝난 뒤 5초 대기를 거쳐 시작한다. 지금 턴의 보고는 평소처럼 나간다."
+                ],
+                [
+                  "결정",
+                  "질문 카드 대기와 백그라운드 작업 중에도 예약한다. 사람이 입력하면 예약을 취소한다. 거절은 세션이 없을 때만이고 기존 문구 \"세션이 없어요.\"를 쓴다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/server.ts</code> · <code>daemon/server.test.ts</code> · <code>src/common/actions/schema.ts</code> · <code>src/common/actions/schema.test.ts</code> · <code>src/server/http/routes/actions.ts</code> · <code>src/server/runner/RunnerClient.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "title": "실제 앱 확인용 기준 낮추기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "실제 앱에서 긴 대화 없이 넘기기 전체를 확인한다."
+                ],
+                [
+                  "결정",
+                  "환경 변수 <code>SIA_WORKER_HANDOFF_PERCENT</code>가 있으면 기준을 덮어쓴다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/handoff/worker.ts</code> · <code>daemon/main.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: <code>bun run test</code>, eslint, tsc 통과. 기준을 낮춘 일꾼 1개가 문서 생성, 새 세션, 보고·카드 이동, 지난 세션 닫힘까지 가는 것을 녹화",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 브랜치의 데몬을 포트 3298, 기준 3%로 따로 띄워 실제 Claude 세션 2개로 확인했다."
+                ],
+                [
+                  "결정",
+                  "일꾼 <code>c3f81c4b</code>가 답을 끝내자 5초 뒤 <code>/handoff</code>를 받았다. handoff 스킬이 <code>$TMPDIR/handoff-2026-12-18-1455.md</code>를 남겼다."
+                ],
+                [
+                  "결정",
+                  "새 세션 <code>1724c948</code>이 같은 폴더와 모델로 열렸다. 첫 답 뒤 report 선이 옮겨지고 지난 세션이 닫혔다. 받는 세션은 새 세션의 보고를 받았다."
+                ],
+                [
+                  "결정",
+                  "<code>session-lineage.json</code>에 이어짐이 남았고 진행 기록은 비었다. 새 세션은 10분 제한으로 다시 넘겨지지 않았다."
+                ],
+                [
+                  "결정",
+                  "같은 데몬에 이 브랜치의 앱 dev 서버(포트 3110)를 붙여 캔버스를 녹화했다."
+                ],
+                [
+                  "결정",
+                  "작업 중인 일꾼 카드에서 넘기기를 누르자 버튼이 숨고 \"넘기는 중 · handoff 문서 작성\"이 보였다. 답이 끝난 뒤 새 세션 카드가 지난 카드 자리(x 340)에 섰다."
+                ],
+                [
+                  "결정",
+                  "녹화 중 버그 2건을 찾아 고쳤다: [[P6-2]] 스키마가 넘기기 필드를 지움, [[P6-3]] 저장이 지난 자리를 먼저 지움."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-18 14:35:05",
+                "ts": 1797572105.688447,
+                "cmd": "bash -c claude plugin test . tests/nudge.test.ts",
+                "files": [
+                  "claude/mods/compact-nudge/tests/nudge.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:35:16",
+                "ts": 1797572116.065362,
+                "cmd": "bash -c claude plugin test . tests/nudge.test.ts",
+                "files": [
+                  "claude/mods/compact-nudge/tests/nudge.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-18 14:40:01",
+                "ts": 1797572401.6460001,
+                "cmd": "bunx vitest run --project node src/common/handoff/worker.test.ts",
+                "files": [
+                  "src/common/handoff/worker.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:40:11",
+                "ts": 1797572411.7520099,
+                "cmd": "bunx vitest run --project node src/common/handoff/worker.test.ts",
+                "files": [
+                  "src/common/handoff/worker.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-18 14:40:26",
+                "ts": 1797572426.6944551,
+                "cmd": "bunx vitest run --project node daemon/session/background.test.ts",
+                "files": [
+                  "daemon/session/background.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:40:27",
+                "ts": 1797572427.087046,
+                "cmd": "bunx vitest run --project node daemon/session/background.test.ts",
+                "files": [
+                  "daemon/session/background.test.ts"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-18 16:01:59",
+                "ts": 1797577319.741985,
+                "cmd": "bunx vitest run --project node daemon/session/WorkerHandoff.test.ts",
+                "files": [
+                  "daemon/session/WorkerHandoff.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 16:02:00",
+                "ts": 1797577320.137381,
+                "cmd": "bunx vitest run --project node daemon/session/WorkerHandoff.test.ts",
+                "files": [
+                  "daemon/session/WorkerHandoff.test.ts"
+                ]
+              }
+            },
+            "P5": {
+              "red": {
+                "at": "2026-12-18 14:44:48",
+                "ts": 1797572688.5511749,
+                "cmd": "bunx vitest run --project node test/sessions.test.ts",
+                "files": [
+                  "test/sessions.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:44:59",
+                "ts": 1797572699.134809,
+                "cmd": "bunx vitest run --project node test/sessions.test.ts",
+                "files": [
+                  "test/sessions.test.ts"
+                ]
+              }
+            },
+            "P6": {
+              "red": {
+                "at": "2026-12-18 15:53:21",
+                "ts": 1797576801.7188349,
+                "cmd": "bunx vitest run src/common/runner/schema.test.ts",
+                "files": [
+                  "src/common/runner/schema.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 15:53:30",
+                "ts": 1797576810.447674,
+                "cmd": "bunx vitest run src/common/runner/schema.test.ts",
+                "files": [
+                  "src/common/runner/schema.test.ts"
+                ]
+              }
+            },
+            "P7": {
+              "red": {
+                "at": "2026-12-18 15:08:31",
+                "ts": 1797574111.7659369,
+                "cmd": "bunx vitest run --project node daemon/session/WorkerHandoff.test.ts daemon/server.test.ts",
+                "files": [
+                  "daemon/session/WorkerHandoff.test.ts",
+                  "daemon/server.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 15:08:56",
+                "ts": 1797574136.9074519,
+                "cmd": "bunx vitest run --project node daemon/session/WorkerHandoff.test.ts daemon/server.test.ts",
+                "files": [
+                  "daemon/session/WorkerHandoff.test.ts",
+                  "daemon/server.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "status": "wait",
+      "summary": "검증 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "title": "화면 밖 상태 확인",
+          "items": [
+            {
+              "id": "V1",
+              "title": "기준을 낮춘 일꾼 세션이 handoff 문서를 만든다",
+              "done": false
+            },
+            {
+              "id": "V2",
+              "title": "새 세션이 같은 워크트리에서 시작하고 문서를 읽는다",
+              "done": false
+            },
+            {
+              "id": "V3",
+              "title": "보고선, 캔버스 카드, 세션 옆 터미널이 새 세션으로 옮겨진다",
+              "done": false
+            },
+            {
+              "id": "V4",
+              "title": "지난 세션이 닫히고 지난 세션 목록에서 두 세션이 이어져 보인다",
+              "done": false
+            },
+            {
+              "id": "V5",
+              "title": "넘긴 뒤 새 세션의 결과가 같은 시아에 보고된다",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "bugs",
+          "type": "checklist",
+          "title": "버그",
+          "items": []
+        }
+      ]
+    },
+    "done": {
+      "status": "now",
+      "summary": "PR 준비",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "<code>/code-review medium</code>의 지적 8건 중 5건을 고쳤다. 나머지 3건은 코드를 읽고 해당하지 않는다고 판단했다."
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": false
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    },
+    "release": {
+      "status": "wait",
+      "summary": "배포 전",
+      "conclusion": [],
+      "blocks": [
+        {
+          "slot": "deploy",
+          "type": "checklist",
+          "title": "배포",
+          "items": [
+            {
+              "id": "L1",
+              "title": "main 머지 뒤 대시보드 터미널에서 <code>bun run desktop:redeploy</code>로 앱에 반영됨",
+              "done": false
+            },
+            {
+              "id": "L2",
+              "title": "반영된 앱에서 일꾼 세션 넘기기를 한 번 확인함",
+              "done": false
+            },
+            {
+              "id": "L3",
+              "title": "Jira 이슈 없음 — 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "일꾼 세션이 자동 compact되기 전에 handoff 문서를 남기고 새 세션으로 이어 가게 한다. compact 요약에서 결정이 빠져 생기는 재지시를 줄이는 것이 주된 목적이다.",
+      "state": "confirmed",
+      "basis": "작업 지시서 2절"
+    },
+    {
+      "text": "토큰 절감은 부수 효과다. 지난 한 달 입력 토큰의 약 5%이고, 청구액 절감은 그보다 작다.",
+      "state": "confirmed",
+      "basis": "작업 지시서 2절"
+    },
+    {
+      "text": "넘긴 뒤에도 시아는 같은 일꾼에게서 보고를 받는다. 사람은 넘기기를 따로 챙기지 않는다.",
+      "state": "confirmed",
+      "basis": "작업 지시서 5절"
+    },
+    {
+      "text": "보고를 받는 쪽이 있는 세션은 누가 열었든 자동으로 넘긴다. 보고 관계가 넘긴 뒤에도 이어지기 때문이다.",
+      "state": "confirmed",
+      "basis": "[[R1-Q1]] [[R2-Q1]]"
+    }
+  ],
+  "pulledAt": 1797571815332
+}

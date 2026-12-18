@@ -18,6 +18,7 @@ describe("parseStatusLine", () => {
     });
     expect(report).toEqual({
       model: "Opus 5.5",
+      modelId: "claude-opus-5-5",
       context: { percent: 42, tokens: 166000, windowSize: 1000000 },
       effort: "high",
       usage: {

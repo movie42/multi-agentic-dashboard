@@ -2,6 +2,7 @@ import type { RunnerUsage, RunnerUsageWindow, SessionContext } from "../../src/c
 
 export interface StatusLineReport {
   model: string | null;
+  modelId: string | null;
   context: SessionContext | null;
   effort: string | null;
   usage: Omit<RunnerUsage, "receivedAt"> | null;
@@ -36,6 +37,11 @@ function modelOf(value: unknown): string | null {
   return typeof name === "string" && name.trim() ? name : null;
 }
 
+function modelIdOf(value: unknown): string | null {
+  const id = record(value)?.id;
+  return typeof id === "string" && id.trim() ? id : null;
+}
+
 function effortOf(value: unknown): string | null {
   const level = record(value)?.level;
   return typeof level === "string" && level.trim() ? level : null;
@@ -62,6 +68,7 @@ export function parseStatusLine(body: unknown): StatusLineReport | null {
   const weekly = windowOf(limits?.seven_day);
   return {
     model: modelOf(raw.model),
+    modelId: modelIdOf(raw.model),
     context: contextOf(raw.context_window),
     effort: effortOf(raw.effort),
     usage: session || weekly ? { session, weekly } : null,

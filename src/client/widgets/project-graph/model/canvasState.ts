@@ -113,6 +113,20 @@ export function resolveLayout(auto: AutoLayout, saved: Record<string, Point>, in
   };
 }
 
+/**
+ * A session handed off to a fresh one: once the old box is gone, the fresh box takes its spot and size. The
+ * old entries go, so this happens once and never moves a box the person placed afterwards.
+ */
+export function inheritHandedOver(state: CanvasState, pairs: ReadonlyArray<{ from: string; to: string }>, drawn: ReadonlySet<string>): CanvasState {
+  const due = new Map(pairs.filter((pair) => !drawn.has(pair.from) && drawn.has(pair.to) && state.positions[pair.from]).map((pair) => [pair.from, pair.to]));
+  if (due.size === 0) return state;
+  const moveKeys = <T,>(record: Record<string, T>): Record<string, T> => {
+    const kept = Object.entries(record).filter(([id]) => ![...due.values()].includes(id));
+    return Object.fromEntries(kept.map(([id, value]) => [due.get(id) ?? id, value]));
+  };
+  return { ...state, positions: moveKeys(state.positions), sizes: moveKeys(state.sizes) };
+}
+
 export function movePositions(state: CanvasState, moved: ReadonlyMap<string, Point>): CanvasState {
   return { ...state, positions: { ...state.positions, ...Object.fromEntries(moved) } };
 }
@@ -141,7 +155,12 @@ export function groupsToAreas(
 const FRAME_PREFIXES = ["project:", "wt:", "area:"];
 
 /** Drops spots, sizes and group members of sessions that closed; frame spots and sizes stay. */
-export function pruneCanvas(state: CanvasState, liveIds: ReadonlySet<string>): CanvasState {
+/**
+ * Drops what belongs to boxes no longer live. A closed session a live one took over from keeps its spot
+ * until the fresh box moves into it (`inheritHandedOver`): a save can land between the two.
+ */
+export function pruneCanvas(state: CanvasState, live: ReadonlySet<string>, handedOver: ReadonlyArray<{ from: string; to: string }> = []): CanvasState {
+  const liveIds = new Set([...live, ...handedOver.filter((pair) => live.has(pair.to)).map((pair) => pair.from)]);
   const positions = Object.fromEntries(Object.entries(state.positions).filter(([id]) => liveIds.has(id) || FRAME_PREFIXES.some((prefix) => id.startsWith(prefix))));
   const sizes = Object.fromEntries(Object.entries(state.sizes).filter(([id]) => liveIds.has(id) || FRAME_PREFIXES.some((prefix) => id.startsWith(prefix))));
   const groups = state.groups

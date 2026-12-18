@@ -9,7 +9,7 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
-import { groupsToAreas, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
+import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
 import { boxSizeOf, frameRects } from "../model/frames";
 import { frameExtentsOf } from "@/common/sketch/ops";
 import { sectionHolds } from "@/common/sketch/tree";
@@ -167,6 +167,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     ...(scope.kind === "all" ? { worktree: node.agent.branch ?? node.agent.worktreeName } : { openedBy: openedByLabel(openedBy(node.agent, openers).kind) }),
     cards: chipsOf(node.agent),
     ...(onOpenCard ? { onOpenCard } : {}),
+    onHandOff: () => void onAction({ type: "hand-off-session", terminalHandle: node.agent.terminalHandle ?? node.id }),
   });
   const graph = showWorktreeLines ? built : { ...built, edges: built.edges.filter((edge) => edge.kind !== "fork" && edge.kind !== "overlap") };
   const [canvas, updateCanvas, canvasReady] = useCanvasState(canvasKey(scope));
@@ -243,6 +244,18 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     // Runs when something is drawn at a spot not saved yet; settle changes every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinSignature]);
+  // A fresh session from a handoff takes the old box's spot once the old session has closed.
+  const handedOver = [...graph.nodes.values()].flatMap((node) => {
+    const from = node.agent.handedOverFrom;
+    return from && !graph.nodes.has(from) && canvas.positions[from] ? [{ from, to: node.id }] : [];
+  });
+  const handedOverSignature = handedOver.map((pair) => `${pair.from}>${pair.to}`).join("\u0000");
+  useEffect(() => {
+    if (!canvasReady || !handedOverSignature) return;
+    updateCanvas((current) => inheritHandedOver(current, handedOver, new Set(graph.nodes.keys())));
+    // Runs when a handed-off box is due to move; the pairs change every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handedOverSignature, canvasReady]);
   /** After a drop or a resize: frames pushed off each other keep their new spots. */
   const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
@@ -286,7 +299,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     ...(graph.sia ? [graph.sia.id] : []),
     ...graph.projects.map((project) => projectKey(project.repo)),
   ]);
-  const save = (change: (current: typeof canvas) => typeof canvas) => updateCanvas((current) => pruneCanvas(change(current), liveIds));
+  const handOffs = [...graph.nodes.values()].flatMap((node) => (node.agent.handedOverFrom ? [{ from: node.agent.handedOverFrom, to: node.id }] : []));
+  const save = (change: (current: typeof canvas) => typeof canvas) => updateCanvas((current) => pruneCanvas(change(current), liveIds, handOffs));
   const liveSelected = selected.filter((id) => graph.nodes.has(id) || graph.reserved.has(id));
   const selectedSessions = liveSelected.filter((id) => graph.nodes.has(id));
   const selectedEdge = graph.edges.find((edge) => edge.id === edgeId) ?? null;

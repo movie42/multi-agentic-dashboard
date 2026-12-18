@@ -62,6 +62,7 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
     context: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= MAX_PROMPT),
   }),
   z.object({ type: z.literal("interrupt-session"), terminalHandle: z.string() }),
+  z.object({ type: z.literal("hand-off-session"), terminalHandle: z.string().min(1) }),
   z.object({ type: z.literal("press-keys"), terminalHandle: z.string(), keys: z.array(z.enum(TERMINAL_KEYS)).min(1).max(MAX_TERMINAL_KEYS) }),
   z.object({ type: z.literal("set-model"), terminalHandle: z.string(), model: z.enum(MODEL_CHOICES) }),
   z.object({ type: z.literal("set-effort"), terminalHandle: z.string(), effort: z.enum(EFFORT_CHOICES) }),

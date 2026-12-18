@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { AgentCard } from "@/common/board/types";
 import { agentCard } from "../../../../../test/fixtures";
 import { NodeBox, nodeTitle } from "./NodeBox";
 
@@ -50,5 +51,46 @@ describe("nodeTitle", () => {
     expect(nodeTitle(agentCard({ title: "결제", session: session("직접 지은 이름", "custom") }))).toBe("직접 지은 이름");
     expect(nodeTitle(agentCard({ title: null, session: session("AI 제목", "ai"), prompt: "요청" }))).toBe("AI 제목");
     expect(nodeTitle(agentCard({ title: null, session: null, prompt: "요청\n둘째 줄" }))).toBe("요청");
+  });
+});
+
+describe("NodeBox handoff", () => {
+  function renderAgent(overrides: Partial<AgentCard>, onHandOff = () => {}) {
+    const agent = agentCard({ id: "s", title: "결제 API", ...overrides });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NodeBox node={{ id: "s", kind: "session", agent }} now={0} selected={false} workers={[]} extras={{ onHandOff }} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("offers 넘기기 on every session card and stresses it from 85% of the context", () => {
+    const onHandOff = vi.fn();
+    renderAgent({ context: { percent: 40, tokens: null, windowSize: null } }, onHandOff);
+    const button = screen.getByRole("button", { name: "넘기기" });
+    expect(button.dataset.urgent).toBe("false");
+    fireEvent.click(button);
+    expect(onHandOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("stresses 넘기기 once the context reaches 85%", () => {
+    renderAgent({ context: { percent: 85, tokens: null, windowSize: null } });
+    expect(screen.getByRole("button", { name: "넘기기" }).dataset.urgent).toBe("true");
+  });
+
+  it("offers no 넘기기 on a terminal", () => {
+    renderAgent({ agentType: "shell" });
+    expect(screen.queryByRole("button", { name: "넘기기" })).toBeNull();
+  });
+
+  it("shows the handoff under way and a failure in the card", () => {
+    renderAgent({ handoff: { phase: "handing-off" } });
+    expect(screen.getByText("넘기는 중 · handoff 문서 작성")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "넘기기" })).toBeNull();
+  });
+
+  it("shows why a handoff failed", () => {
+    renderAgent({ handoff: { phase: "failed", reason: "missing-file" } });
+    expect(screen.getByText("넘기기 실패 · 파일 없음 · 이 세션을 계속 씁니다")).toBeTruthy();
   });
 });
