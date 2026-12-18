@@ -20,6 +20,8 @@ export interface SessionToolDeps {
   log?: (id: string, lines: number) => Promise<string | null>;
   /** Every worktree of the git project a folder belongs to. */
   worktreesOf: (folder: string) => Promise<string[]>;
+  /** The project folders registered on the dashboard. */
+  projects?: () => Promise<string[]>;
   isDirectory: (path: string) => Promise<boolean>;
   /** The canvas a session started from it reads and picks its branch on. */
   canvas?: CanvasToolAccess;
@@ -37,21 +39,21 @@ export const SESSION_TOOLS = [
   {
     name: "start_session",
     description:
-      "Open a new Claude Code session on the sia dashboard in a worktree of your project and give it its first request. Use it when the person asks for a new session. It shows as opened by you; it does not report back.",
+      "Open a new Claude Code session on the sia dashboard in a worktree of your project or of any other project on the dashboard, and give it its first request. Use it when the person asks for a new session. It shows as opened by you; it does not report back.",
     inputSchema: {
       type: "object",
-      properties: { cwd: str("Absolute worktree folder of your project"), prompt: str("The new session's first request") },
+      properties: { cwd: str("Absolute worktree folder of a project on the dashboard"), prompt: str("The new session's first request") },
       required: ["cwd", "prompt"],
     },
   },
   {
     name: "start_terminal",
     description:
-      "Open a shell terminal on the sia dashboard in a worktree of your project, for a build, a dev server, a full test run or a log to watch, so the person sees the output. read_result shows its recent lines.",
+      "Open a shell terminal on the sia dashboard in a worktree of your project or of any other project on the dashboard, for a build, a dev server, a full test run or a log to watch, so the person sees the output. read_result shows its recent lines.",
     inputSchema: {
       type: "object",
       properties: {
-        cwd: str("Absolute worktree folder of your project"),
+        cwd: str("Absolute worktree folder of a project on the dashboard"),
         command: str("A command to run in it right away (optional)"),
         title: str("What the terminal is for, shown as its name (optional; the command is used when left out)"),
       },
@@ -89,7 +91,7 @@ const SESSION_TOOL_NAMES: ReadonlySet<string> = new Set([...SESSION_TOOLS.map((t
 export function sessionInstructions(): string {
   return [
     `The ${MCP_SERVER_NAME} MCP tools open work beside you on the dashboard, where the person can see it:`,
-    "- The person asks for a new session: open it with start_session instead of answering in this one.",
+    "- The person asks for a new session: open it with start_session instead of answering in this one. It may open in a worktree of your project or of any project on the dashboard.",
     "- Builds, dev servers, full test runs, watchers and logs: run them with start_terminal, not with your own Bash, then check them with read_result. Short checks whose output you need at once may stay in Bash.",
     "- The person asks for a new worktree: use the ac-worktree skill, which makes it the way the dashboard does so it shows on the board; then start_session there if work should start.",
   ].join("\n");
@@ -107,9 +109,10 @@ export async function callSessionTool(sessionId: string, name: string, args: Rec
   const self = deps.get(sessionId);
   if (!self) return fail("This session is not known to the dashboard.");
   const openFolder = async (cwd: string): Promise<string | null> => {
-    const folders = await deps.worktreesOf(self.cwd);
+    const projects = [self.cwd, ...((await deps.projects?.()) ?? [])];
+    const folders = [...new Set((await Promise.all(projects.map((project) => deps.worktreesOf(project)))).flat())];
     if (!isAbsolute(cwd) || !folders.some((folder) => isWithin(cwd, folder))) {
-      return `${cwd || "(empty)"} is not a worktree of your project. Allowed folders: ${folders.join(", ")}. For a new worktree use the ac-worktree skill first.`;
+      return `${cwd || "(empty)"} is not a worktree of a project on the dashboard. Allowed folders: ${folders.join(", ")}. For a new worktree use the ac-worktree skill first.`;
     }
     return (await deps.isDirectory(cwd)) ? null : `${cwd} does not exist.`;
   };

@@ -8,7 +8,7 @@ import { RUNNER_PORT, RUNNER_USAGE_FILE, type RunnerSession, type RunnerUsage } 
 import { DEFAULT_ALLOWED_ORIGINS } from "./guard.ts";
 import { writeZshIntegration } from "./session/shellIntegration.ts";
 import { Orchestration, ORCHESTRATION_FILE, parseSavedOrchestration } from "./orchestration/Orchestration.ts";
-import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
+import { projectFoldersOf, projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { createRunnerServer, pasteOf } from "./server.ts";
 import { runsOf } from "../src/common/templates/types.ts";
 import { RUNS_FILE, TemplateRuns } from "./templates/TemplateRuns.ts";
@@ -58,6 +58,7 @@ const sessionsFile = process.env.RUNNER_SESSIONS_FILE ?? path.join(dataDir, SESS
 const orchestrationFile = process.env.RUNNER_ORCHESTRATION_FILE ?? path.join(dataDir, ORCHESTRATION_FILE);
 const runsFile = process.env.RUNNER_RUNS_FILE ?? path.join(dataDir, RUNS_FILE);
 const templatesFile = process.env.RUNNER_TEMPLATES_FILE ?? path.join(dataDir, TEMPLATES_FILE);
+const projectsFile = process.env.PROJECTS_FILE ?? path.join(dataDir, "projects.json");
 const botsFile = process.env.RUNNER_BOTS_FILE ?? path.join(dataDir, BOTS_FILE);
 const botsFolder = path.join(dataDir, BOT_HOME_FOLDER);
 const botsDbFile = process.env.RUNNER_BOTS_DB ?? path.join(dataDir, "bots.db");
@@ -243,6 +244,7 @@ const daemonCommit = await new Promise<string | null>((resolve) => {
 });
 const runner = createRunnerServer({
   registry,
+  projects: async () => projectFoldersOf(await readSaved(projectsFile, "projects")),
   orchestration,
   runs,
   templates,
