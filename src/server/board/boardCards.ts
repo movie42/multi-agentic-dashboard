@@ -125,6 +125,8 @@ export function buildAgentCard({ session, worktree, prompt, lastMessage, session
     orchestration: session.orchestration,
     subagents,
     shell: session.shell ?? null,
+    handoff: session.handoff ?? null,
+    handedOverFrom: session.handedOverFrom ?? null,
   };
 }
 

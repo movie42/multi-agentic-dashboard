@@ -15,6 +15,7 @@ import {
   type ShellStatus,
 } from "@/client/entities/agent";
 import { formatElapsed, plainMessage } from "@/client/shared/lib/format";
+import { WORKER_HANDOFF_PERCENT, handoffStateLabel } from "@/common/handoff/worker";
 import type { ConductorScopeKind } from "@/common/orchestration/types";
 import { colorKey } from "@/client/features/customize-canvas-color";
 import type { GraphNode } from "../model/graph";
@@ -34,6 +35,8 @@ export interface NodeExtras {
   /** 시아가 열었어요 · 지휘자가 열었어요 · 내가 열었어요, on a project canvas. */
   openedBy?: string | null;
   onOpenCard?: (cardId: string) => void;
+  /** 넘기기: the session writes a handoff document and a fresh session continues the work. */
+  onHandOff?: () => void;
 }
 
 const NODE_STATE: Record<DisplayState, { label: string; tone: string; dot: string }> = {
@@ -93,6 +96,9 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
   const unseen = useUnseenTurns().isUnseen(agent);
   const conductor = agent.orchestration?.conductor ?? null;
   const hasMeta = Boolean(agent.model || agent.effort || agent.permissionMode || agent.context !== null);
+  const handoff = agent.handoff ?? null;
+  const canHandOff = agent.agentType === "claude" && !conductor?.bot && handoff?.phase !== "handing-off";
+  const handOffDue = (agent.context?.percent ?? 0) >= WORKER_HANDOFF_PERCENT;
   return (
     <div
       data-color-key={colorKey({ scope: "card", id: agent.id })}
@@ -113,7 +119,20 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
         {node.kind === "shell" && <span className="text-canvas-card-soft">터미널 ·</span>}
         <span>{state.label}</span>
         <span className="ml-auto font-normal text-canvas-card-soft">{formatElapsed(agent.stateSince, now)}</span>
+        {canHandOff && (
+          <button
+            type="button"
+            data-urgent={handOffDue}
+            onClick={() => extras.onHandOff?.()}
+            className={`shrink-0 rounded-[5px] px-1.5 py-0.5 ${handOffDue ? "bg-accent text-bg" : "font-normal text-canvas-card-soft shadow-[inset_0_0_0_1px_currentColor] hover:text-canvas-card-ink"}`}
+          >
+            넘기기
+          </button>
+        )}
       </p>
+      {handoff && (
+        <p className={`shrink-0 truncate text-[11px] leading-none font-semibold ${handoff.phase === "failed" ? "text-accent" : "text-now"}`}>{handoffStateLabel(handoff)}</p>
+      )}
       <p className="shrink-0 truncate text-[14px] leading-snug font-bold text-canvas-card-ink">{nodeTitle(agent)}</p>
       {conductor ? (
         workers.length > 0 && (

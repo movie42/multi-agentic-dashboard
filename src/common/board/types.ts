@@ -1,3 +1,4 @@
+import type { WorkerHandoffState } from "@/common/handoff/worker";
 import type { SessionOrchestration } from "@/common/orchestration/types";
 import type { RunnerPermission, SessionContext, ShellState } from "@/common/runner/types";
 import type { SessionRef } from "@/common/sessions/types";
@@ -48,6 +49,10 @@ export interface AgentCard {
   subagents: SubagentRun[];
   /** A shell session's running command, last exit and open ports; absent for Claude sessions. */
   shell?: ShellState | null;
+  /** A handoff to a fresh session under way or failed; absent from older daemons. */
+  handoff?: WorkerHandoffState | null;
+  /** The session this one took over from in a handoff; its box takes that one's spot on the canvas. */
+  handedOverFrom?: string | null;
 }
 
 export interface SubagentRun {

@@ -71,6 +71,8 @@ import { proposeCommands, reviseCommands } from "./projects/commandAgent";
 import { CanvasAgents } from "./canvas/CanvasAgents";
 import { RoleStore, ROLES_FILE } from "./roles/RoleStore";
 import { Keychain } from "./secrets/Keychain";
+import { readLineage } from "./sessions/lineage";
+import type { LineageLink } from "@/common/handoff/lineage";
 
 export interface Services {
   conductors: ConductorActions;
@@ -81,6 +83,8 @@ export interface Services {
   chat: TranscriptTailReader<ActivityStep>;
   conversation: TranscriptTailReader<ConversationTurn>;
   bookmarks: BookmarkStore;
+  /** Which conversations continued in which after a handoff, as the daemon records it. */
+  lineage: { read: () => Promise<LineageLink[]> };
   terminalAliases: TerminalAliases;
   terminals: { open: (request: OpenTerminalRequest) => Promise<void> };
   sourceLinks: { open: (url: string) => Promise<"app" | "browser"> };
@@ -231,6 +235,7 @@ function createServices(): Services {
     chat: new TranscriptTailReader(transcriptOf, { parse: chatItemsOf, enough: CHAT_LIMIT }),
     conversation: new TranscriptTailReader(transcriptOf, { parse: turnsOf, enough: TURN_LIMIT }),
     bookmarks,
+    lineage: { read: () => readLineage(warn) },
     terminalAliases,
     terminals: { open: (request) => openTerminal(runner, request) },
     sourceLinks: { open: (url) => openSourceLink(url, nodeExecFile) },

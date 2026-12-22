@@ -65,7 +65,7 @@ export function commandFor(request: CommandRequest, environment: CommandEnvironm
       ...mcpArgs(request, environment.baseUrl),
       ...modelArgs(request),
       "--permission-mode",
-      "bypassPermissions",
+      request.permissionMode ?? "bypassPermissions",
       "--settings",
       hookSettings(environment.baseUrl, request.id, environment.statusLine, environment.attachmentDirs),
       ...prompt,

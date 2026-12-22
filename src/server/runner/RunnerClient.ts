@@ -47,6 +47,11 @@ export class RunnerClient {
     });
   }
 
+  /** 넘기기: the session writes a handoff document and a fresh session continues; see the daemon's WorkerHandoff. */
+  async startHandoff(id: string): Promise<void> {
+    await this.call(`/sessions/${encodeURIComponent(id)}/worker-handoff`, { method: "POST" });
+  }
+
   async answerPermission(id: string, requestId: string, answer: RunnerPermissionAnswer): Promise<void> {
     await this.call(`/sessions/${encodeURIComponent(id)}/permission`, {
       method: "POST",

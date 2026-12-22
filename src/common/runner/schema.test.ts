@@ -34,4 +34,15 @@ describe("runnerSessionSchema", () => {
     const parsed = runnerSessionSchema.parse({ ...session, orchestration: { ...session.orchestration, conductor } });
     expect(parsed.orchestration?.conductor?.cardId).toBeUndefined();
   });
+
+  it("keeps a worker handoff's state and the session a fresh one took over from", () => {
+    const parsed = runnerSessionSchema.parse({ ...session, modelId: "claude-haiku-5-5", handoff: { phase: "failed", reason: "no-path-line" }, handedOverFrom: "old" });
+    expect(parsed).toMatchObject({ modelId: "claude-haiku-5-5", handoff: { phase: "failed", reason: "no-path-line" }, handedOverFrom: "old" });
+    expect(runnerSessionSchema.parse({ ...session, handoff: { phase: "handing-off" } }).handoff).toEqual({ phase: "handing-off" });
+  });
+
+  it("reads a session from an older daemon without handoff fields, and drops a handoff state it does not know", () => {
+    expect(runnerSessionSchema.parse(session)).toMatchObject({ handoff: null, handedOverFrom: null });
+    expect(runnerSessionSchema.parse({ ...session, handoff: { phase: "flying" } }).handoff).toBeNull();
+  });
 });

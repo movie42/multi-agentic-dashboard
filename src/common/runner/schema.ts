@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HANDOFF_FAILURES } from "../handoff/worker";
 import { CONDUCTOR_SCOPE_KINDS, LINK_KINDS } from "../orchestration/types";
 
 const orchestrationSchema = z.object({
@@ -69,6 +70,13 @@ export const runnerSessionSchema = z.object({
     })
     .nullable()
     .catch(null),
+  modelId: z.string().nullable().catch(null).default(null),
+  handoff: z
+    .discriminatedUnion("phase", [z.object({ phase: z.literal("handing-off") }), z.object({ phase: z.literal("failed"), reason: z.enum(HANDOFF_FAILURES) })])
+    .nullable()
+    .catch(null)
+    .default(null),
+  handedOverFrom: z.string().nullable().catch(null).default(null),
 });
 
 export const runnerResponseSchema = z.object({
