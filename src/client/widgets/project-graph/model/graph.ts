@@ -16,7 +16,8 @@ export interface GraphNode {
 /**
  * A worktree in another project that a session here has a route to, drawn as a far-off port:
  * `out` from a conductor here to its workers there, `home` from a conductor drawn here back to the
- * worktree it runs in.
+ * worktree it runs in. Only a project canvas has ports: on the all-projects canvas a session that is
+ * not drawn is hidden by a filter, not far off.
  */
 export interface GraphPort {
   /** `port:<worktreeId>` */
@@ -32,6 +33,8 @@ export interface PortRoute {
   direction: "out" | "home";
   /** Workers there, for an `out` route. */
   count: number;
+  /** Terminals there, for an `out` route. */
+  shells: number;
 }
 
 export const portId = (worktreeId: string) => `port:${worktreeId}`;
@@ -164,18 +167,25 @@ export function buildGraph(
     const id = portId(target.worktreeId);
     const port = ports.get(id) ?? { id, repo: target.repo, worktreeId: target.worktreeId, worktreeName: target.worktreeName, routes: [] };
     const same = port.routes.find((entry) => entry.nodeId === route.nodeId && entry.direction === route.direction);
-    if (same) same.count += route.count;
-    else port.routes.push(route);
+    if (same) {
+      same.count += route.count;
+      same.shells += route.shells;
+    } else port.routes.push(route);
     ports.set(id, port);
   };
-  for (const id of here) {
-    for (const link of nodes.get(id)?.agent.orchestration?.links ?? []) {
-      const target = link.kind === "delegate" && !nodes.has(link.to) ? byId.get(link.to) : undefined;
-      if (target?.repo) addRoute(target, { nodeId: id, direction: "out", count: 1 });
+  if (!options.repos) {
+    for (const agent of agents) {
+      if (!here.has(agent.id)) continue;
+      for (const link of agent.orchestration?.links ?? []) {
+        const target = link.kind === "delegate" && !nodes.has(link.to) ? byId.get(link.to) : undefined;
+        if (!target?.repo || target.repo === agent.repo) continue;
+        const shell = kindOf(target) === "shell";
+        addRoute(target, { nodeId: agent.id, direction: "out", count: shell ? 0 : 1, shells: shell ? 1 : 0 });
+      }
     }
-  }
-  for (const node of nodes.values()) {
-    if (node.outside?.repo) addRoute(node.agent, { nodeId: node.id, direction: "home", count: 1 });
+    for (const node of nodes.values()) {
+      if (node.outside?.repo) addRoute(node.agent, { nodeId: node.id, direction: "home", count: 1, shells: 0 });
+    }
   }
   const conductors = [...nodes.values()].filter((node) => node.kind === "conductor");
   const conducted = new Map(

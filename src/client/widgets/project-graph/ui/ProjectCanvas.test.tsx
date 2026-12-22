@@ -155,6 +155,18 @@ describe("ProjectCanvas", () => {
       expect(saved().idle).toBeDefined();
     });
 
+    it("draws no far-off port for a terminal a chip hides", () => {
+      const agents = [
+        agentCard({ id: "s", worktreeId: "/p/shop", title: "연 세션", state: "working", orchestration: { conductor: null, parentId: null, links: [link("delegate", "s", "t")] } }),
+        agentCard({ id: "t", worktreeId: "/p/shop", title: "빌드", agentType: "shell" }),
+      ];
+      chipsOn(["working"]);
+      renderCanvas(agents);
+      expect(document.querySelector('[data-node="s"]')).not.toBeNull();
+      expect(document.querySelector('[data-node="t"]')).toBeNull();
+      expect(document.querySelector("[data-port]")).toBeNull();
+    });
+
     it("turns the chips off when a session they hide is opened from elsewhere", () => {
       chipsOn(["working"]);
       renderCanvas([
@@ -1128,6 +1140,15 @@ describe("ProjectCanvas", () => {
     expect(screen.getByText("시아 ·")).toBeTruthy();
     expect(screen.queryByText("프로젝트 밖")).toBeNull();
     expect(document.querySelector('[data-project=""]')).toBeNull();
+  });
+
+  it("counts terminals apart from workers on the route to another project's worktree", () => {
+    const here = [
+      agentCard({ id: "s", worktreeId: "/p/shop", title: "연 세션", orchestration: { conductor: null, parentId: null, links: [link("delegate", "s", "x"), link("delegate", "s", "t")] } }),
+    ];
+    const elsewhere = [agentCard({ id: "x", repo: "web", worktreeId: "/p/web" }), agentCard({ id: "t", repo: "web", worktreeId: "/p/web", agentType: "shell" })];
+    renderCanvas(here, undefined, { everyAgent: [...here, ...elsewhere] });
+    expect(screen.getByRole("button", { name: "일꾼 1 · 터미널 1" })).toBeTruthy();
   });
 
   it("draws a port back to the worktree an outside project conductor runs in", () => {
