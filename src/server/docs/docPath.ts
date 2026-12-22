@@ -1,7 +1,9 @@
 import path from "node:path";
 
-const CONTENT_TYPES: Record<string, string> = {
+/** What a page may load, by extension; anything else is not served. */
+export const PAGE_CONTENT_TYPES: Readonly<Record<string, string | undefined>> = {
   ".html": "text/html; charset=utf-8",
+  ".htm": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
@@ -43,7 +45,7 @@ export async function resolveDocPath(
   realpath: (target: string) => Promise<string>,
   { home }: ResolveDocPathOptions = {},
 ): Promise<DocPathResult> {
-  const contentType = CONTENT_TYPES[path.extname(requested).toLowerCase()];
+  const contentType = PAGE_CONTENT_TYPES[path.extname(requested).toLowerCase()];
   if (!contentType) return { ok: false, reason: "type" };
   const file = await realpath(path.resolve("/", requested));
   for (const root of roots) {

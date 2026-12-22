@@ -11,4 +11,10 @@ describe("injectLinkScript", () => {
   it("prepends the script when there is no head", () => {
     expect(injectLinkScript("<p>x</p>").endsWith("</script><p>x</p>")).toBe(true);
   });
+
+  it("leaves the flow answer script out of a page that is not a flow document", () => {
+    const out = injectLinkScript("<p>x</p>", { flowSave: false });
+    expect(out).toContain("window.open");
+    expect(out).not.toContain("/api/flow-answers");
+  });
 });

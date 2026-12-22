@@ -17,6 +17,11 @@ export function imageTypeOf(file: string): string | null {
   return IMAGE_TYPES[name.slice(dot + 1).toLowerCase()] ?? null;
 }
 
+/** An HTML file opens as the page it draws, with its code behind an edit button. */
+export function isHtml(file: string): boolean {
+  return /\.html?$/i.test(file);
+}
+
 /** An SVG is a picture written as text: it reads and diffs as code, with the picture shown beside it. */
 export function isSvg(file: string): boolean {
   return imageTypeOf(file) === IMAGE_TYPES.svg;

@@ -82,6 +82,18 @@ describe("FileBrowser", () => {
     expect(raw.ok && raw.contentType).toBe("image/svg+xml");
   });
 
+  it("serves an HTML file and the style sheet beside it as a page, and refuses other files", async () => {
+    await writeFile(path.join(root, "report.html"), "<h1>Report</h1>");
+    await writeFile(path.join(root, "report.css"), "h1 { color: red }");
+    const page = await browser.page(path.join(root, "report.html"));
+    expect(page).toMatchObject({ ok: true, contentType: "text/html; charset=utf-8" });
+    expect(page.ok && page.body).toContain("<h1>Report</h1>");
+    const style = await browser.page(path.join(root, "report.css"));
+    expect(style).toMatchObject({ ok: true, contentType: "text/css; charset=utf-8" });
+    await expect(browser.page(path.join(root, ".env"))).resolves.toEqual({ ok: false, status: 400 });
+    await expect(browser.page(path.join(root, "gone.html"))).resolves.toEqual({ ok: false, status: 404 });
+  });
+
   it("searches without node_modules by default and with it when asked", async () => {
     const light = await browser.search(root, false);
     expect(light.ok && light.files).toEqual([".env", "README.md", "blob.bin", "logo.png", "src/a.ts"]);
