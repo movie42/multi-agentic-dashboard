@@ -22,7 +22,7 @@ import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
 import { ProjectCommandHost } from "@/client/features/run-project-command";
 import { FeatureGroup } from "@/client/widgets/feature-group";
-import { FocusChips, FocusToggle } from "@/client/features/focus-projects";
+import { FocusChips, FocusPicker, FocusToggle, focusScope } from "@/client/features/focus-projects";
 import { usePendingLaunchStore } from "@/client/features/launch-agent";
 import { boardKeys } from "@/client/entities/board";
 import { tokenKeys } from "@/client/entities/tokens";
@@ -202,6 +202,7 @@ export function Dashboard() {
   const [viewKeys, writeView] = useStoredList("agent-control:overview-view");
   const view = asView(viewKeys[0]);
   const [focusKeys, writeFocus] = useStoredList("agent-control:overview-focus");
+  const [focusWorktreeKeys, writeFocusWorktrees] = useStoredList("agent-control:overview-focus-worktrees");
   const [jump, setJump] = useState<JumpTarget | null>(null);
   const handledJump = useRef<JumpTarget | null>(null);
   const queryClient = useQueryClient();
@@ -362,10 +363,28 @@ export function Dashboard() {
         ? [...focused].filter((item) => item !== repo)
         : [...focused, repo],
     );
-  const inFocus = (repo: string) => focused.size === 0 || focused.has(repo);
-  const focusedAgents = board.agents.filter((agent) => inFocus(agent.repo));
+  const focusedPlaces = focusWorktreeKeys.flatMap((worktreeId) => worktreeById.get(worktreeId) ?? []);
+  const toggleWorktreeFocus = (worktreeId: string) =>
+    writeFocusWorktrees(
+      focusedPlaces.some((place) => place.worktreeId === worktreeId)
+        ? focusedPlaces.map((place) => place.worktreeId).filter((item) => item !== worktreeId)
+        : [...focusedPlaces.map((place) => place.worktreeId), worktreeId],
+    );
+  const clearFocus = () => {
+    writeFocus([]);
+    writeFocusWorktrees([]);
+  };
+  const focus = focusScope([...focused], focusedPlaces);
+  const inFocus = focus.includesRepo;
+  const focusChips = [
+    ...[...focused].map((repo) => ({ key: repo, label: repo })),
+    ...focusedPlaces.map((place) => ({ key: `wt:${place.worktreeId}`, label: `${place.repo} · ${place.name}` })),
+  ];
+  const removeFocusChip = (key: string) => (key.startsWith("wt:") ? toggleWorktreeFocus(key.slice("wt:".length)) : toggleFocus(key));
+  const focusCount = focused.size + focusedPlaces.length;
+  const focusedAgents = board.agents.filter((agent) => focus.includes(agent));
   const focusedWorktrees = board.worktrees
-    .filter((worktree) => inFocus(worktree.repo))
+    .filter((worktree) => focus.includes(worktree))
     .sort(
       (a, b) =>
         a.repo.localeCompare(b.repo) ||
@@ -427,7 +446,7 @@ export function Dashboard() {
     if (!team.bot) return [];
     return [{ id: bot.id, name: bot.name, ...siaStatus(team, rest.restOf), active: prefs.showingBot && bot.id === pickedSia }];
   });
-  const focusInput = inputAgents.filter((agent) => inFocus(agent.repo));
+  const focusInput = inputAgents.filter((agent) => focus.includes(agent));
   const allCounts = { needsInput: focusInput.length, needsMe: focusGroups.needsMe.length, working: focusGroups.working.length };
   // sia's workers sit in projects too, so the menu button counts each session once.
   const countOnce = (...lists: AgentCard[][]) => new Set(lists.flat().map((agent) => agent.id)).size;
@@ -441,7 +460,7 @@ export function Dashboard() {
     {
       key: "all",
       label: "Sia Canvas",
-      ...(focused.size > 0 ? { note: `포커스 ${focused.size}` } : {}),
+      ...(focusCount > 0 ? { note: `포커스 ${focusCount}` } : {}),
       active: selectedRepo === null && !onPage,
       counts: allCounts,
       run: () => prefs.selectRepo(null),
@@ -499,6 +518,8 @@ export function Dashboard() {
     openWindow: openWorkspaceWindow,
     isFocused: (repo) => focused.has(repo),
     toggleFocus,
+    isWorktreeFocused: (worktreeId) => focusedPlaces.some((place) => place.worktreeId === worktreeId),
+    toggleWorktreeFocus,
     modeLabel: (repo) => (modeOfRepo(repo) === "company" ? "회사" : "개인"),
     toggleMode: (repo) => {
       const project = projectByRepo.get(repo);
@@ -615,21 +636,28 @@ export function Dashboard() {
                   <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]">Sia Canvas</h1>
                   <ViewToggle view={view} onChange={(next) => writeView([next])} />
                 </div>
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
-                  placeholder="캔버스 거르기 · 프로젝트, 브랜치, 작업, 요청, 답변"
-                  className={SEARCH_INPUT_CLASS}
-                />
-                <FocusChips
-                  items={board.projects
-                    .map((project) => project.repo)
-                    .filter((repo) => focused.has(repo))
-                    .map((repo) => ({ key: repo, label: repo }))}
-                  onRemove={toggleFocus}
-                  onClear={() => writeFocus([])}
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
+                    placeholder="캔버스 거르기 · 프로젝트, 브랜치, 작업, 요청, 답변"
+                    className={SEARCH_INPUT_CLASS}
+                  />
+                  <FocusPicker
+                    projects={board.projects.map((project) => ({
+                      repo: project.repo,
+                      worktrees: board.worktrees
+                        .filter((worktree) => worktree.repo === project.repo)
+                        .map((worktree) => ({ worktreeId: worktree.worktreeId, name: worktree.name })),
+                    }))}
+                    focusedRepos={[...focused]}
+                    focusedWorktreeIds={focusedPlaces.map((place) => place.worktreeId)}
+                    onToggleProject={toggleFocus}
+                    onToggleWorktree={toggleWorktreeFocus}
+                  />
+                </div>
+                <FocusChips items={focusChips} onRemove={removeFocusChip} onClear={clearFocus} />
               </div>
             }
             renderCard={canvasPanelCard}
@@ -659,18 +687,11 @@ export function Dashboard() {
                 내 차례 {focusGroups.needsMe.length} · 에이전트 작업 중{" "}
                 {focusGroups.working.length} · 멈춤 {focusGroups.paused.length} · 잠자는 중{" "}
                 {focusGroups.dormant.length} · 쉬는 중 {focusGroups.resting.length} · 프로젝트{" "}
-                {focused.size > 0
-                  ? `${focused.size}/${board.projects.length}`
+                {focusCount > 0
+                  ? `${board.projects.filter((project) => inFocus(project.repo)).length}/${board.projects.length}`
                   : board.projects.length}
               </p>
-              <FocusChips
-                items={board.projects
-                  .map((project) => project.repo)
-                  .filter((repo) => focused.has(repo))
-                  .map((repo) => ({ key: repo, label: repo }))}
-                onRemove={toggleFocus}
-                onClear={() => writeFocus([])}
-              />
+              <FocusChips items={focusChips} onRemove={removeFocusChip} onClear={clearFocus} />
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <ViewToggle view={view} onChange={(next) => writeView([next])} />

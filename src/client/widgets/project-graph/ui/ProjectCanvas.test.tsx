@@ -111,6 +111,63 @@ describe("ProjectCanvas", () => {
     for (const key of Object.keys(localStorage)) if (key.startsWith("agent-control:panel-tabs:")) localStorage.removeItem(key);
   });
 
+  describe("state chips", () => {
+    afterEach(() => {
+      localStorage.removeItem("agent-control:canvas:shop");
+      localStorage.removeItem("agent-control:canvas-chips:shop");
+    });
+
+    it("narrows the canvas to the chip's sessions, hides frames left empty, and keeps the rest where they were", () => {
+      renderCanvas([
+        agentCard({ id: "idle", worktreeId: "/p/shop", worktreeName: "shop", title: "쉬는 세션", state: "idle" }),
+        agentCard({ id: "busy", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "도는 세션", state: "working" }),
+      ]);
+      const spot = (id: string) => {
+        const box = document.querySelector(`[data-node="${id}"]`);
+        return box && { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")) };
+      };
+      const before = spot("busy");
+      fireEvent.click(screen.getByRole("button", { name: "작업 중 1" }));
+      expect(spot("idle")).toBeNull();
+      expect(document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop"]')).toBeNull();
+      expect(spot("busy")).toEqual(before);
+      expect(screen.getByRole("button", { name: "대기 1" })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "모두 보기" }));
+      expect(spot("idle")).not.toBeNull();
+    });
+
+    const chipsOn = (chips: string[]) => {
+      localStorage.setItem("agent-control:canvas-chips:shop", JSON.stringify(chips));
+      useStoredListStore.setState((state) => ({ lists: { ...state.lists, "agent-control:canvas-chips:shop": chips } }));
+    };
+    const saved = () => JSON.parse(localStorage.getItem("agent-control:canvas:shop") ?? "{\"positions\":{}}").positions;
+
+    it("saves no spot for a box laid out while a chip hides its neighbours", () => {
+      chipsOn(["working"]);
+      renderCanvas([
+        agentCard({ id: "idle", worktreeId: "/p/shop", worktreeName: "shop", title: "쉬는 세션", state: "idle" }),
+        agentCard({ id: "busy", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "도는 세션", state: "working" }),
+      ]);
+      expect(saved().busy).toBeUndefined();
+      fireEvent.click(screen.getByRole("button", { name: "모두 보기" }));
+      expect(saved().busy).toBeDefined();
+      expect(saved().idle).toBeDefined();
+    });
+
+    it("turns the chips off when a session they hide is opened from elsewhere", () => {
+      chipsOn(["working"]);
+      renderCanvas([
+        agentCard({ id: "idle", worktreeId: "/p/shop", worktreeName: "shop", title: "쉬는 세션", state: "idle" }),
+        agentCard({ id: "busy", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "도는 세션", state: "working" }),
+      ]);
+      expect(document.querySelector('[data-node="idle"]')).toBeNull();
+      act(() => requestDock("idle"));
+      expect(document.querySelector('[data-node="idle"]')).not.toBeNull();
+      expect(screen.getByRole("button", { name: "작업 중 1" }).getAttribute("aria-pressed")).toBe("false");
+    });
+  });
+
   it("opens without a conductor and shows every worktree frame", () => {
     renderCanvas([agentCard({ id: "s1", worktreeId: "/p/shop-a", worktreeName: "shop-a", title: "결제 API" })]);
     expect(screen.getByText("결제 API")).toBeTruthy();
@@ -980,7 +1037,7 @@ describe("ProjectCanvas", () => {
     it("takes a picked project off the list after the modal is confirmed, leaving its folder", () => {
       const remove = vi.fn();
       const agents = [agentCard({ id: "a", worktreeId: "/p/shop-a", title: "쇼핑 일" })];
-      const projectMenu = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), modeLabel: () => "개인", toggleMode: vi.fn(), remove };
+      const projectMenu = { open: vi.fn(), openWindow: vi.fn(), isFocused: () => false, toggleFocus: vi.fn(), isWorktreeFocused: () => false, toggleWorktreeFocus: vi.fn(), modeLabel: () => "개인", toggleMode: vi.fn(), remove };
       render(
         <QueryClientProvider client={new QueryClient()}>
           <ProjectCanvas scope={{ kind: "all" }} worktrees={[worktree("/p/shop-a")]} agents={agents} everyAgent={agents} onOpenElsewhere={() => {}} projectMenu={projectMenu} modeOf={() => "personal"} now={0} header={null} renderCard={() => null} onAction={vi.fn(async () => {})} onOpenWorktree={() => {}} renderPanel={activeContent} />
