@@ -2,9 +2,11 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { isHtml } from "@/common/files/imageTypes";
 import type { FileContent } from "@/common/files/types";
 import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl, SvgBeside } from "@/client/entities/files";
 import { CodeEditor } from "@/client/features/edit-file";
+import { HtmlPreview } from "@/client/features/view-doc";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { Markdown } from "@/client/shared/ui/Markdown";
@@ -28,7 +30,7 @@ function formatBytes(bytes: number): string {
 export function FileView({ file, active, root, className = "" }: FileViewProps) {
   const stat = useQuery({ ...fileStatQueryOptions(file), enabled: active });
   const read = useQuery({ ...fileReadQueryOptions(file, stat.data?.mtimeMs ?? null), placeholderData: keepPreviousData });
-  const [markdownAsCode, setMarkdownAsCode] = useState(false);
+  const [asCode, setAsCode] = useState(false);
   const [dirty, setDirty] = useState(false);
   const crumbs = (root && file.startsWith(root + "/") ? relativeTo(root, file) : file).split("/").filter(Boolean);
 
@@ -49,7 +51,8 @@ export function FileView({ file, active, root, className = "" }: FileViewProps) 
   };
 
   const content = read.data?.content ?? null;
-  const editable = content?.kind === "text" || (content?.kind === "markdown" && markdownAsCode) ? content.source : null;
+  const html = isHtml(file);
+  const editable = content?.kind === "text" || (content?.kind === "markdown" && asCode) ? content.source : null;
 
   return (
     <div className={`flex min-h-0 flex-col bg-bg ${className}`}>
@@ -64,22 +67,24 @@ export function FileView({ file, active, root, className = "" }: FileViewProps) 
         </nav>
         {dirty && <span className="shrink-0 font-semibold text-ask" title="⌘S로 저장해요">저장 안 함</span>}
         {read.data && !stat.error && <span className="shrink-0 text-muted">{formatBytes(read.data.size)}</span>}
-        {content?.kind === "markdown" && (
-          <button type="button" disabled={dirty} onClick={() => setMarkdownAsCode((value) => !value)} className={`shrink-0 disabled:opacity-50 ${LINK}`}>
-            {markdownAsCode ? "미리보기" : "편집"}
+        {(content?.kind === "markdown" || (content && html)) && (
+          <button type="button" disabled={dirty} onClick={() => setAsCode((value) => !value)} className={`shrink-0 disabled:opacity-50 ${LINK}`}>
+            {asCode ? "미리보기" : "편집"}
           </button>
         )}
         <button type="button" onClick={() => void revealInFinder()} className={`shrink-0 ${LINK}`}>
           폴더 열기
         </button>
         <button type="button" onClick={() => void openInEditor()} className={`shrink-0 ${LINK}`}>
-          에디터로 열기
+          {html ? "브라우저로 열기" : "에디터로 열기"}
         </button>
       </div>
       {stat.error || read.error ? (
         <Notice>{(stat.error ?? read.error)?.message}</Notice>
       ) : !content || !read.data ? (
         <Notice>불러오는 중…</Notice>
+      ) : html && !asCode ? (
+        <HtmlPreview file={file} mtimeMs={read.data.mtimeMs} />
       ) : editable !== null ? (
         <SvgBeside file={file} mtimeMs={read.data.mtimeMs}>
           <CodeEditor file={file} root={root} disk={{ content: editable, mtimeMs: read.data.mtimeMs }} onDirtyChange={setDirty} />

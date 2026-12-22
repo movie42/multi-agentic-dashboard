@@ -12,6 +12,7 @@ import * as doc from "./routes/doc";
 import * as filesGrep from "./routes/files/grep";
 import * as filesList from "./routes/files/list";
 import * as filesOp from "./routes/files/op";
+import * as filesPage from "./routes/files/page";
 import * as filesRaw from "./routes/files/raw";
 import * as filesRead from "./routes/files/read";
 import * as filesSearch from "./routes/files/search";
@@ -67,6 +68,7 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/files/grep", handler: filesGrep.GET },
   { method: "GET", path: "/api/files/list", handler: filesList.GET },
   { method: "POST", path: "/api/files/op", handler: filesOp.POST },
+  { method: "GET", path: "/api/files/page/:path{.+}", handler: filesPage.GET },
   { method: "GET", path: "/api/files/raw", handler: filesRaw.GET },
   { method: "GET", path: "/api/files/read", handler: filesRead.GET },
   { method: "GET", path: "/api/files/search", handler: filesSearch.GET },

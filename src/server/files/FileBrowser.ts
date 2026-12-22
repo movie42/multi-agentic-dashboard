@@ -2,6 +2,8 @@ import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { imageTypeOf, isSvg } from "@/common/files/imageTypes";
 import type { DirEntry, FileContent, FileStat } from "@/common/files/types";
+import { PAGE_CONTENT_TYPES } from "@/server/docs/docPath";
+import { injectLinkScript } from "@/server/docs/injectLinkScript";
 import { isMissingPath } from "@/server/shared/ports";
 
 export const MAX_TEXT_BYTES = 400 * 1024;
@@ -95,6 +97,18 @@ export class FileBrowser {
     if (!contentType) return { ok: false, status: 400 };
     const resolved = await this.resolve(requested);
     if (!resolved.ok) return resolved;
+    return { ok: true, body: new Uint8Array(await readFile(resolved.file)), contentType };
+  }
+
+  /** An HTML file, or a style, script or picture it loads. */
+  async page(requested: string): Promise<{ ok: true; body: string | Uint8Array<ArrayBuffer>; contentType: string } | FileError> {
+    const contentType = PAGE_CONTENT_TYPES[path.extname(requested).toLowerCase()];
+    if (!contentType) return { ok: false, status: 400 };
+    const resolved = await this.resolve(requested);
+    if (!resolved.ok) return resolved;
+    if (contentType.startsWith("text/html")) {
+      return { ok: true, body: injectLinkScript(await readFile(resolved.file, "utf8"), { flowSave: false }), contentType };
+    }
     return { ok: true, body: new Uint8Array(await readFile(resolved.file)), contentType };
   }
 

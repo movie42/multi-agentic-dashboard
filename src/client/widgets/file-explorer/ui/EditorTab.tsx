@@ -1,10 +1,13 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { isHtml } from "@/common/files/imageTypes";
 import type { FileContent } from "@/common/files/types";
 import { fileReadQueryOptions, fileStatQueryOptions, rawFileUrl, SvgBeside } from "@/client/entities/files";
 import { useExplorerTabs } from "@/client/features/browse-files";
 import { CodeEditor, type LineSelection } from "@/client/features/edit-file";
+import { HtmlPreview } from "@/client/features/view-doc";
 import { postAction } from "@/client/shared/api/actions";
 import { relativeTo } from "@/client/shared/lib/paths";
 import { toastError } from "@/client/shared/model/toastStore";
@@ -29,6 +32,11 @@ export function EditorTab({ tabId, file, root, active, line, onSelectLines }: Ed
   const content = read.data?.content ?? null;
   const crumbs = relativeTo(root, file).split("/");
   const setDirty = useExplorerTabs((state) => state.setDirty);
+  const dirty = useExplorerTabs((state) => state.tabs.some((tab) => tab.id === tabId && tab.dirty));
+  const html = isHtml(file);
+  // A search hit points at a line of code, so each new hit brings the code back.
+  const [choice, setChoice] = useState<{ line: number | null; asCode: boolean } | null>(null);
+  const asCode = dirty || (choice?.line === line ? choice.asCode : line !== null);
 
   const openInEditor = async () => {
     try {
@@ -49,14 +57,21 @@ export function EditorTab({ tabId, file, root, active, line, onSelectLines }: Ed
             </span>
           ))}
         </nav>
+        {html && content && (
+          <button type="button" disabled={dirty} onClick={() => setChoice({ line, asCode: !asCode })} className={`shrink-0 disabled:opacity-50 ${LINK}`}>
+            {asCode ? "미리보기" : "편집"}
+          </button>
+        )}
         <button type="button" onClick={() => void openInEditor()} className={`shrink-0 ${LINK}`}>
-          에디터로 열기
+          {html ? "브라우저로 열기" : "에디터로 열기"}
         </button>
       </div>
       {stat.error || read.error ? (
         <p className="px-5 py-8 text-[13px] text-muted">{(stat.error ?? read.error)?.message}</p>
       ) : !content || !read.data ? (
         <p className="px-5 py-8 text-[13px] text-muted">불러오는 중…</p>
+      ) : html && !asCode ? (
+        <HtmlPreview file={file} mtimeMs={read.data.mtimeMs} />
       ) : content.kind === "text" || content.kind === "markdown" ? (
         <SvgBeside file={file} mtimeMs={read.data.mtimeMs}>
           <CodeEditor

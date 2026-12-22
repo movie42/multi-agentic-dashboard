@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const fake = vi.hoisted(() => ({
   requestRefresh: vi.fn(),
   docsRead: vi.fn(),
+  filesPage: vi.fn(),
   readHeadBytes: vi.fn(),
 }));
 
@@ -15,6 +16,7 @@ vi.mock("@/server/container", () => ({
     todoLinker: { observe: async () => undefined },
     workflow: { jira: { requestRefresh: fake.requestRefresh } },
     docs: { read: fake.docsRead },
+    files: { page: fake.filesPage },
     board: { load: async () => ({ projects: [] }), worktreePaths: async () => ["/repo"] },
     gitGraph: { readHeadBytes: fake.readHeadBytes },
   }),
@@ -39,6 +41,7 @@ const BEFORE = [
   "GET /api/files/grep",
   "GET /api/files/list",
   "POST /api/files/op",
+  "GET /api/files/page/:path{.+}",
   "GET /api/files/raw",
   "GET /api/files/read",
   "GET /api/files/search",
@@ -114,6 +117,16 @@ describe("routes", () => {
     const response = await app.request("http://127.0.0.1:3100/api/doc/Users/me/notes/a.md", { headers: LOCAL_HOST });
     expect(response.status).toBe(200);
     expect(fake.docsRead).toHaveBeenCalledWith("/Users/me/notes/a.md");
+  });
+
+  it("sandboxes an HTML file so its scripts cannot act as the dashboard", async () => {
+    fake.filesPage.mockResolvedValue({ ok: true, body: "<h1>Report</h1>", contentType: "text/html; charset=utf-8" });
+    const response = await app.request("http://127.0.0.1:3100/api/files/page/Users/me/out/report.html", { headers: LOCAL_HOST });
+    expect(response.status).toBe(200);
+    expect(fake.filesPage).toHaveBeenCalledWith("/Users/me/out/report.html");
+    const policy = response.headers.get("content-security-policy");
+    expect(policy).toMatch(/^sandbox /);
+    expect(policy).not.toContain("allow-same-origin");
   });
 
   it("answers GET /api/health with 200", async () => {

@@ -81,4 +81,31 @@ describe("FileView", () => {
     expect(screen.getByAltText(file).getAttribute("src")).toBe("/api/files/raw?path=%2Frepo%2Ficon.svg&v=3");
     vi.unstubAllGlobals();
   });
+
+  it("shows an HTML file as the rendered page, and its code only after 편집", async () => {
+    const file = "/repo/out/report.html";
+    const source = "<h1>Report</h1>\n";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/files/stat")) return Response.json({ ok: true, stat: { path: file, mtimeMs: 3 } });
+        if (url.startsWith("/api/files/read")) {
+          return Response.json({ ok: true, path: file, size: source.length, mtimeMs: 3, content: { kind: "text", source, lines: [], language: "html" } });
+        }
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FileView file={file} active root="/repo" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(container.querySelector("iframe, .cm-content")).not.toBeNull());
+    expect(container.querySelector("iframe")?.getAttribute("src")).toBe("/api/files/page/repo/out/report.html?v=3");
+    expect(container.querySelector(".cm-content")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "편집" }));
+    await waitFor(() => expect(container.querySelector(".cm-content")?.textContent).toContain("<h1>Report</h1>"));
+    vi.unstubAllGlobals();
+  });
 });
