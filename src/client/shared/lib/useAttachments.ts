@@ -20,10 +20,17 @@ export type Attachment =
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
+/** The caret of the box the draft is typed in. */
+export interface DraftCursor {
+  selection: () => [number, number];
+  /** Puts the caret at `caret` in the next text the box receives through `setText`. */
+  place: (caret: number) => void;
+}
+
 interface DraftBox {
   text: string;
   setText: (text: string) => void;
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  cursorRef: RefObject<DraftCursor | null>;
 }
 
 export function insertToken(text: string, start: number, end: number, token: string): { text: string; caret: number } {
@@ -46,7 +53,7 @@ export function removeToken(text: string, token: string): string {
 }
 
 /** The shape of every placeholder `attachmentToken` makes, such as `[Image #1]` or `[PDF #2]`. */
-const TOKEN = /\[(?:Image|Video|Audio|PDF|File) #\d+\]/g;
+export const ATTACHMENT_TOKEN = /\[(?:Image|Video|Audio|PDF|File) #\d+\]/g;
 
 export function nextTokenNumber(tokens: string[], kind: AttachmentKind): number {
   const prefix = attachmentToken(kind, 0).slice(0, -2);
@@ -57,7 +64,7 @@ export function nextTokenNumber(tokens: string[], kind: AttachmentKind): number 
 export function composePrompt(text: string, attachments: { token: string; path: string }[]): string {
   const paths = new Map(attachments.map((attachment) => [attachment.token, attachment.path]));
   return text
-    .replace(TOKEN, (token) => paths.get(token) ?? "")
+    .replace(ATTACHMENT_TOKEN, (token) => paths.get(token) ?? "")
     .replace(/ {2,}/g, " ")
     .trim();
 }
@@ -88,15 +95,11 @@ export function useAttachments(logTag: string, box: DraftBox) {
     });
     setAttachments((current) => [...current, ...uploads.map((upload) => upload.attachment)]);
 
-    const textarea = box.textareaRef.current;
-    const start = textarea?.selectionStart ?? box.text.length;
-    const end = textarea?.selectionEnd ?? box.text.length;
+    const cursor = box.cursorRef.current;
+    const [start, end] = cursor?.selection() ?? [box.text.length, box.text.length];
     const next = insertToken(box.text, start, end, uploads.map((upload) => upload.attachment.token).join(" "));
     box.setText(next.text);
-    requestAnimationFrame(() => {
-      textarea?.focus();
-      textarea?.setSelectionRange(next.caret, next.caret);
-    });
+    cursor?.place(next.caret);
 
     for (const { file, attachment } of uploads) {
       const { id } = attachment;
@@ -132,13 +135,6 @@ export function useAttachments(logTag: string, box: DraftBox) {
     setRejected(false);
   };
 
-  const onPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = Array.from(event.clipboardData.files);
-    if (files.length === 0) return;
-    event.preventDefault();
-    addFiles(files);
-  };
-
   const onDragOver = (event: React.DragEvent<HTMLElement>) => {
     if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
@@ -169,7 +165,6 @@ export function useAttachments(logTag: string, box: DraftBox) {
     addFiles,
     remove,
     clear,
-    onPaste,
     dropzone: { onDragOver, onDragLeave, onDrop },
   };
 }

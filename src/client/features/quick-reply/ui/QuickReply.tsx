@@ -4,8 +4,9 @@ import { startTransition, useActionState, useRef, useState } from "react";
 import { requestTerminal } from "@/client/entities/runner";
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
-import { AttachButton, AttachmentList } from "@/client/shared/ui/AttachmentControls";
-import { useAttachments } from "@/client/shared/lib/useAttachments";
+import { AttachButton } from "@/client/shared/ui/AttachmentControls";
+import { PromptEditor } from "@/client/shared/ui/PromptEditor";
+import { useAttachments, type DraftCursor } from "@/client/shared/lib/useAttachments";
 import { useDraft } from "@/client/shared/lib/useDraft";
 import { isResumePicker, opensTerminalDialog } from "../lib/terminalDialog";
 import { useVoice } from "@/client/shared/lib/useVoice";
@@ -31,8 +32,8 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
   const [dismissedId, setDismissedId] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const attachments = useAttachments("quick-reply", { text, setText, textareaRef });
+  const cursorRef = useRef<DraftCursor | null>(null);
+  const attachments = useAttachments("quick-reply", { text, setText, cursorRef });
 
   const [result, dispatch, sending] = useActionState(async (previous: SendResult, message: string): Promise<SendResult> => {
     const id = previous.id + 1;
@@ -98,25 +99,15 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
     }
   };
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Escape" && working && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void interrupt();
-      return;
-    }
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    send();
+  const onEscape = () => {
+    if (!working) return false;
+    void interrupt();
+    return true;
   };
 
-  const onChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setText(event.target.value);
+  const onChange = (next: string) => {
+    setText(next);
     if (!sending) dismiss();
-  };
-
-  const onPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    if (event.clipboardData.files.length > 0 && !sending) dismiss();
-    attachments.onPaste(event);
   };
 
   const placeholder = attachments.dragging
@@ -143,7 +134,6 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
             : "shadow-[inset_0_0_0_1px_var(--hair)] focus-within:shadow-[inset_0_0_0_1.5px_var(--faint)]"
         }`}
       >
-        <AttachmentList attachments={attachments.list} onRemove={attachments.remove} />
         {voice.recording && (
           <p aria-live="polite" className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
             {voice.transcript || "듣고 있어요…"}
@@ -157,17 +147,19 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
             disabled={sending}
             onToggle={voice.toggle}
           />
-          <textarea
-            ref={textareaRef}
-            data-quick-reply
-            autoFocus={autoFocus}
-            rows={1}
+          <PromptEditor
             value={text}
-            onChange={onChange}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
+            attachments={attachments.list}
             placeholder={placeholder}
-            className="field-sizing-content max-h-40 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-relaxed outline-none placeholder:text-muted"
+            onChange={onChange}
+            onSubmit={send}
+            onEscape={onEscape}
+            onRemove={attachments.remove}
+            onFiles={addFiles}
+            autoFocus={autoFocus}
+            cursorRef={cursorRef}
+            contentAttributes={{ "data-quick-reply": "" }}
+            className="min-h-6 self-center"
           />
           {working && (
             <button
