@@ -21,6 +21,11 @@ describe("createApp with built web files", () => {
     expect(await response.text()).toContain('<div id=root>');
   });
 
+  it.each(["/", "/index.html", "/files"])("tells the browser to check %s again, so a new build is not hidden by a stored page", async (address) => {
+    const response = await createApp([], { webRoot }).request(`http://127.0.0.1:3199${address}`, { headers: LOCAL_HOST });
+    expect(response.headers.get("cache-control")).toBe("no-cache");
+  });
+
   it("answers a file under /assets/ with that file", async () => {
     const response = await createApp([], { webRoot }).request("http://127.0.0.1:3199/assets/main.js", { headers: LOCAL_HOST });
     expect(response.status).toBe(200);
