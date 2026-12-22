@@ -1,0 +1,394 @@
+{
+  "id": "inline-attachments",
+  "title": "첨부를 대화 흐름 안에 넣기 — 입력창 자리표시 · 대화 미리보기",
+  "type": "기능 개발",
+  "branch": "feat/inline-attachments",
+  "links": [
+    {
+      "label": "PR #49",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/49"
+    }
+  ],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "Phase 4개 구현 · 화면 확인 끝",
+      "conclusion": [
+        "[[P1]] 첨부 경로를 알아보는 규칙 하나를 입력창과 대화가 같이 쓴다. 종류는 확장자로 고른다.",
+        "[[P2]] 서버는 첨부 폴더 안의 파일만 내려준다. 파일이 지워졌으면 말풍선은 파일 칩만 보인다.",
+        "[[P3]] 입력창에 파일을 붙이면 커서 자리에 `[Image #1]` 같은 자리표시가 들어간다. 보낼 때 자리표시는 파일 경로로 바뀐다.",
+        "[[P4]] 사용자 말풍선은 첨부 경로가 있던 자리에 미리보기를 그린다. 시연 영상에서 이미지, 동영상, 음성, PDF를 확인했다."
+      ],
+      "blocks": [
+        {
+          "type": "checklist",
+          "slot": "phase",
+          "id": "P1",
+          "title": "Phase 1 · 첨부 경로 규칙",
+          "tests": {
+            "core": "메시지 글에서 첨부 경로를 찾아 글 조각과 첨부 조각으로 나눈다.",
+            "items": [
+              "확장자로 종류를 고른다: 이미지, 동영상, 음성, PDF, 파일",
+              "글 중간과 끝의 첨부 경로를 모두 찾는다",
+              "첨부 폴더 밖 경로는 글로 남긴다",
+              "자리표시 이름은 터미널과 같은 모양이다"
+            ],
+            "file": "src/common/attachments/inline.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "종류 판별 · 자리표시 이름 · 경로 나누기 함수",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/attachments/inline.ts</code>, <code>src/common/attachments/inline.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: vitest inline.test.ts 통과",
+              "done": true
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "slot": "phase",
+          "id": "P2",
+          "title": "Phase 2 · 첨부 파일 내려주기",
+          "tests": {
+            "core": "첨부 폴더 안의 파일만 알맞은 Content-Type으로 내려준다.",
+            "items": [
+              "이미지는 image/png로 내려준다",
+              "폴더 밖 경로와 ../ 경로는 404",
+              "Range 요청에 206과 잘린 본문",
+              "없는 파일은 404"
+            ],
+            "file": "src/server/http/routes/attachments.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "GET /api/attachments/raw 라우트",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/server/http/routes/attachments.ts</code>, <code>src/server/http/routes.ts</code>, <code>src/server/http/routes/attachments.test.ts</code>, <code>src/server/http/routes.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "동영상 탐색이 되도록 Range 요청을 받는다."
+                ],
+                [
+                  "결정",
+                  "SVG에만 sandbox CSP를 붙인다. sandbox는 Chromium의 PDF 뷰어도 막기 때문이다."
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: vitest attachments.test.ts · routes.test.ts 통과",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "dev 서버에서 PNG는 200과 image/png로 왔다.<br>Range 요청은 206, /etc/hosts는 404였다.<br>PDF는 CSP 없이 application/pdf로 왔다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "slot": "phase",
+          "id": "P3",
+          "title": "Phase 3 · 입력창 자리표시",
+          "tests": {
+            "core": "보낼 때 글 속 자리표시가 그 파일의 경로로 바뀐다.",
+            "items": [
+              "붙이면 커서 자리에 자리표시가 들어간다",
+              "선택한 글은 자리표시로 바뀐다",
+              "자리표시를 지우면 그 첨부도 빠진다",
+              "자리표시 번호는 종류마다 1부터 센다"
+            ],
+            "file": "src/client/shared/lib/useAttachments.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "useAttachments가 자리표시를 넣고 보낼 글을 만든다",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/shared/lib/useAttachments.ts</code>, <code>src/client/shared/lib/useAttachments.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "미리보기 줄은 글에 자리표시가 남은 첨부만 보인다. 상태를 따로 맞추지 않고 글에서 바로 계산한다."
+                ],
+                [
+                  "결정",
+                  "번호는 쓰고 있는 가장 큰 번호 다음으로 준다. 앞 첨부를 빼도 번호가 겹치지 않는다."
+                ],
+                [
+                  "결정",
+                  "올린 파일이 없는 자리표시는 보낼 때 지운다. 올리기 실패와 새로고침 뒤 남은 글이 여기에 해당한다."
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "미리보기 줄의 각 칸에 자리표시 이름 붙이기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/shared/ui/AttachmentControls.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "QuickReply · LaunchAgent 연결",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/features/quick-reply/ui/QuickReply.tsx</code>, <code>src/client/features/launch-agent/ui/LaunchAgent.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: vitest · tsc · eslint 통과",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "tsc · eslint 통과. 전체 vitest 309개 파일, 2025개 테스트 통과."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "checklist",
+          "slot": "phase",
+          "id": "P4",
+          "title": "Phase 4 · 대화 말풍선 미리보기",
+          "tests": {
+            "core": "사용자 말풍선이 첨부 경로 자리에 종류에 맞는 미리보기를 그린다.",
+            "items": [
+              "이미지 경로는 img",
+              "동영상은 video, 음성은 audio",
+              "PDF는 iframe",
+              "그 밖은 파일 칩",
+              "대기 중 말풍선도 같게"
+            ],
+            "file": "src/client/widgets/agent-card/ui/ChatView.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "PromptContent 컴포넌트 — 첨부 미리보기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/PromptContent.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "불러오기에 실패하면 파일 칩으로 바꾼다."
+                ],
+                [
+                  "결정",
+                  "호출하는 곳이 ChatView 하나뿐이다. 그래서 shared가 아닌 ChatView 옆에 둔다."
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "PromptBubble과 대기 중 말풍선에서 글을 나눠 그리기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/agent-card/ui/ChatView.tsx</code>, <code>src/client/widgets/agent-card/ui/ChatView.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: vitest · tsc · eslint 통과, dev 서버에서 이미지·동영상·PDF를 보내 말풍선 확인",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "확인 결과: e2e 가짜 러너로 시연을 찍었다. 이미지, 동영상, 음성, PDF가 말풍선 안 제자리에 보였다."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-18 14:34:30",
+                "ts": 1797572070.639549,
+                "cmd": "npx vitest run src/common/attachments/inline.test.ts",
+                "files": [
+                  "src/common/attachments/inline.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:34:39",
+                "ts": 1797572079.5785239,
+                "cmd": "npx vitest run src/common/attachments/inline.test.ts",
+                "files": [
+                  "src/common/attachments/inline.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-18 14:35:05",
+                "ts": 1797572105.488821,
+                "cmd": "npx vitest run src/server/http/routes/attachments.test.ts",
+                "files": [
+                  "src/server/http/routes/attachments.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:35:18",
+                "ts": 1797572118.6549041,
+                "cmd": "npx vitest run src/server/http/routes/attachments.test.ts",
+                "files": [
+                  "src/server/http/routes/attachments.test.ts"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-18 15:30:10",
+                "ts": 1797575410.8691368,
+                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.ts src/common/attachments/inline.test.ts src/server/http/routes/attachments.test.ts",
+                "files": [
+                  "src/client/shared/lib/useAttachments.test.ts",
+                  "src/common/attachments/inline.test.ts",
+                  "src/server/http/routes/attachments.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 15:30:31",
+                "ts": 1797575431.2130618,
+                "cmd": "npx vitest run src/client/shared/lib/useAttachments.test.ts src/common/attachments/inline.test.ts src/server/http/routes/attachments.test.ts",
+                "files": [
+                  "src/client/shared/lib/useAttachments.test.ts",
+                  "src/common/attachments/inline.test.ts",
+                  "src/server/http/routes/attachments.test.ts"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-18 14:37:30",
+                "ts": 1797572250.313748,
+                "cmd": "npx vitest run src/client/widgets/agent-card/ui/ChatView.test.tsx",
+                "files": [
+                  "src/client/widgets/agent-card/ui/ChatView.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-18 14:37:53",
+                "ts": 1797572273.7639198,
+                "cmd": "npx vitest run src/client/widgets/agent-card/ui/ChatView.test.tsx",
+                "files": [
+                  "src/client/widgets/agent-card/ui/ChatView.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "done",
+      "summary": "PR #49 draft",
+      "conclusion": [
+        "[PR #49](https://github.com/movie42/multi-agentic-dashboard/pull/49) [inline-attachments] 첨부를 입력창 자리표시와 대화 말풍선 미리보기로 글 흐름 안에 넣기. draft 상태다.",
+        "코드 리뷰의 중요 지적 2건과 작은 지적 5건을 고쳤다. 고친 뒤 전체 테스트 2030개가 통과했다.",
+        "사람이 할 일은 PR을 리뷰 요청 상태로 바꾸고 머지하는 것이다."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵이 없다. 바꿀 근거가 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버나 기획에 남길 요청이 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "vault": "2026-12-18 · 업무일지"
+        }
+      }
+    }
+  },
+  "intent": [
+    {
+      "text": "첨부한 파일이 입력창과 대화에서 글 사이 제자리에 보이게 해, 어떤 말이 어떤 파일을 가리키는지 바로 알게 한다.",
+      "state": "confirmed",
+      "basis": "채팅 요청"
+    }
+  ],
+  "pruned": "2026-12-18"
+}

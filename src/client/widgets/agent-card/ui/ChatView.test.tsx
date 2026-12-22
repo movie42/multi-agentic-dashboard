@@ -26,6 +26,43 @@ describe("ChatSteps", () => {
     expect(screen.getByText("안녕")).toBeTruthy();
   });
 
+  describe("attachments in the person's bubble", () => {
+    const folder = "/tmp/agent-control/attachments/08d9bd87-e5cd-4d6d-9746-793166070689";
+    const raw = (file: string) => `/api/attachments/raw?path=${encodeURIComponent(`${folder}/${file}`)}`;
+
+    it("draws an image where its path stood, between the words around it", () => {
+      render(<ChatSteps steps={[prompt("p", `이 화면 ${folder}/shot.png 을 고쳐줘`)]} working={false} />);
+      const image = screen.getByRole("img", { name: "shot.png" });
+      expect(image.getAttribute("src")).toBe(raw("shot.png"));
+      const bubble = image.closest("[data-prompt-bubble]")!;
+      expect(bubble.textContent).toContain("이 화면");
+      expect(bubble.textContent).toContain("을 고쳐줘");
+      expect(bubble.textContent).not.toContain(folder);
+    });
+
+    it("draws a video and a sound file as players", () => {
+      render(<ChatSteps steps={[prompt("p", `${folder}/clip.mov ${folder}/memo.m4a`)]} working={false} />);
+      expect(document.querySelector("video")?.getAttribute("src")).toBe(raw("clip.mov"));
+      expect(document.querySelector("audio")?.getAttribute("src")).toBe(raw("memo.m4a"));
+    });
+
+    it("draws a PDF in a document frame", () => {
+      render(<ChatSteps steps={[prompt("p", `기획서 ${folder}/spec.pdf`)]} working={false} />);
+      expect(screen.getByTitle("spec.pdf").getAttribute("src")).toBe(raw("spec.pdf"));
+    });
+
+    it("draws any other file as a chip with its name", () => {
+      render(<ChatSteps steps={[prompt("p", `${folder}/data.zip`)]} working={false} />);
+      expect(screen.getByText("data.zip").closest("a")?.getAttribute("href")).toBe(raw("data.zip"));
+    });
+
+    it("draws the attachment the same way in a bubble still waiting its turn", () => {
+      const queued: ActivityStep = { kind: "prompt", id: "q", at: null, text: `다음 ${folder}/shot.png`, queued: true };
+      render(<ChatSteps steps={[queued]} working />);
+      expect(screen.getByRole("img", { name: "shot.png" })).toBeTruthy();
+    });
+  });
+
   it("folds a daemon message into one line naming what it was, with the full text inside", () => {
     const check = "[Agent Control] Time for your hourly check (x).\n\nWhat to read…";
     render(<ChatSteps steps={[prompt("c", check)]} working={false} />);
