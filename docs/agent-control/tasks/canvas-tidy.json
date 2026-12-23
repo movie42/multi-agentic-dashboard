@@ -204,6 +204,29 @@
                   "새로 그린 빈 섹션은 놓은 섹션처럼 비켜나요. 이미 걸쳐 있던 섹션은 그대로 둬요. 시아를 덮는 세션 카드가 있으면 시아가 옆으로 비켜나요"
                 ]
               ]
+            },
+            {
+              "id": "P3-6",
+              "title": "섹션에서 워크트리를 꺼낼 때 섹션이 늘어나던 문제 고치기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "마우스를 놓은 자리로만 섹션의 소속을 정해요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "화면이 마우스보다 늦으면 마지막에 그린 자리로 소속을 판정했어요. 이제 놓은 좌표로 판정하고, 워크트리와 섹션도 그 좌표에 놓아요"
+                ]
+              ]
             }
           ]
         }
@@ -214,21 +237,19 @@
           "runs": {
             "P3": {
               "red": {
-                "at": "2026-12-23 22:01:19",
-                "ts": 1798030879.856139,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx src/client/widgets/project-graph/model/tidy.test.ts",
+                "at": "2026-12-23 22:43:45",
+                "ts": 1798033425.343203,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
                 "files": [
-                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
-                  "src/client/widgets/project-graph/model/tidy.test.ts"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
                 ]
               },
               "green": {
-                "at": "2026-12-23 22:01:47",
-                "ts": 1798030907.568352,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx src/client/widgets/project-graph/model/tidy.test.ts",
+                "at": "2026-12-23 22:43:56",
+                "ts": 1798033436.11889,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
                 "files": [
-                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
-                  "src/client/widgets/project-graph/model/tidy.test.ts"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
                 ]
               }
             }
@@ -293,7 +314,7 @@
               "rows": [
                 [
                   "결정",
-                  "타입 검사, 린트, 테스트 2,326개가 통과했어요. 격리한 앱에서 마우스로 섹션 끌기, 그리기, 세션 옮기기를 확인했어요"
+                  "타입 검사, 린트, 테스트 2,330개가 통과했어요. 격리한 앱에서 마우스로 섹션 끌기, 그리기, 세션 옮기기를 확인했어요"
                 ]
               ]
             },

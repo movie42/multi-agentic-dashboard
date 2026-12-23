@@ -264,19 +264,34 @@ export function CanvasStage(props: CanvasStageProps) {
   const sizes: Sizes = resizing ? { ...savedSizes, [resizing.id]: { w: resizing.rect.w, h: resizing.rect.h } } : savedSizes;
   const sia = graph.sia;
   const sizeOf = boxSizeOf(graph, sizes);
-  const shown = new Map(
-    [...positions].map(([id, point]) => [id, shifted(point, drag, id)]),
-  );
-  const shownAnchor = (id: string) =>
-    resizing?.id === id ? { x: resizing.rect.x, y: resizing.rect.y } : shifted(anchors.get(id) ?? { x: 0, y: 0 }, drag, id);
-  const bareFrames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
-  const stillOrigins = drag ? frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths }).origins : null;
-  const originsMoved = new Map([...bareFrames.origins].flatMap(([id, to]): Array<[string, Point]> => {
-    const from = drag?.ids.has(id) && stillOrigins?.get(id);
-    return from ? [[id, minus(to, from)]] : [];
-  }));
-  const reachNow = (items: SketchItem[]) => drawingReachOf(stillOrigins ? rebaseDrawings(stillOrigins, bareFrames.origins, originsMoved)(items) : items);
-  const frames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, ...reachNow(sketch.items) });
+  const layoutDuring = (drag: Drag | null) => {
+    const shown = new Map(
+      [...positions].map(([id, point]) => [id, shifted(point, drag, id)]),
+    );
+    const shownAnchor = (id: string) =>
+      resizing?.id === id ? { x: resizing.rect.x, y: resizing.rect.y } : shifted(anchors.get(id) ?? { x: 0, y: 0 }, drag, id);
+    const bareFrames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
+    const stillOrigins = drag ? frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths }).origins : null;
+    const originsMoved = new Map([...bareFrames.origins].flatMap(([id, to]): Array<[string, Point]> => {
+      const from = drag?.ids.has(id) && stillOrigins?.get(id);
+      return from ? [[id, minus(to, from)]] : [];
+    }));
+    const reachNow = (items: SketchItem[]) => drawingReachOf(stillOrigins ? rebaseDrawings(stillOrigins, bareFrames.origins, originsMoved)(items) : items);
+    const frames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, ...reachNow(sketch.items) });
+    // A section holding a frame being dragged stays where it was until the frame is dropped (or moves by its own drag).
+    const draggedFrames = drag?.frames ?? [];
+    const placeOrigins = new Map([...(stillOrigins ?? frames.origins), ...[...frames.origins].filter(([id]) => drag?.ids.has(id))]);
+    // What a section covers is judged by the frames' own bodies: a frame grown to wrap a section never outruns it.
+    const sketchFrames: TreeFrames = {
+      ...sketchFramesOf(frames, bareFrames),
+      origins: placeOrigins,
+      ...(stillOrigins && draggedFrames.length > 0
+        ? { still: new Map([...placeOrigins, ...draggedFrames.flatMap((id): Array<[string, Point]> => { const corner = stillOrigins.get(id); return corner ? [[id, corner]] : []; })]) }
+        : {}),
+    };
+    return { shown, shownAnchor, reachNow, frames, sketchFrames };
+  };
+  const { shown, shownAnchor, reachNow, frames, sketchFrames } = layoutDuring(drag);
   const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frames;
   /** A cluster drag carries its area headers along, so an empty or folded one moves with the frame. */
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
@@ -294,19 +309,9 @@ export function CanvasStage(props: CanvasStageProps) {
   };
 
   const within = (point: Point, rect: Rect) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
-  // A section holding a frame being dragged stays where it was until the frame is dropped (or moves by its own drag).
-  const draggedFrames = drag?.frames ?? [];
-  const placeOrigins = new Map([...(stillOrigins ?? frames.origins), ...[...frames.origins].filter(([id]) => drag?.ids.has(id))]);
-  // What a section covers is judged by the frames' own bodies: a frame grown to wrap a section never outruns it.
-  const sketchFrames: TreeFrames = {
-    ...sketchFramesOf(frames, bareFrames),
-    origins: placeOrigins,
-    ...(stillOrigins && draggedFrames.length > 0
-      ? { still: new Map([...placeOrigins, ...draggedFrames.flatMap((id): Array<[string, Point]> => { const corner = stillOrigins.get(id); return corner ? [[id, corner]] : []; })]) }
-      : {}),
-  };
   /** A frame dropped by its header: the sections that held it or that it lands on decide again whether they hold it. */
-  const regroupSections = (frameId: string) => {
+  const regroupSections = (frameId: string, dropped: Drag) => {
+    const { sketchFrames } = layoutDuring(dropped);
     const landed = sketchFrames.frames.find((frame) => frame.id === frameId)?.rect;
     if (!landed) return;
     sketch.change((stored) => {
@@ -370,6 +375,7 @@ export function CanvasStage(props: CanvasStageProps) {
       : [];
     return [id, ...areaKeysOf(id), ...(graph.clusters.find((cluster) => cluster.id === id)?.nodeIds ?? []), ...riders];
   };
+  const carriedBy = (by: Point): Drag => ({ ids: new Set(carrying.current), dx: by.x, dy: by.y, frames: carriedFrames.current });
   /** A dragged section carries the frames it holds, with everything in them. */
   const sectionCarry: SectionCarry = {
     start: (held) => {
@@ -380,7 +386,8 @@ export function CanvasStage(props: CanvasStageProps) {
         ),
       ];
     },
-    move: (by) => setDrag({ ids: new Set(carrying.current), dx: by.x, dy: by.y, frames: carriedFrames.current }),
+    move: (by) => setDrag(carriedBy(by)),
+    framesAt: (by) => layoutDuring(carriedBy(by)).sketchFrames,
     drop: (by) => {
       const ids = carrying.current;
       carrying.current = [];
@@ -798,15 +805,15 @@ export function CanvasStage(props: CanvasStageProps) {
       }
     } else if (current.kind === "move") {
       if (current.moved) {
-        const { delta } = current;
         const pointer = toWorld(event.clientX, event.clientY);
+        const delta = event.type === "pointerup" ? { x: pointer.x - current.start.x, y: pointer.y - current.start.y } : current.delta;
         const draggedCluster = current.clickId ? graph.clusters.find((cluster) => cluster.nodeIds.includes(current.clickId ?? "")) : undefined;
         const hitArea = areaRects.find(
           (entry) => entry.clusterId === draggedCluster?.id && intersects(entry.rect, { ...pointer, w: 0, h: 0 }),
         )?.area.id;
         // Several boxes landing outside every area are only being moved; only one box leaves its area that way.
         const dropArea = !current.clickId ? undefined : (hitArea ?? (current.ids.length > 1 ? undefined : null));
-        if (current.frameId) regroupSections(current.frameId);
+        if (current.frameId) regroupSections(current.frameId, { ids: new Set(current.ids), dx: delta.x, dy: delta.y, frames: [current.frameId] });
         props.onMove(
           new Map(
             current.ids.flatMap((id) => {

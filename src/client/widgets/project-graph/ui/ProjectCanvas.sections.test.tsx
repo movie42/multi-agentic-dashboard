@@ -314,6 +314,52 @@ describe("sections in a frame", () => {
     expect(drawn).toMatchObject({ w: 298, h: before.a.h - 30 });
   });
 
+  describe("when the mouse is let go before the canvas has drawn the last move", () => {
+    const letGoEarly = (element: Element, pointerId: number, from: { clientX: number; clientY: number }, by: { x: number; y: number }) => {
+      const to = { clientX: from.clientX + by.x, clientY: from.clientY + by.y };
+      fireEvent.pointerDown(element, { button: 0, pointerId, ...from });
+      fireEvent.pointerMove(element, { button: 0, pointerId, clientX: from.clientX + 20, clientY: from.clientY });
+      act(() => {
+        fireEvent.pointerMove(element, { button: 0, pointerId, ...to });
+        fireEvent.pointerUp(element, { button: 0, pointerId, ...to });
+      });
+    };
+
+    it("takes a worktree out of its section without growing the section", async () => {
+      await start(({ a }) => [boxed("sec", { x: a.x - 20, y: a.y - 40, w: a.w + 40, h: a.h * 2 + 160 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y }, holds: ["wt:/p/shop-a", "wt:/p/shop-b"] })]);
+      const before = section();
+      letGoEarly(document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-b"]')!, 6, { clientX: 0, clientY: 0 }, { x: 0, y: 900 });
+      expect(section()).toEqual(before);
+      expect(apart(section(), cluster("/p/shop-b"))).toBe(true);
+      await reopen();
+      expect(server.items).toMatchObject([{ id: "sec", holds: ["wt:/p/shop-a"] }]);
+    });
+
+    it.each([
+      ["worktree", () => document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-b"]')!, () => cluster("/p/shop-b")],
+      ["section", () => document.querySelector('[data-sketch="sec"]')!, () => section()],
+    ])("puts a %s where the mouse was let go, not where it last moved", async (_, handle, box) => {
+      await start(({ shop }) => [boxed("sec", { x: shop.x + 28, y: shop.y + shop.h + 28, w: 200, h: 150 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+      const before = box();
+      const from = client({ x: before.x + 4, y: before.y + 4 });
+      fireEvent.pointerDown(handle(), { button: 0, pointerId: 6, ...from });
+      fireEvent.pointerMove(handle(), { button: 0, pointerId: 6, clientX: from.clientX, clientY: from.clientY + 60 });
+      fireEvent.pointerUp(handle(), { button: 0, pointerId: 6, clientX: from.clientX, clientY: from.clientY + 1500 });
+      expect(box()).toMatchObject({ x: before.x, y: before.y + 1500 });
+    });
+
+    it("keeps the worktree in a section dragged by itself", async () => {
+      await start(aroundWorktree);
+      const before = { section: section(), a: cluster("/p/shop-a") };
+      letGoEarly(document.querySelector('[data-sketch="sec"]')!, 4, client({ x: before.section.x + 4, y: before.section.y + 4 }), { x: 0, y: 1200 });
+      const a = cluster("/p/shop-a");
+      expect(a.y).toBeGreaterThan(before.a.y + 1000);
+      expect({ x: a.x - section().x, y: a.y - section().y }).toEqual({ x: before.a.x - before.section.x, y: before.a.y - before.section.y });
+      await reopen();
+      expect(server.items).toMatchObject([{ id: "sec", holds: ["wt:/p/shop-a"] }]);
+    });
+  });
+
   it("pushes the worktrees a section grows over out of its way instead of taking them", async () => {
     await start(({ shop, a }) => [boxed("sec", { x: a.x, y: a.y - 400, w: 200, h: 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
     resizing("sec", { x: 200, y: 450 })();

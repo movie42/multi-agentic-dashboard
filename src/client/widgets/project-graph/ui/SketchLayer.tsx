@@ -245,6 +245,7 @@ export interface SectionCarry {
   /** Takes hold of the frames the dragged sections hold. */
   start: (frames: readonly string[]) => void;
   move: (by: SketchPoint) => void;
+  framesAt: (by: SketchPoint) => TreeFrames;
   /** Null when the press ended without a drag. */
   drop: (by: SketchPoint | null) => void;
 }
@@ -299,13 +300,13 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   /** What an arrow end dropped at `point` attaches to: a drawn item, else a session box. */
   const attachAt = (point: SketchPoint): string | null => targetAt(point, items, []) ?? nodeAt?.(point) ?? null;
   /** Edits shown items; the `touched` ones were put down by a person and find their place in the tree again. */
-  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}) => {
+  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}, at: TreeFrames = frames) => {
     const put: { frames: string[] | null } = { frames: null };
     sketch.change((stored) => {
-      const shownNow = resolveTree(stored, frames);
+      const shownNow = resolveTree(stored, at);
       const next = change(shownNow);
       if (next === shownNow) return stored;
-      const committed = commitTree(stored, next, touched, frames, options);
+      const committed = commitTree(stored, next, touched, at, options);
       if (touched.size > 0) put.frames = framesOfItems(committed, touched);
       return committed;
     });
@@ -519,8 +520,10 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       }
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
-      if (current.carrying) carry?.drop(current.moved ? current.by : null);
-      if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids, { taking: NOTHING });
+      const by = event.type === "pointerup" ? stopAtWalls({ x: at.x - current.start.x, y: at.y - current.start.y }, current.walls) : current.by;
+      const landed = current.carrying && current.moved ? carry?.framesAt(by) : undefined;
+      if (current.carrying) carry?.drop(current.moved ? by : null);
+      if (current.moved) edit((all) => moveItems(all, current.ids, by), current.ids, { taking: NOTHING }, landed);
       else if (current.open?.sessionId) agents?.onOpen(current.open.sessionId);
       else if (current.open) agents?.onStart(current.open.id);
     } else if (current.kind === "end") {
