@@ -22,16 +22,17 @@ export const CLUSTER_HEAD = 64;
 export const CLUSTER_GAP = 56;
 export const CONDUCTOR_GAP = 120;
 const EMPTY_H = 56;
-const GRID_COLUMNS = 2;
+export const GRID_COLUMNS = 2;
 export const MAX_COLUMNS = 3;
 export const AREA_PAD = 14;
 export const AREA_HEAD = 32;
-const AREA_GAP = 20;
+const AREA_GAP = NODE_GAP;
 const AREA_MIN_W = NODE_W + AREA_PAD * 2;
 export const PROJECT_PAD = 28;
 export const PROJECT_HEAD = 48;
 export const PROJECT_GAP = 72;
-const PROJECT_COLUMNS = 3;
+export const PROJECT_COLUMNS = 3;
+export const worktreeColumns = (count: number) => (count > 3 ? 2 : 1);
 const SIA_GAP = 96;
 /** A project frame with nothing open in it: its header and a short empty line. */
 export const EMPTY_PROJECT: Size = { w: 320, h: PROJECT_HEAD + 36 };
@@ -133,22 +134,26 @@ interface Block extends Size {
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
-/** Blocks in rows of `columns`, each column as wide as its widest block, each row as tall as its tallest. */
-function grid(blocks: Block[], columns: number, gap: number): Block {
-  const widths = Array.from({ length: columns }, (_, column) => Math.max(0, ...blocks.filter((_, index) => index % columns === column).map((block) => block.w)));
-  const columnX = widths.map((_, column) => sum(widths.slice(0, column).map((width) => width + gap)));
-  const rows = Array.from({ length: Math.ceil(blocks.length / columns) }, (_, index) => blocks.slice(index * columns, (index + 1) * columns));
-  const heights = rows.map((row) => Math.max(...row.map((block) => block.h)));
-  const used = Math.min(blocks.length, columns);
+/** Boxes in rows of `columns`: `gap` between neighbours in a row, and between a row's tallest box and the next row. */
+export function flowRows(boxes: ReadonlyArray<Size>, columns: number, gap: number): Size & { spots: Point[] } {
+  const rows = Array.from({ length: Math.ceil(boxes.length / columns) }, (_, index) => boxes.slice(index * columns, (index + 1) * columns));
+  const heights = rows.map((row) => Math.max(...row.map((box) => box.h)));
+  const widths = rows.map((row) => sum(row.map((box) => box.w)) + (row.length - 1) * gap);
   return {
-    w: used === 0 ? 0 : columnX[used - 1]! + widths[used - 1]!,
+    w: Math.max(0, ...widths),
     h: sum(heights) + Math.max(0, rows.length - 1) * gap,
-    place: (origin) =>
-      rows.forEach((row, rowIndex) => {
-        const y = origin.y + sum(heights.slice(0, rowIndex).map((height) => height + gap));
-        row.forEach((block, column) => block.place({ x: origin.x + (columnX[column] ?? 0), y }));
-      }),
+    spots: rows.flatMap((row, rowIndex) =>
+      row.map((_, column) => ({
+        x: sum(row.slice(0, column).map((box) => box.w + gap)),
+        y: sum(heights.slice(0, rowIndex).map((height) => height + gap)),
+      })),
+    ),
   };
+}
+
+function grid(blocks: Block[], columns: number, gap: number): Block {
+  const { w, h, spots } = flowRows(blocks, columns, gap);
+  return { w, h, place: (origin) => blocks.forEach((block, index) => block.place({ x: origin.x + spots[index]!.x, y: origin.y + spots[index]!.y })) };
 }
 
 /** Sessions as `next` chains in columns, top-left at the origin. */
@@ -215,14 +220,15 @@ function clusterBlock(cluster: GraphCluster, graph: ProjectGraph, sizes: Sizes, 
 }
 
 /** Clusters in the order given, grouped by project in the order each project first appears. */
-function projectBlocks(clusters: Block[], graph: ProjectGraph, headWidths: HeadWidths): Block[] {
+function projectBlocks(clusters: Block[], graph: ProjectGraph, sizes: Sizes, headWidths: HeadWidths): Block[] {
   const byRepo = new Map<string, Block[]>();
   graph.clusters.forEach((cluster, index) => byRepo.set(cluster.worktree.repo, [...(byRepo.get(cluster.worktree.repo) ?? []), clusters[index]!]));
   return [...byRepo].map(([repo, blocks]) => {
-    const inner = grid(blocks, blocks.length > 3 ? 2 : 1, CLUSTER_GAP);
+    const inner = grid(blocks, worktreeColumns(blocks.length), CLUSTER_GAP);
+    const saved = sizes[projectKey(repo)];
     return {
-      w: Math.max(inner.w + PROJECT_PAD * 2, headWidths[projectKey(repo)] ?? 0),
-      h: inner.h + PROJECT_HEAD + PROJECT_PAD,
+      w: Math.max(inner.w + PROJECT_PAD * 2, headWidths[projectKey(repo)] ?? 0, saved?.w ?? 0),
+      h: Math.max(inner.h + PROJECT_HEAD + PROJECT_PAD, saved?.h ?? 0),
       place: (origin) => inner.place({ x: origin.x + PROJECT_PAD, y: origin.y + PROJECT_HEAD }),
     };
   });
@@ -247,14 +253,15 @@ function conductorRow(ids: string[], sizes: Sizes, layout: AutoLayout, owner: st
 function framedProjectBlock(project: GraphProject, clusters: Block[], graph: ProjectGraph, sizes: Sizes, layout: AutoLayout, headWidth: number): Block {
   const key = projectKey(project.repo);
   const own = clusters.filter((_, index) => graph.clusters[index]?.worktree.repo === project.repo);
-  const inner = grid(own, own.length > 3 ? 2 : 1, CLUSTER_GAP);
+  const inner = grid(own, worktreeColumns(own.length), CLUSTER_GAP);
   const row = conductorRow(project.conductorIds, sizes, layout, key);
   const gap = row.h > 0 && inner.h > 0 ? CONDUCTOR_GAP / 2 : 0;
   const content = { w: Math.max(row.w, inner.w), h: row.h + gap + inner.h };
-  if (content.h === 0) return { ...EMPTY_PROJECT, w: Math.max(EMPTY_PROJECT.w, headWidth), place: (origin) => layout.anchors.set(key, origin) };
+  const saved = sizes[key];
+  if (content.h === 0) return { w: Math.max(EMPTY_PROJECT.w, headWidth, saved?.w ?? 0), h: Math.max(EMPTY_PROJECT.h, saved?.h ?? 0), place: (origin) => layout.anchors.set(key, origin) };
   return {
-    w: Math.max(content.w + PROJECT_PAD * 2, headWidth),
-    h: content.h + PROJECT_HEAD + PROJECT_PAD,
+    w: Math.max(content.w + PROJECT_PAD * 2, headWidth, saved?.w ?? 0),
+    h: Math.max(content.h + PROJECT_HEAD + PROJECT_PAD, saved?.h ?? 0),
     place: (origin) => {
       layout.anchors.set(key, origin);
       const x = origin.x + PROJECT_PAD;
@@ -304,7 +311,7 @@ function siaBlock(graph: ProjectGraph, layout: AutoLayout): Block | null {
 }
 
 /**
- * The first placement, and what '자동 정리' returns to: conductors in one row on top, worktree
+ * The first placement, before a person moves or tidies anything: conductors in one row on top, worktree
  * clusters below in a two-column grid in sidebar order — or, across projects, each project as a
  * block of its worktrees, three projects to a row. With 시아 on the all-projects canvas each project
  * frame holds its own conductors and the frames sit around her; on a project canvas her spot sits
@@ -321,7 +328,7 @@ export function autoLayout(graph: ProjectGraph, { sizes = {}, byProject = false,
     return layout;
   }
 
-  const body = byProject ? grid(projectBlocks(clusters, graph, headWidths), PROJECT_COLUMNS, PROJECT_GAP) : grid(clusters, GRID_COLUMNS, CLUSTER_GAP);
+  const body = byProject ? grid(projectBlocks(clusters, graph, sizes, headWidths), PROJECT_COLUMNS, PROJECT_GAP) : grid(clusters, GRID_COLUMNS, CLUSTER_GAP);
   const row = conductorRow(graph.conductors.map((node) => node.id), sizes, layout, null);
   const siaTop = sia ? sia.h + CONDUCTOR_GAP : 0;
   const top = siaTop + (row.h > 0 ? row.h + CONDUCTOR_GAP : 0);

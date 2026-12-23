@@ -9,6 +9,7 @@ import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { ItemColorTarget } from "@/client/features/customize-canvas-color";
 import { areaOf, type SessionArea } from "@/client/entities/session-area";
 import type { ProjectGraph } from "../model/graph";
+import type { TidyUnit } from "../model/tidy";
 import type { MenuGroup, MenuItem, MenuRename } from "./CanvasMenu";
 import type { MenuTarget } from "./CanvasStage";
 import type { AgentSetupTarget } from "./AgentSetup";
@@ -26,6 +27,7 @@ export interface MenuContext {
   onConnectFrom: (id: string) => void;
   /** Open one line in the side panel with its text editor showing. */
   onEditLink: (edgeId: string) => void;
+  tidies: TidyUnit["kind"];
   onTidy: () => void;
   /**
    * Open the new-session setup at the right-clicked spot: for a worktree, a default session, an agent, 시아 or a template;
@@ -262,11 +264,13 @@ function reservedMenu(id: string, context: MenuContext): MenuContent | null {
   };
 }
 
+const TIDY_LABEL: Record<TidyUnit["kind"], string> = { canvas: "캔버스 정리하기", project: "프로젝트 정리하기", worktree: "워크트리 정리하기" };
+
 function canvasItems(context: MenuContext, selection: AgentCard[]): MenuItem[] {
   return [
     { label: "모든 세션 고르기", run: () => context.select([...context.graph.nodes.keys()]) },
     ...(selection.length > 0 ? [{ label: "고르기 해제", run: () => context.select([]) }] : []),
-    { label: "자동 정리", run: context.onTidy },
+    { label: TIDY_LABEL[context.tidies], run: context.onTidy },
   ];
 }
 

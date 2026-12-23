@@ -1,6 +1,8 @@
-import type { TreeFrames } from "@/common/sketch/tree";
+import { frameExtentsOf, type FrameExtent } from "@/common/sketch/ops";
+import { sectionHolds, type TreeFrames } from "@/common/sketch/tree";
+import type { SketchItem } from "@/common/sketch/types";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
-import { areaKey, areaRect, clusterRect, EMPTY_PROJECT, nodeRect, nodeSize, projectRect, siaSize, unionRect, type HeadWidths, type Point, type Rect, type Size, type Sizes } from "./layout";
+import { areaKey, areaRect, CLUSTER_HEAD, CLUSTER_PAD, clusterRect, EMPTY_PROJECT, nodeRect, nodeSize, PROJECT_HEAD, PROJECT_PAD, projectRect, siaSize, unionRect, type HeadWidths, type Point, type Rect, type Size, type Sizes } from "./layout";
 
 /** An area of a worktree and the sessions shown in it. */
 export interface AreaMembers {
@@ -20,12 +22,34 @@ export interface FrameRects<A extends AreaMembers> {
   areas: Array<A & { rect: Rect }>;
   clusters: Map<string, Rect>;
   projects: ProjectFrameRect[];
-  /** Each worktree and project frame's corner before its sections widened it: what its drawings are placed by. */
+  /** Each worktree and project frame's corner before any drawing widened it: what its drawings are placed by. */
   origins: Map<string, Point>;
 }
 
 /** Where the sections of a frame reach, by frame id, measured from the frame's own corner. */
-export type FrameExtents = ReadonlyMap<string, readonly Rect[]>;
+export type FrameExtents = ReadonlyMap<string, readonly FrameExtent[]>;
+
+/** A section holding frames: where it sits from the corner of the first frame it holds (`anchor`), and the frames. */
+export interface SectionGroup {
+  anchor: string;
+  offset: Rect;
+  frames: readonly string[];
+}
+
+export interface DrawingReach {
+  extents: FrameExtents;
+  groups: ReadonlyArray<SectionGroup>;
+}
+
+export function drawingReachOf(items: readonly SketchItem[]): DrawingReach {
+  const groups = items.flatMap((item): SectionGroup[] => {
+    const held = sectionHolds(item);
+    const anchor = held[0];
+    if (item.kind !== "section" || !anchor || item.parent?.id !== anchor) return [];
+    return [{ anchor, offset: { x: item.x - item.parent.x, y: item.y - item.parent.y, w: item.w, h: item.h }, frames: held }];
+  });
+  return { extents: frameExtentsOf(items), groups };
+}
 
 export interface FrameInput<A extends AreaMembers> {
   graph: ProjectGraph;
@@ -37,6 +61,7 @@ export interface FrameInput<A extends AreaMembers> {
   projectFrames: boolean;
   headWidths?: HeadWidths;
   extents?: FrameExtents;
+  groups?: ReadonlyArray<SectionGroup>;
 }
 
 /** A box's size: 시아 has her own, every other box its saved or default size. */
@@ -50,20 +75,23 @@ const NO_CONDUCTORS: string[] = [];
  * and a project frame wraps its worktrees and the conductors that work in it. An empty frame stays
  * at its anchor.
  */
-export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, sizes, areas, projectFrames, headWidths = {}, extents }: FrameInput<A>): FrameRects<A> {
+export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, sizes, areas, projectFrames, headWidths = {}, extents, groups = [] }: FrameInput<A>): FrameRects<A> {
   const sizeOf = boxSizeOf(graph, sizes);
   const origins = new Map<string, Point>();
-  /** A frame grown to wrap the sections put in it; its corner before that is what they are placed by. */
-  const reaching = (id: string, rect: Rect): Rect => {
-    origins.set(id, { x: rect.x, y: rect.y });
-    const boxes = (extents?.get(id) ?? []).map((box) => ({ ...box, x: rect.x + box.x, y: rect.y + box.y }));
-    return boxes.length > 0 ? (unionRect([rect, ...boxes]) ?? rect) : rect;
+  /** A frame grown to wrap the drawings put in it, a section with the frame's padding; its corner before that is what they are placed by. */
+  const reaching = (id: string, bare: Rect, pad: number, head: number, around: Rect[] = []): Rect => {
+    origins.set(id, { x: bare.x, y: bare.y });
+    const boxes = (extents?.get(id) ?? []).map(({ section, ...box }): Rect => {
+      const rect = { ...box, x: bare.x + box.x, y: bare.y + box.y };
+      return section ? { x: rect.x - pad, y: rect.y - head, w: rect.w + pad * 2, h: rect.h + head + pad } : rect;
+    });
+    return unionRect([bare, ...around, ...boxes]) ?? bare;
   };
   const areaRects = areas.map((entry) => ({ ...entry, rect: areaRect(entry.memberIds, positions, anchorOf(areaKey(entry.area.id)), sizes) }));
-  const clusters = new Map(
+  const bareClusters = new Map(
     graph.clusters.map((cluster) => [
       cluster.id,
-      reaching(cluster.id, clusterRect(
+      clusterRect(
         cluster.id,
         cluster.nodeIds,
         positions,
@@ -71,34 +99,39 @@ export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, 
         sizes,
         areaRects.filter((entry) => entry.clusterId === cluster.id).map((entry) => entry.rect),
         headWidths[cluster.id] ?? 0,
-      )),
+      ),
     ]),
   );
+  const clusters = new Map([...bareClusters].map(([id, bare]) => [id, reaching(id, bare, CLUSTER_PAD, CLUSTER_HEAD)]));
+  const projectAround = (repo: string, own: GraphCluster[], conductorIds: string[]): ProjectFrameRect | null => {
+    const key = projectKey(repo);
+    const headWidth = headWidths[key] ?? 0;
+    const saved = sizes[key];
+    const boxes = conductorIds.flatMap((id) => {
+      const point = positions.get(id);
+      return point ? [nodeRect(point, sizeOf(id))] : [];
+    });
+    const rectsOf = (rects: ReadonlyMap<string, Rect>) => own.flatMap((cluster) => rects.get(cluster.id) ?? []);
+    const bare = projectRect([...rectsOf(bareClusters), ...boxes], headWidth, saved && { ...anchorOf(key), ...saved });
+    if (!bare) return null;
+    const sections = groups.flatMap(({ anchor, offset }) => {
+      const corner = own.some((cluster) => cluster.id === anchor) ? origins.get(anchor) : undefined;
+      return corner ? [{ ...offset, x: corner.x + offset.x, y: corner.y + offset.y }] : [];
+    });
+    const wrapped = projectRect([...rectsOf(clusters), ...boxes, ...sections]);
+    return { repo, rect: reaching(key, bare, PROJECT_PAD, PROJECT_HEAD, wrapped ? [wrapped] : []), clusters: own, conductorIds };
+  };
+  const emptyProject = (repo: string): ProjectFrameRect => {
+    const key = projectKey(repo);
+    const bare = { ...anchorOf(key), ...EMPTY_PROJECT, w: Math.max(EMPTY_PROJECT.w, headWidths[key] ?? 0) };
+    return { repo, rect: reaching(key, bare, PROJECT_PAD, PROJECT_HEAD), clusters: [], conductorIds: NO_CONDUCTORS };
+  };
+  const clustersOf = (repo: string) => graph.clusters.filter((cluster) => cluster.worktree.repo === repo);
   const projects: ProjectFrameRect[] = !projectFrames
     ? []
     : graph.projects.length > 0
-      ? graph.projects.map((project) => {
-          const own = graph.clusters.filter((cluster) => cluster.worktree.repo === project.repo);
-          const inside = [
-            ...own.flatMap((cluster) => clusters.get(cluster.id) ?? []),
-            ...project.conductorIds.flatMap((id) => {
-              const point = positions.get(id);
-              return point ? [nodeRect(point, sizeOf(id))] : [];
-            }),
-          ];
-          const key = projectKey(project.repo);
-          const headWidth = headWidths[key] ?? 0;
-          const saved = sizes[key];
-          const rect = reaching(key, projectRect(inside, headWidth, saved && { ...anchorOf(key), ...saved }) ?? { ...anchorOf(key), ...EMPTY_PROJECT, w: Math.max(EMPTY_PROJECT.w, headWidth) });
-          return { repo: project.repo, rect, clusters: own, conductorIds: project.conductorIds };
-        })
-      : [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => {
-          const own = graph.clusters.filter((cluster) => cluster.worktree.repo === repo);
-          const key = projectKey(repo);
-          const saved = sizes[key];
-          const rect = projectRect(own.flatMap((cluster) => clusters.get(cluster.id) ?? []), headWidths[key] ?? 0, saved && { ...anchorOf(key), ...saved });
-          return rect ? [{ repo, rect: reaching(key, rect), clusters: own, conductorIds: NO_CONDUCTORS }] : [];
-        });
+      ? graph.projects.map((project) => projectAround(project.repo, clustersOf(project.repo), project.conductorIds) ?? { ...emptyProject(project.repo), conductorIds: project.conductorIds })
+      : [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => projectAround(repo, clustersOf(repo), NO_CONDUCTORS) ?? []);
   return { areas: areaRects, clusters, projects, origins };
 }
 

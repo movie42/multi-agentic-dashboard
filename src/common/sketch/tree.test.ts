@@ -115,7 +115,7 @@ describe("the sketch tree", () => {
     expect(shown.get("s")?.parent?.id).toBe("wt:a");
   });
 
-  it("judges what a section covers by the frames' own bodies, not as far as the section itself stretched them", () => {
+  it("keeps a section in the worktree it was started in however far it is resized, holding neither that worktree nor its project", () => {
     const grown: TreeFrames = {
       ...frames(),
       frames: [
@@ -127,8 +127,21 @@ describe("the sketch tree", () => {
     const started = commitTree([], [section("s", 150, 150, 50, 50)], new Set(["s"]), grown, { startAt: new Map([["s", { x: 150, y: 150 }]]) });
     const resized = resolveTree(started, grown).map((item) => (item.id === "s" ? { ...item, x: -50, y: -50, w: 1900, h: 1900 } : item));
     const after = byId(commitTree(started, resized, new Set(["s"]), grown, { keep: new Set(["s"]) }));
-    expect(sectionHolds(after.get("s")!)).toEqual(["project:shop"]);
-    expect(after.get("s")?.parent?.id).toBe("project:shop");
+    expect(sectionHolds(after.get("s")!)).toEqual([]);
+    expect(after.get("s")?.parent?.id).toBe("wt:a");
+  });
+
+  it("judges what a new section covers by the frames' own bodies, not as far as another section stretched them", () => {
+    const grown: TreeFrames = { ...frames(), frames: [project, { ...wtA, rect: { x: 100, y: 100, w: 800, h: 380 }, body: wtA.rect }, wtB] };
+    const placed = commitTree([], [section("s", 80, 80, 340, 240)], new Set(["s"]), grown);
+    expect(sectionHolds(byId(placed).get("s")!)).toEqual(["wt:a"]);
+  });
+
+  it("lets a section in a project hold a worktree there once resized over it, never the project", () => {
+    const items = commitTree([], [section("s", 60, 60, 30, 30)], new Set(["s"]), frames());
+    const grown = resolveTree(items, frames()).map((item) => (item.id === "s" ? { ...item, w: 3000, h: 300 } : item));
+    const after = byId(commitTree(items, grown, new Set(["s"]), frames(), { keep: new Set(["s"]) }));
+    expect(sectionHolds(after.get("s")!)).toEqual(["wt:a"]);
   });
 
   it("holds frames of one level only: a whole project it covers, never a worktree of another project beside it", () => {

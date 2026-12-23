@@ -1,0 +1,307 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { WorktreeSummary } from "@/common/board/types";
+import type { SketchItem } from "@/common/sketch/types";
+import { agentCard } from "../../../../../test/fixtures";
+import { ProjectCanvas } from "./ProjectCanvas";
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const KEY = "agent-control:canvas::all";
+const HEAD = 48;
+const PAD = 28;
+
+const worktree = (path: string, repo: string): WorktreeSummary => ({
+  worktreeId: path,
+  repo,
+  name: path.split("/").pop() ?? path,
+  branch: null,
+  path,
+  projectPath: `/p/${repo}`,
+  isMain: false,
+  parentWorktreeId: null,
+  unread: false,
+  lastActivityAt: null,
+  flowTasks: [],
+  otherFlowTasks: [],
+  pullRequest: { kind: "none" },
+  jira: { kind: "not-applicable" },
+  featureId: null,
+});
+
+const rectOf = (selector: string): Box => {
+  const box = document.querySelector(selector)!;
+  return { x: Number(box.getAttribute("x")), y: Number(box.getAttribute("y")), w: Number(box.getAttribute("width")), h: Number(box.getAttribute("height")) };
+};
+const project = (repo: string) => rectOf(`[data-project="${repo}"]`);
+const cluster = (path: string) => rectOf(`[data-cluster="wt:${path}"] > rect`);
+const section = (id = "sec") => rectOf(`[data-sketch="${id}"] rect`);
+
+const client = (point: { x: number; y: number }) => {
+  const view = document.querySelector("g[transform^='translate']")!.getAttribute("transform")!;
+  const [x, y, zoom] = (view.match(/-?[\d.]+/g) ?? []).map(Number);
+  return { clientX: point.x * (zoom ?? 1) + (x ?? 0), clientY: point.y * (zoom ?? 1) + (y ?? 0) };
+};
+
+const wraps = (frame: Box, inner: Box, pad = PAD, head = HEAD) =>
+  frame.x <= inner.x - pad && frame.y <= inner.y - head && frame.x + frame.w >= inner.x + inner.w + pad && frame.y + frame.h >= inner.y + inner.h + pad;
+const apart = (a: Box, b: Box) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h;
+
+const press = (id: string) => {
+  const box = section(id);
+  const at = client({ x: box.x + 4, y: box.y + 4 });
+  const group = document.querySelector(`[data-sketch="${id}"]`)!;
+  fireEvent.pointerDown(group, { button: 0, pointerId: 2, ...at });
+  fireEvent.pointerUp(group, { button: 0, pointerId: 2, ...at });
+};
+
+const resizing = (id: string, by: { x: number; y: number }) => {
+  press(id);
+  const box = section(id);
+  const end = { x: box.x + box.w, y: box.y + box.h };
+  const to = client({ x: end.x + by.x, y: end.y + by.y });
+  const corner = document.querySelector('[aria-label="크기 조절"]')!;
+  fireEvent.pointerDown(corner, { button: 0, pointerId: 3, ...client(end) });
+  fireEvent.pointerMove(corner, { button: 0, pointerId: 3, ...to });
+  return () => fireEvent.pointerUp(corner, { button: 0, pointerId: 3, ...to });
+};
+
+const dragging = (id: string, by: { x: number; y: number }) => {
+  const box = section(id);
+  const from = { x: box.x + 4, y: box.y + 4 };
+  const to = client({ x: from.x + by.x, y: from.y + by.y });
+  const group = document.querySelector(`[data-sketch="${id}"]`)!;
+  fireEvent.pointerDown(group, { button: 0, pointerId: 4, ...client(from) });
+  fireEvent.pointerMove(group, { button: 0, pointerId: 4, ...to });
+  return () => fireEvent.pointerUp(group, { button: 0, pointerId: 4, ...to });
+};
+
+const boxed = (id: string, box: Box, more: Partial<Extract<SketchItem, { kind: "section" }>> = {}): SketchItem => ({ kind: "section", id, color: "gray", title: "섹션", ...box, ...more });
+
+const server: { items: SketchItem[] } = { items: [] };
+
+const open = async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (!String(input).startsWith("/api/sketches")) return new Response(JSON.stringify({ ok: false, error: "none" }), { status: 500 });
+    if (init?.method === "PUT") server.items = JSON.parse(String(init.body)).items;
+    return new Response(JSON.stringify({ ok: true, items: server.items }));
+  });
+  const agents = [
+    agentCard({ id: "a", repo: "shop", worktreeId: "/p/shop-a", title: "A" }),
+    agentCard({ id: "b", repo: "shop", worktreeId: "/p/shop-b", title: "B" }),
+    agentCard({ id: "w", repo: "web", worktreeId: "/p/web", title: "W" }),
+  ];
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProjectCanvas
+        scope={{ kind: "all" }}
+        worktrees={[worktree("/p/shop-a", "shop"), worktree("/p/shop-b", "shop"), worktree("/p/web", "web")]}
+        repos={["shop", "web"]}
+        agents={agents}
+        everyAgent={agents}
+        onOpenElsewhere={() => {}}
+        modeOf={() => "personal"}
+        now={0}
+        header={null}
+        renderCard={() => null}
+        onAction={vi.fn(async () => {})}
+        onOpenWorktree={() => {}}
+        renderPanel={() => null}
+      />
+    </QueryClientProvider>,
+  );
+  await act(async () => {});
+};
+
+const reopen = async () => {
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+  cleanup();
+  await open();
+};
+
+const start = async (items: (frames: { shop: Box; a: Box }) => SketchItem[]) => {
+  localStorage.setItem(KEY, JSON.stringify({ positions: {}, viewport: { x: 0, y: 0, zoom: 1 } }));
+  server.items = [];
+  await open();
+  server.items = items({ shop: project("shop"), a: cluster("/p/shop-a") });
+  cleanup();
+  await open();
+};
+
+const inProject = ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x + shop.w - 60, y: shop.y + 100, w: 200, h: 150 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })];
+const inWorktree = ({ a }: { a: Box }) => [boxed("sec", { x: a.x + 40, y: a.y + 90, w: 150, h: 100 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y } })];
+const aroundWorktree = ({ a }: { a: Box }) => [boxed("sec", { x: a.x - 20, y: a.y - 40, w: a.w + 40, h: a.h + 60 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y }, holds: ["wt:/p/shop-a"] })];
+const aroundProject = ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x - 40, y: shop.y - 60, w: shop.w + 80, h: shop.h + 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y }, holds: ["project:shop"] })];
+
+describe("sections in a frame", () => {
+  beforeAll(() => {
+    Element.prototype.setPointerCapture = () => {};
+  });
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem(KEY);
+  });
+
+  it("wraps a project's section while it grows, once it is dropped, and after the canvas opens again", async () => {
+    await start(inProject);
+    const drop = resizing("sec", { x: 700, y: 900 });
+    expect(wraps(project("shop"), section())).toBe(true);
+    drop();
+    expect(wraps(project("shop"), section())).toBe(true);
+    expect(apart(project("shop"), project("web"))).toBe(true);
+    const before = { section: section(), shop: project("shop") };
+    await reopen();
+    expect({ section: section(), shop: project("shop") }).toEqual(before);
+  });
+
+  it("shrinks the project along with its section, during the drag too", async () => {
+    await start(inProject);
+    resizing("sec", { x: 700, y: 900 })();
+    const wide = project("shop");
+    const drop = resizing("sec", { x: -500, y: -600 });
+    const during = project("shop");
+    expect(during.w).toBeLessThan(wide.w);
+    expect(during.h).toBeLessThan(wide.h);
+    expect(wraps(during, section())).toBe(true);
+    drop();
+    expect(project("shop")).toEqual(during);
+  });
+
+  it("wraps a project's section moved up and left, during the drag, after it and once opened again, leaving the section where it was dropped", async () => {
+    await start(inProject);
+    resizing("sec", { x: 700, y: 900 })();
+    const before = section();
+    const drop = dragging("sec", { x: -420, y: -300 });
+    expect(wraps(project("shop"), section())).toBe(true);
+    drop();
+    expect(section()).toEqual({ ...before, x: before.x - 420, y: before.y - 300 });
+    expect(wraps(project("shop"), section())).toBe(true);
+    await reopen();
+    expect(section()).toEqual({ ...before, x: before.x - 420, y: before.y - 300 });
+    expect(wraps(project("shop"), section())).toBe(true);
+  });
+
+  it("keeps a section bigger than the rest of its project in the project when it is nudged", async () => {
+    await start(inProject);
+    resizing("sec", { x: 1200, y: 1200 })();
+    dragging("sec", { x: -30, y: 10 })();
+    expect(wraps(project("shop"), section())).toBe(true);
+  });
+
+  it("wraps a worktree's section in the worktree and in the project however far it grows", async () => {
+    await start(inWorktree);
+    const drop = resizing("sec", { x: 1300, y: 1100 });
+    expect(wraps(cluster("/p/shop-a"), section(), 20, 64)).toBe(true);
+    expect(wraps(project("shop"), cluster("/p/shop-a"))).toBe(true);
+    drop();
+    expect(wraps(cluster("/p/shop-a"), section(), 20, 64)).toBe(true);
+    expect(wraps(project("shop"), cluster("/p/shop-a"))).toBe(true);
+    expect(apart(project("shop"), project("web"))).toBe(true);
+    expect(apart(cluster("/p/shop-a"), cluster("/p/shop-b"))).toBe(true);
+  });
+
+  it("wraps a section holding a worktree in the project, still, growing and shrinking", async () => {
+    await start(aroundWorktree);
+    expect(wraps(project("shop"), section())).toBe(true);
+    const drop = resizing("sec", { x: 900, y: 1500 });
+    expect(wraps(project("shop"), section())).toBe(true);
+    drop();
+    expect(wraps(project("shop"), section())).toBe(true);
+    resizing("sec", { x: -400, y: -900 })();
+    expect(wraps(project("shop"), section())).toBe(true);
+  });
+
+  it("lets a section dragged out of its project go, the project closing up behind it", async () => {
+    await start(inProject);
+    const shop = project("shop");
+    const before = section();
+    dragging("sec", { x: 0, y: 3000 })();
+    expect(section()).toEqual({ ...before, y: before.y + 3000 });
+    expect(wraps(project("shop"), section())).toBe(false);
+    expect(project("shop").w).toBeLessThan(shop.w);
+  });
+
+  it("resizes a section around a project without moving the project, and keeps holding it", async () => {
+    await start(aroundProject);
+    const shop = project("shop");
+    const before = section();
+    const drop = resizing("sec", { x: 120, y: 200 });
+    expect(project("shop")).toEqual(shop);
+    drop();
+    expect(section()).toEqual({ ...before, w: before.w + 120, h: before.h + 200 });
+    expect(project("shop")).toEqual(shop);
+    expect(apart(section(), project("web"))).toBe(true);
+    dragging("sec", { x: 0, y: 2000 })();
+    expect(project("shop")).toEqual({ ...shop, y: shop.y + 2000 });
+  });
+
+  it("keeps a frame's sections where they are when the frame is resized after a section widened it up and left", async () => {
+    await start(({ shop }) => [boxed("sec", { x: shop.x - 200, y: shop.y - 150, w: 180, h: 120 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+    const before = section();
+    const shop = project("shop");
+    const corner = document.querySelector('[data-resize="project:shop"]')!;
+    const end = { x: shop.x + shop.w, y: shop.y + shop.h };
+    fireEvent.pointerDown(corner, { button: 0, pointerId: 5, ...client(end) });
+    fireEvent.pointerMove(corner, { button: 0, pointerId: 5, ...client({ x: end.x + 200, y: end.y + 100 }) });
+    expect(section()).toEqual(before);
+    fireEvent.pointerUp(corner, { button: 0, pointerId: 5, ...client({ x: end.x + 200, y: end.y + 100 }) });
+    expect(section()).toEqual(before);
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y, w: shop.w + 200, h: shop.h + 100 });
+  });
+
+  describe("tidying from the right-click menu", () => {
+    const node = (id: string) => rectOf(`[data-node="${id}"]`);
+    const tidy = (selector: string, label: string) => {
+      fireEvent.contextMenu(document.querySelector(selector)!, { clientX: 5, clientY: 5 });
+      const item = [...document.querySelectorAll('[role="menuitem"]')].find((entry) => entry.textContent?.includes(label));
+      if (!item) {
+        const group = [...document.querySelectorAll('[role="menuitem"]')].find((entry) => entry.textContent?.trim().startsWith("정리"))!;
+        fireEvent.pointerEnter(group);
+        fireEvent.mouseEnter(group);
+        fireEvent.click(group);
+      }
+      fireEvent.click([...document.querySelectorAll('[role="menuitem"]')].find((entry) => entry.textContent?.includes(label))!);
+    };
+    const scattered = async () => {
+      localStorage.setItem(KEY, JSON.stringify({ positions: { a: { x: 300, y: 200 }, b: { x: 1200, y: 900 }, w: { x: 4000, y: 2500 } }, viewport: { x: 0, y: 0, zoom: 1 } }));
+      server.items = [];
+      await open();
+    };
+
+    it("tidies only the project from its empty inside, and only the worktree from a session", async () => {
+      await scattered();
+      const shop = project("shop");
+      const web = project("web");
+      tidy('[data-node="a"]', "워크트리 정리하기");
+      expect(project("shop")).toEqual(shop);
+      expect(node("b")).toMatchObject({ x: 1200, y: 900 });
+      tidy('[data-project="shop"]', "프로젝트 정리하기");
+      expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+      expect(cluster("/p/shop-b").y - (cluster("/p/shop-a").y + cluster("/p/shop-a").h)).toBe(56);
+      expect(project("web")).toEqual(web);
+    });
+
+    it("tidies the project frames from the empty canvas and with L, wrapping their sections still", async () => {
+      await scattered();
+      const shop = project("shop");
+      server.items = [boxed("sec", { x: shop.x - 300, y: shop.y - 200, w: 200, h: 150 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })];
+      cleanup();
+      await open();
+      const before = { x: section().x - node("a").x, y: section().y - node("a").y };
+      tidy("svg", "캔버스 정리하기");
+      expect(project("web").x - (project("shop").x + project("shop").w)).toBeCloseTo(72);
+      expect(project("web").y).toBeCloseTo(project("shop").y);
+      expect({ x: section().x - node("a").x, y: section().y - node("a").y }).toEqual(before);
+      expect(wraps(project("shop"), section())).toBe(true);
+      const once = [project("shop"), project("web"), section(), node("a"), node("b"), node("w")];
+      fireEvent.keyDown(window, { key: "l" });
+      expect([project("shop"), project("web"), section(), node("a"), node("b"), node("w")]).toEqual(once);
+    });
+  });
+});

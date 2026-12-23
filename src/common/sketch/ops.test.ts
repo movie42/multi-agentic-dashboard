@@ -59,6 +59,6 @@ describe("how far a frame's drawings reach", () => {
     const owned: SketchItem = { ...section, parent: { id: "wt", x: 20, y: 30 } };
     const memo: SketchItem = { ...note, parent: { id: "wt", x: 20, y: 30 } };
     const holding: SketchItem = { ...section, id: "hold", holds: ["wt:b"], parent: { id: "wt", x: 20, y: 30 } };
-    expect(frameExtentsOf([owned, memo, holding, section])).toEqual(new Map([["wt", [{ x: 80, y: 70, w: 400, h: 900 }, { x: -20, y: -30, w: 100, h: 80 }]]]));
+    expect(frameExtentsOf([owned, memo, holding, section])).toEqual(new Map([["wt", [{ x: 80, y: 70, w: 400, h: 900, section: true }, { x: -20, y: -30, w: 100, h: 80 }]]]));
   });
 });

@@ -95,7 +95,8 @@ function withoutParent(item: SketchItem): SketchItem {
  * Stores the canvas after a person put down the `touched` items, given every item where it is now shown (`world`).
  * Each touched item joins the innermost frame or section its middle is in; a touched section holds the frames it
  * covers more than half of (and does not lie in), takes in the drawings beside it whose middle it now covers, and
- * gives back the ones it no longer covers. Every other item keeps its parent and its stored spot, so it goes on following its parent.
+ * gives back the ones it no longer covers. A section already in a frame stays in it when it is resized, or moved with
+ * its middle still in the frame, and then only holds frames inside that one. Every other item keeps its parent and its stored spot, so it goes on following its parent.
  */
 export interface CommitOptions {
   /** New drawings by where they were started: they go in the frame or section there, which grows to hold them. */
@@ -124,6 +125,15 @@ export function commitTree(stored: readonly SketchItem[], world: readonly Sketch
     ];
     return candidates.sort((a, b) => area(a.rect) - area(b.rect))[0]?.id;
   };
+  const homeFrameOf = (id: string, depth = 0): string | undefined => {
+    const item = storedById.get(id);
+    if (!item || depth > world.length) return undefined;
+    const held = sectionHolds(item)[0];
+    if (held) return frames.frames.find((frame) => frame.id === held)?.within;
+    const host = item.parent?.id;
+    if (host === undefined) return undefined;
+    return frames.frames.some((frame) => frame.id === host) ? host : homeFrameOf(host, depth + 1);
+  };
   const at = (point: SketchPoint): SketchRect => ({ ...point, w: 0, h: 0 });
   /** Where a touched item goes: where it was started, its parent kept, or the innermost holder of its middle; never a frame it holds. */
   const homeOf = (id: string, box: SketchRect, held: ReadonlySet<string> = new Set()): string | undefined => {
@@ -147,11 +157,13 @@ export function commitTree(stored: readonly SketchItem[], world: readonly Sketch
       parents.set(id, homeOf(id, box));
       return;
     }
-    const held = frames.frames.filter((frame) => covers(box, frame));
+    const homeFrame = frames.frames.find((frame) => frame.id === homeFrameOf(id));
+    const stays = homeFrame !== undefined && (options.keep?.has(id) || centerIn(homeFrame.rect, box));
+    const held = frames.frames.filter((frame) => covers(box, frame) && (!stays || frame.within === homeFrame.id));
     const heldIds = new Set(held.map((frame) => frame.id));
     // A worktree in a held project is under the section too.
     const under = new Set([...heldIds, ...frames.frames.filter((frame) => frame.within && heldIds.has(frame.within)).map((frame) => frame.id)]);
-    const home = homeOf(id, box, under);
+    const home = homeOf(id, box, under) ?? (stays ? homeFrame.id : undefined);
     // One level only, so the section moves as one block with all it holds: projects if it holds any, else the
     // worktrees of one project.
     const isProject = (id: string) => frames.frames.some((frame) => frame.within === id);

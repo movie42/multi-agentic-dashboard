@@ -1,0 +1,123 @@
+{
+  "id": "canvas-tidy",
+  "title": "캔버스 정리하기를 단위별로 나누고 섹션이 틀 밖으로 나가던 문제 고치기",
+  "type": "버그 수정",
+  "branch": "fix/canvas-tidy",
+  "links": [],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "정리는 우클릭한 단위의 바로 아래 것만 줄 세워요. 캔버스는 프로젝트 틀, 프로젝트는 워크트리 틀과 시아, 워크트리는 세션과 영역이에요 [[P1]].",
+        "프로젝트나 워크트리에 속한 섹션은 키우거나 옮기는 동안에도 틀이 안쪽 여백까지 감싸요 [[P2]].",
+        "메뉴 문구 '캔버스 정리하기', '프로젝트 정리하기', '워크트리 정리하기'는 임시예요."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 단위별 정리",
+          "tests": {
+            "core": "정리한 단위의 이웃 간격이 같고, 안쪽 배치와 왼쪽 위 모서리가 그대로이며, 두 번째 정리에는 아무것도 움직이지 않는다",
+            "items": [
+              "손으로 키운 틀, 머리글 폭, 섹션까지 넣은 크기로 계산한다",
+              "커진 틀이 덮은 이웃만 필요한 만큼 밀린다"
+            ],
+            "file": "src/client/widgets/project-graph/model/tidy.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "단위별 배치 계산",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/tidy.ts</code>"
+                ],
+                [
+                  "결정",
+                  "간격은 프로젝트 72, 워크트리 56, 세션 28이에요. 세션과 영역 사이도 20에서 28로 맞췄어요"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "첫 배치 계산에 손으로 키운 프로젝트 크기 넣기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/layout.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "우클릭 메뉴와 L 키 연결",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code><br><code>src/client/widgets/project-graph/ui/canvasMenuItems.ts</code>"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 섹션을 감싸는 틀",
+          "tests": {
+            "core": "섹션을 키우거나 줄이거나 옮기는 동안과 놓은 뒤에 틀이 섹션을 안쪽 여백까지 감싼다",
+            "items": [
+              "섹션이 자기 틀을 절반 넘게 덮어도 그 틀을 담는 섹션으로 바뀌지 않는다",
+              "섹션을 틀 밖으로 끌어내면 소속이 풀린다"
+            ],
+            "file": "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "재현 테스트 9개 중 8개가 고치기 전에 실패함",
+              "done": true
+            },
+            {
+              "id": "P2-2",
+              "title": "섹션의 소속을 크기 조절 뒤에도 유지",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/sketch/tree.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "끄는 동안의 크기로 틀을 그리고 여백을 더함",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/frames.ts</code><br><code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "정리하기는 캔버스, 프로젝트, 워크트리 단위마다 다르게 동작하고, 프로젝트에 속한 섹션은 크기가 바뀌어도 프로젝트가 감싼다.",
+      "state": "confirmed",
+      "basis": "대화 12/23"
+    }
+  ]
+}

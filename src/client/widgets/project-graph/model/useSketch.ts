@@ -20,6 +20,7 @@ interface History {
 export interface Sketch {
   items: SketchItem[];
   change: (edit: (items: SketchItem[]) => SketchItem[]) => void;
+  follow: (edit: (items: SketchItem[]) => SketchItem[]) => void;
   undo: () => void;
   redo: () => void;
 }
@@ -127,6 +128,10 @@ export function useSketch(key: string): Sketch {
     change: (edit) => {
       const base = current();
       commit(base, { key, items: edit(base.items), past: [...base.past, base.items].slice(-HISTORY_LIMIT), future: [] });
+    },
+    follow: (edit) => {
+      const base = current();
+      commit(base, { key, items: edit(base.items), past: base.past.map(edit), future: base.future.map(edit) });
     },
     undo: () => {
       const base = current();

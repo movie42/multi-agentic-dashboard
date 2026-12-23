@@ -211,6 +211,7 @@ interface SketchToolsOptions {
   onConnect?: (from: string, to: string, at: SketchPoint) => void;
   /** The agent tool's press: the box a new agent would take, before its setup places it. */
   onPlaceAgent?: (box: SketchRect) => void;
+  onPutDown?: (frames: string[]) => void;
   /** What a dragged section carries besides drawings: the canvas's frames and boxes inside it. */
   carry?: SectionCarry;
 }
@@ -235,6 +236,17 @@ function forgetSecrets(item: SketchSecret) {
   });
 }
 
+function framesOfItems(items: readonly SketchItem[], ids: ReadonlySet<string>): string[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const frameOf = (item: SketchItem, depth = 0): string[] => {
+    if (sectionHolds(item).length > 0) return [...sectionHolds(item)];
+    const host = item.parent && byId.get(item.parent.id);
+    if (host) return depth > items.length ? [] : frameOf(host, depth + 1);
+    return item.parent ? [item.parent.id] : [];
+  };
+  return [...new Set(items.filter((item) => ids.has(item.id)).flatMap((item) => frameOf(item)))];
+}
+
 /** The shape being drawn: it has no place in the tree yet, so it shows over every frame until it is put down. */
 const DRAFT_ID = "draft";
 
@@ -247,7 +259,7 @@ export type SketchUi = ReturnType<typeof useSketchTools>;
  * (or project) frame belongs to it and moves when the frame moves; dropped outside, it is free.
  * Presses on items are kept from the canvas, so a memo drags without moving the view.
  */
-export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, carry }: SketchToolsOptions) {
+export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, onPutDown, carry }: SketchToolsOptions) {
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -265,7 +277,10 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     sketch.change((stored) => {
       const shownNow = resolveTree(stored, frames);
       const next = change(shownNow);
-      return next === shownNow ? stored : commitTree(stored, next, touched, frames, options);
+      if (next === shownNow) return stored;
+      const committed = commitTree(stored, next, touched, frames, options);
+      if (touched.size > 0) onPutDown?.(framesOfItems(committed, touched));
+      return committed;
     });
   const live = new Set(items.map((item) => item.id));
   const picked = new Set([...selected].filter((id) => live.has(id)));
@@ -296,6 +311,12 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     if (preview?.kind === "end") return items.map((item) => (item.id === preview.id && item.kind === "arrow" ? withEnd(item, preview.which, preview.at, null) : item));
     if (preview?.kind === "draw" && (preview.moved || preview.tool === "pen")) return [...items, drawn(preview, DRAFT_ID)];
     return items;
+  })();
+
+  const landing: SketchItem[] | null = (() => {
+    if (preview?.kind === "move" && preview.moved) return commitTree(sketch.items, shown, preview.ids, frames);
+    if (preview?.kind === "resize") return commitTree(sketch.items, shown, new Set([preview.id]), frames, { keep: new Set([preview.id]) });
+    return null;
   })();
 
   const remove = (ids: ReadonlySet<string>) => {
@@ -494,6 +515,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
 
   return {
     items: shown,
+    landing,
     zoom,
     selected: picked,
     editingId,

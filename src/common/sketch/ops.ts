@@ -68,14 +68,29 @@ export function penPath(points: PenPoint[]): string {
   return [`M ${first[0]} ${first[1]}`, ...tail.map(([x, y]) => `L ${x} ${y}`)].join(" ");
 }
 
+export interface FrameExtent extends SketchRect {
+  section?: true;
+}
+
 /** How far the drawings in each frame reach, by frame id, measured from the frame's corner they were placed by. */
-export function frameExtentsOf(items: readonly SketchItem[]): Map<string, Array<{ x: number; y: number; w: number; h: number }>> {
-  const extents = new Map<string, Array<{ x: number; y: number; w: number; h: number }>>();
-  items.forEach((item) => {
-    // A frame is drawn around what is in it; a section holding frames is drawn with them instead.
-    if (!item.parent || (item.kind === "section" && (item.holds?.length ?? 0) > 0)) return;
+export function frameExtentsOf(items: readonly SketchItem[]): Map<string, FrameExtent[]> {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const holdsFrames = (item: SketchItem) => item.kind === "section" && (item.holds?.length ?? 0) > 0;
+  const placed = (item: SketchItem, depth = 0): { frame: string; at: SketchPoint } | null => {
+    if (!item.parent || holdsFrames(item) || depth > items.length) return null;
     const box = boundsOf(item);
-    extents.set(item.parent.id, [...(extents.get(item.parent.id) ?? []), { ...box, x: box.x - item.parent.x, y: box.y - item.parent.y }]);
+    const offset = { x: box.x - item.parent.x, y: box.y - item.parent.y };
+    const host = byId.get(item.parent.id);
+    if (!host) return { frame: item.parent.id, at: offset };
+    const outer = item.kind === "section" ? placed(host, depth + 1) : null;
+    return outer && { frame: outer.frame, at: { x: outer.at.x + offset.x, y: outer.at.y + offset.y } };
+  };
+  const extents = new Map<string, FrameExtent[]>();
+  items.forEach((item) => {
+    const spot = placed(item);
+    if (!spot) return;
+    const { w, h } = boundsOf(item);
+    extents.set(spot.frame, [...(extents.get(spot.frame) ?? []), { ...spot.at, w, h, ...(item.kind === "section" ? { section: true } : {}) }]);
   });
   return extents;
 }

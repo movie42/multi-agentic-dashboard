@@ -31,6 +31,7 @@ function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames
         onItems?.(next);
         return next;
       }),
+    follow: () => undefined,
     undo: () => undefined,
     redo: () => undefined,
   };

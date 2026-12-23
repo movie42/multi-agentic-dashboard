@@ -1,5 +1,5 @@
 import { resolveLayout } from "./canvasState";
-import { boxSizeOf, frameRects, type AreaMembers, type FrameExtents, type ProjectFrameRect } from "./frames";
+import { boxSizeOf, frameRects, type AreaMembers, type FrameExtents, type ProjectFrameRect, type SectionGroup } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
 import { areaKey, CLUSTER_GAP, CONDUCTOR_GAP, intersects, MAX_COLUMNS, NODE_GAP, NODE_H, nodeRect, PROJECT_GAP, unionRect, type AutoLayout, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
 import { freeBelow, freeSpot, separate } from "./placement";
@@ -28,18 +28,12 @@ export interface SettleInput<A extends AreaMembers> {
   focus?: SettleFocus;
 }
 
-/** A section holding frames: where it sits from the corner of the first frame it holds (`anchor`), and the frames. */
-export interface SectionGroup {
-  anchor: string;
-  offset: Rect;
-  frames: readonly string[];
-}
-
 export interface Settled {
   positions: Map<string, Point>;
   anchors: Map<string, Point>;
   /** Spots that differ from the saved-or-auto ones, to save so the next draw finds them. */
   changed: Map<string, Point>;
+  pushed: Map<string, Point>;
 }
 
 /** Something that sits beside its siblings: a box, a worktree frame or a project frame. */
@@ -78,7 +72,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
   const loose = (cluster: GraphCluster) => cluster.nodeIds.filter((id) => !inArea.has(id) && positions.has(id));
   const areaKeysOf = (id: string) => areas.filter((entry) => entry.clusterId === id).map((entry) => areaKey(entry.area.id));
   const boxRect = (id: string) => nodeRect(positions.get(id) ?? { x: 0, y: 0 }, sizeOf(id));
-  const geometry = () => frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths, ...(extents ? { extents } : {}) });
+  const geometry = () => frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths, groups, ...(extents ? { extents } : {}) });
   const moveBy = (ids: string[], dx: number, dy: number) =>
     ids.forEach((id) => {
       const point = positions.get(id);
@@ -229,6 +223,12 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
       return [...current.filter((item) => !held.includes(item)), block];
     }, all);
   };
+  const pushed = new Map<string, Point>();
+  const isFrame = (id: string) => id.startsWith(projectKey("")) || graph.clusters.some((cluster) => cluster.id === id);
+  const push = (item: Item, dx: number, dy: number) => {
+    moveBy(item.members, dx, dy);
+    item.members.filter(isFrame).forEach((id) => pushed.set(id, { x: (pushed.get(id)?.x ?? 0) + dx, y: (pushed.get(id)?.y ?? 0) + dy }));
+  };
   const settleLevel = (given: Item[], gap: number) => {
     const all = grouped(given);
     // A 시아 may sit inside a frame, and a frame growing around her leaves her there. Only a frame a person drops onto
@@ -247,7 +247,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     );
     ordered.forEach((item) => {
       const to = moved.get(item.id);
-      if (to) moveBy(item.members, to.x - item.rect.x, to.y - item.rect.y);
+      if (to) push(item, to.x - item.rect.x, to.y - item.rect.y);
     });
   };
   const siaItems = graph.sia && positions.has(graph.sia.id) ? [boxItem(graph.sia.id)] : [];
@@ -315,7 +315,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     ...[...positions].filter(([id, point]) => !inArea.has(id) && !same(resolved.positions.get(id), point)),
     ...[...anchors].filter(([id, point]) => !id.startsWith(areaKey("")) && !same(resolved.anchors.get(id), point)),
   ]);
-  return { positions, anchors, changed };
+  return { positions, anchors, changed, pushed };
 }
 
 /**
