@@ -411,7 +411,7 @@ export function CanvasStage(props: CanvasStageProps) {
     onPlaceAgent: props.onAgentSetup && ((box) => props.onAgentSetup?.({ kind: "new", box })),
     onPutDown: props.onDrawingsPutDown,
     cornerIn: (id) => {
-      const corner = bareFrames.origins.get(id);
+      const corner = clusterRects.get(id) ?? projectRects.find((entry) => projectKey(entry.repo) === id)?.rect;
       const project = id.startsWith(projectKey(""));
       return corner ? { x: corner.x + (project ? PROJECT_PAD : CLUSTER_PAD), y: corner.y + (project ? PROJECT_HEAD : CLUSTER_HEAD) } : null;
     },

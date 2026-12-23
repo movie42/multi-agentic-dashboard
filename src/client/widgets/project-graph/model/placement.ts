@@ -1,5 +1,6 @@
 import { intersects, type Point, type Rect } from "./layout";
 
+const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const grow = (rect: Rect, by: number): Rect => ({ x: rect.x - by, y: rect.y - by, w: rect.w + by * 2, h: rect.h + by * 2 });
 
 /**
@@ -50,6 +51,7 @@ export interface Spaced {
   /** Pushed aside by something that grew: moves only right or down, so the canvas grows one way. */
   forward?: boolean;
   floor?: Point | undefined;
+  home?: Point | undefined;
 }
 
 /**
@@ -67,7 +69,9 @@ export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string,
       settled.push(item);
       return;
     }
-    const spot = freeSpot(item.rect, [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)], gap, item.forward, item.floor);
+    const others = [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)];
+    const nearest = freeSpot(item.rect, others, gap, item.forward, item.floor);
+    const spot = item.home && far(item.home, item.rect) < far(nearest, item.rect) && !others.some((other) => intersects(other, { ...item.rect, ...item.home })) ? item.home : nearest;
     moved.set(item.id, spot);
     settled.push({ ...item, rect: { ...item.rect, ...spot } });
   });

@@ -9,6 +9,7 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
+import { resolveTree } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
 import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
 import { minus, rebaseDrawings, replayDrawings } from "../model/drawings";
@@ -264,6 +265,14 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const { positions, anchors } = resolveLayout(autoOf(state), state.positions, inArea);
     return frameRects({ graph: drawn, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths }).origins;
   };
+  const cornersShown = () => {
+    const { frames } = drawnIn(canvas);
+    return new Map<string, Point>([
+      ...frames.clusters,
+      ...frames.projects.map((project) => [projectKey(project.repo), project.rect] as const),
+      ...resolveTree(sketch.items, { frames: [], origins: frames.origins }).flatMap((item) => (item.kind === "section" ? [[item.id, { x: item.x, y: item.y }] as const] : [])),
+    ]);
+  };
   const rearrange = (state: CanvasState, next: CanvasState, focus: SettleFocus | null, moved: readonly string[] = []): CanvasState => {
     const before = originsIn(state);
     const after = originsIn(next);
@@ -278,7 +287,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       sketch.follow(replayDrawings(items, kept));
       return next;
     }
-    const settled = settle(next, focus, kept, true);
+    const settled = settle(next, { ...focus, was: cornersShown() }, kept, true);
     sketch.follow(replayDrawings(items, settled.drawings));
     return movePositions(next, settled.changed);
   };

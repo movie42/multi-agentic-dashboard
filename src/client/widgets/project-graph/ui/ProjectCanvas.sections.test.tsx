@@ -233,6 +233,54 @@ describe("sections in a frame", () => {
     expect(server.items.flatMap((item) => (item.kind === "section" ? (item.holds ?? []) : []))).toEqual([]);
   });
 
+  it.each([
+    [0, 60],
+    [0, 120],
+    [0, 200],
+    [60, 100],
+  ])("never throws a section holding the top worktree farther than back to where it was when it is dropped %i, %i onto the one below", async (x, y) => {
+    await start(aroundWorktree);
+    const before = { section: section(), a: cluster("/p/shop-a"), b: cluster("/p/shop-b"), shop: project("shop") };
+    dragging("sec", { x, y })();
+    const bounced = Math.hypot(section().x - before.section.x - x, section().y - before.section.y - y);
+    expect(bounced).toBeLessThanOrEqual(Math.hypot(x, y) + 0.5);
+    expect(cluster("/p/shop-b")).toEqual(before.b);
+    expect(apart(section(), cluster("/p/shop-b"))).toBe(true);
+    expect({ x: cluster("/p/shop-a").x - section().x, y: cluster("/p/shop-a").y - section().y }).toEqual({ x: before.a.x - before.section.x, y: before.a.y - before.section.y });
+    expect(project("shop")).toMatchObject({ x: before.shop.x, y: before.shop.y });
+  });
+
+  it("sends a worktree and a section of the same size dropped at the same spot to the same place", async () => {
+    const by = { x: 0, y: -120 };
+    await start(underWorktrees);
+    const b = cluster("/p/shop-b");
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-b"]')!;
+    fireEvent.pointerDown(header, { button: 0, pointerId: 6, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    const worktree = { x: cluster("/p/shop-b").x - b.x, y: cluster("/p/shop-b").y - b.y };
+    await start(({ shop }) => [boxed("sec", { x: b.x, y: b.y + b.h + 56, w: b.w, h: b.h }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+    const before = section();
+    dragging("sec", by)();
+    expect({ x: section().x - before.x, y: section().y - before.y }).toEqual(worktree);
+  });
+
+  it("keeps the section and the worktree already in it still when another worktree is dropped onto that one, and moves only the dropped one off", async () => {
+    await start(({ a }) => [boxed("sec", { x: a.x - 20, y: a.y - 40, w: a.w + 700, h: a.h + 60 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y }, holds: ["wt:/p/shop-a"] })]);
+    const before = { section: section(), a: cluster("/p/shop-a") };
+    const b = cluster("/p/shop-b");
+    const by = { x: before.a.x + 200 - b.x, y: before.a.y + 10 - b.y };
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-b"]')!;
+    fireEvent.pointerDown(header, { button: 0, pointerId: 6, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    expect(cluster("/p/shop-a")).toEqual(before.a);
+    expect({ x: section().x, y: section().y }).toEqual({ x: before.section.x, y: before.section.y });
+    expect(apart(cluster("/p/shop-a"), cluster("/p/shop-b"))).toBe(true);
+    expect(wraps(section(), cluster("/p/shop-b"), 0, 0)).toBe(true);
+    expect(wraps(project("shop"), section())).toBe(true);
+  });
+
   it("pushes the worktrees a section grows over out of its way instead of taking them", async () => {
     await start(({ shop, a }) => [boxed("sec", { x: a.x, y: a.y - 400, w: 200, h: 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
     resizing("sec", { x: 200, y: 450 })();

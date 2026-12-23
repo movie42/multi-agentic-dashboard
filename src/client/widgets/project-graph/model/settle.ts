@@ -10,6 +10,7 @@ import { freeBelow, freeSpot, separate } from "./placement";
 export interface SettleFocus {
   lead?: readonly string[];
   yielding?: readonly string[];
+  was?: ReadonlyMap<string, Point>;
 }
 
 export interface SettleInput<A extends AreaMembers> {
@@ -51,6 +52,8 @@ interface Item {
   frame: boolean;
   section?: true;
   grouped?: true;
+  home?: Point;
+  grown?: true;
 }
 
 const KEEPS = 0;
@@ -233,12 +236,21 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     frame: true,
   });
   const rank = (item: Item) => {
+    if (item.grown) return KEEPS;
     if (yielding.has(item.id)) return MAKES_ROOM;
     if (item.section) return lead.has(item.id) ? KEEPS : PLACED;
     if (lead.has(item.id) || item.inside.some((id) => lead.has(id) || yielding.has(id))) return KEEPS;
     if (!placed(item.id) && !item.inside.some(placed)) return NEW;
     return item.inside.some((id) => !placed(id)) ? KEEPS : PLACED;
   };
+  const dropOrigins = geometry().origins;
+  const stayed = new Set(
+    reach().groups.flatMap((group) => {
+      const was = focus.was?.get(group.id);
+      const corner = dropOrigins.get(group.anchor);
+      return was && corner && Math.hypot(corner.x + group.offset.x - was.x, corner.y + group.offset.y - was.y) < 0.5 ? [group.id] : [];
+    }),
+  );
   /** The frames a section holds make room, and are made room for, as one block with the section. */
   const grouped = (all: Item[]): Item[] => {
     const held = reach().groups;
@@ -258,6 +270,10 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
         frame: true,
         grouped: true,
       };
+      const kept = held.find((item) => yielding.has(item.id));
+      const at = kept && focus.was?.get(kept.id);
+      if (kept && stayed.has(group.id)) block.grown = true;
+      if (kept && at) block.home = { x: block.rect.x + at.x - kept.rect.x, y: block.rect.y + at.y - kept.rect.y };
       return [...current.filter((item) => !held.includes(item)), block];
     }, all);
   };
@@ -283,7 +299,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     const moved = separate(
       // Only what grew or was just dropped holds its spot; anything placed makes room once crowded, moving right or down.
       // A frame a person just dropped makes room the nearest way instead.
-      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS || !item.frame, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM, floor: item.section || item.grouped ? floor : undefined })),
+      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS || !item.frame, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM, home: rank(item) === MAKES_ROOM ? (item.home ?? focus.was?.get(item.id)) : undefined, floor: item.section || item.grouped ? floor : undefined })),
       gap,
     );
     ordered.forEach((item) => {
@@ -313,8 +329,44 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     ];
   };
 
+  const partHeld = () => {
+    if (!collide) return;
+    reach().groups.forEach((group) => {
+      const { clusters, projects, origins } = geometry();
+      if (group.frames.length < 2 || !group.frames.some((id) => yielding.has(id)) || !stayed.has(group.id)) return;
+      const held = withRiders(
+        group.frames.flatMap((id) => {
+          const cluster = graph.clusters.find((entry) => entry.id === id);
+          const rect = clusters.get(id);
+          const project = projects.find((entry) => projectKey(entry.repo) === id);
+          return cluster && rect ? [clusterItem(cluster, rect)] : project ? [projectItem(project)] : [];
+        }),
+        graph.conductors.map((node) => node.id).filter((id) => positions.has(id)),
+      )
+        .filter((item) => item.frame)
+        .sort((a, b) => Number(yielding.has(a.id)) - Number(yielding.has(b.id)));
+      const moved = separate(
+        held.map((item) => ({ ...item, fixed: !yielding.has(item.id) })),
+        group.anchor.startsWith(projectKey("")) ? PROJECT_GAP : CLUSTER_GAP,
+      );
+      if (moved.size === 0) return;
+      pushed.clear();
+      held.forEach((item) => {
+        const to = moved.get(item.id);
+        if (to) push(item, to.x - item.rect.x, to.y - item.rect.y);
+      });
+      const by = pushed.get(group.anchor);
+      drawn.items = rebaseDrawings(origins, geometry().origins, pushed)(drawn.items).map((item) =>
+        by && item.id === group.id && item.parent ? { ...item, parent: { ...item.parent, x: item.parent.x + by.x, y: item.parent.y + by.y } } : item,
+      );
+    });
+  };
   const colliding = (host: string | null) => (collide ? looseSections(host) : []);
-  const floorOf = (corner: Point | undefined) => corner && { x: corner.x + PROJECT_PAD, y: corner.y + PROJECT_HEAD };
+  const floorOf = (key: string, corner: Point | undefined) => {
+    const was = yielding.has(key) ? undefined : focus.was?.get(key);
+    return corner && { x: Math.min(corner.x, was?.x ?? corner.x) + PROJECT_PAD, y: Math.min(corner.y, was?.y ?? corner.y) + PROJECT_HEAD };
+  };
+  partHeld();
   wrapHeld();
   if (projectFrames) {
     const inner = geometry();
@@ -334,7 +386,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
           ...colliding(projectKey(project.repo)),
         ],
         CLUSTER_GAP,
-        floorOf(inner.origins.get(projectKey(project.repo))),
+        floorOf(projectKey(project.repo), inner.origins.get(projectKey(project.repo))),
       ),
     );
     wrapHeld();

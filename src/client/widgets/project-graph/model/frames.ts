@@ -31,6 +31,7 @@ export type FrameExtents = ReadonlyMap<string, readonly FrameExtent[]>;
 
 /** A section holding frames: where it sits from the corner of the first frame it holds (`anchor`), and the frames. */
 export interface SectionGroup {
+  id: string;
   anchor: string;
   offset: Rect;
   frames: readonly string[];
@@ -46,7 +47,7 @@ export function drawingReachOf(items: readonly SketchItem[]): DrawingReach {
     const held = sectionHolds(item);
     const anchor = held[0];
     if (item.kind !== "section" || !anchor || item.parent?.id !== anchor) return [];
-    return [{ anchor, offset: { x: item.x - item.parent.x, y: item.y - item.parent.y, w: item.w, h: item.h }, frames: held }];
+    return [{ id: item.id, anchor, offset: { x: item.x - item.parent.x, y: item.y - item.parent.y, w: item.w, h: item.h }, frames: held }];
   });
   return { extents: frameExtentsOf(items), groups };
 }

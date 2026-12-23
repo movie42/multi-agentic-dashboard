@@ -74,7 +74,7 @@ describe("settleLayout", () => {
     const { graph, projectFrames } = allCanvas();
     const auto = autoLayout(graph, { byProject: projectFrames });
     // A section kept by a shop worktree that also holds the whole web project, and covers both.
-    const groups = [{ anchor: clusterId("/p/shop-a"), offset: { x: -40, y: -40, w: 3000, h: 3000 }, frames: [clusterId("/p/shop-a"), projectKey("web")] }];
+    const groups = [{ id: "s", anchor: clusterId("/p/shop-a"), offset: { x: -40, y: -40, w: 3000, h: 3000 }, frames: [clusterId("/p/shop-a"), projectKey("web")] }];
     const run = (saved: Record<string, Point>) =>
       settleLayout({ graph, auto, saved, inArea: new Set(), sizes: {}, areas: [], projectFrames, groups });
     const first = run({});

@@ -119,7 +119,8 @@
             "core": "섹션을 끌거나 키워도 워크트리와 겹치지 않고 프로젝트 제목이 움직이지 않는다",
             "items": [
               "시아는 맡은 세션이 가장 많은 프로젝트 옆에 놓인다",
-              "섹션은 통째로 둘러싸거나 안에 떨어뜨린 워크트리만 담는다"
+              "섹션은 통째로 둘러싸거나 안에 떨어뜨린 워크트리만 담는다",
+              "놓은 섹션과 워크트리는 가장 가까운 빈자리로 비켜나고, 원래 자리가 더 가까우면 그리로 돌아간다"
             ],
             "file": "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
           },
@@ -156,6 +157,17 @@
                   "<code>src/common/sketch/tree.ts</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code><br><code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
                 ]
               ]
+            },
+            {
+              "id": "P3-4",
+              "title": "놓은 섹션이 멀리 튕기지 않게 하고, 섹션 안에 놓은 워크트리가 이미 있던 워크트리를 피하게 함",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/placement.ts</code>"
+                ]
+              ]
             }
           ]
         }
@@ -166,19 +178,19 @@
           "runs": {
             "P3": {
               "red": {
-                "at": "2026-12-23 21:40:07",
-                "ts": 1798029607.056152,
-                "cmd": "bunx vitest run --root /private/tmp/claude-501/s/031757661789/scratchpad/oldcode src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                "at": "2026-12-23 21:51:23",
+                "ts": 1798030283.734057,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
                 "files": [
-                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
                 ]
               },
               "green": {
-                "at": "2026-12-23 21:40:09",
-                "ts": 1798029609.964224,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                "at": "2026-12-23 21:52:54",
+                "ts": 1798030374.396388,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
                 "files": [
-                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
                 ]
               }
             }
