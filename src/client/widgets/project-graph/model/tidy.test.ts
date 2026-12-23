@@ -295,6 +295,21 @@ describe("tidying a worktree", () => {
     for (const id of ["shop-0-1", "shop-0-2"]) expect(intersects(after.drawing("sec"), after.box(id))).toBe(false);
     expect(corner(after.worktree("shop", 0))).toEqual(corner(before.worktree("shop", 0)));
   });
+
+  it("moves a 시아 lying in it off the sessions it lines up, clear of the other worktrees", () => {
+    const saved = { "shop-0-0": { x: 700, y: 200 }, "shop-0-1": { x: 700, y: 400 }, "shop-0-2": { x: 200, y: 700 }, "sia-shop-0": { x: 220, y: 280 } };
+    const board = open({ shape: { projects: { shop: [3, 1] }, sias: { shop: 1 } }, saved });
+    const after = board.tidy({ kind: "worktree", id: wt("shop", 0) });
+    for (const id of ["shop-0-0", "shop-0-1", "shop-0-2", "shop-1-0"]) expect(intersects(after.box("sia-shop-0"), after.box(id))).toBe(false);
+    expect(near(board.tidy({ kind: "worktree", id: wt("shop", 0) }).all, after.all)).toEqual([]);
+  });
+
+  it("leaves a section reaching over another project where it is", () => {
+    const board = open({ shape: { projects: { shop: [3], web: [2] } } });
+    board.draw((now) => [section("sec", { x: now.project("web").x + 20, y: bottom(now.project("web")) - 40, w: 300, h: 200 }, null)]);
+    const before = board.see().drawing("sec");
+    expect(board.tidy({ kind: "worktree", id: wt("shop", 0) }).drawing("sec")).toEqual(before);
+  });
 });
 
 describe("any canvas", () => {

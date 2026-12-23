@@ -52,6 +52,7 @@ export interface Spaced {
   forward?: boolean;
   floor?: Point | undefined;
   home?: Point | undefined;
+  over?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -65,7 +66,7 @@ export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string,
   const moved = new Map<string, Point>();
   const crowds = (a: Spaced, b: Spaced) => intersects(!b.placed && (a.frame || b.frame) ? grow(a.rect, gap) : a.rect, b.rect);
   items.forEach((item, index) => {
-    if (item.fixed || !settled.some((other) => crowds(other, item))) {
+    if (item.fixed || !settled.some((other) => !item.over?.has(other.id) && crowds(other, item))) {
       settled.push(item);
       return;
     }

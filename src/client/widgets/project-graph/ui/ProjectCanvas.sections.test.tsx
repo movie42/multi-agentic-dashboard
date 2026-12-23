@@ -281,6 +281,39 @@ describe("sections in a frame", () => {
     expect(wraps(project("shop"), section())).toBe(true);
   });
 
+  const dragSession = (id: string, by: { x: number; y: number }) => {
+    const card = document.querySelector(`[data-node="${id}"]`)!;
+    fireEvent.pointerDown(card, { button: 0, pointerId: 6, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(card, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    fireEvent.pointerUp(card, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+  };
+
+  it.each([
+    ["another project", "w"],
+    ["the project it reaches over", "a"],
+  ])("leaves a section that already reached over a project where it is when a session of %s is dragged", async (_, session) => {
+    await start(({ shop }) => [boxed("sec", { x: shop.x + 20, y: shop.y + shop.h - 40, w: 300, h: 200 })]);
+    const before = section();
+    dragSession(session, { x: 20, y: 0 });
+    expect(section()).toEqual(before);
+  });
+
+  it("moves a newly drawn section off the worktree it reaches over, leaving every frame where it was", async () => {
+    await start(() => []);
+    const before = { shop: project("shop"), web: project("web"), a: cluster("/p/shop-a"), b: cluster("/p/shop-b") };
+    fireEvent.click([...document.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "섹션")!);
+    const layer = document.querySelector("[data-sketch-capture]")!;
+    const from = client({ x: before.shop.x - 120, y: before.a.y + 40 });
+    const to = client({ x: before.a.x + 150, y: before.a.y + before.a.h + 10 });
+    fireEvent.pointerDown(layer, { button: 0, pointerId: 9, ...from });
+    fireEvent.pointerMove(layer, { button: 0, pointerId: 9, ...to });
+    fireEvent.pointerUp(layer, { button: 0, pointerId: 9, ...to });
+    const drawn = rectOf("[data-sketch] rect");
+    expect({ shop: project("shop"), web: project("web"), a: cluster("/p/shop-a"), b: cluster("/p/shop-b") }).toEqual(before);
+    expect(apart(drawn, before.shop)).toBe(true);
+    expect(drawn).toMatchObject({ w: 298, h: before.a.h - 30 });
+  });
+
   it("pushes the worktrees a section grows over out of its way instead of taking them", async () => {
     await start(({ shop, a }) => [boxed("sec", { x: a.x, y: a.y - 400, w: 200, h: 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
     resizing("sec", { x: 200, y: 450 })();

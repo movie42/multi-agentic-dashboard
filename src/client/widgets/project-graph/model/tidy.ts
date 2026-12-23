@@ -3,7 +3,7 @@ import type { SketchItem } from "@/common/sketch/types";
 import { splitByArea, type SessionArea } from "@/client/entities/session-area";
 import { resolveLayout } from "./canvasState";
 import { isMove, minus, rebaseDrawings, replayDrawings } from "./drawings";
-import { boxSizeOf, drawingReachOf, frameRects, type AreaMembers } from "./frames";
+import { boxSizeOf, drawingReachOf, frameRects, shownRects, type AreaMembers } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
 import { autoLayout, CLUSTER_GAP, flowRows, intersects, nodeRect, NODE_GAP, PROJECT_COLUMNS, PROJECT_GAP, PROJECT_HEAD, PROJECT_PAD, unionRect, worktreeColumns, MAX_COLUMNS, GRID_COLUMNS, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
 import { freeSpot } from "./placement";
@@ -49,14 +49,14 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
     const { positions, anchors } = resolveLayout(auto, spots, inArea);
     return { positions, frames: frameRects({ ...drawing, positions, anchorOf: (id) => anchors.get(id) ?? NONE, ...drawingReachOf(items) }) };
   };
-  const settled = (spots: Record<string, Point>, items: readonly SketchItem[], lead: string[]) => {
-    const result = settleLayout({ ...drawing, auto, saved: spots, inArea, drawings: items, collide: true, focus: { lead } });
+  const settled = (spots: Record<string, Point>, items: readonly SketchItem[], lead: string[], was: ReadonlyMap<string, Rect>) => {
+    const result = settleLayout({ ...drawing, auto, saved: spots, inArea, drawings: items, collide: true, focus: { lead, was } });
     return { drawings: result.drawings, spots: { ...spots, ...Object.fromEntries(missingPins(spots, result.positions, result.anchors, inArea)) } };
   };
 
   const untouched = settleLayout({ ...drawing, auto, saved, inArea, drawings: input.items });
   const opening = look({ ...saved, ...Object.fromEntries(missingPins(saved, untouched.positions, untouched.anchors, inArea)) }, input.items).frames;
-  const start = settled(saved, input.items, unit.kind === "canvas" ? [] : [unit.kind === "project" ? projectKey(unit.repo) : unit.id]);
+  const start = settled(saved, input.items, unit.kind === "canvas" ? [] : [unit.kind === "project" ? projectKey(unit.repo) : unit.id], shownRects(opening, input.items));
   const items = start.drawings;
   const base = start.spots;
   const opened = replayDrawings(input.items, items);
@@ -139,7 +139,7 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
     const placed = look(next, items);
     const first = rebaseDrawings(now.frames.origins, placed.frames.origins, moved, drift);
     const carried = first(items);
-    const { drawings, spots } = settled(next, carried, lead);
+    const { drawings, spots } = settled(next, carried, lead, shownRects(now.frames, items));
     const second = replayDrawings(carried, drawings);
     return { positions: spots, carry: (current) => second(first(opened(current))), laidOut };
   };
@@ -222,7 +222,8 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
   const rect = opening.clusters.get(unit.id);
   if (!cluster || !rect) return unchanged;
   const loose = splitByArea(drawnAt(cluster.nodeIds).map((id) => ({ id })), areasOf(cluster.worktree.worktreeId)).unassigned.map((entry) => entry.id);
-  const sections = looseSections(cluster.id, loose);
+  const riders = ridersOf(now.frames.clusters.get(cluster.id) ?? rect, cards);
+  const sections = looseSections(cluster.id, [...loose, ...riders]);
   const free = withoutSeated(loose, sections);
   if (free.length === 0) return unchanged;
   const alone = autoLayout({ ...graph, clusters: [{ ...cluster, nodeIds: free }], conductors: [], projects: [], sia: null }, { sizes, headWidths });
@@ -235,6 +236,9 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
   const placed = look(next, items);
   const boxes = free.map((id) => nodeRect(placed.positions.get(id) ?? NONE, sizeOf(id)));
   const areaRects = placed.frames.areas.filter((entry) => entry.clusterId === cluster.id).map((entry) => entry.rect);
-  giveWay(sections, [...boxes, ...areaRects], NODE_GAP);
+  const taken = giveWay(sections, [...boxes, ...areaRects], NODE_GAP);
+  const covered = withoutSeated(riders, sections).map((id): Block => ({ rect: boxRect(id), ids: [id] })).filter((block) => taken.some((other) => intersects(other, block.rect)));
+  const others = [...now.frames.clusters].flatMap(([id, other]) => (id === cluster.id ? [] : [other]));
+  covered.reduce((all, block) => giveWay([block], all, NODE_GAP), [...taken, ...others]);
   return finish([cluster.id], new Set(free));
 }

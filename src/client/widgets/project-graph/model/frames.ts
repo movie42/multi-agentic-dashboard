@@ -1,5 +1,5 @@
 import { frameExtentsOf, type FrameExtent } from "@/common/sketch/ops";
-import { sectionHolds, type TreeFrames } from "@/common/sketch/tree";
+import { resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
 import { areaKey, areaRect, CLUSTER_HEAD, CLUSTER_PAD, clusterRect, EMPTY_PROJECT, nodeRect, nodeSize, PROJECT_HEAD, PROJECT_PAD, projectRect, siaSize, unionRect, type HeadWidths, type Point, type Rect, type Size, type Sizes } from "./layout";
@@ -134,6 +134,14 @@ export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, 
       ? graph.projects.map((project) => projectAround(project.repo, clustersOf(project.repo), project.conductorIds) ?? { ...emptyProject(project.repo), conductorIds: project.conductorIds })
       : [...new Set(graph.clusters.map((cluster) => cluster.worktree.repo))].flatMap((repo) => projectAround(repo, clustersOf(repo), NO_CONDUCTORS) ?? []);
   return { areas: areaRects, clusters, projects, origins };
+}
+
+export function shownRects<A extends AreaMembers>(frames: FrameRects<A>, items: readonly SketchItem[]): Map<string, Rect> {
+  return new Map<string, Rect>([
+    ...frames.clusters,
+    ...frames.projects.map((project) => [projectKey(project.repo), project.rect] as const),
+    ...resolveTree([...items], { frames: [], origins: frames.origins }).flatMap((item) => (item.kind === "section" ? [[item.id, { x: item.x, y: item.y, w: item.w, h: item.h }] as const] : [])),
+  ]);
 }
 
 export function keepingCorners<A extends AreaMembers>(now: FrameRects<A>, before: FrameRects<A>, moving: ReadonlySet<string>): FrameRects<A> {

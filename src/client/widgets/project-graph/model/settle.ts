@@ -10,7 +10,7 @@ import { freeBelow, freeSpot, separate } from "./placement";
 export interface SettleFocus {
   lead?: readonly string[];
   yielding?: readonly string[];
-  was?: ReadonlyMap<string, Point>;
+  was?: ReadonlyMap<string, Rect>;
 }
 
 export interface SettleInput<A extends AreaMembers> {
@@ -53,6 +53,7 @@ interface Item {
   section?: true;
   grouped?: true;
   home?: Point;
+  was?: Rect;
   grown?: true;
 }
 
@@ -270,6 +271,8 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
         frame: true,
         grouped: true,
       };
+      const before = unionRect([group.id, ...held.map((item) => item.id)].flatMap((id) => focus.was?.get(id) ?? []));
+      if (before) block.was = before;
       const kept = held.find((item) => yielding.has(item.id));
       const at = kept && focus.was?.get(kept.id);
       if (kept && stayed.has(group.id)) block.grown = true;
@@ -296,10 +299,23 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
       .map((item, index) => ({ item, index, rank: rank(item) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
       .map((entry) => entry.item);
+    const cornerBefore = (id: string): Point | undefined => {
+      const rect = focus.was?.get(id);
+      return rect && { x: rect.x, y: rect.y };
+    };
+    const wasAt = (item: Item) => item.was ?? focus.was?.get(item.id);
+    const overBefore = (item: Item) => {
+      const own = item.section && !lead.has(item.id) && !yielding.has(item.id) ? wasAt(item) : undefined;
+      if (!own) return undefined;
+      return new Set(ordered.flatMap((other) => {
+        const rect = wasAt(other);
+        return rect && intersects(own, rect) ? [other.id] : [];
+      }));
+    };
     const moved = separate(
       // Only what grew or was just dropped holds its spot; anything placed makes room once crowded, moving right or down.
       // A frame a person just dropped makes room the nearest way instead.
-      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS || !item.frame, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM, home: rank(item) === MAKES_ROOM ? (item.home ?? focus.was?.get(item.id)) : undefined, floor: item.section || item.grouped ? floor : undefined })),
+      ordered.map((item) => ({ ...item, fixed: rank(item) === KEEPS || !item.frame, placed: rank(item) === PLACED, forward: rank(item) !== MAKES_ROOM, home: rank(item) === MAKES_ROOM ? (item.home ?? cornerBefore(item.id)) : undefined, floor: item.section || item.grouped ? floor : undefined, over: overBefore(item) })),
       gap,
     );
     ordered.forEach((item) => {

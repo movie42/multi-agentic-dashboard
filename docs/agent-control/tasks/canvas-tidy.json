@@ -185,6 +185,25 @@
                   "원래 있던 것은 그대로 두고 놓은 것이 비켜나요. 섹션을 키울 때는 옆에 있던 것이 밀려나요"
                 ]
               ]
+            },
+            {
+              "id": "P3-5",
+              "title": "리뷰에서 나온 섹션과 시아 자리 문제 고치기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 만지지 않은 것은 움직이지 않게 해요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/tidy.ts</code><br><code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "새로 그린 빈 섹션은 놓은 섹션처럼 비켜나요. 이미 걸쳐 있던 섹션은 그대로 둬요. 시아를 덮는 세션 카드가 있으면 시아가 옆으로 비켜나요"
+                ]
+              ]
             }
           ]
         }
@@ -195,25 +214,97 @@
           "runs": {
             "P3": {
               "red": {
-                "at": "2026-12-23 21:51:23",
-                "ts": 1798030283.734057,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
+                "at": "2026-12-23 22:01:19",
+                "ts": 1798030879.856139,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx src/client/widgets/project-graph/model/tidy.test.ts",
                 "files": [
-                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
+                  "src/client/widgets/project-graph/model/tidy.test.ts"
                 ]
               },
               "green": {
-                "at": "2026-12-23 21:52:54",
-                "ts": 1798030374.396388,
-                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
+                "at": "2026-12-23 22:01:47",
+                "ts": 1798030907.568352,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx src/client/widgets/project-graph/model/tidy.test.ts",
                 "files": [
-                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
+                  "src/client/widgets/project-graph/model/tidy.test.ts"
                 ]
               }
             }
           }
         }
       }
+    },
+    "done": {
+      "status": "now",
+      "summary": "리뷰 반영, push 전",
+      "conclusion": [
+        "리뷰가 찾은 문제 5건 중 3건을 고쳤어요. 나머지 2건은 사소해서 남겼어요.",
+        "사람이 섹션 동작을 확인하면 push하고 PR 본문을 고쳐요."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵이 없어요"
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버나 기획에 요청할 것이 없어요"
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "고친 것은 세 가지예요: 걸쳐 둔 섹션이 다른 세션을 옮길 때 밀리던 문제, 새로 그린 섹션이 프로젝트를 밀던 문제, 워크트리 정리에서 세션 카드가 시아를 덮던 문제"
+                ],
+                [
+                  "결정",
+                  "남긴 것은 두 가지예요: 섹션과 메모를 함께 끌면 섹션이 제목에 닿을 때 메모도 멈춰요. 메모를 지운 뒤 틀 모서리가 바뀌면 되살린 메모의 자리가 어긋날 수 있어요"
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "타입 검사, 린트, 테스트 2,326개가 통과했어요. 격리한 앱에서 마우스로 섹션 끌기, 그리기, 세션 옮기기를 확인했어요"
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": false
+            }
+          ]
+        }
+      ]
     }
   },
   "intent": [

@@ -238,7 +238,7 @@ interface SketchToolsOptions {
 export interface PutDown {
   ids: ReadonlySet<string>;
   frames: string[];
-  dragged: boolean;
+  by: "drag" | "draw" | "resize";
 }
 
 export interface SectionCarry {
@@ -309,7 +309,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (touched.size > 0) put.frames = framesOfItems(committed, touched);
       return committed;
     });
-    if (put.frames) onPutDown?.({ ids: touched, frames: put.frames, dragged: options.taking !== undefined });
+    if (put.frames) onPutDown?.({ ids: touched, frames: put.frames, by: options.taking ? "drag" : options.startAt ? "draw" : "resize" });
   };
   const live = new Set(items.map((item) => item.id));
   const picked = new Set([...selected].filter((id) => live.has(id)));
