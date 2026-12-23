@@ -156,7 +156,7 @@ export interface TodoBoard {
   brief: TodoBrief | null;
 }
 
-/** Anyone but me follows the status transitions and never reaches the last status. */
+/** Anyone but me follows the status transitions and never reaches the last status, except 시아 on a move I asked for. */
 export type TodoMoveSource = Exclude<TodoActor, "system">;
 
 /** Jira status names by issue key, read through acli; a key still loading is absent. */

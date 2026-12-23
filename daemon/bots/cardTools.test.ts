@@ -48,6 +48,30 @@ describe("card tools", () => {
     expect(listed.cards[0]).toMatchObject({ id: "card-1", status: "진행 중" });
   });
 
+  it("moves a card straight to the last status when the person asked in this turn, and says so on its activity", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "a" }, "user");
+    const moved = await callCardTool("move_card", { card_id: "card-1", status_id: "st-done", person_asked: true }, todos, true);
+    expect(text(moved)).toBe("Moved.");
+    const card = todos.board.cards[0];
+    expect(card?.statusId).toBe("st-done");
+    expect(card?.activity.map((line) => [line.actor, line.text])).toEqual([
+      ["sia", "사람이 지시해서 옮김"],
+      ["sia", "할일 → 끝"],
+    ]);
+  });
+
+  it("refuses person_asked in a turn no person started, and keeps the rules in a person's turn without it", async () => {
+    const todos = new FakeTodos();
+    await todos.apply({ type: "card-create", title: "a" }, "user");
+    const claimed = await callCardTool("move_card", { card_id: "card-1", status_id: "st-done", person_asked: true }, todos, false);
+    expect(claimed.isError).toBe(true);
+    expect(text(claimed)).toContain("person's message");
+    const unasked = await callCardTool("move_card", { card_id: "card-1", status_id: "st-done" }, todos, true);
+    expect(text(unasked)).toContain("끝 상태");
+    expect(todos.board.cards[0]).toMatchObject({ statusId: "st-todo", activity: [] });
+  });
+
   it("sets and clears the now line", async () => {
     const todos = new FakeTodos();
     await todos.apply({ type: "card-create", title: "a" }, "user");

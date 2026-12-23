@@ -37,6 +37,8 @@ export interface SavedOrchestration {
 interface Pending {
   text: string;
   link: string | null;
+  /** The person's own words from the chat, not something the daemon or another session wrote. */
+  byPerson: boolean;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -146,6 +148,12 @@ export class Orchestration {
   #choices = new Map<string, string>();
   #inflight = new Map<string, number>();
   #held = new Set<string>();
+  /** Sessions whose current turn a person's own words started. */
+  #personTurns = new Set<string>();
+  /** For a prompt the daemon put in and that is not submitted yet: whether it holds the person's own words. */
+  #given = new Map<string, boolean>();
+  /** Sessions a person pressed Enter in since the last prompt. */
+  #entered = new Set<string>();
   #deps: Required<OrchestrationDeps>;
 
   constructor(deps: OrchestrationDeps) {
@@ -180,10 +188,12 @@ export class Orchestration {
     if (conductors.length === 0 && links.length === 0) return;
     conductors.forEach((id) => this.#conductors.delete(id));
     this.#links = this.#links.filter((link) => !links.includes(link));
-    [this.#answers, this.#queues, this.#fedBy, this.#inflight].forEach((map) => {
+    [this.#answers, this.#queues, this.#fedBy, this.#inflight, this.#given].forEach((map) => {
       [...map.keys()].filter((id) => !liveIds.has(id)).forEach((id) => map.delete(id));
     });
-    [...this.#held].filter((id) => !liveIds.has(id)).forEach((id) => this.#held.delete(id));
+    [this.#held, this.#personTurns, this.#entered].forEach((ids) => {
+      [...ids].filter((id) => !liveIds.has(id)).forEach((id) => ids.delete(id));
+    });
     this.#deps.onChange();
   }
 
@@ -408,7 +418,14 @@ export class Orchestration {
    * UserPromptSubmit: a prompt the daemon did not write means a person took over, so bounce counts start
    * over. Returns whether a person wrote it.
    */
-  onPrompt(id: string): boolean {
+  onPrompt(id: string, text = ""): boolean {
+    // A prompt nobody typed (one the session scheduled) has no Enter; Claude Code's own notes open with a tag,
+    // and so does a long paste, which is the person's.
+    const typed = this.#entered.has(id) && text.trim() !== "" && !/^\s*<(?!pasted_content )/.test(text);
+    if (this.#given.get(id) ?? typed) this.#personTurns.add(id);
+    else this.#personTurns.delete(id);
+    this.#given.delete(id);
+    this.#entered.delete(id);
     // A pick belongs to the turn it was made in; a turn that never stopped must not choose the next one's branch.
     this.#choices.delete(id);
     if (this.#inflight.has(id)) {
@@ -421,9 +438,25 @@ export class Orchestration {
     return true;
   }
 
+  /** A person pressed Enter in the session's terminal. */
+  personEntered(id: string): void {
+    this.#entered.add(id);
+  }
+
+  /** The session was opened with a first prompt; `byPerson` when it carries the person's own words. */
+  openedWith(id: string, byPerson: boolean): void {
+    this.#given.set(id, byPerson);
+  }
+
+  /** Whether the turn running now was started by a person's own words; false between turns. */
+  inPersonTurn(id: string): boolean {
+    return this.#personTurns.has(id);
+  }
+
   /** Stop: the session finished a turn. Fire its report / next lines, then hand it anything queued. */
   /** Ends a turn: fires the lines leaving the session and returns the branch it picked, or null. */
   onStop(id: string, answer: string | null): string | null {
+    this.#personTurns.delete(id);
     if (this.#held.has(id)) {
       this.#choices.delete(id);
       this.#inflight.delete(id);
@@ -461,10 +494,10 @@ export class Orchestration {
   }
 
   /** Puts text into a session now if it is free, otherwise queues it until its next Stop. */
-  deliver(to: string, text: string, link: string | null): boolean {
+  deliver(to: string, text: string, link: string | null, byPerson = false): boolean {
     const target = this.#deps.get(to);
     if (!target || target.status === "exited") return false;
-    this.#queues.set(to, [...(this.#queues.get(to) ?? []), { text, link }]);
+    this.#queues.set(to, [...(this.#queues.get(to) ?? []), { text, link, byPerson }]);
     this.flush(to);
     return true;
   }
@@ -491,7 +524,7 @@ export class Orchestration {
       .filter((link) => link.from !== link.to);
     const waiting = this.#queues.get(from) ?? [];
     this.#queues.delete(from);
-    [this.#answers, this.#fedBy, this.#inflight].forEach((map) => map.delete(from));
+    [this.#answers, this.#fedBy, this.#inflight, this.#given].forEach((map) => map.delete(from));
     this.#held.delete(from);
     if (waiting.length > 0) this.#queues.set(to, [...(this.#queues.get(to) ?? []), ...waiting]);
     this.#deps.onChange();
@@ -513,6 +546,7 @@ export class Orchestration {
     if (!next) return;
     this.#queues.set(id, rest);
     this.#inflight.set(id, this.#deps.now());
+    this.#given.set(id, next.byPerson);
     if (next.link) this.#fedBy.set(id, next.link);
     else this.#fedBy.delete(id);
     this.#deps.send(id, next.text);

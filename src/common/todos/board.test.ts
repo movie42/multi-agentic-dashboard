@@ -126,6 +126,18 @@ describe("moveCard", () => {
     expect(suggestDone(board, "a", 5).cards[0]?.doneSuggestedAt).toBe(5);
   });
 
+  it("lets 시아 make a move the person asked for, past the transitions and to the last status, still marked as hers", () => {
+    const board = withCards(defaultBoard(), card("a", "st-todo"));
+    expect(() => moveCard(board, "a", "st-done", 5, "sia")).toThrow("끝 상태");
+    expect(moveCard(board, "a", "st-done", 5, "sia", true).cards[0]).toMatchObject({ statusId: "st-done", doneAt: 5, agentMovedAt: 5 });
+    expect(moveCard(board, "a", "st-review", 5, "sia", true).cards[0]?.statusId).toBe("st-review");
+  });
+
+  it("keeps any other agent to the rules even when it says the person asked", () => {
+    const board = withCards(defaultBoard(), card("a", "st-todo"));
+    expect(() => moveCard(board, "a", "st-done", 5, "agent", true)).toThrow("끝 상태");
+  });
+
   it("refuses a done suggestion on a card already at the end and clears it on any move", () => {
     const done = withCards(defaultBoard(), card("a", "st-done"));
     expect(() => suggestDone(done, "a", 5)).toThrow("끝 상태");

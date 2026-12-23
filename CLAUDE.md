@@ -22,6 +22,7 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 12 | Text the person asks for to paste into Slack is answered in a `slack` block with its copy button, never in a plain code block. | 12/14 |
 | 13 | Screen work follows the Figma frame when one exists. Read it before changing the screen. | 12/14 |
 | 14 | A customization request applies to the one item it names. Make it global only when the person says so. | 11/24 |
+| 15 | A 시아 moves a card to any status, the last one included, when the person tells it to in chat. On its own it follows the transitions and never reaches the last status. The card's activity says the person asked. | 12/23 |
 
 ## Applying a change to the running app
 
