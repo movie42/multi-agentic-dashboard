@@ -26,6 +26,7 @@ import { slackCheckPrompt } from "./bots/slackCheck.ts";
 import { botForCard } from "../src/common/bots/pick.ts";
 import { totalLimitOf, type BotDefinition } from "../src/common/bots/types.ts";
 import type { RunnerSession, SecretRef } from "../src/common/runner/types.ts";
+import { SessionTerminals } from "./session/SessionTerminals.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
 import { tooLongMessage } from "../src/common/actions/limits.ts";
@@ -277,6 +278,7 @@ export function createRunnerServer({
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
   const view = () => workerHandoff.decorate(orchestration.decorate(registry.list()));
+  const terminals = new SessionTerminals({ registry, orchestration });
   const toolDeps: ConductorToolDeps = {
     orchestration,
     list: () => registry.list(),
@@ -285,7 +287,7 @@ export function createRunnerServer({
     isDirectory,
     ...(todos ? { todos } : {}),
     close: (id) => registry.close(id),
-    write: (id, data) => registry.write(id, data),
+    terminals,
     log: (id, lines) => registry.log(id, lines),
     workerLimit: async (botId) => (await bots.get(botId))?.workerLimit ?? null,
     totalLimit: () => bots.totalLimit(),
@@ -298,7 +300,7 @@ export function createRunnerServer({
     connect: (from, to, kind) => void orchestration.connect(from, to, kind),
     parentOf: (id) => orchestration.parentOf(id),
     lastAnswer: (id) => orchestration.lastAnswer(id),
-    write: (id, data) => registry.write(id, data),
+    terminals,
     log: (id, lines) => registry.log(id, lines),
     worktreesOf,
     ...(projects ? { projects } : {}),
@@ -961,7 +963,8 @@ export function createRunnerServer({
 
       const session = SESSION_PATH.exec(url.pathname);
       if (session && request.method === "DELETE") {
-        const closed = registry.close(decodeURIComponent(session[1] ?? ""));
+        const id = decodeURIComponent(session[1] ?? "");
+        const closed = registry.close(id) || terminals.closedWithOwner(id);
         respond(response, origin, closed ? 200 : 404, closed ? { ok: true } : { ok: false, error: "세션이 없어요." });
         return;
       }

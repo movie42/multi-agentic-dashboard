@@ -40,6 +40,7 @@ describe("bot home", () => {
     expect(role).not.toContain("You never open workers yourself");
     expect(role).toContain("start_session");
     expect(role).toContain("start_terminal");
+    expect(role).toContain("close_terminal");
   });
 
   it("makes directing sessions her main job: a worktree made at once, several sessions in it, terminals for long commands", async () => {

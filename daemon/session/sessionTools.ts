@@ -2,6 +2,7 @@ import { isAbsolute } from "node:path";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { MCP_SERVER_NAME } from "../orchestration/conductorMcp.ts";
 import { isWithin } from "../orchestration/Orchestration.ts";
+import { openedText, type SessionTerminals } from "./SessionTerminals.ts";
 import { callUiTool, RENDER_UI_TOOL, UI_TOOL, uiInstructions } from "../ui/uiMcp.ts";
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -16,7 +17,7 @@ export interface SessionToolDeps {
   connect: (from: string, to: string, kind: "delegate") => void;
   parentOf: (id: string) => string | null;
   lastAnswer: (id: string) => string | null;
-  write?: (id: string, data: string) => void;
+  terminals: Pick<SessionTerminals, "open" | "close">;
   log?: (id: string, lines: number) => Promise<string | null>;
   /** Every worktree of the git project a folder belongs to. */
   worktreesOf: (folder: string) => Promise<string[]>;
@@ -49,7 +50,7 @@ export const SESSION_TOOLS = [
   {
     name: "start_terminal",
     description:
-      "Open a shell terminal on the sia dashboard in a worktree of your project or of any other project on the dashboard, for a build, a dev server, a full test run or a log to watch, so the person sees the output. read_result shows its recent lines.",
+      "Open a shell terminal on the sia dashboard in a worktree of your project or of any other project on the dashboard, for a build, a dev server, a full test run or a log to watch, so the person sees the output. read_result shows its recent lines. A terminal you opened in the same folder is used again when its command has finished; the result says whether it was reused or opened.",
     inputSchema: {
       type: "object",
       properties: {
@@ -62,8 +63,14 @@ export const SESSION_TOOLS = [
   },
   {
     name: "read_result",
-    description: "Read the status and last answer of a session you opened, or the recent lines of a terminal you opened.",
+    description: "Read the status and last answer of a session you opened, or the recent lines of a terminal you opened and whether its command still runs.",
     inputSchema: { type: "object", properties: { session_id: str("Session or terminal id") }, required: ["session_id"] },
+  },
+  {
+    name: "close_terminal",
+    description:
+      "Close a terminal you opened with start_terminal, stopping whatever still runs in it. Close it when you stop a server or have nothing more to read there. A terminal the person opened cannot be closed.",
+    inputSchema: { type: "object", properties: { session_id: str("Terminal id") }, required: ["session_id"] },
   },
 ];
 
@@ -93,6 +100,7 @@ export function sessionInstructions(): string {
     `The ${MCP_SERVER_NAME} MCP tools open work beside you on the dashboard, where the person can see it:`,
     "- The person asks for a new session: open it with start_session instead of answering in this one. It may open in a worktree of your project or of any project on the dashboard.",
     "- Builds, dev servers, full test runs, watchers and logs: run them with start_terminal, not with your own Bash, then check them with read_result. Short checks whose output you need at once may stay in Bash.",
+    "- Close a terminal you opened with close_terminal when you stop its server or have nothing more to read there; do not leave finished ones open.",
     "- The person asks for a new worktree: use the ac-worktree skill, which makes it the way the dashboard does so it shows on the board; then start_session there if work should start.",
   ].join("\n");
 }
@@ -134,17 +142,19 @@ export async function callSessionTool(sessionId: string, name: string, args: Rec
       if (refused) return fail(refused);
       const command = arg(args, "command");
       const title = arg(args, "title") || command;
-      const shell = deps.launch({ cwd, kind: "shell", ...(title ? { title } : {}) });
-      deps.connect(sessionId, shell.id, "delegate");
-      if (command) deps.write?.(shell.id, `${command}\r`);
-      return ok(`Opened terminal ${shell.id} in ${cwd}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`);
+      const terminal = { cwd, command, title };
+      return ok(openedText(deps.terminals.open(sessionId, terminal), terminal));
+    }
+    case "close_terminal": {
+      const id = arg(args, "session_id");
+      return deps.terminals.close(sessionId, id) ? ok(`Closed ${id}.`) : fail("Only an open terminal you opened with start_terminal can be closed.");
     }
     case "read_result": {
       const id = arg(args, "session_id");
       const target = deps.parentOf(id) === sessionId ? deps.get(id) : null;
       if (!target) return fail("Only a session or terminal you opened can be read.");
       const base = { id: target.id, cwd: target.cwd, kind: target.kind, status: target.status };
-      if (target.kind === "shell") return ok(JSON.stringify({ ...base, recentLines: (await deps.log?.(target.id, TERMINAL_LINES)) ?? null }, null, 2));
+      if (target.kind === "shell") return ok(JSON.stringify({ ...base, shell: target.shell ?? null, recentLines: (await deps.log?.(target.id, TERMINAL_LINES)) ?? null }, null, 2));
       return ok(JSON.stringify({ ...base, lastAnswer: deps.lastAnswer(target.id) }, null, 2));
     }
     case "read_canvas": {

@@ -5,7 +5,8 @@ import path from "node:path";
  * zsh reads its startup files from $ZDOTDIR. A shell session points ZDOTDIR at these files, which load
  * the person's own files from $AC_USER_ZDOTDIR first and then add two hooks that print OSC 633 marks
  * (the sequence VS Code's terminal uses): `C;<command line>` when a command starts and `D;<exit code>`
- * when the prompt comes back, then `P;Cwd=<folder>` so a split pane can open where this shell is. Terminals ignore OSC sequences they do not know, so nothing shows on screen.
+ * when the prompt comes back, then `P;Jobs=<count>` with its stopped and background jobs and last, as the prompt
+ * is about to show, `P;Cwd=<folder>` so a split pane can open where this shell is. Terminals ignore OSC sequences they do not know, so nothing shows on screen.
  */
 const SOURCE_USER = (file: string) => `if [[ -f "$AC_USER_ZDOTDIR/${file}" ]]; then
   __ac_zdotdir=$ZDOTDIR
@@ -27,6 +28,7 @@ __ac_precmd() {
     __ac_running=0
     printf '\\e]633;D;%s\\a' "$code"
   fi
+  printf '\\e]633;P;Jobs=%s\\a' "\${#jobstates}"
   printf '\\e]633;P;Cwd=%s\\a' "\${PWD//[[:cntrl:]]/}"
 }
 autoload -Uz add-zsh-hook
@@ -53,10 +55,11 @@ export function isZsh(shell: string): boolean {
   return path.basename(shell) === "zsh";
 }
 
-export type ShellMark = { kind: "ready" } | { kind: "start"; command: string } | { kind: "end"; code: number } | { kind: "cwd"; path: string };
+export type ShellMark = { kind: "ready" } | { kind: "start"; command: string } | { kind: "end"; code: number } | { kind: "cwd"; path: string } | { kind: "jobs"; count: number };
 
 const MARK = /\x1b\]633;([ACDP])(?:;([^\x07]*))?\x07/g;
 const CWD_PROPERTY = "Cwd=";
+const JOBS_PROPERTY = /^Jobs=(\d+)$/;
 const MARK_START = "\x1b]633;";
 const MAX_CARRY = 512;
 
@@ -68,6 +71,8 @@ export function readShellMarks(carry: string, data: string): { marks: ShellMark[
     if (match[1] === "C") return [{ kind: "start", command: (match[2] ?? "").trim() }];
     if (match[1] === "P") {
       const property = match[2] ?? "";
+      const jobs = JOBS_PROPERTY.exec(property)?.[1];
+      if (jobs !== undefined) return [{ kind: "jobs", count: Number(jobs) }];
       return property.startsWith(CWD_PROPERTY) ? [{ kind: "cwd", path: property.slice(CWD_PROPERTY.length) }] : [];
     }
     const code = Number(match[2]);

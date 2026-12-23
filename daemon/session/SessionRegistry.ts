@@ -21,6 +21,7 @@ import type { StatusLineReport } from "./statusLine.ts";
 import { pasteOf } from "./paste.ts";
 import { permissionModeOnScreen } from "./permissionMode.ts";
 import { nextStatus, type StatusSignal } from "./status.ts";
+import { shellQuote } from "./hookSettings.ts";
 import { readShellMarks } from "./shellIntegration.ts";
 import { portsUnder, type ReadCommand } from "./shellPorts.ts";
 
@@ -120,12 +121,32 @@ interface Entry {
   typing: ReturnType<typeof setTimeout> | null;
   /** The start of a shell mark cut off at the end of the last output chunk. */
   markCarry: string;
+  line: ShellLine;
+}
+
+/** What the daemon knows about a shell's command line, to tell whether a command can go in. */
+interface ShellLine {
+  /** When the prompt last came up; null before the first one and while a command runs. */
+  promptAt: number | null;
+  /** The folder of the first prompt, the one the shell was opened in as the shell spells it. */
+  home: string | null;
+  /** Stopped and background jobs at the last prompt; null before the first one. */
+  jobs: number | null;
+  /** `runInShell` put a command in and no command has started since. */
+  commandSent: boolean;
+  /** `draft`: text without Enter, which no prompt clears. `submitted`: gone once the next prompt comes up. */
+  input: "empty" | "draft" | "submitted";
 }
 
 const DEFAULT_SCROLLBACK = 256 * 1024;
 const DEFAULT_EXITED_TTL_MS = 10 * 60 * 1000;
 const INITIAL_COLS = 120;
 const INITIAL_ROWS = 32;
+
+/** After a prompt comes up, a line typed ahead during the last command may still start by itself. */
+const SHELL_SETTLE_MS = 500;
+/** Ends with Enter or Ctrl+C: the line was run or thrown away. */
+const LINE_DONE = /[\r\n\x03]$/;
 
 const TRUST_WINDOW = 4096;
 // Claude Code fires no Stop hook when Esc interrupts a turn; its only trace is this line on screen.
@@ -175,6 +196,7 @@ function steersSession(key: string): boolean {
 
 export class SessionRegistry {
   #entries = new Map<string, Entry>();
+  #closeListeners: Array<(session: RunnerSession) => void> = [];
   #options: Required<Omit<RegistryOptions, "onChange" | "onUsage" | "secretOf">> & Pick<RegistryOptions, "onChange" | "onUsage" | "secretOf">;
 
   constructor(options: RegistryOptions) {
@@ -280,6 +302,7 @@ export class SessionRegistry {
       modeCheck: null,
       typing: null,
       markCarry: "",
+      line: { promptAt: null, home: null, jobs: null, commandSent: false, input: "empty" },
     };
     this.#entries.set(id, entry);
     pty.onData((data) => this.#append(entry, data));
@@ -341,7 +364,44 @@ export class SessionRegistry {
     if (data === "\x1b" && entry.session.kind === "claude" && entry.session.status === "working") {
       entry.interruptWatchUntil = this.#options.now() + INTERRUPT_WATCH_MS;
     }
+    if (data) entry.line.input = LINE_DONE.test(data) ? "submitted" : "draft";
     entry.pty.write(data);
+  }
+
+  /**
+   * Whether a shell surely sits at an empty prompt with nothing running or about to run. A shell whose state is
+   * not known (no command marks, no prompt yet, unsent text) is not at rest.
+   */
+  isShellAtRest(id: string): boolean {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.session.status === "exited" || !entry.session.shell?.integrated || entry.session.shell.running) return false;
+    const { promptAt, jobs, commandSent, input } = entry.line;
+    return promptAt !== null && this.#options.now() - promptAt >= SHELL_SETTLE_MS && jobs === 0 && !commandSent && input === "empty";
+  }
+
+  /** Runs a command in a shell, first going back to the folder it was opened in when it has moved. */
+  runInShell(id: string, command: string): void {
+    const entry = this.#entries.get(id);
+    const shell = entry?.session.shell;
+    if (!entry || !shell || entry.session.status === "exited") return;
+    const { home } = entry.line;
+    const back = home !== null && shell.cwd !== home ? `cd ${shellQuote(home)}` : "";
+    const text = [back, command].filter(Boolean).join(" && ");
+    if (!text) return;
+    entry.line.commandSent = true;
+    entry.pty.write(`${text}\r`);
+  }
+
+  retitleShell(id: string, title: string): void {
+    const entry = this.#entries.get(id);
+    if (!entry?.session.shell) return;
+    entry.session = { ...entry.session, title: title.trim() || null };
+    this.#changed();
+  }
+
+  /** Called with each session that is closed, before the change is announced; not when the daemon shuts down. */
+  whenClosed(listener: (session: RunnerSession) => void): void {
+    this.#closeListeners.push(listener);
   }
 
   resize(id: string, cols: number, rows: number): void {
@@ -419,8 +479,22 @@ export class SessionRegistry {
   }
 
   close(id: string): boolean {
+    const session = this.get(id);
+    if (!session) return false;
+    this.#remove(id);
+    this.#closeListeners.forEach((listener) => listener(session));
+    this.#changed();
+    return true;
+  }
+
+  closeAll(): void {
+    [...this.#entries.keys()].forEach((id) => this.#remove(id));
+    this.#changed();
+  }
+
+  #remove(id: string): void {
     const entry = this.#entries.get(id);
-    if (!entry) return false;
+    if (!entry) return;
     this.#releasePermission(entry, {});
     if (entry.modeCheck) clearTimeout(entry.modeCheck);
     if (entry.typing) clearTimeout(entry.typing);
@@ -428,12 +502,6 @@ export class SessionRegistry {
     entry.screen.dispose();
     this.#entries.delete(id);
     console.log("[runner] closed", id);
-    this.#changed();
-    return true;
-  }
-
-  closeAll(): void {
-    [...this.#entries.keys()].forEach((id) => this.close(id));
   }
 
   #append(entry: Entry, data: string): void {
@@ -547,9 +615,14 @@ export class SessionRegistry {
       const shell = entry.session.shell;
       if (!shell) return;
       if (mark.kind === "ready") this.#updateShell(entry, { integrated: true });
-      else if (mark.kind === "cwd") this.#updateShell(entry, { integrated: true, cwd: mark.path });
-      else if (mark.kind === "start") this.#updateShell(entry, { integrated: true, running: { command: mark.command, since: now }, ports: [] }, now);
-      else {
+      else if (mark.kind === "jobs") entry.line.jobs = mark.count;
+      else if (mark.kind === "cwd") {
+        entry.line = { ...entry.line, promptAt: now, home: entry.line.home ?? mark.path, input: entry.line.input === "submitted" ? "empty" : entry.line.input };
+        this.#updateShell(entry, { integrated: true, cwd: mark.path });
+      } else if (mark.kind === "start") {
+        entry.line = { ...entry.line, promptAt: null, commandSent: false };
+        this.#updateShell(entry, { integrated: true, running: { command: mark.command, since: now }, ports: [] }, now);
+      } else {
         const command = shell.running?.command ?? shell.lastExit?.command ?? "";
         this.#updateShell(entry, { integrated: true, running: null, lastExit: { command, code: mark.code, at: now }, ports: [] }, now);
       }

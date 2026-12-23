@@ -19,4 +19,9 @@ describe("readShellMarks", () => {
     const { marks } = readShellMarks("", "\x1b]633;P;Cwd=/Users/me/my project\x07$ ");
     expect(marks).toEqual([{ kind: "cwd", path: "/Users/me/my project" }]);
   });
+
+  it("reads how many stopped and background jobs the shell has", () => {
+    const { marks } = readShellMarks("", "\x1b]633;P;Jobs=2\x07\x1b]633;P;Jobs=\x07$ ");
+    expect(marks).toEqual([{ kind: "jobs", count: 2 }]);
+  });
 });
