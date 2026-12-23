@@ -28,4 +28,5 @@ export {
 export { acceptsSessionDrag, droppedSessionId, setSessionDrag } from "./model/sessionDrag";
 export { requestDock, useSessionDockStore } from "./model/sessionDockStore";
 export { expectArrival, settleArrivals, type ArrivalKind } from "./model/arrivalStore";
+export { finishedSessions, nextFinished, type FinishedStop } from "./model/finishedTour";
 export { chipOf, countChips, matchesChips, STATE_CHIPS, type StateChip } from "./model/stateChips";

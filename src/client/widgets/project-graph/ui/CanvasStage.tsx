@@ -39,10 +39,12 @@ import type { Sketch } from "../model/useSketch";
 import { boundsOf, frameExtentsOf } from "@/common/sketch/ops";
 import { commitTree, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
+import { type AimTarget, type CanvasAim, centerView, FIT_MARGIN, fitView } from "../model/canvasAim";
 import { keepsWheel } from "../model/wheel";
 
 const DRAG_THRESHOLD = 3;
-const FIT_MARGIN = 64;
+const HEAD_GAP = 16;
+const MAX_HEAD_SHARE = 0.4;
 const INTERACTIVE =
   "button, input, textarea, select, a, [contenteditable='true'], [data-edge]";
 
@@ -122,6 +124,8 @@ interface CanvasStageProps {
   ends: Record<string, EdgeEnds>;
   connecting: boolean;
   viewport: Viewport | null;
+  aim?: CanvasAim | null;
+  onAimed?: (before: Viewport) => void;
   /** Memos and drawings on this canvas. */
   sketch: Sketch;
   /** What agent shapes need beyond the canvas; the frame a shape sits in gives its folder. */
@@ -444,20 +448,7 @@ export function CanvasStage(props: CanvasStageProps) {
       ...sketchUi.items.map(boundsOf),
     ]);
     if (!box || !content || box.width === 0) return;
-    const zoom = clampZoom(
-      Math.min(
-        1,
-        (box.width - FIT_MARGIN * 2) / content.w,
-        (box.height - FIT_MARGIN * 2) / content.h,
-      ),
-    );
-    setView({
-      zoom,
-      x: (box.width - content.w * zoom) / 2 - content.x * zoom,
-      y:
-        Math.max(FIT_MARGIN, (box.height - content.h * zoom) / 2) -
-        content.y * zoom,
-    });
+    setView(fitView(content, { w: box.width, h: box.height }, { side: FIT_MARGIN, top: FIT_MARGIN, bottom: FIT_MARGIN }));
   };
 
   const zoomAround = (screenX: number, screenY: number, factor: number) =>
@@ -480,6 +471,36 @@ export function CanvasStage(props: CanvasStageProps) {
   useEffect(() => {
     if (!viewport) fit();
   }, []);
+
+  const sessionRect = (id: string): Rect | null =>
+    rectOf(id) ??
+    areaRects.find((entry) => entry.memberIds.includes(id))?.rect ??
+    clusterRects.get(graph.clusters.find((cluster) => cluster.nodeIds.includes(id))?.id ?? "") ??
+    null;
+
+  const viewFor = (target: AimTarget, box: DOMRect): Viewport | null => {
+    if (target.kind === "view") return target.view;
+    const rect =
+      target.kind === "session"
+        ? sessionRect(target.id)
+        : unionRect(projectRects.filter(({ repo }) => target.repos.includes(repo)).map((entry) => entry.rect));
+    if (!rect) return null;
+    const head = svgRef.current?.parentElement?.querySelector("[data-canvas-head]")?.getBoundingClientRect();
+    const underHead = head ? head.bottom - box.top + HEAD_GAP : FIT_MARGIN;
+    const inset = { side: FIT_MARGIN, top: Math.min(Math.max(FIT_MARGIN, underHead), box.height * MAX_HEAD_SHARE), bottom: FIT_MARGIN };
+    const screen = { w: box.width, h: box.height };
+    return target.kind === "session" ? centerView(rect, screen, inset, view.zoom) : fitView(rect, screen, inset);
+  };
+
+  const aim = props.aim ?? null;
+  useEffect(() => {
+    if (!aim) return;
+    props.onAimed?.(view);
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    const next = viewFor(aim.target, box);
+    if (next) setView(next);
+  }, [aim]);
 
   // Save the view a moment after it stops changing.
   useEffect(() => {

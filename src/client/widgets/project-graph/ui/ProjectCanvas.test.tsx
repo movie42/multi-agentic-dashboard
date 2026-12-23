@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink } from "@/common/orchestration/types";
 import userEvent from "@testing-library/user-event";
@@ -11,6 +11,7 @@ import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import { openWindow } from "@/client/shared/lib/openWindow";
 import { removeBot } from "@/client/entities/runner";
 import { useRemoveWorktreeRequest } from "@/client/features/remove-worktree";
+import { requestAim, returnFromAim, useCanvasAimStore } from "../model/canvasAim";
 import { ProjectCanvas, type CanvasPanel } from "./ProjectCanvas";
 
 vi.mock("@/client/shared/lib/openWindow", () => ({ openWindow: vi.fn(() => true) }));
@@ -177,6 +178,139 @@ describe("ProjectCanvas", () => {
       act(() => requestDock("idle"));
       expect(document.querySelector('[data-node="idle"]')).not.toBeNull();
       expect(screen.getByRole("button", { name: "작업 중 1" }).getAttribute("aria-pressed")).toBe("false");
+    });
+  });
+
+  describe("going to what was asked for", () => {
+    const KEY = "agent-control:canvas:shop";
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 800));
+      useCanvasAimStore.setState({ pending: null, returnTo: null });
+    });
+    afterEach(() => {
+      localStorage.removeItem(KEY);
+      localStorage.removeItem("agent-control:canvas-chips:shop");
+      useStoredListStore.setState({ lists: {} });
+    });
+
+    const finished = (id: string, at: number, more: Partial<AgentCard> = {}) =>
+      agentCard({ id, worktreeId: "/p/shop-a", worktreeName: "shop-a", title: `${id} 일`, state: "done", stateSince: at, updatedAt: at, terminalHandle: id, ...more });
+    const jump = () => screen.getByRole("button", { name: "최근 순서대로 이동하기" });
+    const viewNow = () => {
+      const [, x, y, zoom] = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector("svg > g[transform]")?.getAttribute("transform") ?? "") ?? [];
+      return { x: Number(x), y: Number(y), zoom: Number(zoom) };
+    };
+    const middleOf = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      const at = (name: string) => Number(box.getAttribute(name));
+      const view = viewNow();
+      return { x: (at("x") + at("width") / 2) * view.zoom + view.x, y: (at("y") + at("height") / 2) * view.zoom + view.y };
+    };
+    const front = () => screen.getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+    const spots = () => JSON.parse(localStorage.getItem(KEY) ?? "{}").positions;
+
+    it("goes from the session that finished last to the first, picking each one, then starts over", () => {
+      renderCanvas([finished("a", 10), finished("b", 20), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      const before = spots();
+      const went = [1, 2, 3].map(() => {
+        fireEvent.click(jump());
+        return front();
+      });
+      expect(went).toEqual(["b 일", "a 일", "b 일"]);
+      expect(middleOf("b").x).toBeCloseTo(500);
+      expect(spots()).toEqual(before);
+    });
+
+    it("goes with the G key too, but not while typing", () => {
+      renderCanvas([finished("a", 10)]);
+      fireEvent.keyDown(window, { code: "KeyG", key: "g", metaKey: true });
+      expect(front()).toBe("세션");
+      fireEvent.keyDown(window, { code: "KeyG", key: "g" });
+      expect(front()).toBe("a 일");
+    });
+
+    it("cannot be pressed with nothing finished", () => {
+      renderCanvas([agentCard({ id: "busy", worktreeId: "/p/shop", state: "working" })]);
+      expect(jump()).toHaveProperty("disabled", true);
+    });
+
+    it("turns the chips off to go to a session they hide", () => {
+      localStorage.setItem("agent-control:canvas-chips:shop", JSON.stringify(["working"]));
+      renderCanvas([finished("a", 10), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      expect(document.querySelector('[data-node="a"]')).toBeNull();
+      fireEvent.click(jump());
+      expect(document.querySelector('[data-node="a"]')).not.toBeNull();
+      expect(front()).toBe("a 일");
+      expect(middleOf("a").x).toBeCloseTo(500);
+      expect(useStoredListStore.getState().lists["agent-control:canvas-chips:shop"]).toEqual([]);
+    });
+
+    it("unfolds the side panel for the session", () => {
+      renderCanvas([finished("a", 10)]);
+      fireEvent.click(screen.getByRole("button", { name: "오른쪽 패널 접기" }));
+      fireEvent.click(jump());
+      expect(screen.queryByTitle("오른쪽 패널 펼치기")).toBeNull();
+    });
+
+    it("moves only the view for a project, comes back to where it was, and leaves an aim for another canvas alone", () => {
+      const agents = [finished("a", 10), finished("w", 20, { repo: "web", worktreeId: "/p/web" })];
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectCanvas
+            scope={{ kind: "all" }}
+            worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+            repos={["shop", "web"]}
+            agents={agents}
+            everyAgent={agents}
+            onOpenElsewhere={() => {}}
+            modeOf={() => "personal"}
+            now={0}
+            header={null}
+            renderCard={() => null}
+            onAction={vi.fn(async () => {})}
+            onOpenWorktree={() => {}}
+            renderPanel={activeContent}
+          />
+        </QueryClientProvider>,
+      );
+      const start = viewNow();
+      const before = localStorage.getItem("agent-control:canvas::all");
+      act(() => requestAim("shop", { kind: "projects", repos: ["web"] }));
+      expect(viewNow()).toEqual(start);
+      act(() => requestAim(":all", { kind: "projects", repos: ["web"] }, { comeBack: true }));
+      expect(viewNow()).not.toEqual(start);
+      expect(middleOf("w").x).toBeGreaterThan(300);
+      expect(middleOf("w").x).toBeLessThan(700);
+      act(() => returnFromAim());
+      expect(viewNow()).toEqual(start);
+      expect(localStorage.getItem("agent-control:canvas::all")).toBe(before);
+      localStorage.removeItem("agent-control:canvas::all");
+    });
+
+    it("asks for what hides a session outside this canvas's filter to be cleared", () => {
+      const onShowHidden = vi.fn();
+      const hidden = finished("w", 20, { repo: "web", worktreeId: "/p/web" });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectCanvas
+            scope={{ kind: "all" }}
+            worktrees={[worktree("/p/shop-a")]}
+            agents={[]}
+            everyAgent={[hidden]}
+            onShowHidden={onShowHidden}
+            onOpenElsewhere={() => {}}
+            modeOf={() => "personal"}
+            now={0}
+            header={null}
+            renderCard={() => null}
+            onAction={vi.fn(async () => {})}
+            onOpenWorktree={() => {}}
+            renderPanel={activeContent}
+          />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(jump());
+      expect(onShowHidden).toHaveBeenCalledWith(hidden);
     });
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { findPlaces } from "../model/findPlaces";
 
 interface FocusPickerProps {
   projects: { repo: string; worktrees: { worktreeId: string; name: string }[] }[];
@@ -11,6 +12,55 @@ interface FocusPickerProps {
 }
 
 const ROW = "flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-[13px] hover:bg-tint";
+
+function PickerList({ projects, focusedRepos, focusedWorktreeIds, onToggleProject, onToggleWorktree }: FocusPickerProps) {
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const found = findPlaces(projects, query);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="search"
+        value={query}
+        onChange={(event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
+        aria-label="프로젝트, 워크트리 찾기"
+        placeholder="프로젝트, 워크트리 찾기"
+        className="sticky top-0 z-10 mb-1 w-full shrink-0 rounded-[8px] bg-tint px-3 py-2 text-[13px] outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--faint)]"
+      />
+      {found.map((project) => (
+        <div key={project.repo} className="flex flex-col">
+          <label className={`${ROW} font-semibold`}>
+            <input
+              type="checkbox"
+              aria-label={`${project.repo} 프로젝트 전체`}
+              checked={focusedRepos.includes(project.repo)}
+              onChange={() => onToggleProject(project.repo)}
+            />
+            {project.repo}
+          </label>
+          {project.worktrees.map((worktree) => (
+            <label key={worktree.worktreeId} className={`${ROW} pl-7 text-muted`}>
+              <input
+                type="checkbox"
+                aria-label={worktree.name}
+                checked={focusedWorktreeIds.includes(worktree.worktreeId)}
+                onChange={() => onToggleWorktree(worktree.worktreeId)}
+              />
+              {worktree.name}
+            </label>
+          ))}
+        </div>
+      ))}
+      {found.length === 0 && <p className="px-2 py-1.5 text-[13px] text-muted">맞는 프로젝트가 없어요</p>}
+    </>
+  );
+}
 
 /** Picks the projects and worktrees the canvas narrows to; nothing checked shows everything. */
 export function FocusPicker({ projects, focusedRepos, focusedWorktreeIds, onToggleProject, onToggleWorktree }: FocusPickerProps) {
@@ -47,30 +97,7 @@ export function FocusPicker({ projects, focusedRepos, focusedWorktreeIds, onTogg
             aria-label="포커스 고르기"
             className="absolute top-full left-0 z-50 mt-2 flex max-h-[60vh] w-72 flex-col gap-0.5 overflow-y-auto rounded-[12px] bg-bg p-2 shadow-[0_16px_40px_-12px_var(--faint),inset_0_0_0_1px_var(--hair)]"
           >
-            {projects.map((project) => (
-              <div key={project.repo} className="flex flex-col">
-                <label className={`${ROW} font-semibold`}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${project.repo} 프로젝트 전체`}
-                    checked={focusedRepos.includes(project.repo)}
-                    onChange={() => onToggleProject(project.repo)}
-                  />
-                  {project.repo}
-                </label>
-                {project.worktrees.map((worktree) => (
-                  <label key={worktree.worktreeId} className={`${ROW} pl-7 text-muted`}>
-                    <input
-                      type="checkbox"
-                      aria-label={worktree.name}
-                      checked={focusedWorktreeIds.includes(worktree.worktreeId)}
-                      onChange={() => onToggleWorktree(worktree.worktreeId)}
-                    />
-                    {worktree.name}
-                  </label>
-                ))}
-              </div>
-            ))}
+            <PickerList projects={projects} focusedRepos={focusedRepos} focusedWorktreeIds={focusedWorktreeIds} onToggleProject={onToggleProject} onToggleWorktree={onToggleWorktree} />
           </div>
         </>
       )}

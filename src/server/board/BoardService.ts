@@ -228,6 +228,7 @@ export class BoardService {
       worktree,
       prompt: facts?.firstPrompt ?? null,
       lastMessage,
+      lastReplyAt: facts?.lastAssistantAt,
       sessionRef,
       bookmarks,
       alias: aliases.get(session.id) ?? null,

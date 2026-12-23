@@ -1,0 +1,181 @@
+{
+  "id": "canvas-jump",
+  "title": "캔버스에서 끝난 세션과 프로젝트로 이동",
+  "type": "기능 개발",
+  "branch": "feat/canvas-jump",
+  "links": [],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "'최근 순서대로 이동하기'를 누르면 최근에 끝난 세션부터 차례로 화면이 옮겨 가고 그 세션이 선택된다 [[P1]].",
+        "캔버스 검색창에서 Enter를 누르면 맞는 프로젝트에 화면이 맞고, Esc를 누르면 보던 자리로 돌아온다 [[P2]].",
+        "포커스를 걸면 남은 프로젝트에 화면이 맞고, 포커스 고르기 창에서 이름으로 찾을 수 있다 [[P3]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 끝난 세션으로 이동",
+          "tests": {
+            "core": "최근에 끝난 세션부터 차례로 가고 끝에 닿으면 처음으로 돌아온다",
+            "items": [
+              "누르는 도중 새로 끝난 세션은 다음 차례에 가고, 아직 안 간 세션은 건너뛰지 않는다",
+              "갈 곳이 없으면 버튼을 누를 수 없다",
+              "칩에 가려진 세션으로 가면 칩이 꺼진다",
+              "상자와 틀의 저장된 자리는 그대로다"
+            ],
+            "file": "<code>src/client/entities/agent/model/finishedTour.test.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "보드 타입 <code>AgentCard</code>에 끝난 시각 <code>finishedAt</code> 추가",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/server/board/BoardService.ts</code> · <code>src/server/sessions/summarize.ts</code> · <code>src/server/sessions/SessionTranscripts.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/server/board/BoardService.test.ts</code> · <code>src/server/sessions/summarize.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "세션 러너 데몬이 다시 뜨면 세션의 <code>updatedAt</code>이 모두 재시작 시각으로 바뀐다. 그래서 대화 기록의 마지막 답변 시각을 쓴다."
+                ],
+                [
+                  "결정",
+                  "대화 기록에 답변이 하나도 없는 세션은 끝난 일로 보지 않는다."
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "이동 순서 함수 <code>finishedSessions</code> · <code>nextFinished</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/entities/agent/model/finishedTour.ts</code> · <code>src/client/entities/agent/model/finishedTour.test.ts</code> · <code>src/client/entities/agent/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "시아, 터미널, 작업 중, 막힘, 사람이 멈춘 세션, 사람이 쉬는 중으로 내린 세션은 뺀다. 두 시간 넘게 둔 세션은 넣는다."
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "버튼과 단축키 G, 화면 이동",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/FinishedJump.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code> · <code>src/client/widgets/project-graph/model/canvasAim.ts</code> · <code>src/client/widgets/project-graph/model/canvasAim.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code> · <code>src/client/widgets/project-graph/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "가려진 세션으로 갈 때는 그 세션을 가리는 칩, 포커스, 검색만 푼다. 바깥에서 가려진 세션을 열면 칩을 끄는 [[canvas-focus-filter#P3-1]]의 결정과 맞춘 것이다."
+                ],
+                [
+                  "결정",
+                  "N은 새 세션, L은 자동 정리가 이미 써서 G로 정했다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 검색으로 프로젝트 이동",
+          "tests": {
+            "core": "Enter로 맞춘 뒤 Esc를 누르면 처음 보던 자리로 돌아온다",
+            "items": [
+              "Enter를 여러 번 눌러도 돌아갈 자리는 첫 Enter 전이다",
+              "이름이 똑같은 프로젝트가 있으면 그것만 맞춘다"
+            ],
+            "file": "<code>src/client/widgets/project-graph/model/canvasAim.test.ts</code> · <code>src/client/features/focus-projects/model/findPlaces.test.ts</code>"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "캔버스 검색창의 Enter와 Esc",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/views/dashboard/ui/Dashboard.tsx</code> · <code>src/client/features/focus-projects/model/findPlaces.ts</code> · <code>src/client/features/focus-projects/model/findPlaces.test.ts</code> · <code>src/client/features/focus-projects/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "Esc가 검색어를 지우고 입력창에서 나가는 기존 동작은 그대로 두고, 화면 되돌리기만 더했다."
+                ],
+                [
+                  "결정",
+                  "이름이 맞는 프로젝트가 없으면 거르고 남은 프로젝트 전체에 맞춘다."
+                ],
+                [
+                  "결정",
+                  "세션이 없는 프로젝트도 이름으로 찾으면 틀이 보인다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 포커스 맞춤과 찾기",
+          "tests": {
+            "core": "찾는 말에 맞는 프로젝트와 워크트리만 목록에 남는다",
+            "items": [
+              "맞는 것이 없으면 '맞는 프로젝트가 없어요'가 나온다"
+            ],
+            "file": "<code>src/client/features/focus-projects/ui/FocusPicker.test.tsx</code>"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "포커스를 넣고 뺄 때 남은 프로젝트에 화면 맞추기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "시아 때문에 함께 그려지는 프로젝트 틀은 맞추는 범위에서 뺀다."
+                ],
+                [
+                  "결정",
+                  "포커스를 모두 풀면 화면은 그 자리에 둔다."
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "<code>FocusPicker</code>에 검색 입력",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/features/focus-projects/ui/FocusPicker.tsx</code> · <code>src/client/features/focus-projects/ui/FocusPicker.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: 전체 테스트, tsc, lint 통과, 개발 서버 3217 포트에서 A, B, C를 눌러 봄",
+              "done": true,
+              "rows": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

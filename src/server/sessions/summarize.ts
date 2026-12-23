@@ -43,6 +43,12 @@ function firstAssistantText(newestFirst: TranscriptEntry[]): string | null {
   );
 }
 
+function firstAssistantAt(newestFirst: TranscriptEntry[]): number | null {
+  const written = newestFirst.find((entry) => entry.type === "assistant" && entry.timestamp)?.timestamp;
+  const at = written ? Date.parse(written) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+}
+
 function isUserPrompt(entry: TranscriptEntry): boolean {
   return entry.type === "user" && entry.message?.role === "user";
 }
@@ -149,6 +155,7 @@ export function linkRepliesIn(lines: string[]): string[] {
 
 export interface TailEntry {
   lastAssistant: string | null;
+  lastAssistantAt: number | null;
   recentUser: string[];
 }
 
@@ -163,5 +170,5 @@ export function locatorTail(lines: string[]): TailEntry {
     .filter((text): text is string => Boolean(text))
     .slice(0, RECENT_USER)
     .map(flatten);
-  return { lastAssistant: firstAssistantText(newestFirst), recentUser };
+  return { lastAssistant: firstAssistantText(newestFirst), lastAssistantAt: firstAssistantAt(newestFirst), recentUser };
 }

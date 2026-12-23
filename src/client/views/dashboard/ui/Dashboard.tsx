@@ -22,7 +22,7 @@ import { CommandPalette, openPalette, type PalettePage } from "@/client/widgets/
 import { RemoveWorktreeHost } from "@/client/features/remove-worktree";
 import { ProjectCommandHost } from "@/client/features/run-project-command";
 import { FeatureGroup } from "@/client/widgets/feature-group";
-import { FocusChips, FocusPicker, FocusToggle, focusScope } from "@/client/features/focus-projects";
+import { FocusChips, FocusPicker, FocusToggle, focusScope, reposNamed } from "@/client/features/focus-projects";
 import { usePendingLaunchStore } from "@/client/features/launch-agent";
 import { boardKeys } from "@/client/entities/board";
 import { tokenKeys } from "@/client/entities/tokens";
@@ -47,7 +47,7 @@ import { useBoard } from "../model/useBoard";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
 import { openPageWindow, openWorkspaceWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
 import { WorktreePanel } from "@/client/widgets/worktree-panel";
-import { ProjectCanvas, type CanvasPanel, type CanvasScope, type ProjectMenuActions } from "@/client/widgets/project-graph";
+import { canvasKey, dropAim, forgetReturn, ProjectCanvas, requestAim, returnFromAim, type CanvasPanel, type CanvasScope, type ProjectMenuActions } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { DocPanel, QuickOpen } from "@/client/widgets/doc-panel";
 import { CanvasColorSync, CanvasItemColorStyle } from "@/client/features/customize-canvas-color";
@@ -147,6 +147,7 @@ interface JumpTarget {
 const FALLBACK_PROJECT: ProjectSummary = { repo: "", autoMode: "company" };
 
 const ALL_SCOPE: CanvasScope = { kind: "all" };
+const ALL_CANVAS = canvasKey(ALL_SCOPE);
 
 const SEARCH_INPUT_CLASS =
   "w-full max-w-md rounded-full bg-tint px-4 py-1.5 text-[14px] outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--faint)]";
@@ -357,22 +358,23 @@ export function Dashboard() {
   const canvasPanelCard = (agent: AgentCard) => renderCard(agent, false, "page", "flush");
 
   const focused = new Set(focusKeys.filter((repo) => projectByRepo.has(repo)));
-  const toggleFocus = (repo: string) =>
-    writeFocus(
-      focused.has(repo)
-        ? [...focused].filter((item) => item !== repo)
-        : [...focused, repo],
-    );
   const focusedPlaces = focusWorktreeKeys.flatMap((worktreeId) => worktreeById.get(worktreeId) ?? []);
-  const toggleWorktreeFocus = (worktreeId: string) =>
-    writeFocusWorktrees(
-      focusedPlaces.some((place) => place.worktreeId === worktreeId)
-        ? focusedPlaces.map((place) => place.worktreeId).filter((item) => item !== worktreeId)
-        : [...focusedPlaces.map((place) => place.worktreeId), worktreeId],
-    );
+  const aimAtFocus = (repos: string[]) => (repos.length > 0 ? requestAim(ALL_CANVAS, { kind: "projects", repos }) : dropAim());
+  const toggleFocus = (repo: string) => {
+    const next = focused.has(repo) ? [...focused].filter((item) => item !== repo) : [...focused, repo];
+    writeFocus(next);
+    aimAtFocus([...next, ...focusedPlaces.map((place) => place.repo)]);
+  };
+  const toggleWorktreeFocus = (worktreeId: string) => {
+    const ids = focusedPlaces.map((place) => place.worktreeId);
+    const next = ids.includes(worktreeId) ? ids.filter((item) => item !== worktreeId) : [...ids, worktreeId];
+    writeFocusWorktrees(next);
+    aimAtFocus([...focused, ...next.flatMap((id) => worktreeById.get(id)?.repo ?? [])]);
+  };
   const clearFocus = () => {
     writeFocus([]);
     writeFocusWorktrees([]);
+    dropAim();
   };
   const focus = focusScope([...focused], focusedPlaces);
   const inFocus = focus.includesRepo;
@@ -409,6 +411,24 @@ export function Dashboard() {
           ),
       )
     : focusedWorktrees;
+  const canvasRepos = board.projects
+    .map((project) => project.repo)
+    .filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo) || visibleWorktrees.some((worktree) => worktree.repo === repo)));
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    if (!next.trim()) forgetReturn();
+  };
+  const onCanvasSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") returnFromAim();
+    if (event.key !== "Enter" || !needle) return;
+    const named = reposNamed(canvasRepos, needle);
+    requestAim(ALL_CANVAS, { kind: "projects", repos: named.length > 0 ? named : canvasRepos }, { comeBack: true });
+  };
+  const showHiddenAgent = (agent: AgentCard) => {
+    if (!focus.includes(agent)) clearFocus();
+    if (!agentMatches(agent, worktreeById.get(agent.worktreeId), needle)) changeQuery("");
+  };
   const visibleFold = foldWorkers(visibleAgents);
   const visibleGroups = groupAgents(visibleFold.top, rest.restOf);
 
@@ -640,7 +660,8 @@ export function Dashboard() {
                   <input
                     type="search"
                     value={query}
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => changeQuery(event.target.value)}
+                    onKeyDown={onCanvasSearchKey}
                     placeholder="캔버스 거르기 · 프로젝트, 브랜치, 작업, 요청, 답변"
                     className={SEARCH_INPUT_CLASS}
                   />
@@ -672,7 +693,8 @@ export function Dashboard() {
             onOpenElsewhere={prefs.selectWorktree}
             onOpenProject={prefs.selectRepo}
             projectMenu={projectMenu}
-            repos={board.projects.map((project) => project.repo).filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo)))}
+            repos={canvasRepos}
+            onShowHidden={showHiddenAgent}
             onOpenSia={openSiaPage}
             onOpenCard={openCard}
             renderPanel={(panel) => <DocPanel agents={board.agents} lead={panel} />}

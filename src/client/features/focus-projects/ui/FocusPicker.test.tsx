@@ -38,4 +38,31 @@ describe("FocusPicker", () => {
     expect(screen.getByRole("checkbox", { name: "shop-a" })).toHaveProperty("checked", true);
     expect(screen.getByRole("checkbox", { name: "shop" })).toHaveProperty("checked", false);
   });
+
+  describe("search", () => {
+    const open = () => {
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: "포커스" }));
+      return screen.getByRole("searchbox", { name: "프로젝트, 워크트리 찾기" });
+    };
+    const names = () => screen.queryAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
+
+    it("is ready to type in, and a project's name keeps the project with all its worktrees", () => {
+      const input = open();
+      expect(document.activeElement).toBe(input);
+      fireEvent.change(input, { target: { value: " SHOP " } });
+      expect(names()).toEqual(["shop 프로젝트 전체", "shop", "shop-a"]);
+    });
+
+    it("keeps only the worktree typed, under its project", () => {
+      fireEvent.change(open(), { target: { value: "shop-a" } });
+      expect(names()).toEqual(["shop 프로젝트 전체", "shop-a"]);
+    });
+
+    it("says so when nothing matches", () => {
+      fireEvent.change(open(), { target: { value: "없는것" } });
+      expect(names()).toEqual([]);
+      expect(screen.getByText("맞는 프로젝트가 없어요")).toBeTruthy();
+    });
+  });
 });
