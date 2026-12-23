@@ -52,7 +52,7 @@ const link = (kind: OrchestrationLink["kind"], from: string, to: string): Orches
 
 const conductor = { scope: { kind: "project" as const, root: "/p/shop", paths: [], projects: ["/p/shop"] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot: null };
 
-function renderCanvas(agents: AgentCard[], onAction = vi.fn(async () => {}), elsewhere: { everyAgent?: AgentCard[]; onOpenElsewhere?: (repo: string, worktreeId: string) => void } = {}) {
+function renderCanvas(agents: AgentCard[], onAction = vi.fn(async (): Promise<boolean | void> => {}), elsewhere: { everyAgent?: AgentCard[]; onOpenElsewhere?: (repo: string, worktreeId: string) => void } = {}) {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -1707,6 +1707,64 @@ describe("ProjectCanvas", () => {
     await vi.waitFor(() => expect(onAction).toHaveBeenCalledWith({ type: "unlink-sessions", linkId: "next-a-b" }));
     expect(onAction).toHaveBeenCalledWith({ type: "connect-sessions", from: "a", to: "c", kind: "next", prompt: null });
   });
+  it("opens the picker again with the kind and the words when joining two boxes fails", async () => {
+    const onAction = vi.fn(async (): Promise<boolean> => true).mockResolvedValueOnce(false);
+    renderCanvas(
+      [
+        agentCard({ id: "a", worktreeId: "/p/shop-a", title: "앞", terminalHandle: "t1" }),
+        agentCard({ id: "b", worktreeId: "/p/shop-a", title: "뒤", terminalHandle: "t2" }),
+      ],
+      onAction,
+    );
+    const from = document.querySelector('[data-node="a"]')!;
+    const to = document.querySelector('[data-node="b"]')!;
+    fireEvent.contextMenu(from, { clientX: 20, clientY: 20 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^만들기/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "다른 세션과 잇기" }));
+    document.elementFromPoint = () => to;
+    fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(from, { button: 0, pointerId: 1, clientX: 40, clientY: 40 });
+    fireEvent.pointerUp(from, { button: 0, pointerId: 1, clientX: 40, clientY: 40 });
+    const spoken = "길게 말한 내용 ".repeat(2_000).trim();
+    fireEvent.click(screen.getByRole("button", { name: "끝나면 다음" }));
+    fireEvent.change(screen.getByPlaceholderText(/뒤 세션에 보낼 말/), { target: { value: spoken } });
+    fireEvent.click(screen.getByRole("button", { name: "잇기" }));
+    const sent = { type: "connect-sessions", from: "a", to: "b", kind: "next", prompt: spoken };
+    expect(onAction).toHaveBeenCalledExactlyOnceWith(sent);
+    expect(screen.queryByPlaceholderText(/뒤 세션에 보낼 말/)).toBeNull();
+
+    const back = await screen.findByPlaceholderText<HTMLTextAreaElement>(/뒤 세션에 보낼 말/);
+    expect(back.value === spoken).toBe(true);
+    expect(screen.getByRole("button", { name: "끝나면 다음" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "잇기" }));
+    await act(async () => {});
+    expect(onAction).toHaveBeenCalledTimes(2);
+    expect(onAction).toHaveBeenLastCalledWith(sent);
+    expect(screen.queryByPlaceholderText(/뒤 세션에 보낼 말/)).toBeNull();
+  });
+
+  it("keeps the old line when the new one cannot be drawn", async () => {
+    const onAction = vi.fn(async (): Promise<boolean> => false);
+    renderCanvas(
+      [
+        agentCard({ id: "a", worktreeId: "/p/shop-a", title: "앞", orchestration: { conductor: null, parentId: null, links: [link("next", "a", "b")] } }),
+        agentCard({ id: "b", worktreeId: "/p/shop-a", title: "뒤" }),
+        agentCard({ id: "c", worktreeId: "/p/shop-a", title: "다른" }),
+      ],
+      onAction,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "끝나면" }));
+    const handle = document.querySelector("[data-end='to']")!;
+    const target = screen.getByText("다른");
+    document.elementFromPoint = () => target;
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
+    fireEvent.pointerMove(handle, { button: 0, pointerId: 1, clientX: 40, clientY: 40 });
+    fireEvent.pointerUp(handle, { button: 0, pointerId: 1, clientX: 40, clientY: 40 });
+    await act(async () => {});
+    expect(onAction).toHaveBeenCalledExactlyOnceWith({ type: "connect-sessions", from: "a", to: "c", kind: "next", prompt: null });
+    expect(document.querySelector("[data-end='to']")).toBeTruthy();
+  });
+
   it("shows running subagents on the box", () => {
     renderCanvas([
       agentCard({ id: "a", worktreeId: "/p/shop-a", title: "리뷰", subagents: [{ id: "x", description: "Review the diff", agentType: "fork", activity: "Bash · git diff", updatedAt: 0 }] }),

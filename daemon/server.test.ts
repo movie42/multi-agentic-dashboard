@@ -31,16 +31,24 @@ function setup(options: { readAnswer?: () => Promise<string | null> } = {}) {
     resize: () => {},
     kill: () => {},
   };
+  const asked: (string | undefined)[] = [];
   const registry = new SessionRegistry({
     spawn: () => pty,
-    commandFor: () => ({ file: "claude", args: [] }),
+    commandFor: ({ prompt }) => {
+      asked.push(prompt);
+      return { file: "claude", args: [] };
+    },
     env: {},
-    newId: () => "s1",
+    newId: () => `s${asked.length + 1}`,
   });
   registry.launch({ cwd: "/repo" });
+  const delivered: string[] = [];
+  const files = new Map<string, string>();
+  const readFile = async (file: string) => files.get(file) ?? "{}";
+  const write = async (file: string, body: string) => void files.set(file, body);
   const orchestration = new Orchestration({ get: (id) => registry.get(id), send: (id, text) => registry.write(id, text), onChange: () => {} });
-  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: () => true, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", write: async () => {} }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", write: async () => {} }), botsFolder, ...(options.readAnswer ? { readAnswer: options.readAnswer } : {}) });
-  return { runner, registry, orchestration, written, emit: (data: string) => emit(data) };
+  const runner = createRunnerServer({ registry, orchestration, runs: new TemplateRuns({ get: (id) => registry.get(id), launch: (request) => registry.launch(request), deliver: (_id, text) => delivered.push(text) > 0, lastAnswer: () => null, check: async () => true, onChange: () => {} }), templates: new TemplateStore({ file: "/nonexistent/templates.json", read: readFile, write }), dictation: new Dictation({ spawn: () => { throw new Error("no dictation in tests"); }, claude: "claude", cwd: "/", env: {} }), port: PORT, allowedOrigins: [], appConductorFolder: "/tmp/agent-control-test-conductor", bots: new BotStore({ file: "/nonexistent/bots.json", read: readFile, write }), botsFolder, ...(options.readAnswer ? { readAnswer: options.readAnswer } : {}) });
+  return { runner, registry, orchestration, written, asked, delivered, emit: (data: string) => emit(data) };
 }
 
 let current: RunnerServer | null = null;
@@ -103,6 +111,59 @@ describe("runner server", () => {
     const refused = await save({ id: "t", name: "긴 글", cards: [{ key: "a", title: "계획", prompt: "가".repeat(200_001) }] });
     expect(refused.status).toBe(400);
     expect((await refused.json()).error).toBe("'계획' 카드 · 보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)");
+  });
+
+  describe("the longest text of a template run and a waking sia", () => {
+    const longest = "가".repeat(200_000);
+    const tooLong = { ok: false, error: "보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)" };
+    const post = (path: string, body: unknown) => fetch(`${BASE}${path}`, { method: "POST", body: JSON.stringify(body) });
+
+    it("takes 200,000 characters as a run's work and refuses one more, opening nothing", async () => {
+      const { runner, asked } = setup();
+      await listen(runner);
+      await post("/templates", { id: "t", name: "긴 글", cards: [{ key: "a", title: "계획", prompt: "계획해" }] });
+      const start = (intent: string) => post("/runs", { templateId: "t", cwd: tmpdir(), intent, start: true });
+      const refused = await start(`${longest}가`);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual(tooLong);
+      expect(asked).toHaveLength(1);
+      expect((await (await fetch(`${BASE}/runs`)).json()).runs).toEqual([]);
+
+      const started = await start(longest);
+      expect(started.status).toBe(200);
+      expect((await started.json()).run.intent === longest).toBe(true);
+      expect(asked).toHaveLength(2);
+      expect(asked[1]?.includes(longest)).toBe(true);
+    });
+
+    it("takes 200,000 characters as a card's redo words and refuses one more, sending nothing", async () => {
+      const { runner, delivered } = setup();
+      await listen(runner);
+      await post("/templates", { id: "t", name: "긴 글", cards: [{ key: "a", title: "계획", prompt: "계획해" }] });
+      const { run } = await (await post("/runs", { templateId: "t", cwd: tmpdir(), intent: "", start: true })).json();
+      const refused = await post(`/runs/${run.id}/retry`, { text: `${longest}가` });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual(tooLong);
+      expect(delivered).toEqual([]);
+
+      expect((await post(`/runs/${run.id}/retry`, { text: longest })).status).toBe(200);
+      expect(delivered).toHaveLength(1);
+      expect(delivered[0] === `[sia] ${longest}`).toBe(true);
+    });
+
+    it("wakes a sia with 200,000 characters and leaves her asleep for one more", async () => {
+      const { runner, asked } = setup();
+      await listen(runner);
+      const { bot } = await (await post("/bots/new", { id: "helper", name: "시아" })).json();
+      const refused = await post(`/bots/${bot.id}/wake`, { prompt: `${longest}가`, projects: [] });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual(tooLong);
+      expect(asked).toHaveLength(1);
+
+      expect((await post(`/bots/${bot.id}/wake`, { prompt: longest, projects: [] })).status).toBe(200);
+      expect(asked).toHaveLength(2);
+      expect(asked[1]?.includes(longest)).toBe(true);
+    });
   });
 
   it("answers a prompt hook that carries two 200,000 character texts", async () => {
