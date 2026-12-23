@@ -1,0 +1,681 @@
+{
+  "id": "ios-simulator",
+  "title": "iOS 시뮬레이터를 캔버스에 띄우고 코멘트를 세션에 모아 보내기",
+  "type": "기능 개발",
+  "branch": "feat/canvas-image-feedback",
+  "links": [
+    {
+      "label": "serve-sim",
+      "url": "https://github.com/EvanBacon/serve-sim"
+    }
+  ],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "기술 시험 뒤 범위 확정",
+      "conclusion": [
+        "사람이 시뮬레이터 화면을 캔버스에 놓고 그 자리에서 누른다. DeviceHub 창은 옮겨 오지 않는다.",
+        "사람이 화면을 멈추고 코멘트를 단다. 화살표로 이은 세션이 코멘트 묶음을 받는다.",
+        "웹과 안드로이드는 이 작업이 안정된 뒤 각각 새 작업으로 시작한다.",
+        "빈 iPhone 18 Pro에서 화면과 터치를 확인했다. iPhone Duo와 키보드는 아직 확인하지 않았다."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "일단 개발이 되도록 피드백을 주고 받는거니까 구현을 쪼개서 1순위 ios 시뮬레이터 2순위 웹 3순위 안드로이드로 진행해줘",
+              "source": "대화 12/23"
+            },
+            {
+              "text": "하나의 기능이지만 구현은 순차적으로 쪼개서 안정화 되었다고 판단되면 다음으로 넘어가는 방식으로 진행하도록 기록해줘",
+              "source": "대화 12/23"
+            },
+            {
+              "text": "이미지에 연결한 세션을 지정하면 피드백 코멘트가 그 세션으로 자동으로 가도록 하면 좋겠는데 모아서 한번에 보낼수 있으면 좋게어",
+              "source": "대화 12/23"
+            },
+            {
+              "text": "이미지에 직접 쓰는게 아니라 피그마 코멘트처럼 코멘트만 남기는거야... 알지?",
+              "source": "대화 12/23"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "켜진 iOS 시뮬레이터를 캔버스에 띄우기",
+              "함",
+              "대화 12/23"
+            ],
+            [
+              "누르기 · 끌기 · 홈 버튼",
+              "함",
+              "빈 iPhone 18 Pro에서 누르기를 확인했다."
+            ],
+            [
+              "화면을 멈추고 코멘트 달기",
+              "함",
+              "[[R1-Q1]] [[R1-Q3]]"
+            ],
+            [
+              "이은 세션에 모아 보내기",
+              "함",
+              "[[R1-Q2]]"
+            ],
+            [
+              "iPhone Duo의 접은 화면과 펼친 화면",
+              "함",
+              "[[P5-1]]에서 확인한다."
+            ],
+            [
+              "키보드 입력",
+              "안 함",
+              "Xcode 27에서는 DeviceHub 창이 맨 앞에 있어야 한다.<br>입력은 DeviceHub에서 한다."
+            ],
+            [
+              "웹 화면",
+              "안 함",
+              "2순위 작업이다."
+            ],
+            [
+              "안드로이드 화면",
+              "안 함",
+              "3순위 작업이다."
+            ],
+            [
+              "이미지 파일을 캔버스에 올리기",
+              "안 함",
+              "화면 띄우기를 먼저 만든다.<br>코멘트 부품은 나중에 이미지에도 쓴다."
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "시뮬레이터",
+              "sia에는 시뮬레이터 기능이 없다.",
+              "앱 서버가 화면 전송 도구를 켜고 끈다.",
+              "화면 전송 도구 <code>serve-sim 0.1.50</code>"
+            ],
+            [
+              "화면 전송 속도",
+              "움직이는 화면에서 초당 약 55장을 받았다.<br>터치 뒤 첫 화면까지 19–191ms가 걸렸다.",
+              "이 영상을 캔버스에 그린다.",
+              "12/23 시험, 빈 iPhone 18 Pro"
+            ],
+            [
+              "터치 연결",
+              "DeviceHub가 열려 있으면 터치가 막힌다.<br>켜진 시뮬레이터 세 대가 모두 막힌 상태였다.<br>한 대를 복구하자 터치가 됐다.",
+              "사람이 누를 때만 복구한다.<br>복구는 그 시뮬레이터의 앱을 모두 닫는다.",
+              "입력 복구 코드 <code>device-hub-input.ts</code>"
+            ],
+            [
+              "출처 검사",
+              "전송 도구가 다른 주소의 소켓 연결을 거절한다.",
+              "앱 서버가 화면과 터치를 중계한다.",
+              "요청 검사 <code>request-trust.ts:18</code>"
+            ],
+            [
+              "캔버스 저장",
+              "모르는 항목이 있으면 저장소가 파일 전체를 옆으로 옮긴다.<br>그 뒤 캔버스는 빈 상태로 시작한다.",
+              "개발 서버만 저장 파일을 따로 쓴다.",
+              "캔버스 저장소 <code>src/server/sketches/SketchStore.ts:112</code>"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "이 작업은 제품 영역 지도가 아니다. 사용 지표로 그릴 여정이 없다."
+          }
+        }
+      }
+    },
+    "grill": {
+      "status": "done",
+      "summary": "질문 닫힘",
+      "rounds": [
+        {
+          "id": "R1",
+          "askedAt": "12/23",
+          "from": "대화 12/23 요청",
+          "questions": [
+            {
+              "id": "Q1",
+              "title": "코멘트 위치를 어떻게 찍을까요?",
+              "said": "이미지에서 바로 피드백 주는 기능",
+              "intent": "코멘트가 가리킬 수 있는 범위를 정한다. 점만 있으면 넓은 구역은 글로 설명해야 한다.",
+              "body": "코멘트에는 이미지 위 위치가 필요하다. 점만 받을지 영역도 받을지 정해야 한다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "점과 영역을 모두 찍는다"
+                },
+                {
+                  "value": "b",
+                  "label": "점만 찍는다"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 버튼 하나와 구역 전체를 모두 가리킬 수 있습니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "누르면 점 코멘트가 생긴다.",
+                "끌면 영역 코멘트가 생긴다."
+              ],
+              "reason": {
+                "text": "버튼 하나와 넓은 구역을 모두 가리키려고 골랐다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P3-1]] [[P3-3]]"
+            },
+            {
+              "id": "Q2",
+              "title": "보낸 코멘트를 어떻게 할까요?",
+              "said": "모아서 한번에 보낼수 있으면 좋게어",
+              "intent": "보낸 뒤 이미지에 무엇이 남는지 정한다. 표시가 없으면 같은 코멘트를 두 번 보낼 수 있다.",
+              "body": "보낸 코멘트를 남길지 지울지 정해야 한다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "흐리게 남긴다"
+                },
+                {
+                  "value": "b",
+                  "label": "이미지에서 지운다"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a를 권합니다. 무엇을 요청했는지 이미지에서 볼 수 있습니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "보낸 코멘트는 흐리게 남는다.",
+                "다음에 보낼 때는 새 코멘트와 고친 코멘트만 간다."
+              ],
+              "reason": {
+                "text": "무엇을 요청했는지 이미지에서 계속 보려고 골랐다.",
+                "by": "recommended"
+              },
+              "appliedTo": "[[P3-1]] [[P4-2]]"
+            },
+            {
+              "id": "Q3",
+              "title": "이미지에 표시를 그려 넣을까요?",
+              "said": "이미지에 직접 쓰는게 아니라 피그마 코멘트처럼 코멘트만 남기는거야",
+              "intent": "이미지와 코멘트의 관계를 정한다. 이미지에 표시를 그리면 원본이 가려진다.",
+              "body": "처음 제안은 번호를 그려 넣은 이미지를 세션에 함께 보내는 것이었다. 사람이 이 방식을 바로잡았다.",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "이미지는 그대로 두고 코멘트만 얹는다"
+                },
+                {
+                  "value": "b",
+                  "label": "번호를 이미지에 그려 넣는다"
+                }
+              ],
+              "recommended": "a",
+              "recommendation": "a로 합니다. 사람이 대화에서 직접 정했습니다.",
+              "answer": {
+                "choice": "a",
+                "why": "",
+                "note": "이미지에 직접 쓰는게 아니라 피그마 코멘트처럼 코멘트만 남기는거야... 알지?",
+                "followUp": "",
+                "copy": ""
+              },
+              "decision": [
+                "이미지 파일에는 아무것도 그리지 않는다.",
+                "코멘트는 이미지 위에 핀으로 얹는다."
+              ],
+              "reason": {
+                "text": "피그마 코멘트처럼 코멘트만 남기길 원했다.",
+                "by": "user"
+              },
+              "appliedTo": "[[P3-3]] [[P4-1]]"
+            }
+          ]
+        }
+      ]
+    },
+    "tasks": {
+      "status": "now",
+      "summary": "시뮬레이터 중계 끝 · 캔버스 화면 진행 중",
+      "conclusion": [
+        "앱 서버가 시뮬레이터 화면과 터치를 중계한다 [[P1]].",
+        "캔버스에 시뮬레이터 화면을 놓고 누른다 [[P2]].",
+        "화면을 멈추고 코멘트를 단다 [[P3]].",
+        "이은 세션에 코멘트 묶음을 보낸다 [[P4]].",
+        "iPhone Duo와 설치한 앱에서 안정성을 확인한다 [[P5]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 시뮬레이터 중계",
+          "tests": {
+            "core": "화면을 보는 사람이 없으면 전송 프로세스가 남지 않는다",
+            "items": [
+              "켜진 시뮬레이터만 목록에 나온다",
+              "같은 시뮬레이터를 두 번 열어도 전송 프로세스는 하나다",
+              "마지막 화면을 닫으면 전송 프로세스가 끝난다",
+              "앱 서버가 끝나면 전송 프로세스도 끝난다",
+              "터치가 막힌 상태를 알려 준다"
+            ],
+            "file": "src/server/simulator/SimulatorHost.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "시뮬레이터 목록과 전송 프로세스 관리",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 터미널 명령 없이 화면을 열고 닫게 한다."
+                ],
+                [
+                  "결정",
+                  "전송 도구의 버전을 고정한다. 비공개 Apple 기능에 기대는 도구라 판마다 동작이 바뀔 수 있다."
+                ],
+                [
+                  "결정",
+                  "서버가 강제로 죽어도 전송 프로세스는 끝난다. 전송 프로세스는 서버와 이은 파이프가 닫히면 스스로 끝난다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/SimulatorHost.ts</code> <code>src/server/http/routes/simulators.ts</code> <code>src/server/simulator/serveSim.ts</code> <code>src/server/simulator/spawnTied.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "화면과 터치 중계",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "브라우저의 출처 검사에 막히지 않고 화면과 터치를 주고받게 한다."
+                ],
+                [
+                  "결정",
+                  "이 맥에서 온 요청만 받는다. 전송 도구의 셸 실행 기능은 켜지 않는다."
+                ],
+                [
+                  "결정",
+                  "화면은 HTTP로 흘려보내고 터치는 POST로 받는다. 웹소켓 업그레이드 처리를 따로 만들지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/routes/simulators.ts</code> <code>src/server/security/origin.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "출처 검사 <code>src/server/security/origin.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: vitest src/server/simulator · tsc",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "빈 iPhone 18 Pro에서 확인했다: 초당 약 50장, 복구 뒤 터치 성공, 서버 강제 종료 뒤 남은 프로세스 0개."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 캔버스에 화면 띄우기",
+          "tests": {
+            "core": "화면을 확대하거나 축소해도 누른 자리가 시뮬레이터의 같은 자리로 간다",
+            "items": [
+              "화면 항목은 다시 열어도 같은 자리에 있다",
+              "테두리를 끌면 항목이 움직이고 화면 안을 끌면 터치가 간다",
+              "꺼진 시뮬레이터는 꺼짐 상태로 보인다",
+              "터치가 막히면 연결 버튼이 보인다"
+            ],
+            "file": "src/client/widgets/project-graph/ui/SimulatorItem.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "화면 항목과 도구",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 DeviceHub로 창을 바꾸지 않고 앱을 보고 누르게 한다."
+                ],
+                [
+                  "결정",
+                  "화면 항목에는 기기 id를 저장한다. 영상은 저장하지 않는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/sketch/schema.ts</code> <code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code> <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "터치 연결 버튼",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "터치가 안 되는 이유를 알리고 앱이 갑자기 닫히는 일을 막는다."
+                ],
+                [
+                  "결정",
+                  "버튼 문구: '터치 연결하기'. 안내 문구: '이 시뮬레이터에서 실행 중인 앱이 모두 닫혀요'."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "DeviceHub 열기 버튼",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "키보드 입력처럼 DeviceHub가 필요한 일을 바로 이어 가게 한다."
+                ],
+                [
+                  "결정",
+                  "버튼 문구: 'DeviceHub에서 열기'."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: vitest SimulatorItem.test.tsx · 개발 서버에서 확대와 축소 뒤 터치 확인",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 화면을 멈추고 코멘트 달기",
+          "tests": {
+            "core": "코멘트는 멈춘 화면의 같은 위치에 남는다",
+            "items": [
+              "누르면 점 코멘트, 끌면 영역 코멘트가 생긴다",
+              "크기를 바꿔도 코멘트가 같은 곳을 가리킨다",
+              "빈 코멘트는 저장하지 않는다",
+              "핀을 누르면 코멘트를 고치거나 지울 수 있다",
+              "실시간 화면으로 돌아가도 단 코멘트가 남는다"
+            ],
+            "file": "src/common/sketch/screenComments.test.ts"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "코멘트 형식",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "캔버스를 다시 열어도 코멘트가 남게 한다."
+                ],
+                [
+                  "결정",
+                  "위치는 화면 크기에 대한 비율로 저장한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/sketch/schema.ts</code> <code>src/common/sketch/screenComments.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "멈춘 화면 보관",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "화면이 바뀐 뒤에도 코멘트가 가리킨 모습을 볼 수 있게 한다."
+                ],
+                [
+                  "결정",
+                  "앱 데이터 폴더에 저장한다. OS가 임시 폴더를 비울 수 있기 때문이다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/routes/attachments.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "첨부 경로 규칙 <code>src/common/attachments/inline.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "코멘트 도구와 핀",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "앱을 누르는 동작과 코멘트를 다는 동작이 섞이지 않게 한다."
+                ],
+                [
+                  "결정",
+                  "코멘트 도구를 켜면 화면이 멈춘다. 단축키는 C다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/screen-feedback/ui/CommentPins.tsx</code> <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: vitest screenComments.test.ts · CommentPins.test.tsx",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 이은 세션에 모아 보내기",
+          "tests": {
+            "core": "보내지 않은 코멘트만 메시지 하나로 가고 보냄으로 바뀐다",
+            "items": [
+              "보낸 뒤 고친 코멘트는 다시 묶음에 들어간다",
+              "이은 세션이 없으면 보내기가 꺼진다",
+              "전송이 실패하면 코멘트는 보내지 않은 상태로 남는다",
+              "전송 중에 다시 눌러도 한 번만 간다",
+              "새 화살표를 그으면 받는 세션이 바뀐다"
+            ],
+            "file": "src/client/features/screen-feedback/model/sendComments.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "메시지 만들기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "세션이 메시지 하나로 고칠 곳을 모두 알게 한다."
+                ],
+                [
+                  "결정",
+                  "메시지에는 다음이 들어간다: 기기 이름, 멈춘 화면, 코멘트 글, 위치, 그 부분만 잘라낸 이미지."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/sketch/screenComments.ts</code> <code>src/client/features/screen-feedback/model/cropComment.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "보내기 버튼과 보냄 표시",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 코멘트를 다 단 뒤 한 번에 넘기게 한다."
+                ],
+                [
+                  "결정",
+                  "화면 하나의 받는 세션은 하나다."
+                ],
+                [
+                  "결정",
+                  "버튼 문구: '코멘트 N개 보내기'. 이은 세션이 없을 때: '화살표로 세션을 이어 주세요'."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/screen-feedback/ui/SendComments.tsx</code> <code>src/common/sketch/wiring.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "세션 전송 액션 <code>send-prompt</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: vitest src/client/features/screen-feedback · 실제 세션이 이미지를 읽는지 확인",
+              "done": false
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P5",
+          "title": "Phase 5 · iPhone Duo와 설치한 앱 확인",
+          "tests": {
+            "core": "설치한 앱에서도 전송 도구가 켜지고 꺼진다",
+            "items": [
+              "빌드 결과에 전송 도구가 들어 있다",
+              "접은 화면과 펼친 화면에서 누른 자리가 맞는다"
+            ],
+            "file": "scripts/desktopBundle.test.mjs"
+          },
+          "items": [
+            {
+              "id": "P5-1",
+              "title": "iPhone Duo 화면 전환",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "접을 때 바뀌는 화면을 sia에서도 따라가게 한다."
+                ],
+                [
+                  "결정",
+                  "펼친 상태의 터치는 아직 확인하지 않았다. 전송 도구에 관련 이슈가 열려 있다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/SimulatorHost.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-2",
+              "title": "설치한 앱에 전송 도구 넣기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "개발 서버가 아닌 실제 앱에서 쓰게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>scripts/build-desktop.mjs</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P5-V",
+              "title": "검증: vitest 전체 · tsc · eslint · 청사진의 넘어가는 기준 네 가지",
+              "done": false
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-23 16:17:55",
+                "ts": 1798010275.0675259,
+                "cmd": "bunx vitest run --project node src/server/simulator/spawnTied.test.ts",
+                "files": [
+                  "src/server/simulator/spawnTied.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 16:19:06",
+                "ts": 1798010346.8352141,
+                "cmd": "bunx vitest run --project node src/server/simulator src/server/http/routes/simulators.test.ts src/server/security",
+                "files": [
+                  "src/server/http/routes/simulators.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "intent": [
+    {
+      "text": "사람이 sia 안에서 앱 화면을 보면서 고칠 곳을 짚고, 그 피드백을 세션에 바로 보낸다.",
+      "state": "confirmed",
+      "basis": "대화 12/23"
+    },
+    {
+      "text": "사람이 코멘트를 다 모은 뒤 한 번에 보낸다. 세션은 코멘트마다 따로 일하지 않는다.",
+      "state": "confirmed",
+      "basis": "대화 12/23"
+    }
+  ]
+}

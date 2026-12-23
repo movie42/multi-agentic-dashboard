@@ -1,5 +1,7 @@
 const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
 const STATEFUL_GET_PATHS: ReadonlySet<string> = new Set(["/api/board"]);
+/** Reading a simulator's screen starts its screen helper. */
+const SIMULATOR_STREAM = /^\/api\/simulators\/[^/]+\/stream$/;
 const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 interface HeaderReader {
@@ -33,7 +35,8 @@ function parseOrigin(origin: string): HostParts | null {
 export function needsOriginCheck(method: string, pathname: string): boolean {
   if (!isApiPath(pathname)) return false;
   if (!SAFE_METHODS.has(method.toUpperCase())) return true;
-  return STATEFUL_GET_PATHS.has(pathname.replace(/\/+$/, ""));
+  const target = pathname.replace(/\/+$/, "");
+  return STATEFUL_GET_PATHS.has(target) || SIMULATOR_STREAM.test(target);
 }
 
 function isApiPath(pathname: string): boolean {
