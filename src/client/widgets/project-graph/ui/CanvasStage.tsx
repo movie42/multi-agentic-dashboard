@@ -29,6 +29,7 @@ import { EdgeMarkers, GraphEdges } from "./GraphEdges";
 import { AreaFrame, ClusterFrame, ProjectFrame, ResizeCorner } from "./Frames";
 import { NodeBox, type NodeExtras } from "./NodeBox";
 import { SiaNode, siaChildren } from "./SiaNode";
+import { FocusTab } from "./FocusTab";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
 import { isSketchTool, type SectionCarry, SKETCH_TOOLS, SketchCapture, SketchItems, useSketchTools } from "./SketchLayer";
@@ -39,7 +40,7 @@ import type { Sketch } from "../model/useSketch";
 import { boundsOf, frameExtentsOf } from "@/common/sketch/ops";
 import { commitTree, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
-import { type AimTarget, type CanvasAim, centerView, FIT_MARGIN, fitView } from "../model/canvasAim";
+import { type AimTarget, type CanvasAim, centerView, FIT_MARGIN, fitView, forgetReturn } from "../model/canvasAim";
 import { keepsWheel } from "../model/wheel";
 
 const DRAG_THRESHOLD = 3;
@@ -126,6 +127,8 @@ interface CanvasStageProps {
   viewport: Viewport | null;
   aim?: CanvasAim | null;
   onAimed?: (before: Viewport) => void;
+  focusedId?: string | null;
+  onFocusBox?: (id: string) => void;
   /** Memos and drawings on this canvas. */
   sketch: Sketch;
   /** What agent shapes need beyond the canvas; the frame a shape sits in gives its folder. */
@@ -451,7 +454,8 @@ export function CanvasStage(props: CanvasStageProps) {
     setView(fitView(content, { w: box.width, h: box.height }, { side: FIT_MARGIN, top: FIT_MARGIN, bottom: FIT_MARGIN }));
   };
 
-  const zoomAround = (screenX: number, screenY: number, factor: number) =>
+  const zoomAround = (screenX: number, screenY: number, factor: number) => {
+    forgetReturn();
     setView((current) => {
       const zoom = clampZoom(current.zoom * factor);
       const ratio = zoom / current.zoom;
@@ -461,6 +465,7 @@ export function CanvasStage(props: CanvasStageProps) {
         y: screenY - (screenY - current.y) * ratio,
       };
     });
+  };
 
   const zoomFromCenter = (factor: number) => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -483,7 +488,9 @@ export function CanvasStage(props: CanvasStageProps) {
     const rect =
       target.kind === "session"
         ? sessionRect(target.id)
-        : unionRect(projectRects.filter(({ repo }) => target.repos.includes(repo)).map((entry) => entry.rect));
+        : target.kind === "box"
+          ? rectOf(target.id)
+          : unionRect(projectRects.filter(({ repo }) => target.repos.includes(repo)).map((entry) => entry.rect));
     if (!rect) return null;
     const head = svgRef.current?.parentElement?.querySelector("[data-canvas-head]")?.getBoundingClientRect();
     const underHead = head ? head.bottom - box.top + HEAD_GAP : FIT_MARGIN;
@@ -539,6 +546,7 @@ export function CanvasStage(props: CanvasStageProps) {
           Math.exp(-event.deltaY * 0.01),
         );
       } else {
+        forgetReturn();
         setView((current) => ({
           ...current,
           x: current.x - event.deltaX,
@@ -695,7 +703,10 @@ export function CanvasStage(props: CanvasStageProps) {
     if (current.kind === "pan") {
       const dx = event.clientX - current.screen.x;
       const dy = event.clientY - current.screen.y;
-      if (Math.hypot(dx, dy) > DRAG_THRESHOLD) current.moved = true;
+      if (Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+        current.moved = true;
+        forgetReturn();
+      }
       setView({
         ...current.origin,
         x: current.origin.x + dx,
@@ -1068,6 +1079,16 @@ export function CanvasStage(props: CanvasStageProps) {
               </g>
             );
           })}
+          {props.onFocusBox &&
+            graph.clusters.map(({ id, worktree }) => (
+              <FocusTab key={id} label={`${worktree.name} 워크트리`} rect={clusterRects.get(id)!} focused={props.focusedId === id} onPress={() => props.onFocusBox?.(id)} />
+            ))}
+          {props.onFocusBox &&
+            projectRects
+              .filter(({ repo }) => repo !== "")
+              .map(({ repo, rect }) => (
+                <FocusTab key={repo} label={`${repo} 프로젝트`} rect={rect} zoom={view.zoom} focused={props.focusedId === projectKey(repo)} onPress={() => props.onFocusBox?.(projectKey(repo))} />
+              ))}
           {connectLine && (
             <path
               d={`M ${connectLine.from.x} ${connectLine.from.y} L ${connectLine.to.x} ${connectLine.to.y}`}
@@ -1117,7 +1138,10 @@ export function CanvasStage(props: CanvasStageProps) {
         onTool={setTool}
         onZoomIn={() => zoomFromCenter(1.2)}
         onZoomOut={() => zoomFromCenter(1 / 1.2)}
-        onFit={fit}
+        onFit={() => {
+          forgetReturn();
+          fit();
+        }}
         sia={props.sia}
         view={props.viewMenu}
       />

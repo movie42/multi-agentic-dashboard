@@ -290,10 +290,129 @@ describe("ProjectCanvas", () => {
       expect(viewNow()).not.toEqual(start);
       expect(middleOf("w").x).toBeGreaterThan(300);
       expect(middleOf("w").x).toBeLessThan(700);
-      act(() => returnFromAim());
+      act(() => returnFromAim(":all"));
       expect(viewNow()).toEqual(start);
       expect(localStorage.getItem("agent-control:canvas::all")).toBe(before);
       localStorage.removeItem("agent-control:canvas::all");
+    });
+
+    describe("the 포커스 button on a card", () => {
+      const ALL = "agent-control:canvas::all";
+      afterEach(() => localStorage.removeItem(ALL));
+      const renderAll = () => {
+        const agents = [finished("a", 10), finished("w", 20, { repo: "web", worktreeId: "/p/web", worktreeName: "web" })];
+        render(
+          <QueryClientProvider client={new QueryClient()}>
+            <ProjectCanvas
+              scope={{ kind: "all" }}
+              worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+              repos={["shop", "web"]}
+              agents={agents}
+              everyAgent={agents}
+              onOpenElsewhere={() => {}}
+              modeOf={() => "personal"}
+              now={0}
+              header={null}
+              renderCard={() => null}
+              onAction={vi.fn(async () => {})}
+              onOpenWorktree={() => {}}
+              renderPanel={activeContent}
+            />
+          </QueryClientProvider>,
+        );
+      };
+      const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+      const esc = (target: Element | Window = window) => fireEvent.keyDown(target, { key: "Escape" });
+      const drawn = () => [...document.querySelectorAll("[data-node], [data-project], rect[data-cluster], [data-drag]")].map((box) => ["data-node", "data-project", "data-id"].map((name) => box.getAttribute(name)).join("|"));
+
+      it.each(["web 프로젝트 포커스", "web 워크트리 포커스", "w 일 세션 포커스"])("%s moves only the view: every other frame stays, nothing joins the focus list, and Esc comes back", (name) => {
+        renderAll();
+        const start = viewNow();
+        const boxes = drawn();
+        const saved = localStorage.getItem(ALL);
+        press(name);
+        expect(viewNow()).not.toEqual(start);
+        expect(middleOf("w").x).toBeGreaterThan(300);
+        expect(middleOf("w").x).toBeLessThan(700);
+        expect(drawn()).toEqual(boxes);
+        expect(boxes.some((box) => box.includes("shop"))).toBe(true);
+        expect(localStorage.getItem("agent-control:overview-focus")).toBeNull();
+        expect(localStorage.getItem("agent-control:overview-focus-worktrees")).toBeNull();
+        expect(localStorage.getItem(ALL)).toBe(saved);
+        expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+        esc();
+        expect(viewNow()).toEqual(start);
+        expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("false");
+      });
+
+      it("comes back when the same button is pressed again", () => {
+        renderAll();
+        const start = viewNow();
+        press("web 프로젝트 포커스");
+        press("web 프로젝트 포커스");
+        expect(viewNow()).toEqual(start);
+      });
+
+      it("comes back to where the first of several jumps left from", () => {
+        renderAll();
+        const start = viewNow();
+        fireEvent.click(jump());
+        act(() => requestAim(":all", { kind: "projects", repos: ["web"] }, { comeBack: true }));
+        press("shop 프로젝트 포커스");
+        press("a 일 세션 포커스");
+        esc();
+        expect(viewNow()).toEqual(start);
+      });
+
+      it("takes the place a person moved the view to as the new start", () => {
+        renderAll();
+        press("web 프로젝트 포커스");
+        fireEvent.click(screen.getByRole("button", { name: "축소" }));
+        const mine = viewNow();
+        esc();
+        expect(viewNow()).toEqual(mine);
+        press("shop 프로젝트 포커스");
+        expect(viewNow()).not.toEqual(mine);
+        esc();
+        expect(viewNow()).toEqual(mine);
+        press("web 프로젝트 포커스");
+        fireEvent.wheel(document.querySelector('[data-project="web"]')!, { deltaX: 40, deltaY: 0 });
+        const scrolled = viewNow();
+        esc();
+        expect(viewNow()).toEqual(scrolled);
+      });
+
+      it("lets Esc close an open menu first, and leaves Esc typed in a field alone", () => {
+        renderAll();
+        const start = viewNow();
+        press("web 프로젝트 포커스");
+        const there = viewNow();
+        fireEvent.contextMenu(document.querySelector('[data-node="w"]')!);
+        expect(screen.getAllByRole("menu").length).toBeGreaterThan(0);
+        esc();
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(viewNow()).toEqual(there);
+        const field = document.body.appendChild(document.createElement("input"));
+        esc(field);
+        field.remove();
+        expect(viewNow()).toEqual(there);
+        fireEvent.click(screen.getByRole("button", { name: "시아" }));
+        esc();
+        expect(screen.getByRole("button", { name: "시아" }).getAttribute("aria-expanded")).toBe("false");
+        expect(viewNow()).toEqual(there);
+        esc();
+        expect(viewNow()).toEqual(start);
+      });
+
+      it("keeps the project's button its full size on screen however far out the canvas is, and outside the measured header", () => {
+        renderAll();
+        const button = screen.getByRole("button", { name: "web 프로젝트 포커스" });
+        const scaleOf = () => Number(/scale\((\S+)\)/.exec(button.closest("g[transform]")?.getAttribute("transform") ?? "")?.[1]);
+        for (let step = 0; step < 12; step += 1) fireEvent.click(screen.getByRole("button", { name: "축소" }));
+        expect(viewNow().zoom).toBe(0.25);
+        expect(scaleOf() * viewNow().zoom).toBeCloseTo(1);
+        expect(button.closest("[data-drag]")).toBeNull();
+      });
     });
 
     it("asks for what hides a session outside this canvas's filter to be cleared", () => {

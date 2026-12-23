@@ -21,7 +21,7 @@ import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
 import { openedBy, openedByLabel } from "@/client/entities/agent";
 import { areaKey, autoLayout, nearestRect, nodeRect, type Point, type Rect, type Side } from "../model/layout";
-import { requestAim, takeAim, useCanvasAimStore } from "../model/canvasAim";
+import { focusedBox, requestAim, returnFromAim, takeAim, toggleBoxAim, useCanvasAimStore } from "../model/canvasAim";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
@@ -175,9 +175,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
   const openers = everyAgent;
   const chipsOf = (agent: AgentCard) => cardsOf(agent).map((card) => ({ id: card.id, ...cardLabel(card, todoBoard?.statuses ?? []) }));
+  const focusedId = useCanvasAimStore((state) => focusedBox(state, canvasKey(scope)));
   const extrasOf = (node: GraphNode): NodeExtras => ({
     ...(scope.kind === "all" ? { worktree: node.agent.branch ?? node.agent.worktreeName } : { openedBy: openedByLabel(openedBy(node.agent, openers).kind) }),
     cards: chipsOf(node.agent),
+    focused: focusedId === node.id,
+    onFocus: () => toggleBoxAim(canvasKey(scope), node.id),
     ...(onOpenCard ? { onOpenCard } : {}),
     onHandOff: () => void onAction({ type: "hand-off-session", terminalHandle: node.agent.terminalHandle ?? node.id }),
   });
@@ -762,7 +765,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (!storedTabs.includes(agent.id)) writeTabs([...storedTabs.filter((id) => everyAgent.some((other) => other.id === id)), agent.id]);
     if (panelCollapsed) writePanelPref([]);
     unseenTurns.markSeen([agent]);
-    requestAim(canvasKey(scope), { kind: "session", id: agent.id });
+    requestAim(canvasKey(scope), { kind: "session", id: agent.id }, { comeBack: true });
   };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -772,6 +775,20 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  });
+  const somethingOpen = [menu, pending, conductorFor, templateFor, agentSetup, editing, deleting, recoloring].some((open) => open !== null) || connecting;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || isTyping(event.target)) return;
+      if (event.target instanceof Element && event.target.closest("aside")) return;
+      if (somethingOpen || document.querySelector("[role=menu], [role=dialog]")) {
+        setAgentSetup(null);
+        return;
+      }
+      returnFromAim(canvasKey(scope));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
   const pendingAim = useCanvasAimStore((state) => state.pending);
 
@@ -922,6 +939,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           viewport={canvas.viewport}
           aim={canvasReady && pendingAim?.canvas === canvasKey(scope) ? pendingAim : null}
           onAimed={takeAim}
+          focusedId={focusedId}
+          onFocusBox={(id) => toggleBoxAim(canvasKey(scope), id)}
           now={now}
           stepsOf={(worktree) => {
             const task = worktree.flowTasks[0];

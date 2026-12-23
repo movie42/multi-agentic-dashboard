@@ -35,7 +35,7 @@ export function centerView(rect: Rect, screen: Size, inset: ScreenInset, zoomNow
   };
 }
 
-export type AimTarget = { kind: "session"; id: string } | { kind: "projects"; repos: string[] } | { kind: "view"; view: Viewport };
+export type AimTarget = { kind: "session"; id: string } | { kind: "box"; id: string } | { kind: "projects"; repos: string[] } | { kind: "view"; view: Viewport };
 
 export interface CanvasAim {
   canvas: string;
@@ -45,7 +45,7 @@ export interface CanvasAim {
 
 interface CanvasAimState {
   pending: CanvasAim | null;
-  returnTo: { canvas: string; view: Viewport } | null;
+  returnTo: { canvas: string; view: Viewport; at: AimTarget } | null;
 }
 
 export const useCanvasAimStore = create<CanvasAimState>()(() => ({ pending: null, returnTo: null }));
@@ -61,16 +61,25 @@ export function dropAim(): void {
 export function takeAim(before: Viewport): void {
   useCanvasAimStore.setState(({ pending, returnTo }) => ({
     pending: null,
-    returnTo: pending?.comeBack ? (returnTo ?? { canvas: pending.canvas, view: before }) : returnTo,
+    returnTo: pending?.comeBack ? { canvas: pending.canvas, view: returnTo?.canvas === pending.canvas ? returnTo.view : before, at: pending.target } : returnTo,
   }));
 }
 
-export function returnFromAim(): void {
+export function returnFromAim(canvas: string): void {
   useCanvasAimStore.setState(({ pending, returnTo }) =>
-    returnTo ? { pending: { canvas: returnTo.canvas, target: { kind: "view", view: returnTo.view }, comeBack: false }, returnTo: null } : { pending, returnTo },
+    returnTo?.canvas === canvas ? { pending: { canvas: returnTo.canvas, target: { kind: "view", view: returnTo.view }, comeBack: false }, returnTo: null } : { pending, returnTo },
   );
 }
 
+export function focusedBox({ returnTo }: Pick<CanvasAimState, "returnTo">, canvas: string): string | null {
+  return returnTo?.canvas === canvas && returnTo.at.kind === "box" ? returnTo.at.id : null;
+}
+
+export function toggleBoxAim(canvas: string, id: string): void {
+  if (focusedBox(useCanvasAimStore.getState(), canvas) === id) returnFromAim(canvas);
+  else requestAim(canvas, { kind: "box", id }, { comeBack: true });
+}
+
 export function forgetReturn(): void {
-  useCanvasAimStore.setState({ returnTo: null });
+  if (useCanvasAimStore.getState().returnTo) useCanvasAimStore.setState({ returnTo: null });
 }

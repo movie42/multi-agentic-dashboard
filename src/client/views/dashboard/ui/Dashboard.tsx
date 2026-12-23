@@ -47,7 +47,7 @@ import { useBoard } from "../model/useBoard";
 import { useRestOverrides, type RestOf } from "@/client/entities/agent";
 import { openPageWindow, openWorkspaceWindow, useWorkspacePrefs, useWorktreeOrder, workspaceScopeOf } from "@/client/entities/workspace";
 import { WorktreePanel } from "@/client/widgets/worktree-panel";
-import { canvasKey, dropAim, forgetReturn, ProjectCanvas, requestAim, returnFromAim, type CanvasPanel, type CanvasScope, type ProjectMenuActions } from "@/client/widgets/project-graph";
+import { canvasKey, dropAim, ProjectCanvas, requestAim, returnFromAim, type CanvasPanel, type CanvasScope, type ProjectMenuActions } from "@/client/widgets/project-graph";
 import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { DocPanel, QuickOpen } from "@/client/widgets/doc-panel";
 import { CanvasColorSync, CanvasItemColorStyle } from "@/client/features/customize-canvas-color";
@@ -414,20 +414,16 @@ export function Dashboard() {
   const canvasRepos = board.projects
     .map((project) => project.repo)
     .filter((repo) => inFocus(repo) && (!needle || visibleAgents.some((agent) => agent.repo === repo) || visibleWorktrees.some((worktree) => worktree.repo === repo)));
-  const changeQuery = (next: string) => {
-    setQuery(next);
-    if (!next.trim()) forgetReturn();
-  };
   const onCanvasSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") returnFromAim();
+    if (event.key === "Escape") returnFromAim(ALL_CANVAS);
     if (event.key !== "Enter" || !needle) return;
     const named = reposNamed(canvasRepos, needle);
     requestAim(ALL_CANVAS, { kind: "projects", repos: named.length > 0 ? named : canvasRepos }, { comeBack: true });
   };
   const showHiddenAgent = (agent: AgentCard) => {
     if (!focus.includes(agent)) clearFocus();
-    if (!agentMatches(agent, worktreeById.get(agent.worktreeId), needle)) changeQuery("");
+    if (!agentMatches(agent, worktreeById.get(agent.worktreeId), needle)) setQuery("");
   };
   const visibleFold = foldWorkers(visibleAgents);
   const visibleGroups = groupAgents(visibleFold.top, rest.restOf);
@@ -660,7 +656,7 @@ export function Dashboard() {
                   <input
                     type="search"
                     value={query}
-                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => changeQuery(event.target.value)}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value)}
                     onKeyDown={onCanvasSearchKey}
                     placeholder="캔버스 거르기 · 프로젝트, 브랜치, 작업, 요청, 답변"
                     className={SEARCH_INPUT_CLASS}

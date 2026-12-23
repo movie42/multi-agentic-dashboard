@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { centerView, fitView, forgetReturn, requestAim, returnFromAim, takeAim, useCanvasAimStore } from "./canvasAim";
+import { centerView, fitView, forgetReturn, requestAim, returnFromAim, takeAim, toggleBoxAim, useCanvasAimStore } from "./canvasAim";
 
 const screen = { w: 1000, h: 800 };
 const inset = { side: 64, top: 200, bottom: 64 };
@@ -43,19 +43,48 @@ describe("the canvas's next view", () => {
     takeAim(before);
     requestAim(":all", { kind: "projects", repos: ["blog"] }, { comeBack: true });
     takeAim({ x: 9, y: 9, zoom: 1 });
-    returnFromAim();
+    returnFromAim(":all");
     expect(useCanvasAimStore.getState()).toMatchObject({ pending: { canvas: ":all", target: { kind: "view", view: before } }, returnTo: null });
+  });
+
+  it("keeps the way back on its own canvas", () => {
+    requestAim("shop", { kind: "session", id: "a" }, { comeBack: true });
+    takeAim(before);
+    returnFromAim(":all");
+    expect(useCanvasAimStore.getState().pending).toBeNull();
+    requestAim(":all", { kind: "session", id: "b" }, { comeBack: true });
+    takeAim({ x: 3, y: 3, zoom: 1 });
+    returnFromAim(":all");
+    expect(useCanvasAimStore.getState().pending?.target).toEqual({ kind: "view", view: { x: 3, y: 3, zoom: 1 } });
+  });
+
+  it("goes to a box on the first press and back on the second, but only while the view is still there", () => {
+    const press = (id: string, view = before) => {
+      toggleBoxAim(":all", id);
+      const target = useCanvasAimStore.getState().pending?.target;
+      takeAim(view);
+      return target;
+    };
+    const box = { kind: "box", id: "a" };
+    expect(press("a")).toEqual(box);
+    expect(press("a")).toEqual({ kind: "view", view: before });
+    expect(press("a")).toEqual(box);
+    expect(press("b")).toEqual({ kind: "box", id: "b" });
+    expect(press("a")).toEqual(box);
+    forgetReturn();
+    expect(press("a", { x: 7, y: 7, zoom: 1 })).toEqual(box);
+    expect(press("a")).toEqual({ kind: "view", view: { x: 7, y: 7, zoom: 1 } });
   });
 
   it("has nothing to go back to without a search, or once the search is over", () => {
     requestAim(":all", { kind: "session", id: "a" });
     takeAim(before);
-    returnFromAim();
+    returnFromAim(":all");
     expect(useCanvasAimStore.getState().pending).toBeNull();
     requestAim(":all", { kind: "projects", repos: ["shop"] }, { comeBack: true });
     takeAim(before);
     forgetReturn();
-    returnFromAim();
+    returnFromAim(":all");
     expect(useCanvasAimStore.getState().pending).toBeNull();
   });
 });
