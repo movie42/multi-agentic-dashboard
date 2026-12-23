@@ -43,11 +43,14 @@ function setup(todos?: FakeTodos, threadsFor?: (botsFolder: string) => BotThread
   const botsFolder = `${botsRoot}/${PORT}`;
   const base = `http://127.0.0.1:${PORT}`;
   const writes: string[] = [];
-  const pty: PtyProcess = { onData: () => {}, onExit: () => {}, write: (data) => void writes.push(data), resize: () => {}, kill: () => {} };
+  const outputs: Array<(data: string) => void> = [];
+  const pty = (): PtyProcess => ({ onData: (listener) => void outputs.push(listener), onExit: () => {}, write: (data) => void writes.push(data), resize: () => {}, kill: () => {} });
+  const clock = { ahead: 0 };
   const commands: Array<{ args: string[]; extraRole?: string; disallowedTools?: string[]; prompt?: string }> = [];
   let next = 0;
   const registry = new SessionRegistry({
-    spawn: () => pty,
+    spawn: pty,
+    now: () => Date.now() + clock.ahead,
     commandFor: (request) => {
       commands.push({
         args: request.conductor ? ["conductor"] : [],
@@ -73,7 +76,12 @@ function setup(todos?: FakeTodos, threadsFor?: (botsFolder: string) => BotThread
     return { isError: body.result?.isError === true, text: String(body.result?.content?.[0]?.text ?? "") };
   };
   const sessions = async (): Promise<RunnerSession[]> => (await (await fetch(`${base}/sessions`)).json()).sessions;
-  return { runner, registry, orchestration, sent, commands, writes, post, call, sessions, botsFolder };
+  /** The newest session is a shell whose command has run and finished a while ago. */
+  const finishNewestShell = () => {
+    outputs.at(-1)?.(`\x1b]633;C;x\x07\x1b]633;D;0\x07\x1b]633;P;Jobs=0\x07\x1b]633;P;Cwd=${folder}\x07$ `);
+    clock.ahead += 1_000;
+  };
+  return { runner, registry, orchestration, sent, commands, writes, post, call, sessions, botsFolder, finishNewestShell };
 }
 
 async function listen(runner: RunnerServer): Promise<void> {
@@ -570,11 +578,58 @@ describe("conductor over the runner server", () => {
     await listen(runner);
     const plain = registry.launch({ cwd: folder });
     const listed = await (await post(`/mcp/${plain.id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json();
-    expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui", "start_session", "start_terminal", "read_result"]);
+    expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui", "start_session", "start_terminal", "read_result", "close_terminal"]);
     expect((await call(plain.id, "start_terminal", { cwd: folder, command: "bun run build" })).isError).toBe(false);
     const shell = (await sessions()).find((session) => session.kind === "shell");
     expect(shell?.orchestration?.parentId).toBe(plain.id);
     expect((await call(plain.id, "request_worktree", { branch: "feat/x", reason: "r" })).isError).toBe(true);
+  });
+
+  it("reuses and closes the terminals of a plain session and of a conductor, and says which it did", async () => {
+    const { runner, registry, orchestration, post, call, writes, finishNewestShell } = setup();
+    await listen(runner);
+    const plain = registry.launch({ cwd: folder }).id;
+    const conductor: string = (await (await post("/sessions", { cwd: folder, conductor: { scope: { kind: "project", root: folder, paths: [], projects: [folder] } } })).json()).session.id;
+    for (const id of [plain, conductor]) {
+      const opened = await call(id, "start_terminal", { cwd: folder, command: "bun test" });
+      const terminal = /^Opened terminal (\S+)/.exec(opened.text)?.[1] ?? "";
+      expect(registry.get(terminal)?.kind).toBe("shell");
+      finishNewestShell();
+      const again = await call(id, "start_terminal", { cwd: folder, command: "bun run build", title: "빌드" });
+      expect(again.text).toMatch(new RegExp(`^Reused terminal ${terminal} `));
+      expect(registry.get(terminal)?.title).toBe("빌드");
+      expect(writes.slice(-2)).toEqual(["bun test\r", "bun run build\r"]);
+
+      const persons: string = (await (await post("/sessions", { cwd: folder, kind: "shell" })).json()).session.id;
+      orchestration.connect(id, persons, "delegate");
+      expect((await call(id, "close_terminal", { session_id: persons })).isError).toBe(true);
+      expect((await call(id, "close_terminal", { session_id: terminal })).text).toContain("Closed");
+      expect(registry.get(terminal)).toBeNull();
+      expect(registry.get(persons)).not.toBeNull();
+    }
+  });
+
+  it("tells a session whether its terminal's command is done", async () => {
+    const { runner, registry, call, finishNewestShell } = setup();
+    await listen(runner);
+    const plain = registry.launch({ cwd: folder }).id;
+    const id = /terminal (\S+)/.exec((await call(plain, "start_terminal", { cwd: folder, command: "bun test" })).text)?.[1] ?? "";
+    finishNewestShell();
+    expect(JSON.parse((await call(plain, "read_result", { session_id: id })).text).shell).toMatchObject({ running: null, lastExit: { code: 0 } });
+  });
+
+  it("closes a session's resting terminal with it, and takes a request to close that terminal too as done", async () => {
+    const { runner, registry, call, finishNewestShell } = setup();
+    await listen(runner);
+    const plain = registry.launch({ cwd: folder }).id;
+    await call(plain, "start_terminal", { cwd: folder, command: "bun test" });
+    const terminal = registry.list().find((session) => session.kind === "shell")?.id ?? "";
+    finishNewestShell();
+    const remove = async (id: string) => (await fetch(`http://127.0.0.1:${PORT}/sessions/${id}`, { method: "DELETE" })).status;
+    expect(await remove(plain)).toBe(200);
+    expect(registry.get(terminal)).toBeNull();
+    expect(await remove(terminal)).toBe(200);
+    expect(await remove("never-was")).toBe(404);
   });
 
   it("holds a worktree request until the dashboard settles it", async () => {

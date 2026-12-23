@@ -72,7 +72,7 @@ function linkOf(value: unknown): OrchestrationLink | null {
   const raw = record(value);
   if (!raw) return null;
   const kind = LINK_KINDS.find((item) => item === raw.kind);
-  const { id, from, to, prompt, trips, paused, createdAt, label } = raw;
+  const { id, from, to, prompt, trips, paused, createdAt, label, opened } = raw;
   if (!kind || typeof id !== "string" || typeof from !== "string" || typeof to !== "string") return null;
   return {
     id,
@@ -84,6 +84,7 @@ function linkOf(value: unknown): OrchestrationLink | null {
     paused: paused === true,
     createdAt: typeof createdAt === "number" ? createdAt : 0,
     ...(typeof label === "string" && label ? { label } : {}),
+    ...(opened === true ? { opened } : {}),
   };
 }
 
@@ -363,6 +364,23 @@ export class Orchestration {
     }
     if (kind === "watch" && !existing && delegator) this.deliver(to, watchText(delegator, this.#deps.logUrl(from)), null);
     return link;
+  }
+
+  /** Links a terminal to the session that opened it with its tool; a person's terminal gets a plain delegate line. */
+  connectOpened(owner: string, terminal: string): void {
+    const link = this.connect(owner, terminal, "delegate");
+    if (link) this.#replace({ ...link, opened: true });
+  }
+
+  /** The terminals a session opened with its tool. */
+  terminalsOf(owner: string): string[] {
+    return this.#links.flatMap((link) => (link.opened && link.from === owner ? [link.to] : []));
+  }
+
+  /** The conversation of `from` goes on in `to`, which takes over the terminals it opened. */
+  moveTerminals(from: string, to: string): void {
+    this.#links = this.#links.map((link) => (link.opened && link.from === from ? { ...link, from: to } : link));
+    this.#deps.onChange();
   }
 
   /** The branch names on a session's outgoing next lines: what a judge agent picks from. */

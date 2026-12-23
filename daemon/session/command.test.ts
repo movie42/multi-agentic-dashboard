@@ -36,6 +36,7 @@ describe("commandFor", () => {
     const command = commandFor({ id: "s1", kind: "claude", harness: "너의 역할: 리뷰어." }, environment);
     const role = command.args[command.args.indexOf("--append-system-prompt") + 1] ?? "";
     expect(role).toContain("start_terminal");
+    expect(role).toContain("close_terminal");
     expect(role).toContain("너의 역할: 리뷰어.");
   });
 

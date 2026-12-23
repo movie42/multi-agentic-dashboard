@@ -5,6 +5,7 @@ import { CARD_TOOLS, callCardTool, isCardTool } from "../bots/cardTools.ts";
 import type { TodoAccess } from "../bots/todoClient.ts";
 import type { BotWorker } from "../bots/BotDb.ts";
 import { READONLY_TOOLS } from "../bots/readOnly.ts";
+import { openedText, TERMINAL_CLOSE_RULE, type SessionTerminals } from "../session/SessionTerminals.ts";
 import { isWithin, type Orchestration } from "./Orchestration.ts";
 
 export const MCP_SERVER_NAME = "sia";
@@ -19,8 +20,7 @@ export interface ConductorToolDeps {
   /** The to-do board, for bot conductors' card tools; absent where no app server is wired. */
   todos?: TodoAccess;
   close?: (id: string) => boolean;
-  /** Types into a session's terminal, such as the command a new shell runs first. */
-  write?: (id: string, data: string) => void;
+  terminals: Pick<SessionTerminals, "open" | "close">;
   /** A session's recent terminal output as plain text, for a shell that has no last answer. */
   log?: (id: string, lines: number) => Promise<string | null>;
   /** How many sessions a bot keeps open at once; null while no limit is on. */
@@ -86,7 +86,7 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
   {
     name: "start_terminal",
     description:
-      "Open a shell terminal in a folder inside your scope, for a dev server, a test run or a log to watch. It is recorded as opened by you and shows under you on the dashboard; read_result shows its recent lines.",
+      "Open a shell terminal in a folder inside your scope, for a dev server, a test run or a log to watch. It is recorded as opened by you and shows under you on the dashboard; read_result shows its recent lines. A terminal you opened in the same folder is used again when its command has finished; the result says whether it was reused or opened.",
     inputSchema: {
       type: "object",
       properties: {
@@ -96,6 +96,11 @@ export const CONDUCTOR_TOOLS: ToolDefinition[] = [
       },
       required: ["cwd"],
     },
+  },
+  {
+    name: "close_terminal",
+    description: `Close a terminal you opened with start_terminal, stopping whatever still runs in it. ${TERMINAL_CLOSE_RULE} A terminal the person opened cannot be closed.`,
+    inputSchema: { type: "object", properties: { session_id: str("Terminal id") }, required: ["session_id"] },
   },
   {
     name: "send_to_session",
@@ -193,7 +198,7 @@ const BOT_TOOLS: ToolDefinition[] = [
   },
   {
     name: "close_session",
-    description: "Close a conductor, session or terminal you opened once its work is done, so it no longer counts toward your limit.",
+    description: "Close a conductor or session you opened once its work is done, so it no longer counts toward your limit. It closes a terminal you opened too, but only when the person asks, as with close_terminal.",
     inputSchema: { type: "object", properties: { session_id: str("Worker session id") }, required: ["session_id"] },
   },
   {
@@ -262,6 +267,7 @@ export function conductorInstructions(forSia = false): string {
       : `You are a conductor session in the sia dashboard. You plan the work and hand it to worker sessions with the ${MCP_SERVER_NAME} MCP tools instead of doing it all yourself.`,
     "- start_session opens a worker in a worktree inside your scope. Workers run without asking for approval and report their last answer back to you whenever they finish a turn.",
     "- start_terminal opens a shell for a dev server, a test run or a log to watch; it shows under you on the dashboard, and read_result shows its recent lines.",
+    `- ${TERMINAL_CLOSE_RULE}`,
     "- Messages that start with [sia] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
     "- After handing out work, end your turn and wait for the reports; decide the next step from each report. read_result shows a worker's status and last answer.",
     "- list_projects and list_worktrees show the projects and folders you may open sessions in. Worktrees a person adds later count too.",
@@ -388,10 +394,12 @@ export async function callConductorTool(conductorId: string, name: string, args:
       if (refused) return fail(refused);
       const command = arg(args, "command");
       const title = arg(args, "title").trim() || command.trim();
-      const shell = deps.launch({ cwd, kind: "shell", ...(title ? { title } : {}) });
-      orchestration.connect(conductorId, shell.id, "delegate");
-      if (command) deps.write?.(shell.id, `${command}\r`);
-      return ok(`Opened terminal ${shell.id} in ${cwd}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`);
+      const terminal = { cwd, command, title };
+      return ok(openedText(deps.terminals.open(conductorId, terminal), terminal));
+    }
+    case "close_terminal": {
+      const id = arg(args, "session_id");
+      return deps.terminals.close(conductorId, id) ? ok(`Closed ${id}.`) : fail("Only an open terminal you opened with start_terminal can be closed.");
     }
     case "send_to_session": {
       const target = inScopeSession(arg(args, "session_id"));

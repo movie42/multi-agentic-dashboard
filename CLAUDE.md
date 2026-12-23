@@ -26,6 +26,7 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 16 | The canvas button "대답 대기 중 N" goes through the sessions waiting for the person's answer (the 내 차례 group, no terminals), latest first. It clears the focus when the next session is outside it. | 12/23 |
 | 17 | The 포커스 button on a project frame, a worktree frame or a session card only moves the view. It never hides anything and never joins the focus list. | 12/23 |
 | 20 | Every box with a voice button takes up to 200,000 characters, from the one constant `MAX_SESSION_INPUT`. Text over it is refused with the length message, never cut silently, and unsent text goes back into its box. | 12/23 |
+| 21 | A session's start_terminal uses a terminal that same session opened in that folder again once its command has finished, and opens a new one only when there is none. A finished terminal stays open, whether its command succeeded or failed, so its log can be read; a session closes one only when the person asks it to stop the server or to close the terminal, and only one it opened. When the session closes, its terminals at rest close with it; ones running a command stay. A terminal a person opened, or one whose state is not known, is never reused or closed this way. | 12/23 |
 
 ## Applying a change to the running app
 

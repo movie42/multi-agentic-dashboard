@@ -20,6 +20,8 @@ export interface OrchestrationLink {
   createdAt: number;
   /** A branch name on a judge agent's next line; only the branch the judge picks fires. */
   label?: string;
+  /** On a delegate line to a terminal: `from` opened it with its own tool, so it may reuse and close it. */
+  opened?: true;
 }
 
 export const MAX_TRIPS = 3;

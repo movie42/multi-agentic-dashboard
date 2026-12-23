@@ -28,7 +28,15 @@ function setup() {
     connect: (from, to, kind) => void links.push({ from, to, kind }),
     parentOf: (id) => links.find((link) => link.to === id && link.kind === "delegate")?.from ?? null,
     lastAnswer: () => "done",
-    write: (id, data) => void writes.push({ id, data }),
+    terminals: {
+      open: (owner, { cwd, command, title }) => {
+        const { id } = deps.launch({ cwd, kind: "shell", title });
+        deps.connect(owner, id, "delegate");
+        writes.push({ id, data: `${command}\r` });
+        return { id, reused: false };
+      },
+      close: () => true,
+    },
     log: async () => "line 1\nline 2",
     worktreesOf: async (folder) => (folder === SKILLS ? [SKILLS, SKILLS_WORKTREE] : [ROOT, OTHER]),
     projects: async () => [ROOT, SKILLS],
@@ -87,6 +95,7 @@ describe("tools for a session a person opened", () => {
     const names = ((reply?.result as { tools: Array<{ name: string }> }).tools ?? []).map((tool) => tool.name);
     expect(names).toEqual(expect.arrayContaining(["start_session", "start_terminal", "read_result", "render_ui"]));
     expect(sessionInstructions()).toContain("start_terminal");
+    expect(sessionInstructions()).toContain("close_terminal");
     expect(sessionInstructions()).toContain("ac-worktree");
     expect(sessionInstructions()).toContain("any project on the dashboard");
   });
