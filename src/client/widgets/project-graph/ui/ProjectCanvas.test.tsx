@@ -195,7 +195,7 @@ describe("ProjectCanvas", () => {
 
     const finished = (id: string, at: number, more: Partial<AgentCard> = {}) =>
       agentCard({ id, worktreeId: "/p/shop-a", worktreeName: "shop-a", title: `${id} 일`, state: "done", stateSince: at, updatedAt: at, terminalHandle: id, ...more });
-    const jump = () => screen.getByRole("button", { name: /^최근 순서대로 이동하기 \d+$/ });
+    const jump = () => screen.getByRole("button", { name: /^대답 대기 중 \d+$/ });
     const viewNow = () => {
       const [, x, y, zoom] = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector("svg > g[transform]")?.getAttribute("transform") ?? "") ?? [];
       return { x: Number(x), y: Number(y), zoom: Number(zoom) };
@@ -211,7 +211,7 @@ describe("ProjectCanvas", () => {
 
     it("goes from the session that stopped last to the first, picking each one, then starts over", () => {
       renderCanvas([finished("a", 10), finished("b", 20), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
-      expect(jump().textContent).toBe("최근 순서대로 이동하기 2");
+      expect(jump().textContent).toBe("대답 대기 중 2");
       const before = spots();
       const went = [1, 2, 3].map(() => {
         fireEvent.click(jump());
@@ -233,7 +233,7 @@ describe("ProjectCanvas", () => {
     it("stays on the canvas but cannot be pressed when no session waits", () => {
       renderCanvas([agentCard({ id: "busy", worktreeId: "/p/shop", state: "working" })]);
       expect(jump()).toHaveProperty("disabled", true);
-      expect(jump().textContent).toBe("최근 순서대로 이동하기 0");
+      expect(jump().textContent).toBe("대답 대기 중 0");
     });
 
     it("turns the chips off to go to a session they hide", () => {
