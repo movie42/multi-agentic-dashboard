@@ -304,7 +304,7 @@ export async function callConductorTool(conductorId: string, name: string, args:
   if (!conductor) return fail("This session is not a conductor.");
   if (conductor.bot && isCardTool(name)) {
     if (!deps.todos) return fail("The to-do board is not reachable from here.");
-    const result = await callCardTool(name, args, deps.todos);
+    const result = await callCardTool(name, args, deps.todos, orchestration.inPersonTurn(conductorId));
     if (name !== "classify_card" || result.isError || !deps.autoStart) return result;
     const started = await deps.autoStart(conductor.bot, arg(args, "card_id"));
     return started ? ok(`Classified. ${started}`) : result;

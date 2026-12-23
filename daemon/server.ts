@@ -463,7 +463,8 @@ export function createRunnerServer({
             notificationType: typeof notificationType === "string" ? notificationType : null,
             conversationId: typeof conversationId === "string" && conversationId ? conversationId : null,
           });
-          if (event === "UserPromptSubmit" && orchestration.onPrompt(id)) {
+          const prompt = field(body, "prompt");
+          if (event === "UserPromptSubmit" && orchestration.onPrompt(id, typeof prompt === "string" ? prompt : "")) {
             canvas?.personPrompted(id);
             workerHandoff.personPrompted(id);
           }
@@ -909,6 +910,7 @@ export function createRunnerServer({
           await wait(SUBMIT_DELAY_MS);
           registry.write(id, "\r");
         }
+        if (field(body, "submit") === true || text.includes("\r")) orchestration.personEntered(id);
         respond(response, origin, 200, { ok: true });
         return;
       }
@@ -988,7 +990,10 @@ export function createRunnerServer({
       if (current?.status === "exited") send(ws, { type: "exit", exitCode: current.exitCode ?? 0 });
       ws.on("message", (raw) => {
         const message = parseClientMessage(raw.toString());
-        if (message?.type === "input") registry.write(id, message.data);
+        if (message?.type === "input") {
+          registry.write(id, message.data);
+          if (message.data.includes("\r")) orchestration.personEntered(id);
+        }
         if (message?.type === "resize") registry.resize(id, message.cols, message.rows);
       });
       ws.on("close", () => attachment.detach());

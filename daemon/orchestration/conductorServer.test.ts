@@ -114,6 +114,74 @@ describe("bots over the runner server", () => {
     expect(sent.at(-1)).toMatchObject({ id: woke.session.id, text: "그럼 그거 먼저" });
   });
 
+  describe("a card move the person asked for", () => {
+    const REPORT = "[sia] 세션 w1 (/repo)이 할 일을 마치고 보고했어요.\n\n카드를 완료로 옮겨 주세요.";
+    const ASKED = "그 카드 완료로 옮겨 줘";
+
+    async function siaWithCard(prompt?: string) {
+      const todos = new FakeTodos();
+      await todos.apply({ type: "card-create", title: "환불 버그" }, "user");
+      const { runner, post, call, sent, registry, orchestration } = setup(todos);
+      await listen(runner);
+      const sia: string = (await (await post("/bots/sia/wake", { ...(prompt ? { prompt } : {}), projects: [folder], knownProjects: [folder] })).json()).session.id;
+      const finish = async () => !(await call(sia, "move_card", { card_id: "card-1", status_id: "st-done", person_asked: true })).isError;
+      const submit = (text: string) => post(`/hooks/${sia}/UserPromptSubmit`, { prompt: text });
+      const type = (text: string) => post(`/sessions/${sia}/input`, { text, submit: true });
+      const stop = () => post(`/hooks/${sia}/Stop`, {});
+      return { todos, post, sent, registry, orchestration, sia, finish, submit, type, stop };
+    }
+
+    it("goes through in the turn the person's chat message started, and not after that turn", async () => {
+      const { todos, post, sent, finish, submit, stop } = await siaWithCard();
+      await post("/bots/sia/wake", { prompt: ASKED });
+      await until(() => sent.length > 0);
+      await submit(ASKED);
+      await stop();
+      expect(await finish()).toBe(false);
+      await post("/bots/sia/wake", { prompt: ASKED });
+      await until(() => sent.length > 1);
+      await submit(ASKED);
+      expect(await finish()).toBe(true);
+      expect(todos.board.cards[0]?.statusId).toBe("st-done");
+    });
+
+    it("goes through when the person's words woke 시아", async () => {
+      const { finish, submit } = await siaWithCard(ASKED);
+      await submit(ASKED);
+      expect(await finish()).toBe(true);
+    });
+
+    it("goes through for words typed in her terminal, a long paste included", async () => {
+      const { finish, submit, type } = await siaWithCard();
+      await type(ASKED);
+      await submit(`\n\n<pasted_content id="a1">\n${ASKED}\n</pasted_content id="a1">`);
+      expect(await finish()).toBe(true);
+    });
+
+    it("is refused in a turn a daemon message started, even glued to words left in her input box", async () => {
+      const { orchestration, sia, finish, submit, sent } = await siaWithCard();
+      orchestration.deliver(sia, REPORT, null);
+      await until(() => sent.length > 0);
+      await submit(`쓰다 만 글${REPORT}`);
+      expect(await finish()).toBe(false);
+    });
+
+    it("is refused when a daemon message woke 시아", async () => {
+      const { finish, submit } = await siaWithCard(REPORT);
+      await submit(REPORT);
+      expect(await finish()).toBe(false);
+    });
+
+    it("is refused for a prompt nobody typed, such as one 시아 scheduled herself or Claude Code's own note", async () => {
+      const { finish, submit, type } = await siaWithCard();
+      await submit("끝난 카드를 완료로 옮기기");
+      expect(await finish()).toBe(false);
+      await type("");
+      await submit("<task-notification>done</task-notification>");
+      expect(await finish()).toBe(false);
+    });
+  });
+
   it("shows the card tools to a bot only, opens sessions under her (no conductors), and holds the limit", async () => {
     const todos = new FakeTodos();
     await todos.apply({ type: "card-create", title: "환불 버그" }, "user");

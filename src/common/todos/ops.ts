@@ -93,7 +93,14 @@ export const todoOpSchema = z.discriminatedUnion("type", [
     kind: z.enum(TODO_CARD_KINDS).nullable().optional(),
   }),
   z.object({ type: z.literal("card-restore"), cardId: id }),
-  z.object({ type: z.literal("card-move"), cardId: id, statusId: id, source: z.enum(["user", "agent", "sia"]).optional() }),
+  z.object({
+    type: z.literal("card-move"),
+    cardId: id,
+    statusId: id,
+    source: z.enum(["user", "agent", "sia"]).optional(),
+    /** The person told 시아 to make this move; only read when the source is "sia". */
+    personAsked: z.boolean().optional(),
+  }),
   z.object({ type: z.literal("card-activity"), cardId: id, text: line, sessionId: sessionId.optional(), url: httpUrl.optional() }),
   z.object({ type: z.literal("card-now"), cardId: id, text: line.nullable() }),
   z.object({ type: z.literal("brief-set"), text: z.string().trim().min(1).max(BRIEF_LIMIT).nullable() }),
@@ -251,8 +258,13 @@ export function applyTodoOp(board: TodoBoard, op: TodoOp, { now, newId, actor = 
       return { board: updateCard(board, op.cardId, { nowLine: op.text === null ? null : { text: op.text.trim(), at: now } }, now) };
     case "card-restore":
       return { board: restoreCard(board, op.cardId, now) };
-    case "card-move":
-      return { board: moveCard(board, op.cardId, op.statusId, now, op.source ?? "user") };
+    case "card-move": {
+      const from = cardOf(board, op.cardId).statusId;
+      const moved = moveCard(board, op.cardId, op.statusId, now, op.source ?? "user", op.personAsked);
+      if (op.source !== "sia" || !op.personAsked || from === op.statusId) return { board: moved };
+      const entry: TodoActivity = { at: now, actor, text: "사람이 지시해서 옮김", sessionId: null, url: null };
+      return { board: { ...moved, cards: moved.cards.map((card) => (card.id === op.cardId ? withActivity(card, [entry]) : card)) } };
+    }
     case "card-suggest-done":
       return { board: suggestDone(board, op.cardId, now) };
     case "card-delete": {

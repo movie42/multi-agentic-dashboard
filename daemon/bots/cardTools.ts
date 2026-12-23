@@ -21,7 +21,7 @@ const RECENT_ACTIVITY = 30;
 export const CARD_TOOLS: ToolDefinition[] = [
   {
     name: "list_cards",
-    description: "List the to-do cards on the board (archived ones left out) and the statuses with the moves you may make from each.",
+    description: "List the to-do cards on the board (archived ones left out) and the statuses with the moves you may make on your own from each.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -49,8 +49,17 @@ export const CARD_TOOLS: ToolDefinition[] = [
   },
   {
     name: "move_card",
-    description: "Move a card to another status. You follow the status's allowed moves and never move a card to the last status; the person does that.",
-    inputSchema: { type: "object", properties: { card_id: CARD_ID, status_id: str("Target status id from list_cards") }, required: ["card_id", "status_id"] },
+    description:
+      "Move a card to another status. On your own you follow the status's allowed moves and never move a card to the last status. When the person's message in this turn tells you to move the card, set person_asked: then any status is allowed, the last one included, and the card's activity records that the person asked. person_asked is refused in a turn a [sia] message started.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        card_id: CARD_ID,
+        status_id: str("Target status id from list_cards"),
+        person_asked: { type: "boolean", description: "True only when the person told you to move this card there; never for a move you decided on yourself (optional)" },
+      },
+      required: ["card_id", "status_id"],
+    },
   },
   {
     name: "propose_card",
@@ -120,7 +129,8 @@ export function oneLine(text: string): string {
   return text.replace(/\s*[\r\n]+\s*/g, " ").trim().slice(0, 500);
 }
 
-export async function callCardTool(name: string, args: Record<string, unknown>, todos: TodoAccess): Promise<ToolResult> {
+/** `personTurn`: the turn this call belongs to was started by the person's own message. */
+export async function callCardTool(name: string, args: Record<string, unknown>, todos: TodoAccess, personTurn = false): Promise<ToolResult> {
   const apply = (op: TodoOp) => todos.apply(op, "sia");
   const cardId = arg(args, "card_id");
   try {
@@ -159,7 +169,9 @@ export async function callCardTool(name: string, args: Record<string, unknown>, 
         return ok("Classified.");
       }
       case "move_card": {
-        await apply({ type: "card-move", cardId, statusId: arg(args, "status_id"), source: "sia" });
+        const personAsked = args.person_asked === true;
+        if (personAsked && !personTurn) return fail("person_asked only works in a turn the person's message started, and this one was not. Leave the card and ask the person.");
+        await apply({ type: "card-move", cardId, statusId: arg(args, "status_id"), source: "sia", ...(personAsked ? { personAsked } : {}) });
         return ok("Moved.");
       }
       case "propose_card": {

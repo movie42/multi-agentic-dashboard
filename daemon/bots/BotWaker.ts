@@ -1,4 +1,4 @@
-import { CONTEXT_LIMIT_PERCENT, handoffText, type HandoffCarry, type RotateReason } from "../../src/common/bots/thread.ts";
+import { CONTEXT_LIMIT_PERCENT, handoffText, isNotice, type HandoffCarry, type RotateReason } from "../../src/common/bots/thread.ts";
 import type { BotDefinition } from "../../src/common/bots/types.ts";
 import type { ConductorLaunch } from "../../src/common/orchestration/types.ts";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
@@ -69,7 +69,7 @@ export class BotWaker {
   async wake(bot: BotDefinition, request: WakeRequest): Promise<RunnerSession> {
     const awake = this.awake(bot.id);
     if (awake) {
-      if (request.prompt) this.#deps.orchestration.deliver(awake.id, request.prompt, null);
+      if (request.prompt) this.#deps.orchestration.deliver(awake.id, request.prompt, null, !isNotice(request.prompt));
       return awake;
     }
     const home = botHomeOf(this.#deps.botsFolder, bot.id);
@@ -79,12 +79,12 @@ export class BotWaker {
     // Another wake may have opened the bot while this one read its files; hand the words to that session instead.
     const woken = this.awake(bot.id);
     if (woken) {
-      if (request.prompt) this.#deps.orchestration.deliver(woken.id, request.prompt, null);
+      if (request.prompt) this.#deps.orchestration.deliver(woken.id, request.prompt, null, !isNotice(request.prompt));
       return woken;
     }
     const prompt = carry ? handoffText("wake", carry, request.prompt) : request.prompt;
     const scope = { kind: "app" as const, root: home, paths: [], projects: [...new Set(request.projects)] };
-    return this.#launch(bot, prompt, { scope, knownProjects: [...new Set(request.knownProjects)], bot: bot.id }, role);
+    return this.#launch(bot, prompt, { scope, knownProjects: [...new Set(request.knownProjects)], bot: bot.id }, role, request.prompt);
   }
 
   /**
@@ -102,7 +102,7 @@ export class BotWaker {
     const carry: HandoffCarry | null = extra.note?.trim() ? { kind: "note", text: extra.note } : this.#excerpt(bot, await this.#deps.transcripts.of(old));
     const role = await this.#deps.role(bot, home, await this.#deps.allBots());
     if (!orchestration.isFree(old.id) || this.awake(bot.id)?.id !== old.id) return null;
-    const fresh = this.#launch(bot, handoffText(reason, carry, extra.prompt ?? null), { scope: was.scope, knownProjects: was.knownProjects, bot: bot.id }, role);
+    const fresh = this.#launch(bot, handoffText(reason, carry, extra.prompt ?? null), { scope: was.scope, knownProjects: was.knownProjects, bot: bot.id }, role, extra.prompt ?? null);
     orchestration.handover(old.id, fresh.id);
     this.#pending.delete(old.id);
     this.#deps.close(old.id);
@@ -143,7 +143,8 @@ export class BotWaker {
     return text ? { kind: "excerpt", text } : null;
   }
 
-  #launch(bot: BotDefinition, prompt: string | null, conductor: ConductorLaunch, role: string): RunnerSession {
+  /** `words` is the message inside `prompt`, without the handoff around it. */
+  #launch(bot: BotDefinition, prompt: string | null, conductor: ConductorLaunch, role: string, words: string | null): RunnerSession {
     const session = this.#deps.launch({
       cwd: conductor.scope.root,
       ...(prompt ? { prompt } : {}),
@@ -151,6 +152,7 @@ export class BotWaker {
       extraRole: role,
     });
     this.#deps.orchestration.addConductor(session.id, conductor);
+    if (prompt) this.#deps.orchestration.openedWith(session.id, words !== null && !isNotice(words));
     return session;
   }
 }

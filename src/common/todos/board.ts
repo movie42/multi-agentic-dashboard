@@ -134,11 +134,14 @@ export function updateCard(board: TodoBoard, cardId: string, patch: Partial<Todo
   };
 }
 
-/** People move anywhere; an agent follows the current status's transitions and never reaches the last status. */
-export function moveCard(board: TodoBoard, cardId: string, statusId: string, now: number, source: TodoMoveSource = "user"): TodoBoard {
+/**
+ * People move anywhere; an agent follows the current status's transitions and never reaches the last status.
+ * 시아 moves anywhere too when the person asked for that move.
+ */
+export function moveCard(board: TodoBoard, cardId: string, statusId: string, now: number, source: TodoMoveSource = "user", personAsked = false): TodoBoard {
   const card = requireCard(board, cardId);
   requireStatus(board, statusId);
-  if (source !== "user") {
+  if (source !== "user" && !(source === "sia" && personAsked)) {
     if (board.statuses.at(-1)?.id === statusId) fail("끝 상태로는 사람이 옮겨요. 대신 card-suggest-done으로 제안하세요");
     if (!statusOf(board, card.statusId)?.next.includes(statusId)) fail("지금 상태에서 그 상태로 가는 전환이 없어요");
   }
