@@ -4,7 +4,7 @@ import type { GraphPort, PortRoute } from "../model/graph";
 import { edgeGeometry, type Rect } from "../model/layout";
 
 const ROUTE_LABEL: Record<PortRoute["direction"], (route: PortRoute) => string> = {
-  out: (route) => `일꾼 ${route.count}`,
+  out: (route) => [route.count > 0 && `일꾼 ${route.count}`, route.shells > 0 && `터미널 ${route.shells}`].filter(Boolean).join(" · "),
   home: () => "지휘자 자리",
 };
 

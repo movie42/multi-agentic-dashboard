@@ -79,6 +79,14 @@ describe("buildGraph", () => {
     expect(graph.conducted.has("loose")).toBe(false);
   });
 
+  it("draws no port on the all-projects canvas for a session a filter leaves out, in this project or another", () => {
+    const opener = agentCard({ id: "s", worktreeId: "/p/shop", orchestration: orchestration({ links: [link("delegate", "s", "t"), link("delegate", "s", "far")] }) });
+    const terminal = agentCard({ id: "t", worktreeId: "/p/shop", agentType: "shell" });
+    const far = agentCard({ id: "far", repo: "web", worktreeId: "/p/web" });
+    const graph = buildGraph([opener], [worktree("/p/shop")], [], [], [opener, terminal, far], { repos: ["shop"] });
+    expect(graph.ports).toEqual([]);
+  });
+
   it("draws fork lines between clusters and overlap lines with their files", () => {
     const graph = buildGraph(
       [],
