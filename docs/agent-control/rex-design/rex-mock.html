@@ -335,7 +335,7 @@ body{font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFo
 <div id="bar">
   <b>시안</b>
   <div class="seg" role="group" aria-label="모습 고르기">
-    <button data-set-look="now">지금 모습</button><button data-set-look="a">A안</button><button data-set-look="b">B안</button>
+    <button data-set-look="now">지금 모습</button><button data-set-look="a">A안</button><button data-set-look="b">B안</button><button id="lookc">C안</button>
   </div>
   <div class="seg" role="group" aria-label="밝기 고르기">
     <button data-set-theme="light">밝은 화면</button><button data-set-theme="dark">어두운 화면</button>
@@ -572,7 +572,7 @@ addEventListener('pointermove',e=>{if(!grab)return;const dx=e.clientX-grab.x,dy=
 addEventListener('pointerup',()=>{grab=null;app.querySelector('.stage').classList.remove('pan')});
 app.addEventListener('wheel',e=>{if(!e.target.closest('.stage')||!(e.metaKey||e.ctrlKey))return;e.preventDefault();const r=app.querySelector('.stage').getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.004),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 app.addEventListener('pointerover',e=>{const c=e.target.closest('[data-card]');const demo=CARDS.find(k=>k.hov).id;app.querySelector(`[data-card=${demo}]`).classList.toggle('hov',!c||c.dataset.card===demo)});
-addEventListener('keydown',e=>{if(e.target.matches('input')||e.metaKey||e.ctrlKey)return;const L={1:'now',2:'a',3:'b'}[e.key];if(L)set(L,root.dataset.theme);if(e.key.toLowerCase()==='d')set(root.dataset.look,root.dataset.theme==='dark'?'light':'dark')});
+addEventListener('keydown',e=>{if(e.target.matches('input')||e.metaKey||e.ctrlKey)return;const L={1:'now',2:'a',3:'b'}[e.key];if(L)set(L,root.dataset.theme);if(e.key==='4')document.getElementById('lookc').click();if(e.key.toLowerCase()==='d')set(root.dataset.look,root.dataset.theme==='dark'?'light':'dark')});
 addEventListener('resize',fit);
 
 /* ───────── 아래 표 ───────── */
@@ -621,6 +621,7 @@ function drawDoc(){
   <h2>이 시안에 그리지 않은 것</h2><p>모양으로 놓은 에이전트, 예약 카드, 비밀 값, 글, 사각형, 원, 펜, 워크트리 안의 접는 영역, 워크트리 관계 선, 크기 조절 손잡이, 오른쪽 에이전트 패널, 접은 왼쪽 메뉴는 그리지 않았다. 없애자는 뜻이 아니라 아직 새 모양을 정하지 않은 것이다.</p>`;
   probe.remove();
 }
+document.getElementById('lookc').onclick=()=>{location.href='rex-mock-c.html#'+root.dataset.theme};
 const [l0,t0]=location.hash.slice(1).split('-');
 root.dataset.look=['now','a','b'].includes(l0)?l0:'a';root.dataset.theme=t0==='dark'?'dark':'light';
 render();fit();drawDoc();
