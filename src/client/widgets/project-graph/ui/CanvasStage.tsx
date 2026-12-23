@@ -132,7 +132,6 @@ interface CanvasStageProps {
   viewport: Viewport | null;
   aim?: CanvasAim | null;
   onAimed?: (before: Viewport) => void;
-  onView?: (view: Viewport) => void;
   focusedId?: string | null;
   onFocusBox?: (id: string) => void;
   /** Memos and drawings on this canvas. */
@@ -534,7 +533,6 @@ export function CanvasStage(props: CanvasStageProps) {
 
   // Save the view a moment after it stops changing.
   useEffect(() => {
-    props.onView?.(view);
     if (
       viewport &&
       viewport.x === view.x &&

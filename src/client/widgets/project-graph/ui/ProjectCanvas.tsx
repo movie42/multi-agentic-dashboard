@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
@@ -10,7 +10,7 @@ import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
 import type { SketchItem } from "@/common/sketch/types";
-import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState, type Viewport } from "../model/canvasState";
+import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
 import { minus, rebaseDrawings, replayDrawings } from "../model/drawings";
 import { boxSizeOf, drawingReachOf, frameRects } from "../model/frames";
 import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
@@ -298,7 +298,6 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [showAllLinks, setShowAllLinks] = useState(false);
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const [stageKey, setStageKey] = useState(0);
-  const viewShown = useRef<Viewport | null>(null);
   const [menu, setMenu] = useState<{ target: MenuTarget; at: Point; screen: Point } | null>(null);
   const [agentSetup, setAgentSetup] = useState<AgentSetupTarget | null>(null);
   const queryClient = useQueryClient();
@@ -546,7 +545,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       const relaid = new Set(whole.edges.flatMap((edge) => (edge.linkId && tidied.laidOut.has(edge.from) && tidied.laidOut.has(edge.to) ? [edge.linkId] : [])));
       const next = releaseEnds({ ...current, positions: tidied.positions }, relaid);
       if (unit.kind !== "canvas") return next;
-      const view = viewShown.current ?? current.viewport;
+      const view = current.viewport;
       // The window's middle stands in for the canvas's: picking the nearest frame needs no more precision.
       const middle = view && { x: (window.innerWidth / 2 - view.x) / view.zoom, y: (window.innerHeight / 2 - view.y) / view.zoom };
       const point = at ?? middle;
@@ -1006,9 +1005,6 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           viewport={canvas.viewport}
           aim={canvasReady && pendingAim?.canvas === canvasKey(scope) ? pendingAim : null}
           onAimed={takeAim}
-          onView={(view) => {
-            viewShown.current = view;
-          }}
           focusedId={focusedId}
           onFocusBox={(id) => toggleBoxAim(canvasKey(scope), id)}
           now={now}

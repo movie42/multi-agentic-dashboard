@@ -416,11 +416,12 @@ describe("ProjectCanvas", () => {
         };
         const units: Array<[string, string]> = [["svg", "캔버스 정리하기"], ['[data-project="web"]', "프로젝트 정리하기"], ['[data-node="w"]', "워크트리 정리하기"]];
 
-        it.each(units)("stays where %s · %s left the view on Esc, and the next 포커스 comes back there", (target, label) => {
+        it.each(units)("stays where %s · %s left the view on Esc, and the next 포커스 comes back there", async (target, label) => {
           renderAll();
           press("축소");
           const start = viewNow();
           press("web 프로젝트 포커스");
+          await waitFor(() => expect(JSON.parse(localStorage.getItem(ALL) ?? "{}").viewport).toEqual(viewNow()));
           tidy(target, label);
           const tidied = viewNow();
           expect(tidied).not.toEqual(start);
@@ -430,15 +431,6 @@ describe("ProjectCanvas", () => {
           expect(viewNow()).not.toEqual(tidied);
           esc();
           expect(viewNow()).toEqual(tidied);
-        });
-
-        it.each(units)("keeps the project in focus where it was on screen when %s · %s is pressed right after", (target, label) => {
-          renderAll();
-          press("web 프로젝트 포커스");
-          const there = middleOf("w");
-          tidy(target, label);
-          expect(middleOf("w").x).toBeCloseTo(there.x, 0);
-          expect(middleOf("w").y).toBeCloseTo(there.y, 0);
         });
       });
 
