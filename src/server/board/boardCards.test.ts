@@ -56,6 +56,21 @@ describe("buildWorktreeSummary", () => {
 });
 
 describe("buildAgentCard", () => {
+  const finished = (session: Parameters<typeof runnerSession>[0], lastReplyAt?: number | null) =>
+    buildAgentCard({ session: runnerSession(session), worktree: boardWorktree(), prompt: null, lastMessage: null, lastReplyAt, sessionRef: null, bookmarks: new Map(), artifacts: [], subagents: [], now: 30 }).finishedAt;
+
+  it("finishes at the last reply, which a daemon restart does not move the way it moves the session's own time", () => {
+    expect(finished({ status: "idle", updatedAt: 900 }, 100)).toBe(100);
+    expect(finished({ status: "idle", updatedAt: 900 })).toBe(900);
+  });
+
+  it("has no finish time while it works, waits for an answer, was never prompted, or its conversation holds no reply", () => {
+    expect(finished({ status: "working" }, 100)).toBeNull();
+    expect(finished({ status: "waiting" }, 100)).toBeNull();
+    expect(finished({ status: "idle", prompted: false })).toBeNull();
+    expect(finished({ status: "idle", updatedAt: 900 }, null)).toBeNull();
+  });
+
   it("points the card's terminal at the daemon session and attaches the bookmark", () => {
     const bookmark = { name: "keep", memo: "", createdAt: "", lastOpenedAt: null };
     const card = buildAgentCard({

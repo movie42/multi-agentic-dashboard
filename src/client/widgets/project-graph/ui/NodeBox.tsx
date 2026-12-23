@@ -19,6 +19,7 @@ import { WORKER_HANDOFF_PERCENT, handoffStateLabel } from "@/common/handoff/work
 import type { ConductorScopeKind } from "@/common/orchestration/types";
 import { colorKey } from "@/client/features/customize-canvas-color";
 import type { GraphNode } from "../model/graph";
+import { focusTitle } from "./FocusTab";
 
 /** One to-do card the box belongs to, as its chip reads. */
 export interface NodeCardChip {
@@ -37,6 +38,8 @@ export interface NodeExtras {
   onOpenCard?: (cardId: string) => void;
   /** 넘기기: the session writes a handoff document and a fresh session continues the work. */
   onHandOff?: () => void;
+  focused?: boolean;
+  onFocus?: () => void;
 }
 
 const NODE_STATE: Record<DisplayState, { label: string; tone: string; dot: string }> = {
@@ -117,8 +120,8 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
           </span>
         )}
         {node.kind === "shell" && <span className="text-canvas-card-soft">터미널 ·</span>}
-        <span>{state.label}</span>
-        <span className="ml-auto font-normal text-canvas-card-soft">{formatElapsed(agent.stateSince, now)}</span>
+        <span className="shrink-0">{state.label}</span>
+        <span className="ml-auto min-w-0 truncate font-normal text-canvas-card-soft">{formatElapsed(agent.stateSince, now)}</span>
         {canHandOff && (
           <button
             type="button"
@@ -127,6 +130,18 @@ export function NodeBox({ node, now, selected, workers, roomy = false, extras = 
             className={`shrink-0 rounded-[5px] px-1.5 py-0.5 ${handOffDue ? "bg-accent text-bg" : "font-normal text-canvas-card-soft shadow-[inset_0_0_0_1px_currentColor] hover:text-canvas-card-ink"}`}
           >
             넘기기
+          </button>
+        )}
+        {extras.onFocus && (
+          <button
+            type="button"
+            aria-label={`${nodeTitle(agent)} 세션 포커스`}
+            aria-pressed={extras.focused ?? false}
+            title={focusTitle(extras.focused ?? false)}
+            onClick={() => extras.onFocus?.()}
+            className="shrink-0 rounded-[5px] px-1.5 py-0.5 font-normal text-canvas-card-soft shadow-[inset_0_0_0_1px_currentColor] hover:text-canvas-card-ink aria-pressed:bg-fg aria-pressed:text-bg"
+          >
+            포커스
           </button>
         )}
       </p>

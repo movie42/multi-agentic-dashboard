@@ -34,6 +34,7 @@ export interface AgentCard {
   dormant: boolean;
   stateSince: number | null;
   updatedAt: number | null;
+  finishedAt?: number | null;
   unread: boolean;
   terminalHandle: string | null;
   artifacts: Artifact[];

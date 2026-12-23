@@ -26,6 +26,16 @@ export function SiaButton({ scope, worktrees }: SiaButtonProps) {
   const [open, setOpen] = useState(false);
   const home = worktrees.find((worktree) => worktree.isMain) ?? worktrees[0] ?? null;
   const repo = scope.kind === "project" ? scope.repo : null;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   return (
     <div className="relative">
       <button
@@ -39,7 +49,7 @@ export function SiaButton({ scope, worktrees }: SiaButtonProps) {
         {ACTION_ICONS.conductor}
       </button>
       {open && (
-        <div className={`${POPOVER} left-0 w-[min(440px,80vw)] p-3`}>
+        <div role="dialog" aria-label="시아 시작" className={`${POPOVER} left-0 w-[min(440px,80vw)] p-3`}>
           {repo === null ? (
             <ConductorLauncher worktreePath={null} scope="app" scopeName="프로젝트 밖에서 실행" onClose={() => setOpen(false)} />
           ) : home ? (

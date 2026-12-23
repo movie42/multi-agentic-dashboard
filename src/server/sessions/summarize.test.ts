@@ -89,6 +89,14 @@ describe("locatorTail", () => {
   });
 });
 
+describe("the last reply's time", () => {
+  it("is when the newest reply was written, or null when none carries a time", () => {
+    const reply = (timestamp?: string) => line({ type: "assistant", ...(timestamp ? { timestamp } : {}), message: { role: "assistant", content: [{ type: "text", text: "x" }] } });
+    expect(locatorTail([reply("2026-01-01T00:00:00Z"), reply("2026-01-02T00:00:00Z"), user("next")]).lastAssistantAt).toBe(Date.parse("2026-01-02T00:00:00Z"));
+    expect(locatorTail([reply()]).lastAssistantAt).toBeNull();
+  });
+});
+
 describe("bookmark lines", () => {
   it("parses sb lines, warning on broken JSON and dropping incomplete records", () => {
     const warnings: unknown[] = [];

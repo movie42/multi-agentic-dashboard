@@ -21,6 +21,7 @@ import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
 import { openedBy, openedByLabel } from "@/client/entities/agent";
 import { areaKey, autoLayout, nearestRect, nodeRect, type Point, type Rect, type Side } from "../model/layout";
+import { focusedBox, forgetReturn, requestAim, returnFromAim, takeAim, toggleBoxAim, useCanvasAimStore } from "../model/canvasAim";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
@@ -35,7 +36,7 @@ import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { botKeys, botsQueryOptions, removeBot, saveBot, useRunnerSessions } from "@/client/entities/runner";
 import type { BotDefinition } from "@/common/bots/types";
 import { toastError } from "@/client/shared/model/toastStore";
-import { countChips, matchesChips, openSessionWindow, requestDock, STATE_CHIPS, useRestOverrides, useSessionDockStore, useUnseenTurns, type StateChip } from "@/client/entities/agent";
+import { countChips, matchesChips, myTurnSessions, nextMyTurn, openSessionWindow, requestDock, STATE_CHIPS, useRestOverrides, useSessionDockStore, useUnseenTurns, type StateChip } from "@/client/entities/agent";
 import { blankTemplate, TemplateEditor } from "@/client/features/edit-template";
 import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customize-canvas-color";
 import type { TemplateRun, WorkflowTemplate } from "@/common/templates/types";
@@ -50,6 +51,7 @@ import { useRoles } from "@/client/entities/role";
 import { boardKeys } from "@/client/entities/board";
 import { importPickedProject } from "@/client/features/import-project";
 import { Legend } from "./Legend";
+import { MyTurnJump } from "./MyTurnJump";
 import { StateChips } from "./StateChips";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
@@ -124,6 +126,7 @@ interface ProjectCanvasProps {
   onMoveSia?: (botId: string, repo: string | null) => void;
   /** A to-do chip on a box pressed. */
   onOpenCard?: (cardId: string) => void;
+  onShowHidden?: (agent: AgentCard) => void;
   renderPanel: (panel: CanvasPanel) => React.ReactNode;
 }
 
@@ -152,7 +155,7 @@ function isTyping(target: EventTarget | null): boolean {
  * The project overview as a canvas: conductors on top, every worktree as a frame of session boxes,
  * the lines between them, and the selected session answered in the side panel.
  */
-export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onMoveSia, onOpenCard, renderPanel }: ProjectCanvasProps) {
+export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, now, header, renderCard, onAction, onOpenWorktree, onOpenElsewhere, onOpenProject, projectMenu, sia, repos, onOpenSia, onMoveSia, onOpenCard, onShowHidden, renderPanel }: ProjectCanvasProps) {
   // Worktree lines (fork, same files) come from git, not from anything a person connected, so they stay off until asked for.
   const [showWorktreeLines, setShowWorktreeLines] = useState(false);
   const overlapPaths = showWorktreeLines ? worktrees.filter((worktree) => !worktree.isMain).map((worktree) => worktree.path) : [];
@@ -172,9 +175,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
   const openers = everyAgent;
   const chipsOf = (agent: AgentCard) => cardsOf(agent).map((card) => ({ id: card.id, ...cardLabel(card, todoBoard?.statuses ?? []) }));
+  const focusedId = useCanvasAimStore((state) => focusedBox(state, canvasKey(scope)));
   const extrasOf = (node: GraphNode): NodeExtras => ({
     ...(scope.kind === "all" ? { worktree: node.agent.branch ?? node.agent.worktreeName } : { openedBy: openedByLabel(openedBy(node.agent, openers).kind) }),
     cards: chipsOf(node.agent),
+    focused: focusedId === node.id,
+    onFocus: () => toggleBoxAim(canvasKey(scope), node.id),
     ...(onOpenCard ? { onOpenCard } : {}),
     onHandOff: () => void onAction({ type: "hand-off-session", terminalHandle: node.agent.terminalHandle ?? node.id }),
   });
@@ -616,7 +622,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           setShowAllLinks(false);
           setEdgeId(edgeId);
         },
-        onTidy: () => tidy(menu.target, menu.at),
+        onTidy: () => {
+          forgetReturn();
+          tidy(menu.target, menu.at);
+        },
         onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
         onSetupAgent: setAgentSetup,
         renameSia: (botId, name) => {
@@ -741,6 +750,55 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (panelCollapsed) writePanelPref([]);
   };
 
+  const waitingTurns = myTurnSessions(projectFrames ? everyAgent : agents, rest.restOf);
+  const [visitedTurns, setVisitedTurns] = useState<string[]>([]);
+  const goToNextTurn = () => {
+    const next = nextMyTurn(waitingTurns, visitedTurns);
+    if (!next) return;
+    const { agent } = next;
+    setVisitedTurns(next.visited);
+    if (!agents.some((shown) => shown.id === agent.id)) onShowHidden?.(agent);
+    if (!agent.orchestration?.conductor && !matchesChips(agent, chipsOn, rest.restOf)) writeChips([]);
+    clearSelection();
+    setMenu(null);
+    setPending(null);
+    showLead();
+    setSelected([agent.id]);
+    setFocus(agent.id);
+    if (!storedTabs.includes(agent.id)) writeTabs([...storedTabs.filter((id) => everyAgent.some((other) => other.id === id)), agent.id]);
+    if (panelCollapsed) writePanelPref([]);
+    unseenTurns.markSeen([agent]);
+    requestAim(canvasKey(scope), { kind: "session", id: agent.id }, { comeBack: true });
+  };
+  const somethingOpen = () =>
+    [menu, pending, conductorFor, templateFor, agentSetup, editing, deleting, recoloring].some((open) => open !== null) ||
+    connecting ||
+    document.querySelector("[role=menu], [role=dialog]") !== null;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "KeyG" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
+      if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside")) || somethingOpen()) return;
+      goToNextTurn();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || isTyping(event.target)) return;
+      if (event.target instanceof Element && event.target.closest("aside")) return;
+      if (somethingOpen()) {
+        setAgentSetup(null);
+        return;
+      }
+      if (document.querySelector("[data-sketch-picked]")) return;
+      returnFromAim(canvasKey(scope));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+  const pendingAim = useCanvasAimStore((state) => state.pending);
+
   const chipCounts = countChips(agents, rest.restOf);
 
   /**
@@ -860,7 +918,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
                 }
                 setShowAllLinks(!showAllLinks);
               }}
-              onTidy={() => tidy(null, null)}
+              onTidy={() => {
+                forgetReturn();
+                tidy(null, null);
+              }}
             />
           }
           positions={positions}
@@ -886,6 +947,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           ends={canvas.ends}
           connecting={connecting}
           viewport={canvas.viewport}
+          aim={canvasReady && pendingAim?.canvas === canvasKey(scope) ? pendingAim : null}
+          onAimed={takeAim}
+          focusedId={focusedId}
+          onFocusBox={(id) => toggleBoxAim(canvasKey(scope), id)}
           now={now}
           stepsOf={(worktree) => {
             const task = worktree.flowTasks[0];
@@ -965,10 +1030,13 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             if (name) areaActions.rename(areaId, name);
           }}
         >
-          <div className="pointer-events-none absolute top-4 left-4 flex max-w-[45%] flex-col gap-1.5">
+          <div data-canvas-head className="pointer-events-none absolute top-4 left-4 flex max-w-[45%] flex-col gap-1.5">
             <div className="pointer-events-auto">{header}</div>
             <div className="pointer-events-auto">
               <StateChips sessions={agents.length - chipCounts.terminal} counts={chipCounts} on={chipsOn} onToggle={toggleChip} onClear={() => writeChips([])} />
+            </div>
+            <div className="pointer-events-auto self-start">
+              <MyTurnJump count={waitingTurns.length} onJump={goToNextTurn} />
             </div>
             {connecting && <p className="text-[12px] font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</p>}
             {agentError && (

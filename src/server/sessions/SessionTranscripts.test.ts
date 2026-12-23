@@ -48,4 +48,15 @@ describe("SessionTranscripts", () => {
     expect(facts?.lastAssistant).toBe("See https://claude.ai/code/artifact/x");
     expect(facts?.linkMessages).toEqual(["See https://claude.ai/code/artifact/x", "Saved /tmp/a.png"]);
   });
+
+  it("still knows when the last reply came once a long record after it pushes it out of the tail", async () => {
+    const at = "2026-12-23T10:00:00.000Z";
+    const long = JSON.stringify({ type: "system", content: "x".repeat(600 * 1024) }) + "\n";
+    await writeFile(file, user("make it") + assistant("Done", { timestamp: at }));
+    const kept = new SessionTranscripts(projectsDir, vi.fn());
+    expect((await kept.read(CWD, "s1"))?.lastAssistantAt).toBe(Date.parse(at));
+    await appendFile(file, long);
+    expect((await kept.read(CWD, "s1"))?.lastAssistantAt).toBe(Date.parse(at));
+    expect((await new SessionTranscripts(projectsDir, vi.fn()).read(CWD, "s1"))?.lastAssistantAt).toBe(Date.parse(at));
+  });
 });

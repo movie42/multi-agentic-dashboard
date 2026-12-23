@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { OrchestrationLink } from "@/common/orchestration/types";
 import userEvent from "@testing-library/user-event";
@@ -11,6 +11,7 @@ import { useStoredListStore } from "@/client/shared/lib/storedListStore";
 import { openWindow } from "@/client/shared/lib/openWindow";
 import { removeBot } from "@/client/entities/runner";
 import { useRemoveWorktreeRequest } from "@/client/features/remove-worktree";
+import { requestAim, returnFromAim, useCanvasAimStore } from "../model/canvasAim";
 import { ProjectCanvas, type CanvasPanel } from "./ProjectCanvas";
 
 vi.mock("@/client/shared/lib/openWindow", () => ({ openWindow: vi.fn(() => true) }));
@@ -177,6 +178,315 @@ describe("ProjectCanvas", () => {
       act(() => requestDock("idle"));
       expect(document.querySelector('[data-node="idle"]')).not.toBeNull();
       expect(screen.getByRole("button", { name: "작업 중 1" }).getAttribute("aria-pressed")).toBe("false");
+    });
+  });
+
+  describe("going to what was asked for", () => {
+    const KEY = "agent-control:canvas:shop";
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 800));
+      useCanvasAimStore.setState({ pending: null, returnTo: null });
+    });
+    afterEach(() => {
+      localStorage.removeItem(KEY);
+      localStorage.removeItem("agent-control:canvas-chips:shop");
+      useStoredListStore.setState({ lists: {} });
+    });
+
+    const finished = (id: string, at: number, more: Partial<AgentCard> = {}) =>
+      agentCard({ id, worktreeId: "/p/shop-a", worktreeName: "shop-a", title: `${id} 일`, state: "done", stateSince: at, updatedAt: at, terminalHandle: id, ...more });
+    const jump = () => screen.getByRole("button", { name: /^대답 대기 중 \d+$/ });
+    const viewNow = () => {
+      const [, x, y, zoom] = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector("svg > g[transform]")?.getAttribute("transform") ?? "") ?? [];
+      return { x: Number(x), y: Number(y), zoom: Number(zoom) };
+    };
+    const middleOf = (id: string) => {
+      const box = document.querySelector(`[data-node="${id}"]`)!;
+      const at = (name: string) => Number(box.getAttribute(name));
+      const view = viewNow();
+      return { x: (at("x") + at("width") / 2) * view.zoom + view.x, y: (at("y") + at("height") / 2) * view.zoom + view.y };
+    };
+    const front = () => screen.getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+    const spots = () => JSON.parse(localStorage.getItem(KEY) ?? "{}").positions;
+
+    it("goes from the session that stopped last to the first, picking each one, then starts over", () => {
+      renderCanvas([finished("a", 10), finished("b", 20), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      expect(jump().textContent).toBe("대답 대기 중 2");
+      const before = spots();
+      const went = [1, 2, 3].map(() => {
+        fireEvent.click(jump());
+        return front();
+      });
+      expect(went).toEqual(["b 일", "a 일", "b 일"]);
+      expect(middleOf("b").x).toBeCloseTo(500);
+      expect(spots()).toEqual(before);
+    });
+
+    it("goes with the G key too, but not while typing", () => {
+      renderCanvas([finished("a", 10)]);
+      fireEvent.keyDown(window, { code: "KeyG", key: "g", metaKey: true });
+      expect(front()).toBe("세션");
+      fireEvent.keyDown(window, { code: "KeyG", key: "g" });
+      expect(front()).toBe("a 일");
+    });
+
+    it("stays on the canvas but cannot be pressed when no session waits", () => {
+      renderCanvas([agentCard({ id: "busy", worktreeId: "/p/shop", state: "working" })]);
+      expect(jump()).toHaveProperty("disabled", true);
+      expect(jump().textContent).toBe("대답 대기 중 0");
+    });
+
+    it("turns the chips off to go to a session they hide", () => {
+      localStorage.setItem("agent-control:canvas-chips:shop", JSON.stringify(["working"]));
+      renderCanvas([finished("a", 10), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      expect(document.querySelector('[data-node="a"]')).toBeNull();
+      fireEvent.click(jump());
+      expect(document.querySelector('[data-node="a"]')).not.toBeNull();
+      expect(front()).toBe("a 일");
+      expect(middleOf("a").x).toBeCloseTo(500);
+      expect(useStoredListStore.getState().lists["agent-control:canvas-chips:shop"]).toEqual([]);
+    });
+
+    it("keeps the chips for a 시아, who is drawn whatever they say", () => {
+      localStorage.setItem("agent-control:canvas-chips:shop", JSON.stringify(["working"]));
+      renderCanvas([finished("c", 10, { orchestration: { conductor, parentId: null, links: [] } }), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      fireEvent.click(jump());
+      expect(front()).toBe("c 일");
+      expect(screen.getByRole("button", { name: "작업 중 1" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("leaves G alone while a dialog is open", () => {
+      renderCanvas([finished("a", 10)]);
+      fireEvent.click(screen.getByRole("button", { name: "시아" }));
+      fireEvent.keyDown(window, { code: "KeyG", key: "g" });
+      expect(front()).toBe("세션");
+    });
+
+    it("goes to a session waiting on a permission, and leaves the 내 차례 chip a filter", () => {
+      renderCanvas([finished("a", 10), finished("p", 20, { state: "blocked" })]);
+      fireEvent.click(jump());
+      expect(front()).toBe("p 일");
+      expect(screen.getByRole("button", { name: "내 차례 2" }).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("unfolds the side panel for the session", () => {
+      renderCanvas([finished("a", 10)]);
+      fireEvent.click(screen.getByRole("button", { name: "오른쪽 패널 접기" }));
+      fireEvent.click(jump());
+      expect(screen.queryByTitle("오른쪽 패널 펼치기")).toBeNull();
+    });
+
+    it("moves only the view for a project, comes back to where it was, and leaves an aim for another canvas alone", () => {
+      const agents = [finished("a", 10), finished("w", 20, { repo: "web", worktreeId: "/p/web" })];
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectCanvas
+            scope={{ kind: "all" }}
+            worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+            repos={["shop", "web"]}
+            agents={agents}
+            everyAgent={agents}
+            onOpenElsewhere={() => {}}
+            modeOf={() => "personal"}
+            now={0}
+            header={null}
+            renderCard={() => null}
+            onAction={vi.fn(async () => {})}
+            onOpenWorktree={() => {}}
+            renderPanel={activeContent}
+          />
+        </QueryClientProvider>,
+      );
+      const start = viewNow();
+      const before = localStorage.getItem("agent-control:canvas::all");
+      act(() => requestAim("shop", { kind: "projects", repos: ["web"] }));
+      expect(viewNow()).toEqual(start);
+      act(() => requestAim(":all", { kind: "projects", repos: ["web"] }, { comeBack: true }));
+      expect(viewNow()).not.toEqual(start);
+      expect(middleOf("w").x).toBeGreaterThan(300);
+      expect(middleOf("w").x).toBeLessThan(700);
+      act(() => returnFromAim(":all"));
+      expect(viewNow()).toEqual(start);
+      expect(localStorage.getItem("agent-control:canvas::all")).toBe(before);
+      localStorage.removeItem("agent-control:canvas::all");
+    });
+
+    describe("the 포커스 button on a card", () => {
+      const ALL = "agent-control:canvas::all";
+      afterEach(() => localStorage.removeItem(ALL));
+      const renderAll = () => {
+        const agents = [finished("a", 10), finished("w", 20, { repo: "web", worktreeId: "/p/web", worktreeName: "web" })];
+        render(
+          <QueryClientProvider client={new QueryClient()}>
+            <ProjectCanvas
+              scope={{ kind: "all" }}
+              worktrees={[worktree("/p/shop-a"), { ...worktree("/p/web", true), repo: "web" }]}
+              repos={["shop", "web"]}
+              agents={agents}
+              everyAgent={agents}
+              onOpenElsewhere={() => {}}
+              modeOf={() => "personal"}
+              now={0}
+              header={null}
+              renderCard={() => null}
+              onAction={vi.fn(async () => {})}
+              onOpenWorktree={() => {}}
+              renderPanel={activeContent}
+            />
+          </QueryClientProvider>,
+        );
+      };
+      const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+      const esc = (target: Element | Window = window) => fireEvent.keyDown(target, { key: "Escape" });
+      const drawn = () => [...document.querySelectorAll("[data-node], [data-project], rect[data-cluster], [data-drag]")].map((box) => ["data-node", "data-project", "data-id"].map((name) => box.getAttribute(name)).join("|"));
+
+      it.each(["web 프로젝트 포커스", "web 워크트리 포커스", "w 일 세션 포커스"])("%s moves only the view: every other frame stays, nothing joins the focus list, and Esc comes back", (name) => {
+        renderAll();
+        const start = viewNow();
+        const boxes = drawn();
+        const saved = localStorage.getItem(ALL);
+        press(name);
+        expect(viewNow()).not.toEqual(start);
+        expect(middleOf("w").x).toBeGreaterThan(300);
+        expect(middleOf("w").x).toBeLessThan(700);
+        expect(drawn()).toEqual(boxes);
+        expect(boxes.some((box) => box.includes("shop"))).toBe(true);
+        expect(localStorage.getItem("agent-control:overview-focus")).toBeNull();
+        expect(localStorage.getItem("agent-control:overview-focus-worktrees")).toBeNull();
+        expect(localStorage.getItem(ALL)).toBe(saved);
+        expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+        esc();
+        expect(viewNow()).toEqual(start);
+        expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("false");
+      });
+
+      it("comes back when the same button is pressed again", () => {
+        renderAll();
+        const start = viewNow();
+        press("web 프로젝트 포커스");
+        press("web 프로젝트 포커스");
+        expect(viewNow()).toEqual(start);
+      });
+
+      it("comes back to where the first of several jumps left from", () => {
+        renderAll();
+        const start = viewNow();
+        fireEvent.click(jump());
+        act(() => requestAim(":all", { kind: "projects", repos: ["web"] }, { comeBack: true }));
+        press("shop 프로젝트 포커스");
+        press("a 일 세션 포커스");
+        esc();
+        expect(viewNow()).toEqual(start);
+      });
+
+      it("takes the place a person moved the view to as the new start", () => {
+        renderAll();
+        press("web 프로젝트 포커스");
+        fireEvent.click(screen.getByRole("button", { name: "축소" }));
+        const mine = viewNow();
+        esc();
+        expect(viewNow()).toEqual(mine);
+        press("shop 프로젝트 포커스");
+        expect(viewNow()).not.toEqual(mine);
+        esc();
+        expect(viewNow()).toEqual(mine);
+        press("web 프로젝트 포커스");
+        fireEvent.wheel(document.querySelector('[data-project="web"]')!, { deltaX: 40, deltaY: 0 });
+        const scrolled = viewNow();
+        esc();
+        expect(viewNow()).toEqual(scrolled);
+      });
+
+      it("has no way back after 자동 정리 moved the boxes", () => {
+        renderAll();
+        press("web 프로젝트 포커스");
+        fireEvent.keyDown(window, { key: "l" });
+        const tidied = viewNow();
+        expect(useCanvasAimStore.getState().returnTo).toBeNull();
+        esc();
+        expect(viewNow()).toEqual(tidied);
+      });
+
+      it("lets the first Esc only drop a picked memo", async () => {
+        const memo = { kind: "note", id: "n1", x: 0, y: 0, w: 200, h: 160, color: "yellow", text: "할 일" };
+        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, items: [memo] }))));
+        renderAll();
+        const drawnMemo = await waitFor(() => {
+          const found = document.querySelector('[data-sketch="n1"]');
+          expect(found).not.toBeNull();
+          return found!;
+        });
+        const start = viewNow();
+        press("web 프로젝트 포커스");
+        const there = viewNow();
+        fireEvent.pointerDown(drawnMemo, { button: 0, clientX: 10, clientY: 10 });
+        fireEvent.pointerUp(drawnMemo, { button: 0, clientX: 10, clientY: 10 });
+        expect(document.querySelector("[data-sketch-picked]")).not.toBeNull();
+        esc();
+        expect(document.querySelector("[data-sketch-picked]")).toBeNull();
+        expect(viewNow()).toEqual(there);
+        esc();
+        expect(viewNow()).toEqual(start);
+        vi.unstubAllGlobals();
+      });
+
+      it("lets Esc close an open menu first, and leaves Esc typed in a field alone", () => {
+        renderAll();
+        const start = viewNow();
+        press("web 프로젝트 포커스");
+        const there = viewNow();
+        fireEvent.contextMenu(document.querySelector('[data-node="w"]')!);
+        expect(screen.getAllByRole("menu").length).toBeGreaterThan(0);
+        esc();
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(viewNow()).toEqual(there);
+        const field = document.body.appendChild(document.createElement("input"));
+        esc(field);
+        field.remove();
+        expect(viewNow()).toEqual(there);
+        fireEvent.click(screen.getByRole("button", { name: "시아" }));
+        esc();
+        expect(screen.getByRole("button", { name: "시아" }).getAttribute("aria-expanded")).toBe("false");
+        expect(viewNow()).toEqual(there);
+        esc();
+        expect(viewNow()).toEqual(start);
+      });
+
+      it("keeps the project's button its full size on screen however far out the canvas is, and outside the measured header", () => {
+        renderAll();
+        const button = screen.getByRole("button", { name: "web 프로젝트 포커스" });
+        const scaleOf = () => Number(/scale\((\S+)\)/.exec(button.closest("g[transform]")?.getAttribute("transform") ?? "")?.[1]);
+        for (let step = 0; step < 12; step += 1) fireEvent.click(screen.getByRole("button", { name: "축소" }));
+        expect(viewNow().zoom).toBe(0.25);
+        expect(scaleOf() * viewNow().zoom).toBeCloseTo(1);
+        expect(button.closest("[data-drag]")).toBeNull();
+      });
+    });
+
+    it("asks for what hides a session outside this canvas's filter to be cleared", () => {
+      const onShowHidden = vi.fn();
+      const hidden = finished("w", 20, { repo: "web", worktreeId: "/p/web" });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ProjectCanvas
+            scope={{ kind: "all" }}
+            worktrees={[worktree("/p/shop-a")]}
+            agents={[]}
+            everyAgent={[hidden]}
+            onShowHidden={onShowHidden}
+            onOpenElsewhere={() => {}}
+            modeOf={() => "personal"}
+            now={0}
+            header={null}
+            renderCard={() => null}
+            onAction={vi.fn(async () => {})}
+            onOpenWorktree={() => {}}
+            renderPanel={activeContent}
+          />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(jump());
+      expect(onShowHidden).toHaveBeenCalledWith(hidden);
     });
   });
 

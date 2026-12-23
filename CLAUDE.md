@@ -23,6 +23,8 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 13 | Screen work follows the Figma frame when one exists. Read it before changing the screen. | 12/14 |
 | 14 | A customization request applies to the one item it names. Make it global only when the person says so. | 11/24 |
 | 15 | A 시아 moves a card to any status, the last one included, when the person tells it to in chat. On its own it follows the transitions and never reaches the last status. The card's activity says the person asked. | 12/23 |
+| 16 | The canvas button "대답 대기 중 N" goes through the sessions waiting for the person's answer (the 내 차례 group, no terminals), latest first. It clears the focus when the next session is outside it. | 12/23 |
+| 17 | The 포커스 button on a project frame, a worktree frame or a session card only moves the view. It never hides anything and never joins the focus list. | 12/23 |
 
 ## Applying a change to the running app
 

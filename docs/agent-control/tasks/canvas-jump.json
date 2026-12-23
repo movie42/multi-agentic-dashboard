@@ -1,0 +1,354 @@
+{
+  "id": "canvas-jump",
+  "title": "캔버스에서 끝난 세션과 프로젝트로 이동",
+  "type": "기능 개발",
+  "branch": "feat/canvas-jump",
+  "links": [
+    {
+      "label": "PR #58",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/58"
+    }
+  ],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "'대답 대기 중'을 누르면 내 대답을 기다리는 세션으로 최근에 끝난 것부터 차례로 화면이 옮겨 가고, 그 세션이 선택되어 패널이 열린다 [[P1]].",
+        "캔버스 검색창에서 Enter를 누르면 맞는 프로젝트에 화면이 맞고, Esc를 누르면 보던 자리로 돌아온다 [[P2]].",
+        "포커스를 걸면 남은 프로젝트에 화면이 맞고, 포커스 고르기 창에서 이름으로 찾을 수 있다 [[P3]].",
+        "프로젝트 틀, 워크트리 틀, 세션 카드의 '포커스' 버튼을 누르면 아무것도 숨기지 않고 화면만 그 대상에 맞고, Esc나 같은 버튼으로 돌아온다 [[P4]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 대답을 기다리는 세션으로 이동",
+          "tests": {
+            "core": "최근에 끝난 세션부터 차례로 가고 끝에 닿으면 처음으로 돌아온다",
+            "items": [
+              "누르는 도중 새로 끝난 세션은 다음 차례에 가고, 아직 안 간 세션은 건너뛰지 않는다",
+              "버튼은 항상 보이고 기다리는 세션 수를 함께 보여 준다. 기다리는 세션이 없으면 누를 수 없다",
+              "칩에 가려진 세션으로 가면 칩이 꺼진다",
+              "상자와 틀의 저장된 자리는 그대로다"
+            ],
+            "file": "<code>src/client/entities/agent/model/myTurnTour.test.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "보드 타입 <code>AgentCard</code>에 끝난 시각 <code>finishedAt</code> 추가",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/server/board/BoardService.ts</code> · <code>src/server/sessions/summarize.ts</code> · <code>src/server/sessions/SessionTranscripts.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/server/board/BoardService.test.ts</code> · <code>src/server/sessions/summarize.test.ts</code> · <code>src/server/sessions/SessionTranscripts.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "세션 러너 데몬이 다시 뜨면 세션의 <code>updatedAt</code>이 모두 재시작 시각으로 바뀐다. 그래서 대화 기록의 마지막 답변 시각을 쓴다."
+                ],
+                [
+                  "결정",
+                  "대화 기록에 답변이 하나도 없는 세션은 순서의 맨 뒤에 둔다."
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "이동 순서 함수 <code>myTurnSessions</code> · <code>nextMyTurn</code>",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/entities/agent/model/myTurnTour.ts</code> · <code>src/client/entities/agent/model/myTurnTour.test.ts</code> · <code>src/client/entities/agent/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "대상은 '내 차례' 칩이 세는 묶음 그대로다(다 끝남, 막힘, 내 입력 대기). 사용자가 12/23에 정했다. 답을 보내 상태가 바뀐 세션은 차례에서 빠진다."
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "버튼과 단축키 G, 화면 이동",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/MyTurnJump.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code> · <code>src/client/widgets/project-graph/model/canvasAim.ts</code> · <code>src/client/widgets/project-graph/model/canvasAim.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code> · <code>src/client/widgets/project-graph/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "가려진 세션으로 갈 때는 그 세션을 가리는 칩, 포커스, 검색만 푼다. 바깥에서 가려진 세션을 열면 칩을 끄는 [[canvas-focus-filter#P3-1]]의 결정과 맞춘 것이다."
+                ],
+                [
+                  "결정",
+                  "N은 새 세션, L은 자동 정리가 이미 써서 G로 정했다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 검색으로 프로젝트 이동",
+          "tests": {
+            "core": "Enter로 맞춘 뒤 Esc를 누르면 처음 보던 자리로 돌아온다",
+            "items": [
+              "Enter를 여러 번 눌러도 돌아갈 자리는 첫 Enter 전이다",
+              "이름이 똑같은 프로젝트가 있으면 그것만 맞춘다"
+            ],
+            "file": "<code>src/client/widgets/project-graph/model/canvasAim.test.ts</code> · <code>src/client/features/focus-projects/model/findPlaces.test.ts</code>"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "캔버스 검색창의 Enter와 Esc",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/views/dashboard/ui/Dashboard.tsx</code> · <code>src/client/features/focus-projects/model/findPlaces.ts</code> · <code>src/client/features/focus-projects/model/findPlaces.test.ts</code> · <code>src/client/features/focus-projects/index.ts</code>"
+                ],
+                [
+                  "결정",
+                  "Esc가 검색어를 지우고 입력창에서 나가는 기존 동작은 그대로 두고, 화면 되돌리기만 더했다."
+                ],
+                [
+                  "결정",
+                  "이름이 맞는 프로젝트가 없으면 거르고 남은 프로젝트 전체에 맞춘다."
+                ],
+                [
+                  "결정",
+                  "세션이 없는 프로젝트도 이름으로 찾으면 틀이 보인다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 포커스 맞춤과 찾기",
+          "tests": {
+            "core": "찾는 말에 맞는 프로젝트와 워크트리만 목록에 남는다",
+            "items": [
+              "맞는 것이 없으면 '맞는 프로젝트가 없어요'가 나온다"
+            ],
+            "file": "<code>src/client/features/focus-projects/ui/FocusPicker.test.tsx</code>"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "포커스를 넣고 뺄 때 남은 프로젝트에 화면 맞추기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "시아 때문에 함께 그려지는 프로젝트 틀은 맞추는 범위에서 뺀다."
+                ],
+                [
+                  "결정",
+                  "포커스를 모두 풀면 화면은 그 자리에 둔다."
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "<code>FocusPicker</code>에 검색 입력",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/features/focus-projects/ui/FocusPicker.tsx</code> · <code>src/client/features/focus-projects/ui/FocusPicker.test.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: 전체 테스트, tsc, lint 통과, 개발 서버 3217 포트에서 A, B, C를 눌러 봄",
+              "done": true,
+              "rows": []
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 카드 위의 포커스 버튼",
+          "tests": {
+            "core": "버튼을 눌러도 다른 틀과 세션이 그대로 있고, Esc를 누르면 보던 자리로 돌아온다",
+            "items": [
+              "같은 버튼을 다시 눌러도 돌아온다",
+              "여러 번 옮겨 다녔으면 처음 떠난 자리로 돌아온다",
+              "직접 끌거나 확대하면 그 자리가 새 기준이 된다",
+              "열린 메뉴나 대화상자가 있으면 Esc는 그것부터 닫는다",
+              "가장 멀리 축소해도 프로젝트 버튼은 화면에서 같은 크기다"
+            ],
+            "file": "<code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code> · <code>src/client/widgets/project-graph/model/canvasAim.test.ts</code>"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "'포커스' 버튼",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/FocusTab.tsx</code> · <code>src/client/widgets/project-graph/ui/NodeBox.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "틀의 버튼은 머리의 위쪽 테두리에 걸친다. 머리글 폭(<code>headWidths</code>)이 늘면 틀이 넓어져 저장된 배치에 영향을 주므로, 폭을 재는 영역 밖에 두었다."
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "돌아오기를 이동, 검색, 포커스 버튼이 함께 쓰기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/canvasAim.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/GraphToolbar.tsx</code> · <code>src/client/widgets/project-graph/index.ts</code> · <code>src/client/views/dashboard/ui/Dashboard.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "검색어를 지워도 돌아갈 자리는 남는다. 직접 화면을 움직일 때만 버린다."
+                ],
+                [
+                  "결정",
+                  "아래 도구 막대의 시아 창과 에이전트 설정 창은 Esc로 닫히지 않았다. Esc가 열린 창부터 닫도록 둘 다 닫히게 했다."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P4": {
+              "red": {
+                "at": "2026-12-23 21:31:34",
+                "ts": 1798029094.48768,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/client/widgets/project-graph/model/canvasAim.test.ts src/server/sessions/SessionTranscripts.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/client/widgets/project-graph/model/canvasAim.test.ts",
+                  "src/server/sessions/SessionTranscripts.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 21:31:39",
+                "ts": 1798029099.095156,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/client/widgets/project-graph/model/canvasAim.test.ts src/server/sessions/SessionTranscripts.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/client/widgets/project-graph/model/canvasAim.test.ts",
+                  "src/server/sessions/SessionTranscripts.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "done",
+      "summary": "PR #58",
+      "conclusion": [
+        "PR #58을 열었다: [캔버스에서 대답을 기다리는 세션과 프로젝트로 화면 바로 옮기기](https://github.com/movie42/multi-agentic-dashboard/pull/58).",
+        "사용자가 12/23에 화면이 잘 이동하는 것을 확인했다.",
+        "머지 뒤 main 체크아웃에서 <code>bun run desktop:redeploy</code>를 돌려야 앱에 반영된다."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵 행이 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버나 기획에 넘길 요청이 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "<code>/code-review medium</code>이 중요한 지적 1건과 사소한 지적 4건을 냈다. 다섯 건 모두 고쳤다."
+                ],
+                [
+                  "결정",
+                  "포커스 고르기나 자동 정리로 화면이 바뀌면 돌아갈 자리를 버린다. 예전 자리로 튀지 않게 하기 위해서다."
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "고친 뒤 전체 테스트 2209개, tsc, lint가 통과했다."
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "PR #58을 열었다."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "이 컴퓨터에 볼트 폴더가 없어 기록하지 못했다."
+          }
+        }
+      }
+    }
+  }
+}

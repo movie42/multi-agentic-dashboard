@@ -48,6 +48,11 @@ export function isDormant(session: RunnerSession, now: number): boolean {
   return now - session.updatedAt > DORMANT_AFTER_MS;
 }
 
+function finishedAtOf(session: RunnerSession, lastReplyAt: number | null | undefined): number | null {
+  if (stateOf(session) !== "done" || lastReplyAt === null) return null;
+  return Math.min(lastReplyAt ?? session.updatedAt, session.updatedAt);
+}
+
 export interface WorktreeSummaryInput {
   worktree: BoardWorktree;
   livePaths: ReadonlySet<string>;
@@ -83,6 +88,7 @@ export interface AgentCardInput {
   worktree: BoardWorktree;
   prompt: string | null;
   lastMessage: string | null;
+  lastReplyAt?: number | null;
   sessionRef: SessionRef | null;
   bookmarks: ReadonlyMap<string, SessionBookmark>;
   artifacts: Artifact[];
@@ -92,7 +98,7 @@ export interface AgentCardInput {
   now: number;
 }
 
-export function buildAgentCard({ session, worktree, prompt, lastMessage, sessionRef, bookmarks, artifacts, subagents, alias = null, now }: AgentCardInput): AgentCard {
+export function buildAgentCard({ session, worktree, prompt, lastMessage, lastReplyAt, sessionRef, bookmarks, artifacts, subagents, alias = null, now }: AgentCardInput): AgentCard {
   return {
     id: session.id,
     worktreeId: worktree.path,
@@ -113,6 +119,7 @@ export function buildAgentCard({ session, worktree, prompt, lastMessage, session
     dormant: isDormant(session, now),
     stateSince: session.updatedAt,
     updatedAt: session.updatedAt,
+    finishedAt: finishedAtOf(session, lastReplyAt),
     unread: false,
     terminalHandle: session.id,
     artifacts,
