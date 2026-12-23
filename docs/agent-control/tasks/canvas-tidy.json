@@ -3,7 +3,12 @@
   "title": "캔버스 정리하기를 단위별로 나누고 섹션이 틀 밖으로 나가던 문제 고치기",
   "type": "버그 수정",
   "branch": "fix/canvas-tidy",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #59",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/59"
+    }
+  ],
   "stages": {
     "tasks": {
       "status": "done",
@@ -282,11 +287,12 @@
       }
     },
     "done": {
-      "status": "now",
-      "summary": "리뷰 반영, push 전",
+      "status": "done",
+      "summary": "PR #59",
       "conclusion": [
+        "PR은 [#59](https://github.com/movie42/multi-agentic-dashboard/pull/59)예요.",
         "리뷰가 찾은 문제 5건 중 3건을 고쳤어요. 나머지 2건은 사소해서 남겼어요.",
-        "사람이 섹션 동작을 확인하면 push하고 PR 본문을 고쳐요."
+        "앱 재설치와 데몬 재시작은 사람이 해요."
       ],
       "blocks": [
         {
@@ -338,14 +344,14 @@
               "rows": [
                 [
                   "결정",
-                  "타입 검사, 린트, 테스트 2,330개가 통과했어요. 격리한 앱에서 마우스로 섹션 끌기, 그리기, 세션 옮기기를 확인했어요"
+                  "최신 <code>main</code> 위에서 타입 검사, 린트, 전체 테스트가 통과했어요. 격리한 앱에서 마우스로 섹션 끌기, 그리기, 세션 옮기기를 확인했어요"
                 ]
               ]
             },
             {
               "id": "D5",
               "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
-              "done": false
+              "done": true
             }
           ]
         }
