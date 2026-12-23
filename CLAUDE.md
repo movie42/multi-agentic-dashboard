@@ -30,6 +30,7 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 20 | Every box with a voice button takes up to 200,000 characters, from the one constant `MAX_SESSION_INPUT`. Text over it is refused with the length message, never cut silently, and unsent text goes back into its box. | 12/23 |
 | 21 | A session's start_terminal uses a terminal that same session opened in that folder again once its command has finished, and opens a new one only when there is none. A finished terminal stays open, whether its command succeeded or failed, so its log can be read; a session closes one only when the person asks it to stop the server or to close the terminal, and only one it opened. When the session closes, its terminals at rest close with it; ones running a command stay. A terminal a person opened, or one whose state is not known, is never reused or closed this way. | 12/23 |
 | 22 | A 섹션 holds the sessions and 시아 whose middle is in it, and they move with it, also when it is pushed aside. A 섹션 with a session in it stays in that session's worktree, which grows around it: take the session out first to move the 섹션 out. A session dropped into a 섹션 outside every worktree brings the 섹션 into its worktree. A 시아 goes to the 프로젝트 her 섹션 lands in. | 12/23 |
+| 23 | Every design mock and every design decision is added, when it is made, to `시안 히스토리` in the vault note `40 Work/Agent Control/sia UI 레퍼런스.md`: a capture, what changed, the owner's reaction in their own words, and the file. Newest first. | 12/24 |
 
 ## Applying a change to the running app
 
