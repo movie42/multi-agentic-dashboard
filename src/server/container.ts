@@ -54,7 +54,7 @@ import { TodoLinker } from "./todos/TodoLinker";
 import { TodoStore } from "./todos/TodoStore";
 import { UsageReader } from "./usage/UsageReader";
 import { DevPortReader } from "./devPorts/readDevPorts";
-import { launchServeSim, repairServeSimTouch } from "./simulator/serveSim";
+import { launchServeSim, repairTouchInput } from "./simulator/serveSim";
 import { SimulatorHost } from "./simulator/SimulatorHost";
 import { readCommit, readCommitDiff } from "./gitGraph/readCommit";
 import { GRAPH_PAGE, readGraph } from "./gitGraph/readGraph";
@@ -271,7 +271,7 @@ function createServices(): Services {
     usage: new UsageReader(),
     tokens: createTokenService({ ledger: new TokenLedger(TOKEN_LEDGER_FILE, warn), projectsDir: PROJECTS_DIR }),
     devPorts: new DevPortReader(nodeExecFile),
-    simulators: new SimulatorHost({ execFile: nodeExecFile, launch: launchServeSim, repair: repairServeSimTouch }),
+    simulators: new SimulatorHost({ execFile: nodeExecFile, launch: launchServeSim, repair: repairTouchInput }),
     docs,
     files: new FileBrowser({
       worktreePaths: (options) => board.worktreePaths(options),

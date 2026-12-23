@@ -5,8 +5,9 @@ import { z } from "zod";
 import { rotationOf } from "@/common/simulator/rotation";
 import type { SimulatorTouch } from "@/common/simulator/types";
 import { nodeExecFile } from "@/server/shared/ports";
-import type { ScreenHelper } from "./SimulatorHost";
+import { type ScreenHelper, TOUCH_TAKEN_KEY } from "./SimulatorHost";
 import { spawnTied } from "./spawnTied";
+import { wakeFold } from "./wakeFold";
 
 const START_TIMEOUT_MS = 20_000;
 const POLL_MS = 150;
@@ -14,8 +15,10 @@ const ACK_TIMEOUT_MS = 3000;
 /** serve-sim's socket tags: a touch going in, and its delivery report coming back. */
 const TOUCH_TAG = 0x03;
 const ACK_TAG = 0x84;
+/** Sets a foldable's hinge; the helper sends no report for it. */
+const POSE_TAG = 0x0e;
 
-const configSchema = z.object({ width: z.number(), height: z.number(), orientation: z.string().nullish() });
+const configSchema = z.object({ width: z.number(), height: z.number(), orientation: z.string().nullish(), hingeDegrees: z.number().optional() });
 
 // Both the dev server (repo root) and the installed app (server folder) run beside node_modules.
 const cliFile = () => path.join(process.cwd(), "node_modules", "serve-sim", "dist", "serve-sim.js");
@@ -66,7 +69,7 @@ function deliver(socket: WebSocket, touch: SimulatorTouch, ack: number): Promise
   });
 }
 
-export async function launchServeSim(udid: string): Promise<ScreenHelper> {
+export async function launchServeSim(udid: string, { folds }: { folds: boolean }): Promise<ScreenHelper> {
   const port = await freePort();
   const helper = spawnTied(process.execPath, [cliFile(), udid, "--port", String(port), "--host", "127.0.0.1", "--exit-on-simulator-shutdown"], nodeEnv());
   const ended = new AbortController();
@@ -93,7 +96,27 @@ export async function launchServeSim(udid: string): Promise<ScreenHelper> {
   // Without its socket the helper still streams but takes no touch, so both end together.
   socket.once("close", helper.stop);
 
-  const queue = { last: Promise.resolve(), ack: 0 };
+  const config = async () => configSchema.parse(await (await fetch(`http://${base}/config`)).json());
+  // The helper looks at the simulator only once a stream was opened; until then it reports no size and no hinge.
+  const looking = new AbortController();
+  const look = async () => {
+    const stream = await fetch(`http://${base}/stream.mjpeg`, { signal: looking.signal });
+    await stream.body?.getReader().read();
+    looking.abort();
+  };
+  const looked = look().catch((error: unknown) => console.warn("[simulator] first look failed", error));
+  const fold = async (degrees: number) => socket.send(Buffer.concat([Buffer.from([POSE_TAG]), Buffer.from(JSON.stringify({ hinge: degrees }))]));
+  const wake = async () => {
+    await looked;
+    if (!folds) return;
+    await wakeFold({
+      angle: async () => (await config()).hingeDegrees,
+      fold,
+      wait,
+    }).catch((error: unknown) => console.warn("[simulator] fold state unknown", error));
+  };
+  // The screen shows at once; touches wait until the simulator takes them.
+  const queue = { last: wake(), ack: 0 };
   return {
     streamUrl: `http://${base}/stream.mjpeg`,
     touch: (touches) => {
@@ -103,12 +126,26 @@ export async function launchServeSim(udid: string): Promise<ScreenHelper> {
       queue.last = sent.catch(() => undefined);
       return sent;
     },
-    rotation: async () => rotationOf(configSchema.parse(await (await fetch(`http://${base}/config`)).json())),
+    shape: async () => {
+      await looked;
+      const current = await config();
+      return { rotation: rotationOf(current), width: current.width, height: current.height, ...(current.hingeDegrees === undefined ? {} : { hinge: current.hingeDegrees }) };
+    },
+    fold: async (degrees) => {
+      // The named poses sweep the hinge like a hand does; a plain angle jumps.
+      const pose = degrees === 0 ? "closed" : degrees === 180 ? "open" : null;
+      if (!pose) return fold(degrees);
+      socket.send(Buffer.concat([Buffer.from([POSE_TAG]), Buffer.from(JSON.stringify({ pose }))]));
+    },
     stop: helper.stop,
     exited: helper.exited,
   };
 }
 
-export async function repairServeSimTouch(udid: string): Promise<void> {
-  await nodeExecFile(process.execPath, [cliFile(), "repair-input", "-d", udid], { env: nodeEnv(), timeout: 30_000 });
+/** What serve-sim's own repair-input does, which gives up after five seconds on a busy Mac. */
+export async function repairTouchInput(udid: string): Promise<void> {
+  const run = (...command: string[]) => nodeExecFile("xcrun", ["simctl", "spawn", udid, ...command], { timeout: 60_000 });
+  // backboardd must find the mark cleared when it comes back.
+  await run("notifyutil", "-s", TOUCH_TAKEN_KEY, "0");
+  await run("launchctl", "kickstart", "-k", "system/com.apple.backboardd");
 }

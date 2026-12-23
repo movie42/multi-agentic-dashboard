@@ -1,6 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import type { ScreenRotation } from "@/common/simulator/rotation";
-import type { Simulator, SimulatorActionResponse, SimulatorRotationResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ScreenShape, Simulator, SimulatorActionResponse, SimulatorShapeResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
 import { readJson } from "@/client/shared/api/json";
 
 const POLL_MS = 5000;
@@ -11,7 +10,7 @@ async function requestSimulators(signal: AbortSignal): Promise<Simulator[]> {
   return payload.simulators;
 }
 
-/** The booted simulators, polled while something shows one. */
+/** The simulators of this Mac, booted ones first, polled while something shows one. */
 export function useSimulators() {
   return useQuery({
     queryKey: ["simulators"],
@@ -26,24 +25,27 @@ export function useSimulators() {
   });
 }
 
-const ROTATION_POLL_MS = 1000;
+/** Short, so a fold or a turn made on the simulator shows without a pause. */
+const SHAPE_POLL_MS = 300;
 
-async function requestRotation(udid: string, signal: AbortSignal): Promise<ScreenRotation> {
-  const payload = await readJson<SimulatorRotationResponse>(await fetch(`/api/simulators/${udid}/rotation`, { cache: "no-store", signal }));
+async function requestShape(udid: string, signal: AbortSignal): Promise<ScreenShape> {
+  const payload = await readJson<SimulatorShapeResponse>(await fetch(`/api/simulators/${udid}/shape`, { cache: "no-store", signal }));
   if (!payload.ok) throw new Error(payload.error);
-  return payload.rotation;
+  const { rotation, width, height, hinge } = payload;
+  return { rotation, width, height, hinge };
 }
 
-/** How far to turn the shown screen; the stream itself does not say when a person turns or unfolds the device. */
-export function useScreenRotation(udid: string): ScreenRotation {
+/** The shown screen itself does not say when a person turns or folds the device. */
+export function useScreenShape(udid: string, enabled: boolean): ScreenShape | null {
   const query = useQuery({
-    queryKey: ["simulators", udid, "rotation"],
-    queryFn: ({ signal }) => requestRotation(udid, signal),
-    refetchInterval: ROTATION_POLL_MS,
+    queryKey: ["simulators", udid, "shape"],
+    queryFn: ({ signal }) => requestShape(udid, signal),
+    enabled,
+    refetchInterval: SHAPE_POLL_MS,
     refetchOnWindowFocus: false,
     retry: false,
   });
-  return query.data ?? 0;
+  return query.data ?? null;
 }
 
 async function post(path: string, body?: unknown): Promise<void> {
@@ -54,6 +56,16 @@ async function post(path: string, body?: unknown): Promise<void> {
 
 export const screenUrl = (udid: string, attempt: number) => `/api/simulators/${udid}/stream?attempt=${attempt}`;
 export const sendTouches = (udid: string, touches: SimulatorTouch[]) => post(`${udid}/touch`, { touches });
+export const foldSimulator = (udid: string, degrees: number) => post(`${udid}/fold`, { degrees });
+/** Boots a simulator with no window of its own. */
+export function useBootSimulator() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (udid: string) => post(`${udid}/boot`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["simulators"], exact: true }),
+    onError: (error) => console.warn("[simulators] boot failed", error),
+  });
+}
 /** Closes every app running in the simulator. */
 export const repairTouch = (udid: string) => post(`${udid}/repair`);
 export const openDeviceHub = () => post("device-hub");

@@ -4,6 +4,9 @@ import type { ScreenRotation } from "./rotation";
 export interface Simulator {
   udid: string;
   name: string;
+  /** Such as "iOS 27.2"; simulators of different versions share names. */
+  os: string;
+  booted: boolean;
   /** Device Hub took the touch input over: the screen shows, but a touch does nothing until it is repaired. */
   touchBlocked: boolean;
 }
@@ -19,5 +22,16 @@ export const SIMULATOR_TOUCH_LIMIT = 200;
 export const simulatorTouchesSchema = z.object({ touches: z.array(simulatorTouchSchema).min(1).max(SIMULATOR_TOUCH_LIMIT) });
 
 export type SimulatorsResponse = { ok: true; simulators: Simulator[] } | { ok: false; error: string };
-export type SimulatorRotationResponse = { ok: true; rotation: ScreenRotation } | { ok: false; error: string };
+/** The panel in use as it is painted, and how far to turn it for the app to stand upright. */
+export interface ScreenShape {
+  rotation: ScreenRotation;
+  width: number;
+  height: number;
+  /** Degrees; only a foldable has one. 0 is closed, 180 is flat. */
+  hinge?: number;
+}
+
+export const simulatorFoldSchema = z.object({ degrees: z.number().min(0).max(180) });
+
+export type SimulatorShapeResponse = ({ ok: true } & ScreenShape) | { ok: false; error: string };
 export type SimulatorActionResponse = { ok: true } | { ok: false; error: string };

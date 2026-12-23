@@ -1,15 +1,14 @@
 import path from "node:path";
 import { z } from "zod";
-import type { ScreenRotation } from "@/common/simulator/rotation";
-import type { Simulator, SimulatorTouch } from "@/common/simulator/types";
+import type { ScreenShape, Simulator, SimulatorTouch } from "@/common/simulator/types";
 import type { ExecFileFn } from "@/server/shared/ports";
 
 /** A running screen helper for one simulator. */
 export interface ScreenHelper {
   streamUrl: string;
   touch: (touches: readonly SimulatorTouch[]) => Promise<void>;
-  /** How far to turn the streamed picture for the app to stand upright. */
-  rotation: () => Promise<ScreenRotation>;
+  shape: () => Promise<ScreenShape>;
+  fold: (degrees: number) => Promise<void>;
   stop: () => void;
   /** Settles when the helper process is gone, stopped or crashed. */
   exited: Promise<void>;
@@ -17,7 +16,7 @@ export interface ScreenHelper {
 
 export interface SimulatorHostOptions {
   execFile: ExecFileFn;
-  launch: (udid: string) => Promise<ScreenHelper>;
+  launch: (udid: string, device: { folds: boolean }) => Promise<ScreenHelper>;
   repair: (udid: string) => Promise<void>;
   /** How long a helper outlives its last viewer, so a reload does not restart it. */
   idleMs?: number;
@@ -30,11 +29,20 @@ export interface ScreenView {
 
 const IDLE_MS = 10_000;
 /** Device Hub sets this inside the simulator when it takes touch input over. */
-const TOUCH_TAKEN_KEY = "com.apple.coredevice.dtuhidd.active";
+export const TOUCH_TAKEN_KEY = "com.apple.coredevice.dtuhidd.active";
+
+/** Device Hub takes touch over a few seconds after a boot, so a free one is asked again for this long. */
+const TOUCH_TAKEN_TRIES = 12;
+const TOUCH_TAKEN_POLL_MS = 500;
+const TAKE_BACK_TRIES = 3;
+/** A booting simulator loads the Mac so much that a command into it can take this long. */
+const BOOT_ANSWER_MS = 60_000;
 
 const deviceListSchema = z.object({
-  devices: z.record(z.string(), z.array(z.object({ udid: z.string(), name: z.string(), state: z.string() }))),
+  devices: z.record(z.string(), z.array(z.object({ udid: z.string(), name: z.string(), state: z.string(), deviceTypeIdentifier: z.string().optional() }))),
 });
+
+const IOS_RUNTIME = /\.iOS-(\d+)-(\d+)/;
 
 interface OpenScreen {
   helper: Promise<ScreenHelper>;
@@ -45,19 +53,60 @@ interface OpenScreen {
 /** Keeps one screen helper per simulator, alive only while someone looks at it. */
 export class SimulatorHost {
   private readonly screens = new Map<string, OpenScreen>();
+  private readonly booting = new Map<string, Promise<void>>();
 
   constructor(private readonly options: SimulatorHostOptions) {}
 
   async list(): Promise<Simulator[]> {
-    const booted = await this.booted();
-    return Promise.all(booted.map(async ({ udid, name }) => ({ udid, name, touchBlocked: await this.touchBlocked(udid) })));
+    const devices = await this.devices();
+    const listed = await Promise.all(devices.map(async ({ udid, name, os, booted }) => ({ udid, name, os, booted, touchBlocked: booted && (await this.touchBlocked(udid)) })));
+    return listed.sort((a, b) => Number(b.booted) - Number(a.booted));
+  }
+
+  /**
+   * Boots a simulator without a window. Device Hub takes its touch over even so, and taking it back closes the running
+   * apps, so that happens here, before there are any.
+   */
+  boot(udid: string): Promise<void> {
+    const running = this.booting.get(udid);
+    if (running) return running;
+    const started = this.start(udid).finally(() => this.booting.delete(udid));
+    this.booting.set(udid, started);
+    return started;
+  }
+
+  private async start(udid: string): Promise<void> {
+    if ((await this.devices()).some((device) => device.udid === udid && device.state === "Booted")) return;
+    await this.options.execFile("xcrun", ["simctl", "boot", udid], { timeout: 60_000 });
+    await this.options.execFile("xcrun", ["simctl", "bootstatus", udid], { timeout: 180_000 });
+    // pgrep fails when nothing matches.
+    const deviceHubOpen = await this.options.execFile("pgrep", ["-x", "DeviceHub"], { timeout: 5000 }).then(() => true, () => false);
+    if (!deviceHubOpen) return;
+    const taken = async (tries: number): Promise<boolean> => {
+      if (await this.touchBlocked(udid, BOOT_ANSWER_MS)) return true;
+      if (tries <= 1) return false;
+      await new Promise((resolve) => setTimeout(resolve, TOUCH_TAKEN_POLL_MS));
+      return taken(tries - 1);
+    };
+    if (!(await taken(TOUCH_TAKEN_TRIES))) return;
+    // Its commands time out on a busy Mac. The screen shows without touch too, with a button to take it back.
+    const takeBack = async (tries: number): Promise<void> => {
+      try {
+        await this.options.repair(udid);
+      } catch (error) {
+        console.warn("[simulator] touch not taken back", udid, error instanceof Error ? error.message : error);
+        if (tries > 1) await takeBack(tries - 1);
+      }
+    };
+    await takeBack(TAKE_BACK_TRIES);
   }
 
   async view(udid: string): Promise<ScreenView> {
-    if (!this.screens.has(udid) && !(await this.booted()).some((device) => device.udid === udid)) {
-      throw new Error("켜져 있지 않은 시뮬레이터예요");
-    }
-    const screen = this.screens.get(udid) ?? this.open(udid);
+    await this.booting.get(udid);
+    const shown = this.screens.get(udid);
+    const device = shown ? null : (await this.devices()).find((entry) => entry.udid === udid && entry.booted);
+    if (device === undefined) throw new Error("켜져 있지 않은 시뮬레이터예요");
+    const screen = shown ?? this.screens.get(udid) ?? this.open(udid, device?.folds ?? false);
     if (screen.idle) clearTimeout(screen.idle);
     screen.idle = null;
     screen.viewers += 1;
@@ -75,14 +124,21 @@ export class SimulatorHost {
   }
 
   async touch(udid: string, touches: readonly SimulatorTouch[]): Promise<void> {
-    const screen = this.screens.get(udid);
-    if (!screen) throw new Error("화면이 열려 있지 않아요");
-    await (await screen.helper).touch(touches);
+    await (await this.shown(udid)).touch(touches);
   }
 
-  async rotation(udid: string): Promise<ScreenRotation> {
-    const screen = this.screens.get(udid);
-    return screen ? (await screen.helper).rotation() : 0;
+  /** Counts as looking: the desktop app paints the screen itself and asks only this, and touch needs the helper. */
+  async shape(udid: string): Promise<ScreenShape> {
+    const view = await this.view(udid);
+    try {
+      return await (await this.shown(udid)).shape();
+    } finally {
+      view.close();
+    }
+  }
+
+  async fold(udid: string, degrees: number): Promise<void> {
+    await (await this.shown(udid)).fold(degrees);
   }
 
   /** Closes every app running in the simulator, so it runs only when a person asks. The helper must reconnect after it. */
@@ -102,8 +158,13 @@ export class SimulatorHost {
     [...this.screens].forEach(([udid, screen]) => this.stop(udid, screen));
   }
 
-  private open(udid: string): OpenScreen {
-    const screen: OpenScreen = { helper: this.options.launch(udid), viewers: 0, idle: null };
+  private shown(udid: string): Promise<ScreenHelper> {
+    const screen = this.screens.get(udid);
+    return screen ? screen.helper : Promise.reject(new Error("화면이 열려 있지 않아요"));
+  }
+
+  private open(udid: string, folds: boolean): OpenScreen {
+    const screen: OpenScreen = { helper: this.options.launch(udid, { folds }), viewers: 0, idle: null };
     this.screens.set(udid, screen);
     const forget = () => {
       if (this.screens.get(udid) === screen) this.screens.delete(udid);
@@ -121,15 +182,27 @@ export class SimulatorHost {
     );
   }
 
-  private async booted() {
-    const { stdout } = await this.options.execFile("xcrun", ["simctl", "list", "devices", "booted", "--json"], { timeout: 10_000 });
+  private async devices() {
+    const { stdout } = await this.options.execFile("xcrun", ["simctl", "list", "devices", "available", "--json"], { timeout: 10_000 });
     const { devices } = deviceListSchema.parse(JSON.parse(stdout));
-    return Object.entries(devices).flatMap(([runtime, list]) => (runtime.includes(".iOS-") ? list.filter((device) => device.state === "Booted") : []));
+    return Object.entries(devices).flatMap(([runtime, list]) => {
+      const version = IOS_RUNTIME.exec(runtime);
+      if (!version) return [];
+      return list.map(({ udid, name, state, deviceTypeIdentifier }) => ({
+        udid,
+        name,
+        state,
+        os: `iOS ${version[1]}.${version[2]}`,
+        // One still booting is not ready to be shown, though simctl already calls it booted.
+        booted: state === "Booted" && !this.booting.has(udid),
+        folds: deviceTypeIdentifier?.endsWith(".iPhone-Duo") ?? false,
+      }));
+    });
   }
 
-  private async touchBlocked(udid: string): Promise<boolean> {
+  private async touchBlocked(udid: string, timeout = 5000): Promise<boolean> {
     try {
-      const { stdout } = await this.options.execFile("xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", TOUCH_TAKEN_KEY], { timeout: 5000 });
+      const { stdout } = await this.options.execFile("xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", TOUCH_TAKEN_KEY], { timeout });
       return stdout.trim() === `${TOUCH_TAKEN_KEY} 1`;
     } catch (error) {
       // A simulator that is starting or busy may not answer; a refused touch still tells, and the next poll asks again.

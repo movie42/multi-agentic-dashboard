@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { packager } from "@electron/packager";
@@ -63,6 +63,9 @@ copyPackage(root, path.join(stage, "server"), "serve-sim");
 cpSync(path.join(root, "desktop", "main.mjs"), path.join(stage, "main.mjs"));
 cpSync(path.join(root, "desktop", "pageShortcut.mjs"), path.join(stage, "pageShortcut.mjs"));
 cpSync(path.join(root, "desktop", "appId.mjs"), path.join(stage, "appId.mjs"));
+cpSync(path.join(root, "desktop", "simulatorScreens.mjs"), path.join(stage, "simulatorScreens.mjs"));
+// Node's own headers sit next to the node that runs this script; the module uses only the stable Node-API.
+execFileSync("xcrun", ["clang++", "-std=c++17", "-fobjc-arc", "-O2", "-bundle", "-undefined", "dynamic_lookup", `-I${path.join(realpathSync(process.execPath), "..", "..", "include", "node")}`, "-framework", "Foundation", "-framework", "IOSurface", path.join(root, "desktop", "native", "simulatorSurface.mm"), "-o", path.join(stage, "simulatorSurface.node")], { stdio: "inherit" });
 cpSync(path.join(root, "desktop", "preload.cjs"), path.join(stage, "preload.cjs"));
 
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));

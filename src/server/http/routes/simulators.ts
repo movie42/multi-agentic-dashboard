@@ -1,4 +1,4 @@
-import { simulatorIdSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorRotationResponse, type SimulatorsResponse } from "@/common/simulator/types";
+import { simulatorFoldSchema, simulatorIdSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorShapeResponse, type SimulatorsResponse } from "@/common/simulator/types";
 import { services } from "@/server/container";
 
 const refused = (error: string, status: number) => Response.json({ ok: false, error } satisfies SimulatorActionResponse, { status });
@@ -53,11 +53,11 @@ export async function STREAM(request: Request, params: Record<string, string>): 
   }
 }
 
-export async function ROTATION(_request: Request, params: Record<string, string>): Promise<Response> {
+export async function SHAPE(_request: Request, params: Record<string, string>): Promise<Response> {
   const id = simulatorIdSchema.safeParse(params.id);
   if (!id.success) return refused("invalid simulator", 400);
   try {
-    return Response.json({ ok: true, rotation: await services().simulators.rotation(id.data) } satisfies SimulatorRotationResponse);
+    return Response.json({ ok: true, ...(await services().simulators.shape(id.data)) } satisfies SimulatorShapeResponse);
   } catch (error) {
     return failure(error);
   }
@@ -68,6 +68,19 @@ export async function TOUCH(request: Request, params: Record<string, string>): P
   const body = simulatorTouchesSchema.safeParse(await request.json().catch(() => null));
   if (!id.success || !body.success) return refused("invalid touch", 400);
   return act(() => services().simulators.touch(id.data, body.data.touches));
+}
+
+export async function FOLD(request: Request, params: Record<string, string>): Promise<Response> {
+  const id = simulatorIdSchema.safeParse(params.id);
+  const body = simulatorFoldSchema.safeParse(await request.json().catch(() => null));
+  if (!id.success || !body.success) return refused("invalid fold", 400);
+  return act(() => services().simulators.fold(id.data, body.data.degrees));
+}
+
+export async function BOOT(_request: Request, params: Record<string, string>): Promise<Response> {
+  const id = simulatorIdSchema.safeParse(params.id);
+  if (!id.success) return refused("invalid simulator", 400);
+  return act(() => services().simulators.boot(id.data));
 }
 
 /** Gives touch input back to the simulator. It closes every app running there. */

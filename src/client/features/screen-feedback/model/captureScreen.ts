@@ -4,9 +4,9 @@ import { uploadAttachment } from "@/client/shared/api/actions";
 
 const QUALITY = 0.92;
 
-/** Keeps the picture the image element shows right now, at its own size and turned as it is shown. */
-export async function captureScreen(image: HTMLImageElement, rotation: ScreenRotation = 0): Promise<ScreenFrame> {
-  const { naturalWidth, naturalHeight } = image;
+/** Keeps the picture the element shows right now, at its own size and turned as it is shown. */
+export async function captureScreen(image: HTMLImageElement | HTMLCanvasElement, rotation: ScreenRotation = 0): Promise<ScreenFrame> {
+  const [naturalWidth, naturalHeight] = image instanceof HTMLCanvasElement ? [image.width, image.height] : [image.naturalWidth, image.naturalHeight];
   const sideways = rotation === 90 || rotation === 270;
   const width = sideways ? naturalHeight : naturalWidth;
   const height = sideways ? naturalWidth : naturalHeight;

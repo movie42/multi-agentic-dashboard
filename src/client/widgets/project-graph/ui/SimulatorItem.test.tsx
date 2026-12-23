@@ -48,7 +48,7 @@ const drag = (target: Element, by: number) => {
 
 beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
-    Response.json(init?.method === "POST" ? { ok: true } : { ok: true, simulators: [{ udid: PHONE, name: "iPhone 18 Pro", touchBlocked: false }] }),
+    Response.json(init?.method === "POST" ? { ok: true } : { ok: true, simulators: [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false }] }),
   );
 });
 
@@ -59,7 +59,7 @@ describe("a simulator on the canvas", () => {
     fireEvent.pointerDown(capture, { button: 0, clientX: 40, clientY: 50, pointerId: 1 });
     fireEvent.pointerUp(capture, { clientX: 40, clientY: 50, pointerId: 1 });
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ kind: "simulator", id: "new", x: 40, y: 50, device: null })]);
-    fireEvent.click(await screen.findByRole("button", { name: "iPhone 18 Pro" }));
+    fireEvent.click(await screen.findByRole("button", { name: "iPhone 18 Pro iOS 27.2" }));
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ device: { udid: PHONE, name: "iPhone 18 Pro" } })]);
     expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
   });

@@ -2,6 +2,11 @@
 interface DesktopBridge {
   notify(payload: { id: string; title: string; body: string }): void;
   onOpenAgent(callback: (agentId: string) => void): () => void;
+  /** Paints a simulator's own surface into every `canvas[data-simulator]` of that id. Absent in an app built before it. */
+  simulatorScreen?: {
+    watch(udid: string, size: { width: number; height: number }): void;
+    unwatch(udid: string): void;
+  };
 }
 
 declare global {

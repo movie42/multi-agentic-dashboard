@@ -1,37 +1,40 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Simulator } from "@/common/simulator/types";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScreenShape, Simulator } from "@/common/simulator/types";
 import { SimulatorScreen } from "./SimulatorScreen";
 
 const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
 const requests: { path: string; body: unknown }[] = [];
-const server = { simulators: [] as Simulator[], rotation: 0 };
+const server = { simulators: [] as Simulator[], shape: { rotation: 0, width: 1206, height: 2622 } as ScreenShape };
 
 beforeEach(() => {
   requests.length = 0;
-  server.rotation = 0;
-  server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", touchBlocked: false }];
+  server.shape = { rotation: 0, width: 1206, height: 2622 };
+  server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false }];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
-    if (path.endsWith("/rotation")) return Response.json({ ok: true, rotation: server.rotation });
+    if (path.endsWith("/shape")) return Response.json({ ok: true, ...server.shape });
     if (init?.method !== "POST") return Response.json({ ok: true, simulators: server.simulators });
     requests.push({ path, body: JSON.parse(String(init.body)) });
+    if (path.endsWith("/boot")) server.simulators = server.simulators.map((entry) => ({ ...entry, booted: true }));
     if (path.endsWith("/repair")) server.simulators = server.simulators.map((entry) => ({ ...entry, touchBlocked: false }));
     return Response.json({ ok: true });
   });
 });
 
-function show(interactive = true) {
-  const onCanvas = vi.fn();
+afterEach(() => void delete window.agentControl);
+
+function show(interactive = true, onCanvas = vi.fn()) {
+  const client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <div onPointerDown={onCanvas}>
         <SimulatorScreen udid={PHONE} name="iPhone 18 Pro" interactive={interactive} />
       </div>
     </QueryClientProvider>,
   );
-  return onCanvas;
+  return client;
 }
 
 async function phone() {
@@ -43,7 +46,8 @@ async function phone() {
 
 describe("SimulatorScreen", () => {
   it("sends a press to the same spot of the screen at any zoom, and not to the canvas", async () => {
-    const onCanvas = show();
+    const onCanvas = vi.fn();
+    show(true, onCanvas);
     const image = await phone();
     fireEvent.pointerDown(image, { button: 0, clientX: 150, clientY: 250, pointerId: 1 });
     fireEvent.pointerUp(image, { clientX: 150, clientY: 250, pointerId: 1 });
@@ -56,7 +60,7 @@ describe("SimulatorScreen", () => {
   });
 
   it("turns a sideways screen upright and sends the press to the place under it", async () => {
-    server.rotation = 90;
+    server.shape = { rotation: 90, width: 2007, height: 2853 };
     show();
     const image = await phone();
     await waitFor(() => expect(image.style.transform).toContain("rotate(90deg)"));
@@ -76,7 +80,8 @@ describe("SimulatorScreen", () => {
   });
 
   it("leaves presses to the canvas while another tool is on", async () => {
-    const onCanvas = show(false);
+    const onCanvas = vi.fn();
+    show(false, onCanvas);
     fireEvent.pointerDown(await phone(), { button: 0, clientX: 150, clientY: 250, pointerId: 1 });
     expect(onCanvas).toHaveBeenCalled();
     expect(requests).toEqual([]);
@@ -89,8 +94,52 @@ describe("SimulatorScreen", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("boots a simulator that is off by itself and then shows its screen", async () => {
+    server.simulators = server.simulators.map((entry) => ({ ...entry, booted: false }));
+    show();
+    expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
+    expect(requests).toEqual([{ path: `/api/simulators/${PHONE}/boot`, body: {} }]);
+  });
+
+  it("does not boot again one that a person turns off while it is shown, but offers to", async () => {
+    const client = show();
+    await phone();
+    server.simulators = server.simulators.map((entry) => ({ ...entry, booted: false }));
+    await client.invalidateQueries({ queryKey: ["simulators"] });
+    const start = await screen.findByRole("button", { name: "켜기" });
+    expect(requests).toEqual([]);
+    fireEvent.click(start);
+    expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
+  });
+
+  it("has the desktop app paint the simulator's own surface, and sends presses on it", async () => {
+    const watch = vi.fn();
+    const unwatch = vi.fn();
+    window.agentControl = { notify: vi.fn(), onOpenAgent: vi.fn(), simulatorScreen: { watch, unwatch } };
+    server.shape = { rotation: 0, width: 2007, height: 2853, hinge: 180 };
+    show();
+    const surface = await phone();
+    expect(surface.tagName).toBe("CANVAS");
+    await waitFor(() => expect(watch).toHaveBeenLastCalledWith(PHONE, { width: 2007, height: 2853 }));
+    fireEvent.pointerDown(surface, { button: 0, clientX: 150, clientY: 250, pointerId: 1 });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    cleanup();
+    expect(unwatch).toHaveBeenCalledWith(PHONE);
+  });
+
+  it("folds and opens only a simulator that has a hinge", async () => {
+    show();
+    await phone();
+    expect(screen.queryByRole("button", { name: "접기" })).toBeNull();
+    cleanup();
+    server.shape = { rotation: 90, width: 2007, height: 2853, hinge: 180 };
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "접기" }));
+    await waitFor(() => expect(requests).toEqual([{ path: `/api/simulators/${PHONE}/fold`, body: { degrees: 0 } }]));
+  });
+
   it("offers to connect touch when Device Hub took it, and warns that apps close", async () => {
-    server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", touchBlocked: true }];
+    server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: true }];
     show();
     const connect = await screen.findByRole("button", { name: "터치 연결하기" });
     expect(screen.getByText("이 시뮬레이터에서 실행 중인 앱이 모두 닫혀요")).toBeTruthy();
