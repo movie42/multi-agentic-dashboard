@@ -12,6 +12,7 @@
         "정리는 우클릭한 단위의 바로 아래 것만 줄 세워요. 캔버스는 프로젝트 틀, 프로젝트는 워크트리 틀과 시아, 워크트리는 세션과 영역이에요 [[P1]].",
         "프로젝트나 워크트리에 속한 섹션은 키우거나 옮기는 동안에도 틀이 안쪽 여백까지 감싸요 [[P2]].",
         "캔버스를 정리하면 시아는 맡은 세션이 가장 많은 프로젝트 왼쪽에 놓여요. 놓은 섹션과 워크트리는 가까운 빈자리나 원래 자리로 비켜나요 [[P3]].",
+        "섹션을 움직이면 안에 있는 세션과 시아도 함께 움직여요. 세션이 든 섹션은 워크트리를 벗어나지 않아요 [[P3]].",
         "메뉴 문구 '캔버스 정리하기', '프로젝트 정리하기', '워크트리 정리하기'는 임시예요."
       ],
       "blocks": [
@@ -227,6 +228,29 @@
                   "화면이 마우스보다 늦으면 마지막에 그린 자리로 소속을 판정했어요. 이제 놓은 좌표로 판정하고, 워크트리와 섹션도 그 좌표에 놓아요"
                 ]
               ]
+            },
+            {
+              "id": "P3-7",
+              "title": "섹션이 안에 있는 세션과 시아를 데리고 움직이게 하기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "섹션에 넣은 것은 종류와 상관없이 섹션과 함께 움직이게 해요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code><br><code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code><br><code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/common/sketch/tree.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "세션이 든 섹션은 그 세션의 워크트리에 남아요. 워크트리 밖의 섹션에 세션을 넣으면 섹션이 그 워크트리에 속해요. 시아의 소속은 섹션이 놓인 프로젝트를 따라가요"
+                ]
+              ]
             }
           ]
         }
@@ -237,16 +261,16 @@
           "runs": {
             "P3": {
               "red": {
-                "at": "2026-12-23 22:43:45",
-                "ts": 1798033425.343203,
+                "at": "2026-12-23 23:21:31",
+                "ts": 1798035691.6733508,
                 "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
                 "files": [
                   "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
                 ]
               },
               "green": {
-                "at": "2026-12-23 22:43:56",
-                "ts": 1798033436.11889,
+                "at": "2026-12-23 23:21:42",
+                "ts": 1798035702.157619,
                 "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
                 "files": [
                   "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"

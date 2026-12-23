@@ -85,6 +85,16 @@ const dragging = (id: string, by: { x: number; y: number }) => {
 const boxed = (id: string, box: Box, more: Partial<Extract<SketchItem, { kind: "section" }>> = {}): SketchItem => ({ kind: "section", id, color: "gray", title: "섹션", ...box, ...more });
 
 const server: { items: SketchItem[] } = { items: [] };
+const board: { sias: ReturnType<typeof agentCard>[] } = { sias: [] };
+const onMoveSia = vi.fn();
+const siaIn = (repo: string, bot: string) =>
+  agentCard({
+    id: bot,
+    repo,
+    worktreeId: "",
+    title: bot,
+    orchestration: { conductor: { scope: { kind: "app", root: "/p", paths: [], projects: [] }, knownProjects: [], worktreeRequest: null, projectRequest: null, bot }, parentId: null, links: [] },
+  });
 
 const open = async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -96,6 +106,7 @@ const open = async () => {
     agentCard({ id: "a", repo: "shop", worktreeId: "/p/shop-a", title: "A" }),
     agentCard({ id: "b", repo: "shop", worktreeId: "/p/shop-b", title: "B" }),
     agentCard({ id: "w", repo: "web", worktreeId: "/p/web", title: "W" }),
+    ...board.sias,
   ];
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -112,6 +123,7 @@ const open = async () => {
         renderCard={() => null}
         onAction={vi.fn(async () => {})}
         onOpenWorktree={() => {}}
+        onMoveSia={onMoveSia}
         renderPanel={() => null}
       />
     </QueryClientProvider>,
@@ -147,6 +159,8 @@ describe("sections in a frame", () => {
   afterEach(() => {
     cleanup();
     localStorage.removeItem(KEY);
+    board.sias = [];
+    onMoveSia.mockClear();
   });
 
   it("wraps a project's section while it grows, once it is dropped, and after the canvas opens again", async () => {
@@ -312,6 +326,153 @@ describe("sections in a frame", () => {
     expect({ shop: project("shop"), web: project("web"), a: cluster("/p/shop-a"), b: cluster("/p/shop-b") }).toEqual(before);
     expect(apart(drawn, before.shop)).toBe(true);
     expect(drawn).toMatchObject({ w: 298, h: before.a.h - 30 });
+  });
+
+  describe("sessions and 시아 in a section", () => {
+    const node = (id: string) => rectOf(`[data-node="${id}"]`);
+    const around = (box: Box, by = 10): Box => ({ x: box.x - by, y: box.y - by, w: box.w + by * 2, h: box.h + by * 2 });
+    const offset = (id: string) => ({ x: node(id).x - section().x, y: node(id).y - section().y });
+    const aroundSession = ({ a }: { a: Box }) => [boxed("sec", around(node("a")), { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y } })];
+    const expectOffset = (id: string, was: { x: number; y: number }) => {
+      expect(offset(id).x).toBeCloseTo(was.x);
+      expect(offset(id).y).toBeCloseTo(was.y);
+    };
+
+    it("moves a session along with the section around it, the worktree growing around both", async () => {
+      await start(aroundSession);
+      const before = { offset: offset("a"), section: section(), a: cluster("/p/shop-a") };
+      const drop = dragging("sec", { x: 80, y: 90 });
+      expectOffset("a", before.offset);
+      drop();
+      expectOffset("a", before.offset);
+      expect(section()).toMatchObject({ x: before.section.x + 80, y: before.section.y + 90 });
+      const after = { a: node("a"), section: section(), worktree: cluster("/p/shop-a") };
+      expect(wraps(after.worktree, after.section, 20, 64)).toBe(true);
+      await reopen();
+      expect({ a: node("a"), section: section(), worktree: cluster("/p/shop-a") }).toEqual(after);
+    });
+
+    it("takes a session dropped into it, and lets go of one taken out", async () => {
+      await start(({ a }) => [boxed("sec", { x: a.x + 20, y: a.y + 260, w: 400, h: 260 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y } })]);
+      dragSession("a", { x: section().x + 60 - node("a").x, y: section().y + 80 - node("a").y });
+      const inside = offset("a");
+      dragging("sec", { x: 100, y: 60 })();
+      expectOffset("a", inside);
+      dragSession("a", { x: 700, y: 0 });
+      const out = node("a");
+      dragging("sec", { x: 40, y: 50 })();
+      expect(node("a")).toEqual(out);
+    });
+
+    it.each([
+      ["in the project", ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x + 28, y: shop.y + shop.h + 28, w: 400, h: 260 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]],
+      ["on the empty canvas", ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x, y: shop.y + shop.h + 400, w: 400, h: 260 })]],
+    ])("brings a section %s into the worktree of the session dropped into it, without moving the section", async (_, make) => {
+      await start(make);
+      const before = section();
+      dragSession("a", { x: before.x + 60 - node("a").x, y: before.y + 90 - node("a").y });
+      expect(section()).toEqual(before);
+      expect(wraps(cluster("/p/shop-a"), section(), 20, 64)).toBe(true);
+      expect(apart(cluster("/p/shop-a"), cluster("/p/shop-b"))).toBe(true);
+      const inside = offset("a");
+      dragging("sec", { x: 150, y: 60 })();
+      expectOffset("a", inside);
+      await reopen();
+      expect(server.items).toMatchObject([{ id: "sec", parent: { id: "wt:/p/shop-a" } }]);
+      expectOffset("a", inside);
+    });
+
+    it("leaves a section of another worktree in it when a session is dropped onto it", async () => {
+      await start(({ a }) => [boxed("sec", { x: a.x + 20, y: a.y + 260, w: 400, h: 260 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y } })]);
+      dragSession("b", { x: section().x + 60 - node("b").x, y: section().y + 80 - node("b").y });
+      await reopen();
+      expect(server.items).toMatchObject([{ id: "sec", parent: { id: "wt:/p/shop-a" } }]);
+    });
+
+    it.each([
+      [900, 0],
+      [0, 1200],
+      [-900, -900],
+    ])("keeps a section with a session in it in the worktree when it is dragged %i, %i", async (x, y) => {
+      await start(aroundSession);
+      const before = { offset: offset("a"), shop: project("shop") };
+      dragging("sec", { x, y })();
+      expectOffset("a", before.offset);
+      expect(wraps(cluster("/p/shop-a"), section(), 20, 64)).toBe(true);
+      if (x < 0) expect(project("shop")).toEqual(before.shop);
+      expect(apart(cluster("/p/shop-a"), cluster("/p/shop-b"))).toBe(true);
+      expect(apart(project("shop"), project("web"))).toBe(true);
+      await reopen();
+      expect(server.items).toMatchObject([{ id: "sec", parent: { id: "wt:/p/shop-a" } }]);
+    });
+
+    it("moves a 시아 of the project along with its section, and out of the project with it", async () => {
+      board.sias = [siaIn("shop", "bot")];
+      await start(({ shop }) => [boxed("sec", around(node("bot")), { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+      const before = { offset: offset("bot"), section: section() };
+      dragging("sec", { x: 0, y: 2000 })();
+      expectOffset("bot", before.offset);
+      expect(section()).toMatchObject({ x: before.section.x, y: before.section.y + 2000 });
+      expect(onMoveSia).toHaveBeenCalledExactlyOnceWith("bot", null);
+      await reopen();
+      expect(server.items[0]).not.toHaveProperty("parent");
+    });
+
+    it("keeps a 시아 leaving her project in her section when it lands on the project and moves off", async () => {
+      board.sias = [siaIn("shop", "bot")];
+      await start(({ shop }) => [boxed("sec", around(node("bot")), { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+      const before = offset("bot");
+      dragging("sec", { x: project("shop").x + project("shop").w - section().x - 100, y: 200 })();
+      expect(onMoveSia).toHaveBeenCalledExactlyOnceWith("bot", null);
+      expect(apart(section(), project("shop"))).toBe(true);
+      expectOffset("bot", before);
+    });
+
+    it("moves a 시아 in no project along with a section on the empty canvas, and into the project it is put in", async () => {
+      board.sias = [siaIn("", "bot")];
+      await start(() => [boxed("sec", around(node("bot"), 20))]);
+      const before = offset("bot");
+      const from = section();
+      dragging("sec", { x: 0, y: 1500 })();
+      expectOffset("bot", before);
+      expect(section()).toMatchObject({ x: from.x, y: from.y + 1500 });
+      expect(onMoveSia).not.toHaveBeenCalled();
+      const web = project("web");
+      dragging("sec", { x: web.x + web.w / 2 - section().x - section().w / 2, y: web.y + web.h / 2 - section().y - section().h / 2 })();
+      expect(onMoveSia).toHaveBeenCalledExactlyOnceWith("bot", "web");
+      expectOffset("bot", before);
+    });
+
+    it("moves a 시아 along when something that grew pushes her section away", async () => {
+      board.sias = [siaIn("", "bot")];
+      await start(({ shop }) => {
+        const at = { x: shop.x, y: shop.y + shop.h + 100 };
+        return [boxed("sec", { ...at, w: 400, h: 260 })];
+      });
+      dragSession("bot", { x: section().x + 40 - node("bot").x, y: section().y + 60 - node("bot").y });
+      const before = { offset: offset("bot"), section: section() };
+      const shop = project("shop");
+      const corner = document.querySelector('[data-resize="project:shop"]')!;
+      const end = { x: shop.x + shop.w, y: shop.y + shop.h };
+      fireEvent.pointerDown(corner, { button: 0, pointerId: 5, ...client(end) });
+      fireEvent.pointerMove(corner, { button: 0, pointerId: 5, ...client({ x: end.x, y: end.y + 200 }) });
+      fireEvent.pointerUp(corner, { button: 0, pointerId: 5, ...client({ x: end.x, y: end.y + 200 }) });
+      expect(section()).not.toEqual(before.section);
+      expectOffset("bot", before.offset);
+    });
+
+    it("moves a 시아 beside the worktree a section holds along with it", async () => {
+      board.sias = [siaIn("shop", "bot")];
+      await start(({ a }) => [boxed("sec", { x: a.x - 20, y: a.y - 40, w: a.w + 500, h: a.h + 60 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y }, holds: ["wt:/p/shop-a"] })]);
+      dragSession("bot", { x: cluster("/p/shop-a").x + cluster("/p/shop-a").w + 60 - node("bot").x, y: cluster("/p/shop-a").y + 20 - node("bot").y });
+      const before = offset("bot");
+      dragging("sec", { x: 0, y: 900 })();
+      expectOffset("bot", before);
+      expect({ x: cluster("/p/shop-a").x - section().x }).toEqual({ x: 20 });
+      const web = project("web");
+      dragging("sec", { x: web.x - section().x, y: web.y - section().y })();
+      expectOffset("bot", before);
+    });
   });
 
   describe("when the mouse is let go before the canvas has drawn the last move", () => {

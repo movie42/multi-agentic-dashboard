@@ -263,10 +263,11 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
       // The section moves with the frame it is kept by; a block without that frame would push away from a section that never follows it.
       if (!first || !corner || !held.some((item) => item.id === group.anchor)) return current;
       const section = { ...group.offset, x: corner.x + group.offset.x, y: corner.y + group.offset.y };
+      const riders = current.filter((item) => !item.frame && within({ x: item.rect.x + item.rect.w / 2, y: item.rect.y + item.rect.h / 2 }, section));
       const block: Item = {
         id: held.find((item) => yielding.has(item.id))?.id ?? first.id,
         rect: unionRect([section, ...held.map((item) => item.rect)]) ?? first.rect,
-        members: held.flatMap((item) => item.members),
+        members: [...held, ...riders].flatMap((item) => item.members),
         inside: [...held.map((item) => item.id), ...held.flatMap((item) => item.inside)],
         frame: true,
         grouped: true,
@@ -277,7 +278,7 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
       const at = kept && focus.was?.get(kept.id);
       if (kept && stayed.has(group.id)) block.grown = true;
       if (kept && at) block.home = { x: block.rect.x + at.x - kept.rect.x, y: block.rect.y + at.y - kept.rect.y };
-      return [...current.filter((item) => !held.includes(item)), block];
+      return [...current.filter((item) => !held.includes(item) && !riders.includes(item)), block];
     }, all);
   };
   const pushed = new Map<string, Point>();
@@ -321,12 +322,14 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     ordered.forEach((item) => {
       const to = moved.get(item.id);
       if (!to) return;
-      if (item.section) drift.set(item.id, { x: to.x - item.rect.x, y: to.y - item.rect.y });
-      else push(item, to.x - item.rect.x, to.y - item.rect.y);
+      if (item.section) {
+        drift.set(item.id, { x: to.x - item.rect.x, y: to.y - item.rect.y });
+        moveBy(item.members, to.x - item.rect.x, to.y - item.rect.y);
+      } else push(item, to.x - item.rect.x, to.y - item.rect.y);
     });
     if (before) drawn.items = rebaseDrawings(before, geometry().origins, pushed, drift)(drawn.items);
   };
-  const siaItems = graph.sia && positions.has(graph.sia.id) ? [boxItem(graph.sia.id)] : [];
+  const centreSia = graph.sia && positions.has(graph.sia.id) ? [graph.sia.id] : [];
   /** 시아 put down inside a frame ride along with it: each frame item takes the boxes whose centre lies in it. */
   const withRiders = (frames: Item[], boxes: string[]): Item[] => {
     const centre = (id: string) => {
@@ -334,7 +337,13 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
       return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
     };
     // A frame a person just dropped onto a 시아 takes no one and moves off her; one she was carried in with keeps her.
-    const holder = (id: string) => frames.find((frame) => (lead.has(id) || !justDropped(frame)) && within(centre(id), frame.rect));
+    const corners = geometry().origins;
+    const dropped = reach().groups.flatMap(({ id, anchor, offset, frames: held }) => {
+      const corner = corners.get(anchor);
+      return corner && !stayed.has(id) && held.some((frame) => yielding.has(frame)) ? [{ ...offset, x: corner.x + offset.x, y: corner.y + offset.y }] : [];
+    });
+    const inDropped = (id: string) => lead.has(id) && dropped.some((rect) => within(centre(id), rect));
+    const holder = (id: string) => inDropped(id) ? undefined : [...frames].sort((a, b) => Number(Boolean(b.section)) - Number(Boolean(a.section))).find((frame) => (frame.section || (id !== graph.sia?.id && (lead.has(id) || !justDropped(frame)))) && within(centre(id), frame.rect));
     const riders = new Map(boxes.map((id) => [id, holder(id)]));
     return [
       ...frames.map((frame) => {
@@ -391,22 +400,22 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
     const unframed = inner.projects.filter((project) => project.repo === "").flatMap((project) => project.conductorIds.filter((id) => positions.has(id)));
     framed(inner.projects).forEach((project) =>
       settleLevel(
-        [
-          ...withRiders(
-            project.clusters.flatMap((cluster) => {
+        withRiders(
+          [
+            ...project.clusters.flatMap((cluster) => {
               const rect = inner.clusters.get(cluster.id);
               return rect ? [clusterItem(cluster, rect)] : [];
             }),
-            project.conductorIds.filter((id) => positions.has(id)),
-          ),
-          ...colliding(projectKey(project.repo)),
-        ],
+            ...colliding(projectKey(project.repo)),
+          ],
+          project.conductorIds.filter((id) => positions.has(id)),
+        ),
         CLUSTER_GAP,
         floorOf(projectKey(project.repo), inner.origins.get(projectKey(project.repo))),
       ),
     );
     wrapHeld();
-    settleLevel([...withRiders(framed(geometry().projects).map(projectItem), unframed), ...siaItems, ...colliding(null)], PROJECT_GAP);
+    settleLevel(withRiders([...framed(geometry().projects).map(projectItem), ...colliding(null)], [...unframed, ...centreSia]), PROJECT_GAP);
     // A frame with something in it is drawn around that, not at its anchor; the anchor follows, so the frame keeps its corner once it is empty.
     const settledFrames = geometry();
     settledFrames.projects.forEach((project) => {
@@ -416,17 +425,16 @@ export function settleLayout<A extends AreaMembers>({ graph, auto, saved, reques
   } else {
     const frames = geometry();
     settleLevel(
-      [
-        ...withRiders(
-          graph.clusters.flatMap((cluster) => {
+      withRiders(
+        [
+          ...graph.clusters.flatMap((cluster) => {
             const rect = frames.clusters.get(cluster.id);
             return rect ? [clusterItem(cluster, rect)] : [];
           }),
-          graph.conductors.map((node) => node.id).filter((id) => positions.has(id)),
-        ),
-        ...siaItems,
-        ...colliding(null),
-      ],
+          ...colliding(null),
+        ],
+        [...graph.conductors.map((node) => node.id).filter((id) => positions.has(id)), ...centreSia],
+      ),
       CLUSTER_GAP,
     );
   }

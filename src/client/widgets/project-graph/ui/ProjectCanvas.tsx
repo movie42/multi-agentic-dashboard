@@ -9,10 +9,11 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
+import { homeFrameOf, resolveTree } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
 import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
 import { minus, rebaseDrawings, replayDrawings } from "../model/drawings";
-import { boxSizeOf, drawingReachOf, frameRects, shownRects } from "../model/frames";
+import { boxSizeOf, drawingReachOf, frameRects, shownRects, sketchFramesOf } from "../model/frames";
 import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
 import { tidyLayout, type TidyUnit } from "../model/tidy";
 import { CLAIM_TTL, claimedSpots, type SpotClaim } from "../model/spotClaims";
@@ -169,10 +170,17 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const chipsOn = STATE_CHIPS.filter((chip) => chipPref.includes(chip));
   const toggleChip = (chip: StateChip) => writeChips(chipsOn.includes(chip) ? chipsOn.filter((on) => on !== chip) : [...chipsOn, chip]);
   // A conductor stays whatever the chips: she is where the other sessions are sent from.
-  const shownAgents = agents.filter((agent) => agent.orchestration?.conductor || matchesChips(agent, chipsOn, rest.restOf));
+  const [landedSias, setLandedSias] = useState<ReadonlyMap<string, string>>(new Map());
+  const settledIn = (agent: AgentCard): AgentCard => {
+    const repo = landedSias.get(agent.id);
+    return repo === undefined || repo === agent.repo ? agent : { ...agent, repo };
+  };
+  const forgetLanding = (id: string, repo?: string) =>
+    setLandedSias((current) => (current.has(id) && (repo === undefined || current.get(id) === repo) ? new Map([...current].filter(([other]) => other !== id)) : current));
+  const shownAgents = agents.map(settledIn).filter((agent) => agent.orchestration?.conductor || matchesChips(agent, chipsOn, rest.restOf));
   const shownWorktrees = chipsOn.length === 0 ? worktrees : worktrees.filter((worktree) => shownAgents.some((agent) => agent.worktreeId === worktree.worktreeId));
   const shownRepos = repos && chipsOn.length > 0 ? repos.filter((repo) => shownAgents.some((agent) => agent.repo === repo)) : repos;
-  const built = buildGraph(shownAgents, shownWorktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(shownRepos ? { repos: shownRepos } : {}) });
+  const built = buildGraph(shownAgents, shownWorktrees, overlaps, runs, everyAgent.map(settledIn), { ...(sia ? { sia } : {}), ...(shownRepos ? { repos: shownRepos } : {}) });
   const todoBoard = useQuery(todoBoardQueryOptions()).data ?? null;
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
   const openers = everyAgent;
@@ -217,9 +225,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const claimed = claimedSpots(claims, drawn, canvas.positions);
   const requested = Object.fromEntries(claimed.map((claim) => [claim.nodeId, claim.at]));
   const autoOf = (state: CanvasState) => autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths });
-  const settle = (state: CanvasState, focus?: SettleFocus, drawings: readonly SketchItem[] = sketch.items, collide = false) =>
+  const settle = (state: CanvasState, focus?: SettleFocus, drawings: readonly SketchItem[] = sketch.items, collide = false, on: ProjectGraph = drawn) =>
     settleLayout({
-      graph: drawn,
+      graph: on,
       auto: autoOf(state),
       saved: state.positions,
       requested,
@@ -260,13 +268,13 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   }, [handedOverSignature, canvasReady]);
   /** After a drop or a resize: frames pushed off each other keep their new spots. */
   const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
-  const originsIn = (state: CanvasState) => {
+  const originsIn = (state: CanvasState, on: ProjectGraph = drawn) => {
     const { positions, anchors } = resolveLayout(autoOf(state), state.positions, inArea);
-    return frameRects({ graph: drawn, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths }).origins;
+    return frameRects({ graph: on, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths }).origins;
   };
-  const rearrange = (state: CanvasState, next: CanvasState, focus: SettleFocus | null, moved: readonly string[] = []): CanvasState => {
+  const rearrange = (state: CanvasState, next: CanvasState, focus: SettleFocus | null, moved: readonly string[] = [], on: ProjectGraph = drawn): CanvasState => {
     const before = originsIn(state);
-    const after = originsIn(next);
+    const after = originsIn(next, on);
     const riding = new Map(moved.flatMap((id) => {
       const from = before.get(id);
       const to = after.get(id);
@@ -278,19 +286,45 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       sketch.follow(replayDrawings(items, kept));
       return next;
     }
-    const settled = settle(next, { ...focus, was: shownRects(drawnIn(canvas).frames, sketch.items) }, kept, true);
+    const settled = settle(next, { ...focus, was: shownRects(drawnIn(canvas).frames, sketch.items) }, kept, true, on);
     sketch.follow(replayDrawings(items, settled.drawings));
     return movePositions(next, settled.changed);
   };
-  const putDown = ({ ids, frames, by }: PutDown) => {
+  const putDown = ({ ids, frames, by, carried }: PutDown) => {
+    const moved = new Map([...(carried?.moved ?? [])].filter(([id]) => !id.startsWith(areaKey("")) && !inArea.has(id)));
     const sections = sketch.now().flatMap((item) => (item.kind === "section" && ids.has(item.id) ? [{ id: item.id, holds: item.holds ?? [] }] : []));
     const held = new Set(sections.flatMap((section) => section.holds));
     const own = sections.map((section) => section.holds[0] ?? section.id);
     const drawnEmpty = by === "draw" && own.length > 0 && held.size === 0;
     const conductors = [...graph.conductors.map((node) => node.id), ...(graph.sia ? [graph.sia.id] : [])];
     const focus: SettleFocus =
-      by === "drag" ? { yielding: own, lead: frames.filter((id) => !held.has(id)) } : drawnEmpty ? { yielding: own, lead: [...frames, ...conductors] } : { lead: [...frames, ...own] };
-    save((current) => rearrange(current, current, focus));
+      by === "drag" ? { yielding: own, lead: [...frames.filter((id) => !held.has(id)), ...conductors.filter((id) => moved.has(id))] } : drawnEmpty ? { yielding: own, lead: [...frames, ...conductors] } : { lead: [...frames, ...own] };
+    const items = new Map(sketch.now().map((item) => [item.id, item]));
+    const tree = sketchFramesOf(drawnIn(canvas).frames);
+    const landings = projectFrames
+      ? [...(carried?.sias ?? [])].flatMap(([id, section]) => {
+          const agent = graph.nodes.get(id)?.agent;
+          const bot = agent?.orchestration?.conductor?.bot;
+          if (!agent || !bot) return [];
+          const home = homeFrameOf(items, tree, section);
+          const repo = graph.clusters.find((cluster) => cluster.id === home)?.worktree.repo ?? graph.projects.find((project) => projectKey(project.repo) === home)?.repo ?? "";
+          return repo === agent.repo ? [] : [{ id, bot, repo }];
+        })
+      : [];
+    landings.forEach(({ id, bot, repo }) => {
+      setLandedSias((current) => new Map(current).set(id, repo));
+      setTimeout(() => forgetLanding(id, repo), CLAIM_TTL);
+      onMoveSia?.(bot, repo || null);
+    });
+    const landedIn = new Map(landings.map((landing) => [landing.id, landing.repo]));
+    const on = {
+      ...drawn,
+      projects: [...drawn.projects, ...(landings.some((landing) => landing.repo === "") && !drawn.projects.some((project) => project.repo === "") ? [{ repo: "", conductorIds: [] }] : [])].map((project) => ({
+        ...project,
+        conductorIds: [...project.conductorIds.filter((id) => !landedIn.has(id)), ...landings.filter((landing) => landing.repo === project.repo).map((landing) => landing.id)],
+      })),
+    };
+    save((current) => rearrange(current, movePositions(current, moved), focus, [...moved.keys()], on));
   };
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
 
@@ -414,6 +448,31 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const unareaSelected = () => {
     if (selectedSessions.length > 0) areaActions.moveTo(selectedSessions, null);
   };
+  const bringSections = (dropped: ReadonlyMap<string, Point>) => {
+    const { frames } = drawnIn(canvas);
+    const sizeOf = boxSizeOf(drawn, canvas.sizes);
+    const landed = graph.clusters.flatMap((cluster) =>
+      cluster.nodeIds.flatMap((id) => {
+        const at = dropped.get(id);
+        const origin = frames.origins.get(cluster.id);
+        if (!at || !origin) return [];
+        const size = sizeOf(id);
+        return [{ parent: { id: cluster.id, x: origin.x, y: origin.y }, middle: { x: at.x + size.w / 2, y: at.y + size.h / 2 } }];
+      }),
+    );
+    if (landed.length === 0) return;
+    sketch.change((items) => {
+      const shown = resolveTree(items, { frames: [], origins: frames.origins });
+      const next = items.map((item, index): SketchItem => {
+        const box = shown[index];
+        const host = item.parent?.id;
+        if (item.kind !== "section" || box?.kind !== "section" || (item.holds?.length ?? 0) > 0 || (host !== undefined && !host.startsWith(projectKey("")))) return item;
+        const into = landed.find(({ middle }) => middle.x >= box.x && middle.x <= box.x + box.w && middle.y >= box.y && middle.y <= box.y + box.h);
+        return into ? { ...box, parent: into.parent } : item;
+      });
+      return next.some((item, index) => item !== items[index]) ? next : items;
+    });
+  };
   /**
    * Boxes dragged by themselves join the area they land on, or leave theirs when they land outside every
    * area; boxes in an area keep no dragged spot. Area headers only ride along with their worktree.
@@ -443,7 +502,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         const size = sizeOf(id);
         const center = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
         const landed = projects.find(({ repo, rect }) => repo !== "" && center.x >= rect.x && center.x <= rect.x + rect.w && center.y >= rect.y && center.y <= rect.y + rect.h)?.repo ?? null;
-        if (landed !== (graph.nodes.get(id)?.agent.repo || null)) onMoveSia?.(bot, landed);
+        if (landed !== (graph.nodes.get(id)?.agent.repo || null)) {
+          forgetLanding(id);
+          onMoveSia?.(bot, landed);
+        }
       });
     }
     // A sia goes wherever she is dropped, even inside a frame: nothing makes room for her.
@@ -451,6 +513,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       save((current) => rearrange(current, movePositions(current, kept), null));
       return;
     }
+    if (!frame) bringSections(kept);
     // A 시아 riding in a dropped frame goes with it, not against it.
     save((current) =>
       rearrange(

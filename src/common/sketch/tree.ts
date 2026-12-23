@@ -105,6 +105,7 @@ export interface CommitOptions {
   /** Resized items: they stay in their parent, which grows or shrinks with them. */
   keep?: ReadonlySet<string>;
   taking?: ReadonlySet<string>;
+  rooted?: ReadonlySet<string>;
 }
 
 export function homeFrameOf(items: ReadonlyMap<string, SketchItem>, frames: TreeFrames, id: string, depth = 0): string | undefined {
@@ -151,7 +152,9 @@ export function commitTree(stored: readonly SketchItem[], world: readonly Sketch
     const before = storedById.get(id);
     const kept = before?.parent?.id;
     if (options.keep?.has(id) && before && sectionHolds(before).length === 0 && !(kept && held.has(kept))) return kept;
-    return containerOf(box, skip);
+    const landed = containerOf(box, skip);
+    if (home === undefined || !options.rooted?.has(id)) return landed;
+    return landed !== undefined && homeFrameOf(storedById, frames, landed) === home ? landed : home;
   };
 
   const top = [...touched].filter((id) => worldById.has(id) && ![...touched].some((other) => other !== id && isInside(id, other)));

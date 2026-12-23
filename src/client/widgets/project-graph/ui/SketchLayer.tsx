@@ -148,7 +148,7 @@ type PenPoint = [number, number];
 type Gesture =
   | { kind: "draw"; tool: SketchTool; start: SketchPoint; end: SketchPoint; points: PenPoint[]; moved: boolean }
   /** `open` is the agent a plain click on it opens in the session panel. */
-  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null; carrying: boolean; walls: Wall[] }
+  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null; carrying: boolean; rooted: ReadonlySet<string>; walls: Wall[] }
   /** `offset` is from the pointer to the real corner, so the corner does not jump to where it was grabbed. */
   | { kind: "resize"; id: string; corner: SketchPoint; offset: SketchPoint }
   /** One end of an arrow being moved; it attaches to what it is dropped on. */
@@ -161,6 +161,12 @@ interface Wall {
   holding: boolean;
   entering: boolean;
 }
+
+const around = (a: SketchRect, b: SketchRect): SketchRect => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
 
 function stopAtWalls(by: SketchPoint, walls: readonly Wall[]): SketchPoint {
   return walls.reduce((moved, { box, home, corner, holding, entering }) => {
@@ -239,15 +245,28 @@ export interface PutDown {
   ids: ReadonlySet<string>;
   frames: string[];
   by: "drag" | "draw" | "resize";
+  carried: Carried | null;
+}
+
+export interface Carried {
+  moved: ReadonlyMap<string, SketchPoint>;
+  sias: ReadonlyMap<string, string>;
+}
+
+export interface CarriedSection {
+  id: string;
+  boxes: SketchRect[];
+  holds: readonly string[];
+  home: string | undefined;
 }
 
 export interface SectionCarry {
-  /** Takes hold of the frames the dragged sections hold. */
-  start: (frames: readonly string[]) => void;
+  /** Takes hold of what the dragged sections hold; gives, by section, the reach of the sessions in it, or null with nothing to carry. */
+  start: (sections: readonly CarriedSection[]) => ReadonlyMap<string, SketchRect> | null;
   move: (by: SketchPoint) => void;
   framesAt: (by: SketchPoint) => TreeFrames;
   /** Null when the press ended without a drag. */
-  drop: (by: SketchPoint | null) => void;
+  drop: (by: SketchPoint | null) => Carried | null;
 }
 
 /** The words a memo gives an agent it points at. */
@@ -300,7 +319,8 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   /** What an arrow end dropped at `point` attaches to: a drawn item, else a session box. */
   const attachAt = (point: SketchPoint): string | null => targetAt(point, items, []) ?? nodeAt?.(point) ?? null;
   /** Edits shown items; the `touched` ones were put down by a person and find their place in the tree again. */
-  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}, at: TreeFrames = frames) => {
+  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}, landed?: { frames: TreeFrames; carried: Carried | null }) => {
+    const at = landed?.frames ?? frames;
     const put: { frames: string[] | null } = { frames: null };
     sketch.change((stored) => {
       const shownNow = resolveTree(stored, at);
@@ -310,7 +330,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (touched.size > 0) put.frames = framesOfItems(committed, touched);
       return committed;
     });
-    if (put.frames) onPutDown?.({ ids: touched, frames: put.frames, by: options.taking ? "drag" : options.startAt ? "draw" : "resize" });
+    if (put.frames) onPutDown?.({ ids: touched, frames: put.frames, by: options.taking ? "drag" : options.startAt ? "draw" : "resize", carried: landed?.carried ?? null });
   };
   const live = new Set(items.map((item) => item.id));
   const picked = new Set([...selected].filter((id) => live.has(id)));
@@ -344,7 +364,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   })();
 
   const landing: SketchItem[] | null = (() => {
-    if (preview?.kind === "move" && preview.moved) return commitTree(sketch.items, shown, preview.ids, frames, { taking: NOTHING });
+    if (preview?.kind === "move" && preview.moved) return commitTree(sketch.items, shown, preview.ids, frames, { taking: NOTHING, rooted: preview.rooted });
     if (preview?.kind === "resize") return commitTree(sketch.items, shown, new Set([preview.id]), frames, { keep: new Set([preview.id]) });
     return null;
   })();
@@ -414,8 +434,6 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     const open = !event.shiftKey && pressed?.kind === "agent" ? pressed : null;
     // A section carries what is in it: the drawings that are its own, and the frames it holds.
     const sections = items.filter((item) => item.kind === "section" && next.has(item.id));
-    const carrying = sections.some((item) => sectionHolds(item).length > 0) && carry !== undefined;
-    if (carrying) carry.start(sections.flatMap(sectionHolds));
     const hostOf = new Map(sketch.items.map((item) => [item.id, item.parent?.id]));
     const inPicked = (id: string, depth = 0): boolean => {
       const at = hostOf.get(id);
@@ -423,18 +441,30 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     };
     const carried = items.filter((item) => inPicked(item.id));
     const byId = new Map(sketch.items.map((item) => [item.id, item]));
+    const carriedSections = sections
+      .filter((item) => !inPicked(item.id))
+      .map((item): CarriedSection => {
+        const inside = (id: string, depth = 0): boolean => {
+          const at = hostOf.get(id);
+          return at !== undefined && depth <= items.length && (at === item.id || inside(at, depth + 1));
+        };
+        const nested = carried.filter((entry) => entry.kind === "section" && inside(entry.id));
+        return { id: item.id, boxes: [item, ...nested].map(boundsOf), holds: [item, ...nested].flatMap(sectionHolds), home: homeFrameOf(byId, frames, item.id) };
+      });
+    const reaches = carriedSections.length > 0 ? (carry?.start(carriedSections) ?? null) : null;
     const walls = sections.flatMap((item): Wall[] => {
       if (inPicked(item.id)) return [];
       const homeId = homeFrameOf(byId, frames, item.id);
-      const holding = sectionHolds(item).length > 0;
+      const reach = reaches?.get(item.id);
+      const holding = sectionHolds(item).length > 0 || reach !== undefined;
       if (homeId === undefined && holding) return [];
       const homes = frames.frames.filter((frame) => (homeId === undefined ? frames.frames.some((inner) => inner.within === frame.id) : frame.id === homeId));
       return homes.flatMap((home) => {
         const corner = cornerIn?.(home.id);
-        return corner ? [{ box: boundsOf(item), home: home.rect, corner, holding, entering: homeId === undefined }] : [];
+        return corner ? [{ box: reach ? around(boundsOf(item), reach) : boundsOf(item), home: home.rect, corner, holding, entering: homeId === undefined }] : [];
       });
     });
-    update({ kind: "move", ids: new Set([...next, ...carried.map((item) => item.id)]), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open, carrying, walls });
+    update({ kind: "move", ids: new Set([...next, ...carried.map((item) => item.id)]), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open, carrying: reaches !== null, rooted: new Set(reaches?.keys()), walls });
   };
 
   const onResizeDown = (id: string, event: React.PointerEvent<SVGElement>) => {
@@ -521,9 +551,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
       const by = event.type === "pointerup" ? stopAtWalls({ x: at.x - current.start.x, y: at.y - current.start.y }, current.walls) : current.by;
-      const landed = current.carrying && current.moved ? carry?.framesAt(by) : undefined;
-      if (current.carrying) carry?.drop(current.moved ? by : null);
-      if (current.moved) edit((all) => moveItems(all, current.ids, by), current.ids, { taking: NOTHING }, landed);
+      const landing = current.carrying && current.moved ? carry?.framesAt(by) : undefined;
+      const carried = (current.carrying && carry?.drop(current.moved ? by : null)) || null;
+      if (current.moved) edit((all) => moveItems(all, current.ids, by), current.ids, { taking: NOTHING, rooted: current.rooted }, landing && { frames: landing, carried });
       else if (current.open?.sessionId) agents?.onOpen(current.open.sessionId);
       else if (current.open) agents?.onStart(current.open.id);
     } else if (current.kind === "end") {
