@@ -1,14 +1,13 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { promisify } from "node:util";
 import { resolveClaudeBin } from "@/server/intentDiff/AskRunner";
+import { runWithInput } from "@/server/shared/runWithInput";
 import { CARD_KINDS, templateOf, type WorkflowTemplate } from "@/common/templates/types";
 
-const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 3 * 60_000;
 const MODEL = process.env.TEMPLATE_DRAFT_MODEL ?? "sonnet";
 const MAX_EXAMPLES = 8;
+const MAX_EXAMPLE_PROMPT = 8000;
 
 const RULES = `You turn a one-line description of a Claude Code workflow into a workflow template for the sia dashboard.
 - Never run commands. Answer only through the structured output.
@@ -80,7 +79,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function draftPrompt(description: string, examples: WorkflowTemplate[]): string {
-  const shown = examples.slice(0, MAX_EXAMPLES).map(({ name, cards, routes }) => ({ name, cards, routes: routes.map(({ from, to, label }) => ({ from, to, label })) }));
+  const shown = examples.slice(0, MAX_EXAMPLES).map(({ name, cards, routes }) => ({ name, cards: cards.map((card) => ({ ...card, prompt: card.prompt.slice(0, MAX_EXAMPLE_PROMPT) })), routes: routes.map(({ from, to, label }) => ({ from, to, label })) }));
   return [`설명: ${description.trim()}`, shown.length > 0 ? `지금 있는 템플릿:\n${JSON.stringify(shown)}` : ""].filter(Boolean).join("\n\n");
 }
 
@@ -106,7 +105,7 @@ export function draftFromOutput(stdout: string, id: string): WorkflowTemplate {
 
 export async function draftTemplate(description: string, examples: WorkflowTemplate[]): Promise<WorkflowTemplate> {
   try {
-    const { stdout } = await execFileAsync(resolveClaudeBin(), ["-p", draftPrompt(description, examples), ...ARGS], {
+    const { stdout } = await runWithInput(resolveClaudeBin(), ["-p", ...ARGS], draftPrompt(description, examples), {
       cwd: homedir(),
       timeout: TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,

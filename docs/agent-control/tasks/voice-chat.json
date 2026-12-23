@@ -355,6 +355,39 @@
               ]
             },
             {
+              "id": "P6-4",
+              "title": "음성 버튼이 있는 입력칸의 상한을 200,000자로 맞추고, 넘으면 자르지 않고 알리기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/actions/limits.ts</code>, <code>src/common/actions/schema.ts</code>, <code>src/common/templates/types.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-5",
+              "title": "긴 글을 claude에 넘기는 방식 바꾸기 (표준 입력, 시작 뒤 붙여넣기, 데몬 본문 16MiB)",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/server/shared/runWithInput.ts</code>, <code>daemon/session/SessionRegistry.ts</code>, <code>daemon/server.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P6-6",
+              "title": "보내기가 실패하면 쓴 글을 입력칸에 되돌리기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/shared/lib/restoreUnsent.ts</code>, <code>todoAgentStore.ts</code>, <code>AskPanel.tsx</code>, <code>WorktreeWizard.tsx</code>, <code>SidePanel.tsx</code>"
+                ]
+              ]
+            },
+            {
               "id": "P6-V",
               "title": "검증: 실제 마이크로 3분 이상 말하기, 60초 넘게 쉬었다 말하기, 10분 넘게 말하기",
               "done": false

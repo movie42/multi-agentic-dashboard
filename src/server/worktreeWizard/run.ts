@@ -1,10 +1,8 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { resolveClaudeBin } from "@/server/intentDiff/AskRunner";
+import { runWithInput } from "@/server/shared/runWithInput";
 import { describeOrigin } from "./context";
 import type { WizardOrigin, WizardTurn, WorktreePlan } from "@/common/worktreeWizard/types";
 
-const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 3 * 60_000;
 const MODEL = process.env.WORKTREE_WIZARD_MODEL ?? "haiku";
 
@@ -88,9 +86,9 @@ function toTurn(output: unknown): WizardTurn | null {
   return null;
 }
 
-async function execClaude(cwd: string, args: string[]): Promise<string> {
+async function execClaude(cwd: string, prompt: string, args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync(resolveClaudeBin(), [...args, ...COMMON_ARGS], {
+    const { stdout } = await runWithInput(resolveClaudeBin(), ["-p", ...args, ...COMMON_ARGS], prompt, {
       cwd,
       timeout: TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
@@ -103,8 +101,8 @@ async function execClaude(cwd: string, args: string[]): Promise<string> {
   }
 }
 
-async function runClaude(cwd: string, args: string[]): Promise<{ sessionId: string; turn: WizardTurn }> {
-  const stdout = await execClaude(cwd, args);
+async function runClaude(cwd: string, prompt: string, args: string[] = []): Promise<{ sessionId: string; turn: WizardTurn }> {
+  const stdout = await execClaude(cwd, prompt, args);
   const messages: unknown = JSON.parse(stdout);
   const result = Array.isArray(messages) ? messages.find((message) => isRecord(message) && message.type === "result") : messages;
   if (!isRecord(result) || typeof result.session_id !== "string") throw new Error("에이전트 응답을 읽지 못했어요");
@@ -119,9 +117,9 @@ async function runClaude(cwd: string, args: string[]): Promise<{ sessionId: stri
 
 export async function startWizard(origin: WizardOrigin) {
   const facts = await describeOrigin(origin);
-  return runClaude(origin.anchorPath, ["-p", `/ac-worktree\n\n${facts}`]);
+  return runClaude(origin.anchorPath, `/ac-worktree\n\n${facts}`);
 }
 
 export async function answerWizard(cwd: string, sessionId: string, answer: string) {
-  return runClaude(cwd, ["-p", answer, "--resume", sessionId]);
+  return runClaude(cwd, answer, ["--resume", sessionId]);
 }

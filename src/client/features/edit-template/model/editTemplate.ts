@@ -1,4 +1,4 @@
-import type { CardKind, TemplateCard, TemplateRoute, WorkflowTemplate } from "@/common/templates/types";
+import { templateTooLong, type CardKind, type TemplateCard, type TemplateRoute, type WorkflowTemplate } from "@/common/templates/types";
 
 export function blankCard(key: string, title: string): TemplateCard {
   return { key, title, prompt: "", kind: "work", model: null, effort: null, continueFrom: false, pauseAfter: false, check: null };
@@ -83,6 +83,7 @@ export function templateProblems(template: WorkflowTemplate): string[] {
   const titles = new Map(template.cards.map((card) => [card.key, card.title]));
   const kindOf = new Map(template.cards.map((card) => [card.key, card.kind]));
   return [
+    ...templateTooLong(template),
     template.name.trim() ? null : "템플릿 이름을 적어 주세요.",
     ...template.cards.map((card) =>
       card.continueFrom && template.routes.some((route) => route.to === card.key && kindOf.get(route.from) === "judge")

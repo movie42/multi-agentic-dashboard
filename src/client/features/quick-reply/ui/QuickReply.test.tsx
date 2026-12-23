@@ -56,6 +56,18 @@ describe("QuickReply", () => {
     expect(post).toHaveBeenCalledWith({ type: "send-prompt", terminalHandle: "term-1", text: "테스트 돌려줘" });
   });
 
+  it("keeps the words in the box when sending them straight from a recording fails", async () => {
+    post.mockRejectedValue(new Error("끊겼어요"));
+    read.mockResolvedValue({ recording: true, transcript: "" });
+    toggle.mockResolvedValueOnce({ recording: true }).mockResolvedValueOnce({ recording: false, transcript: "길게 말한 글" });
+    render(<QuickReply terminalHandle="term-1" working={false} />);
+    await userEvent.click(screen.getByRole("button", { name: /음성으로 말하기/ }));
+    await screen.findByRole("button", { name: /듣는 중/ });
+    await userEvent.click(screen.getByRole("button", { name: "보내기" }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    await waitFor(() => expect(boxText()).toBe("길게 말한 글"));
+  });
+
   it("fills the box instead of sending when the mic is pressed again", async () => {
     read.mockResolvedValue({ recording: true, transcript: "" });
     toggle.mockResolvedValueOnce({ recording: true }).mockResolvedValueOnce({ recording: false, transcript: "고쳐줘" });

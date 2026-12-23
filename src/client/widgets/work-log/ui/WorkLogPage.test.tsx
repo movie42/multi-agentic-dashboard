@@ -46,6 +46,14 @@ beforeEach(() => {
 });
 
 describe("WorkLogPage", () => {
+  it("puts a new to-do's text back when adding it fails", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? Promise.resolve(Response.json({ ok: false, error: "실패" }, { status: 500 })) : fakeServer(input, init))));
+    renderPage();
+    const box = await screen.findByPlaceholderText<HTMLInputElement>("할 일을 적고 Enter");
+    await userEvent.type(box, "환불 확인{Enter}");
+    await waitFor(() => expect(box.value).toBe("환불 확인"));
+  });
+
   it("shows sia's brief, then the groups in order", async () => {
     board = {
       ...board,

@@ -5,6 +5,7 @@ import { StateBadge } from "@/client/entities/agent";
 import { postAction } from "@/client/shared/api/actions";
 import { formatClock, plainMessage } from "@/client/shared/lib/format";
 import { toastError } from "@/client/shared/model/toastStore";
+import { restoreUnsent } from "@/client/shared/lib/restoreUnsent";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
 import type { AgentCard } from "@/common/board/types";
 import { visibleAnswer } from "@/common/intentDiff/fixMark";
@@ -116,6 +117,7 @@ function targetValue(target: PanelTarget): string {
 export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: writeTabs, screen, focusKey, onClose }: AskPanelProps) {
   const board = use(AskBoardContext);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [dismissedScreen, setDismissedScreen] = useState<string | null>(null);
   // Once a launched session shows up, its tab talks to it; the stored tabs learn that with the next change.
   const tabs = claimLaunches(storedTabs, sessions);
@@ -127,6 +129,7 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
   const tab = tabs.tabs.find((item) => item.id === tabs.activeId) ?? tabs.tabs[0];
   if (!tab) return null;
   const { target } = tab;
+  const changeDraft = (change: (current: string) => string) => setDrafts((all) => ({ ...all, [tab.id]: change(all[tab.id] ?? "") }));
   const thread = target.kind === "ask" && target.threadId ? (threads.find((item) => item.id === target.threadId) ?? null) : null;
   const agent = target.kind === "session" ? (sessions.find((item) => item.id === target.agentId) ?? null) : null;
   const waitingForLaunch = target.kind === "launching";
@@ -294,6 +297,8 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
       </div>
       <Composer
         key={tab.id}
+        text={drafts[tab.id] ?? ""}
+        onText={changeDraft}
         chips={chips}
         focusKey={focusKey}
         disabled={waitingForLaunch || threadMissing || sessionGone}
@@ -441,6 +446,8 @@ interface Chip {
 }
 
 interface ComposerProps {
+  text: string;
+  onText: (change: (current: string) => string) => void;
   chips: Chip[];
   focusKey: number;
   disabled: boolean;
@@ -449,22 +456,28 @@ interface ComposerProps {
   onSend: (question: string) => Promise<void>;
 }
 
-function Composer({ chips, focusKey, disabled, placeholder, targetPicker, onSend }: ComposerProps) {
-  const [text, setText] = useState("");
+interface Submission {
+  question: string;
+  typed: boolean;
+}
+
+function Composer({ text, onText, chips, focusKey, disabled, placeholder, targetPicker, onSend }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [failure, dispatch, pending] = useActionState(async (_previous: string | null, question: string): Promise<string | null> => {
+  const [failure, dispatch, pending] = useActionState(async (_previous: string | null, { question, typed }: Submission): Promise<string | null> => {
     try {
       await onSend(question);
       return null;
     } catch (error) {
+      if (typed) onText((current) => restoreUnsent(current, question));
       toastError("ask", error);
       return error instanceof Error ? error.message : String(error);
     }
   }, null);
   const submit = (question: string) => {
     if (!question || pending || disabled) return;
-    if (question === text.trim()) setText("");
-    startTransition(() => dispatch(question));
+    const typed = question === text.trim();
+    if (typed) onText(() => "");
+    startTransition(() => dispatch({ question, typed }));
   };
 
   useEffect(() => {
@@ -498,7 +511,7 @@ function Composer({ chips, focusKey, disabled, placeholder, targetPicker, onSend
         aria-label="에이전트에게 묻기"
         value={text}
         disabled={disabled}
-        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setText(event.target.value)}
+        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => onText(() => event.target.value)}
         onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
@@ -520,7 +533,7 @@ function Composer({ chips, focusKey, disabled, placeholder, targetPicker, onSend
           리뷰해 줘
         </button>
         <span className="flex-1" />
-        <DictationButton onText={(spoken) => setText(appendDictation(text, spoken))} />
+        <DictationButton onText={(spoken) => onText((current) => appendDictation(current, spoken))} />
         <button
           type="button"
           onClick={() => submit(text.trim())}

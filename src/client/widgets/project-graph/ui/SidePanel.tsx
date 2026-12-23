@@ -26,13 +26,13 @@ interface ConnectionListProps {
   focusId: string | null;
   /** Open each line's text editor right away, for the view of one chosen line. */
   editing?: boolean;
-  onAction: (action: ActionRequest) => Promise<void>;
+  onAction: (action: ActionRequest) => Promise<boolean | void>;
 }
 
 interface LinkPromptProps {
   edge: GraphEdge & { kind: "delegate" | "next"; linkId: string };
   startOpen: boolean;
-  onAction: (action: ActionRequest) => Promise<void>;
+  onAction: (action: ActionRequest) => Promise<boolean | void>;
 }
 
 /** What a delegate line handed over, or what a next line will send; editable in place. */
@@ -46,8 +46,8 @@ function LinkPrompt({ edge, startOpen, onAction }: LinkPromptProps) {
     if (draft === null) return;
     setSaving(true);
     try {
-      await onAction({ type: "edit-link", linkId: edge.linkId, prompt: draft.trim() ? draft : null });
-      setDraft(null);
+      const sent = await onAction({ type: "edit-link", linkId: edge.linkId, prompt: draft.trim() ? draft : null });
+      if (sent !== false) setDraft(null);
     } finally {
       setSaving(false);
     }
@@ -152,7 +152,7 @@ interface SidePanelProps {
   graph: ProjectGraph;
   view: PanelView;
   renderCard: (agent: AgentCard) => React.ReactNode;
-  onAction: (action: ActionRequest) => Promise<void>;
+  onAction: (action: ActionRequest) => Promise<boolean | void>;
   onOpenWorktree: (worktreeId: string) => void;
   onEditRun: (run: TemplateRun) => void;
   /** Who opened the session and the cards it works on, under its card. */

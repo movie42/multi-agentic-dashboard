@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { CONDUCTOR_SCOPE_KINDS, LINK_KINDS } from "../orchestration/types";
+import { MAX_SESSION_INPUT, tooLongMessage } from "./limits";
 import { BOOKMARK_MEMO_LIMIT, SESSION_ID, TITLE_LIMIT } from "../sessions/limits";
 
-export const MAX_PROMPT = 8000;
-/** A message typed into a session; pasted logs and stack traces run far past `MAX_PROMPT`. Stays well under the daemon's 1 MiB body limit. */
-export const MAX_SESSION_INPUT = 200_000;
 export const MAX_CLOSE_TERMINALS = 50;
 export const MODEL_CHOICES = ["default", "fable", "opus", "sonnet", "haiku"] as const;
 export type ModelChoice = (typeof MODEL_CHOICES)[number];
@@ -14,6 +12,12 @@ export type TerminalKey = (typeof TERMINAL_KEYS)[number];
 export const MAX_TERMINAL_KEYS = 20;
 export const EFFORT_CHOICES = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
 export type EffortChoice = (typeof EFFORT_CHOICES)[number];
+
+function textLength(value: unknown): number {
+  if (typeof value === "string") return value.length;
+  if (typeof value !== "object" || value === null) return 0;
+  return Object.values(value).reduce((total: number, item: unknown) => total + textLength(item), 0);
+}
 
 const absolutePath = z.string().refine((value) => value.startsWith("/"), "absolute path required");
 const sessionId = z.string().regex(SESSION_ID);
@@ -50,8 +54,8 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
     requestId: z.string(),
     answer: z.discriminatedUnion("behavior", [
       z.object({ behavior: z.literal("allow"), suggestionIndex: z.number().int().min(0).nullable() }),
-      z.object({ behavior: z.literal("answer"), answers: z.record(z.string(), z.string().max(MAX_PROMPT)) }),
-      z.object({ behavior: z.literal("deny"), message: z.string().max(MAX_PROMPT) }),
+      z.object({ behavior: z.literal("answer"), answers: z.record(z.string(), z.string().max(MAX_SESSION_INPUT)) }),
+      z.object({ behavior: z.literal("deny"), message: z.string().max(MAX_SESSION_INPUT) }),
     ]),
   }),
   z.object({
@@ -59,7 +63,7 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
     terminalHandle: z.string(),
     surfaceId: z.string().max(128).regex(/^\S+$/),
     name: z.string().max(128).regex(/^\S+$/),
-    context: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= MAX_PROMPT),
+    context: z.record(z.string(), z.unknown()).refine((value) => textLength(value) <= MAX_SESSION_INPUT),
   }),
   z.object({ type: z.literal("interrupt-session"), terminalHandle: z.string() }),
   z.object({ type: z.literal("hand-off-session"), terminalHandle: z.string().min(1) }),
@@ -71,7 +75,7 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("launch-agent"),
     worktreePath: absolutePath,
-    prompt: z.string().max(MAX_PROMPT),
+    prompt: z.string().max(MAX_SESSION_INPUT),
     /** Connects the new session to an existing one right after it starts (the canvas ghost box). */
     link: z.object({ from: z.string().min(1), kind: z.enum(LINK_KINDS) }).optional(),
   }),
@@ -86,7 +90,7 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
     type: z.literal("launch-conductor"),
     /** Null when it is opened outside any project (the 전체 view). */
     worktreePath: absolutePath.nullable(),
-    prompt: z.string().max(MAX_PROMPT),
+    prompt: z.string().max(MAX_SESSION_INPUT),
     scope: z.enum(CONDUCTOR_SCOPE_KINDS),
     projects: z.array(absolutePath).default([]),
   }),
@@ -95,11 +99,11 @@ export const actionRequestSchema = z.discriminatedUnion("type", [
     from: z.string().min(1),
     to: z.string().min(1),
     kind: z.enum(LINK_KINDS),
-    prompt: z.string().max(MAX_PROMPT).nullable(),
+    prompt: z.string().max(MAX_SESSION_INPUT).nullable(),
   }),
   z.object({ type: z.literal("unlink-sessions"), linkId: z.string() }),
   z.object({ type: z.literal("resume-link"), linkId: z.string() }),
-  z.object({ type: z.literal("edit-link"), linkId: z.string(), prompt: z.string().max(MAX_PROMPT).nullable() }),
+  z.object({ type: z.literal("edit-link"), linkId: z.string(), prompt: z.string().max(MAX_SESSION_INPUT).nullable() }),
   z.object({ type: z.literal("answer-worktree-request"), terminalHandle: z.string(), requestId: z.string(), approve: z.boolean() }),
   z.object({ type: z.literal("answer-project-request"), terminalHandle: z.string(), requestId: z.string(), approve: z.boolean() }),
   z.object({ type: z.literal("remove-worktree"), worktreePath: absolutePath, force: z.boolean() }),
@@ -119,12 +123,20 @@ export type VoiceReadResponse = { ok: true; recording: boolean; transcript: stri
 export type FolderPickResponse = { ok: true; path: string | null } | { ok: false; error: string };
 export type AttachmentResponse = { ok: true; path: string } | { ok: false; error: string };
 
-const tooLongInputSchema = z.object({ type: z.literal("send-prompt"), text: z.string().min(MAX_SESSION_INPUT + 1) });
+const writtenLengthSchema = z.union([
+  z.object({ type: z.literal("send-prompt"), text: z.string() }).transform(({ text }) => text.length),
+  z.object({ type: z.enum(["launch-agent", "launch-conductor", "connect-sessions", "edit-link"]), prompt: z.string() }).transform(({ prompt }) => prompt.length),
+  z.object({ type: z.literal("a2ui-action"), context: z.record(z.string(), z.unknown()) }).transform(({ context }) => textLength(context)),
+  z
+    .object({ type: z.literal("answer-permission"), answer: z.object({ behavior: z.literal("answer"), answers: z.record(z.string(), z.string()) }) })
+    .transform(({ answer }) => Math.max(0, ...Object.values(answer.answers).map((text) => text.length))),
+  z
+    .object({ type: z.literal("answer-permission"), answer: z.object({ behavior: z.literal("deny"), message: z.string() }) })
+    .transform(({ answer }) => answer.message.length),
+]);
 
 /** Why `actionRequestSchema` refused a body, in words the sender can act on. */
 export function invalidActionMessage(body: unknown): string {
-  const tooLong = tooLongInputSchema.safeParse(body);
-  if (!tooLong.success) return "invalid action";
-  const count = (value: number) => value.toLocaleString("ko-KR");
-  return `보낼 내용이 너무 길어요 (${count(tooLong.data.text.length)}자 / 최대 ${count(MAX_SESSION_INPUT)}자)`;
+  const written = writtenLengthSchema.safeParse(body);
+  return (written.success ? tooLongMessage(written.data) : null) ?? "invalid action";
 }

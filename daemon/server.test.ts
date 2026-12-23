@@ -83,6 +83,36 @@ describe("runner server", () => {
     await post({ text: "a\nb" });
     expect(written).toEqual(["a\nb", "\x1b[200~a\nb\x1b[201~"]);
   });
+  it("takes 200,000 Korean characters into a session", async () => {
+    const { runner, written } = setup();
+    await listen(runner);
+    const text = "가".repeat(200_000);
+    const response = await fetch(`${BASE}/sessions/s1/input`, { method: "POST", body: JSON.stringify({ text }) });
+    expect(response.status).toBe(200);
+    expect(written.join("") === text).toBe(true);
+  });
+
+  it("saves a template of several 200,000 character cards and refuses a longer one without cutting it", async () => {
+    const { runner } = setup();
+    await listen(runner);
+    const cards = ["a", "b", "c"].map((key) => ({ key, title: key, prompt: "가".repeat(200_000) }));
+    const save = (body: unknown) => fetch(`${BASE}/templates`, { method: "POST", body: JSON.stringify(body) });
+    const saved = await save({ id: "t", name: "긴 글", cards });
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).template.cards.map((card: { prompt: string }) => card.prompt.length)).toEqual([200_000, 200_000, 200_000]);
+    const refused = await save({ id: "t", name: "긴 글", cards: [{ key: "a", title: "계획", prompt: "가".repeat(200_001) }] });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toBe("'계획' 카드 · 보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)");
+  });
+
+  it("answers a prompt hook that carries two 200,000 character texts", async () => {
+    const { runner, registry } = setup();
+    await listen(runner);
+    const response = await fetch(`${BASE}/hooks/s1/UserPromptSubmit`, { method: "POST", body: JSON.stringify({ session_id: "c1", prompt: "가".repeat(400_000) }) });
+    expect(response.status).toBe(200);
+    expect(registry.get("s1")?.status).toBe("working");
+  });
+
   it("answers a permission hook at once while no dashboard is watching", async () => {
     const { runner } = setup();
     await listen(runner);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { actionRequestSchema, invalidActionMessage, MAX_CLOSE_TERMINALS, MAX_PROMPT, MAX_SESSION_INPUT } from "./schema";
+import { actionRequestSchema, invalidActionMessage, MAX_CLOSE_TERMINALS } from "./schema";
+import { MAX_SESSION_INPUT } from "./limits";
 
 const SESSION = "0b8c1a7e-1234-4abc-8def-0123456789ab";
 const ok = (value: unknown) => actionRequestSchema.safeParse(value).success;
@@ -20,7 +21,9 @@ describe("actionRequestSchema", () => {
     [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick", name: "choose", context: { plan: "A" } }, true],
     [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick me", name: "choose", context: {} }, false],
     [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "p".repeat(129), name: "choose", context: {} }, false],
-    [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick", name: "choose", context: { big: "x".repeat(MAX_PROMPT) } }, false],
+    [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick", name: "choose", context: { big: "x".repeat(MAX_SESSION_INPUT) } }, true],
+    [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick", name: "choose", context: { big: "x".repeat(MAX_SESSION_INPUT + 1) } }, false],
+    [{ type: "a2ui-action", terminalHandle: "t", surfaceId: "pick", name: "choose", context: { a: "x".repeat(MAX_SESSION_INPUT), b: "x".repeat(MAX_SESSION_INPUT) } }, false],
     [{ type: "launch-agent", worktreePath: "/w", prompt: "" }, true],
     [{ type: "launch-agent", worktreePath: "w", prompt: "" }, false],
     [{ type: "rename-session", sessionId: SESSION, title: "새 제목" }, true],
@@ -60,6 +63,29 @@ describe("invalidActionMessage", () => {
   it("says how long a session input was and how long it may be", () => {
     const body = { type: "send-prompt", terminalHandle: "t", text: "x".repeat(MAX_SESSION_INPUT + 1) };
     expect(invalidActionMessage(body)).toBe(`보낼 내용이 너무 길어요 (${(MAX_SESSION_INPUT + 1).toLocaleString("ko-KR")}자 / 최대 ${MAX_SESSION_INPUT.toLocaleString("ko-KR")}자)`);
+  });
+
+  it.each([
+    ["launch-agent", { type: "launch-agent", worktreePath: "/w" }, "prompt"],
+    ["launch-conductor", { type: "launch-conductor" }, "prompt"],
+    ["connect-sessions", { type: "connect-sessions", from: "a", to: "b", kind: "delegate" }, "prompt"],
+    ["edit-link", { type: "edit-link", linkId: "l" }, "prompt"],
+  ])("says the same for a long %s", (_name, body, field) => {
+    expect(invalidActionMessage({ ...body, [field]: "가".repeat(MAX_SESSION_INPUT + 1) })).toBe("보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)");
+  });
+
+  it("says the same for a long answer to a question", () => {
+    const long = "가".repeat(MAX_SESSION_INPUT + 1);
+    const message = "보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)";
+    expect(invalidActionMessage({ type: "a2ui-action", terminalHandle: "t", surfaceId: "s", name: "n", context: { form: { text: long } } })).toBe(message);
+    expect(invalidActionMessage({ type: "answer-permission", terminalHandle: "t", requestId: "r", answer: { behavior: "answer", answers: { q: long } } })).toBe(message);
+    expect(invalidActionMessage({ type: "answer-permission", terminalHandle: "t", requestId: "r", answer: { behavior: "deny", message: long } })).toBe(message);
+    const half = "가".repeat(MAX_SESSION_INPUT);
+    expect(invalidActionMessage({ type: "a2ui-action", terminalHandle: "t", surfaceId: "s", name: "n", context: { a: half, b: half } })).toBe("보낼 내용이 너무 길어요 (400,000자 / 최대 200,000자)");
+  });
+
+  it("keeps the plain message for a long title", () => {
+    expect(invalidActionMessage({ type: "rename-terminal", terminalHandle: "t", title: "x".repeat(MAX_SESSION_INPUT + 1) })).toBe("invalid action");
   });
 
   it("keeps the plain message for any other invalid action", () => {

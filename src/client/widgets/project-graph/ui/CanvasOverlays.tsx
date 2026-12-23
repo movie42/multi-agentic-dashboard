@@ -58,6 +58,7 @@ interface ConnectPickerProps {
   zoom: number;
   fromTitle: string;
   toTitle: string;
+  unsent?: { kind: LinkKind; prompt: string | null };
   onPick: (kind: LinkKind, prompt: string | null) => void;
   onCancel: () => void;
 }
@@ -68,11 +69,12 @@ export function ConnectPicker({
   zoom,
   fromTitle,
   toTitle,
+  unsent,
   onPick,
   onCancel,
 }: ConnectPickerProps) {
-  const [kind, setKind] = useState<LinkKind>("delegate");
-  const [prompt, setPrompt] = useState("");
+  const [kind, setKind] = useState<LinkKind>(unsent?.kind ?? "delegate");
+  const [prompt, setPrompt] = useState(unsent?.prompt ?? "");
   const asksPrompt = kind === "delegate" || kind === "next";
   return (
     <ScreenSized at={at} zoom={zoom}>

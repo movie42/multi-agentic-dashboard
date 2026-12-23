@@ -13,7 +13,10 @@ function deferred<T>() {
 }
 
 describe("todoAgentStore", () => {
-  beforeEach(() => useTodoAgentStore.getState().reset());
+  beforeEach(() => {
+    useTodoAgentStore.getState().reset();
+    useTodoAgentStore.getState().setDraft("");
+  });
 
   it("keeps the turn running and records the reply with no screen attached", async () => {
     const reply = deferred<TodoAgentTurn>();
@@ -56,5 +59,25 @@ describe("todoAgentStore", () => {
     useTodoAgentStore.getState().send("하나", { transport });
     await vi.waitFor(() => expect(useTodoAgentStore.getState().pending).toBe(false));
     expect(useTodoAgentStore.getState().lines.at(-1)).toMatchObject({ role: "note", text: "에이전트가 답하지 못했어요: timeout" });
+  });
+
+  it("gives a failed draft back without covering what was written meanwhile, with no screen attached", async () => {
+    const reply = deferred<TodoAgentTurn>();
+    useTodoAgentStore.getState().setDraft("  긴 부탁  ");
+    useTodoAgentStore.getState().sendDraft({ transport: () => reply.promise });
+    expect(useTodoAgentStore.getState().draft).toBe("");
+    useTodoAgentStore.getState().setDraft("새 글");
+    reply.reject(new Error("timeout"));
+    await vi.waitFor(() => expect(useTodoAgentStore.getState().pending).toBe(false));
+    expect(useTodoAgentStore.getState().draft).toBe("긴 부탁\n새 글");
+  });
+
+  it("does not put a starter button's text into the box, and keeps the draft on a new conversation", async () => {
+    useTodoAgentStore.getState().setDraft("쓰던 글");
+    useTodoAgentStore.getState().send("시작 문구", { transport: async () => { throw new Error("timeout"); } });
+    await vi.waitFor(() => expect(useTodoAgentStore.getState().pending).toBe(false));
+    expect(useTodoAgentStore.getState().draft).toBe("쓰던 글");
+    useTodoAgentStore.getState().reset();
+    expect(useTodoAgentStore.getState().draft).toBe("쓰던 글");
   });
 });

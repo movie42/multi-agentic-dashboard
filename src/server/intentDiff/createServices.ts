@@ -43,7 +43,7 @@ export function createIntentDiffServices({ projectDirOf, warn: reportWarning }: 
 
   const askRunner = new AskRunner({
     store: askStore,
-    spawn: (command, args, options) => spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] }),
+    spawn: (command, args, options) => spawn(command, args, { ...options, stdio: ["pipe", "pipe", "pipe"] }),
     warn: reportWarning,
     claudeBin: resolveClaudeBin(),
     projectsDir: DEFAULT_PROJECTS_DIR,

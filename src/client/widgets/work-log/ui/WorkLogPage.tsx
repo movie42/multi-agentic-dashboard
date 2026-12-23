@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { restoreUnsent } from "@/client/shared/lib/restoreUnsent";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { TodoBoard, TodoCard } from "@/common/todos/types";
@@ -102,8 +103,10 @@ export function WorkLogPage({ agents, worktrees, now, onAction, onJumpToAgent }:
     event.preventDefault();
     const title = draft.trim();
     if (!title) return;
-    void run({ type: "card-create", title });
     setDraft("");
+    void run({ type: "card-create", title }).then((saved) => {
+      if (!saved) setDraft((current) => restoreUnsent(current, title, " "));
+    });
   };
 
   const handleTick = (card: TodoCard) => {

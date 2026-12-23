@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 import { z } from "zod";
 import { FIX_MARK_CLOSE, FIX_MARK_OPEN, visibleAnswer } from "@/common/intentDiff/fixMark";
 import type { AskAnchor, AskAttachment, AskContext, AskEvent, AskFix, AskThread, AskTurn } from "@/common/intentDiff/types";
@@ -49,7 +49,7 @@ export function resolveClaudeBin(exists: (file: string) => boolean = existsSync)
   );
 }
 
-export type AskChild = ChildProcessByStdio<null, Readable, Readable>;
+export type AskChild = ChildProcessByStdio<Writable, Readable, Readable>;
 export type SpawnAsk = (command: string, args: string[], options: SpawnOptions & { cwd: string }) => AskChild;
 
 export interface NewThreadInput {
@@ -66,6 +66,7 @@ export interface NewThreadInput {
 
 export interface PreparedAsk {
   thread: AskThread;
+  prompt: string;
   args: string[];
 }
 
@@ -261,7 +262,7 @@ export class AskRunner {
     };
     const prompt = firstPrompt(attachments, input.question);
     const resume = writer ? ["--resume", writer, "--fork-session"] : [];
-    return { thread, args: ["-p", prompt, ...resume, "--session-id", thread.sessionId, ...askArgs()] };
+    return { thread, prompt, args: ["-p", ...resume, "--session-id", thread.sessionId, ...askArgs()] };
   }
 
   prepareFollowUp(thread: AskThread, question: string, attachments: AskAttachment[] = []): PreparedAsk {
@@ -270,7 +271,8 @@ export class AskRunner {
     const prompt = attachments.length > 0 ? attachedPrompt(attachments, question) : question;
     return {
       thread: { ...thread, turns: [...thread.turns, turn], updatedAt: now },
-      args: ["-p", prompt, "--resume", thread.sessionId, ...askArgs()],
+      prompt,
+      args: ["-p", "--resume", thread.sessionId, ...askArgs()],
     };
   }
 
@@ -284,7 +286,7 @@ export class AskRunner {
     }));
     const saved = appended ?? (await this.deps.store.save(prepared.thread));
     emit({ type: "thread", thread: saved });
-    const outcome = await this.runClaude(prepared.args, saved.cwd, emit);
+    const outcome = await this.runClaude(prepared, saved.cwd, emit);
     const marked = outcome.answer === null ? null : splitFixes(outcome.answer);
     const answered = { ...outcome, answer: marked?.answer ?? outcome.answer, ...(marked?.fixes ? { fixes: marked.fixes } : {}) };
     if (marked && !marked.fixes && outcome.answer?.includes(FIX_MARK_OPEN)) {
@@ -309,9 +311,11 @@ export class AskRunner {
     }
   }
 
-  private runClaude(args: string[], cwd: string, emit: (event: AskEvent) => void): Promise<AskOutcome> {
+  private runClaude({ args, prompt }: PreparedAsk, cwd: string, emit: (event: AskEvent) => void): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
-      const child = this.deps.spawn(this.deps.claudeBin, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+      const child = this.deps.spawn(this.deps.claudeBin, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+      child.stdin.on("error", (error: Error) => this.deps.warn("ask", error, { cwd }));
+      child.stdin.end(prompt);
       const timer = setTimeout(() => child.kill("SIGTERM"), this.deps.timeoutMs);
       /* eslint-disable no-restricted-syntax -- child process stream buffers */
       let buffer = "";

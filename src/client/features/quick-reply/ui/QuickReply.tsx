@@ -71,6 +71,7 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
     if (transcript === null) return;
     const body = [text.trim(), transcript].filter(Boolean).join(" ");
     if (!body) return;
+    setText(body);
     startTransition(() => dispatch(attachments.compose(body)));
   };
 

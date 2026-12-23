@@ -93,6 +93,7 @@ interface PendingConnect {
   from: string;
   to: string;
   at: Point;
+  unsent?: { kind: LinkKind; prompt: string | null };
 }
 
 interface ProjectCanvasProps {
@@ -108,7 +109,7 @@ interface ProjectCanvasProps {
   /** Project name, workflow and focus toggle, floated over the top-left corner. */
   header: React.ReactNode;
   renderCard: (agent: AgentCard) => React.ReactNode;
-  onAction: (action: ActionRequest) => Promise<void>;
+  onAction: (action: ActionRequest) => Promise<boolean | void>;
   onOpenWorktree: (worktreeId: string) => void;
   /** A port clicked: go to that worktree in its own project. */
   onOpenElsewhere: (repo: string, worktreeId: string) => void;
@@ -572,7 +573,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const from = end === "from" ? nodeId : edge.from;
     const to = end === "to" ? nodeId : edge.to;
     // A delegate prompt is not resent: moving the line should not hand the same work out twice.
-    await onAction({ type: "connect-sessions", from, to, kind: edge.kind, prompt: edge.kind === "next" ? edge.prompt : null });
+    const moved = await onAction({ type: "connect-sessions", from, to, kind: edge.kind, prompt: edge.kind === "next" ? edge.prompt : null });
+    if (moved === false) return;
     await onAction({ type: "unlink-sessions", linkId });
     setEdgeId(null);
   };
@@ -581,10 +583,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (graph.reserved.has(from) || graph.reserved.has(to)) return;
     setPending({ from, to, at });
   };
-  const pick = (kind: LinkKind, prompt: string | null) => {
+  const pick = async (kind: LinkKind, prompt: string | null) => {
     if (!pending) return;
-    void onAction({ type: "connect-sessions", from: pending.from, to: pending.to, kind, prompt });
     setPending(null);
+    const sent = await onAction({ type: "connect-sessions", from: pending.from, to: pending.to, kind, prompt });
+    if (sent === false) setPending((current) => current ?? { ...pending, unsent: { kind, prompt } });
   };
 
 
@@ -988,7 +991,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
                   zoom={zoom}
                   fromTitle={titleOf(pending.from)}
                   toTitle={titleOf(pending.to)}
-                  onPick={pick}
+                  unsent={pending.unsent}
+                  onPick={(kind, prompt) => void pick(kind, prompt)}
                   onCancel={() => setPending(null)}
                 />
               )}

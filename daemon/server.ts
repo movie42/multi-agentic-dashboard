@@ -28,7 +28,9 @@ import { totalLimitOf, type BotDefinition } from "../src/common/bots/types.ts";
 import type { RunnerSession, SecretRef } from "../src/common/runner/types.ts";
 import { handleSessionMessage, type SessionToolDeps } from "./session/sessionTools.ts";
 import { projectWorktreeLister } from "./orchestration/projectWorktrees.ts";
-import { templateOf } from "../src/common/templates/types.ts";
+import { tooLongMessage } from "../src/common/actions/limits.ts";
+import { templateOf, templateTooLong } from "../src/common/templates/types.ts";
+import { pasteOf } from "./session/paste.ts";
 import type { TemplateRuns } from "./templates/TemplateRuns.ts";
 import type { TemplateStore } from "./templates/TemplateStore.ts";
 import type { BotStore } from "./bots/BotStore.ts";
@@ -94,7 +96,7 @@ export interface RunnerServer {
   checkNow(bot: BotDefinition): Promise<RunnerSession>;
 }
 
-const MAX_BODY = 1024 * 1024;
+const MAX_BODY = 16 * 1024 * 1024;
 const SUBMIT_DELAY_MS = 300;
 const SESSION_PATH = /^\/sessions\/([^/]+)$/;
 const INPUT_PATH = /^\/sessions\/([^/]+)\/input$/;
@@ -217,10 +219,6 @@ export function launchRequestOf(body: unknown, homeDir: string): RunnerLaunchReq
     ...(kind !== "shell" && typeof harness === "string" && harness.trim() ? { harness } : {}),
     ...(kind !== "shell" && secrets.length > 0 ? { secrets } : {}),
   };
-}
-
-export function pasteOf(text: string): string {
-  return /[\r\n]/.test(text) ? `\x1b[200~${text}\x1b[201~` : text;
 }
 
 function wait(ms: number): Promise<void> {
@@ -674,6 +672,11 @@ export function createRunnerServer({
         }
         const body = await readBody(request);
         const text = field(body, "prompt");
+        const tooLong = typeof text === "string" ? tooLongMessage(text.length) : null;
+        if (tooLong) {
+          respond(response, origin, 400, { ok: false, error: tooLong });
+          return;
+        }
         const session = await waker.wake(bot, {
           prompt: typeof text === "string" && text.trim() ? text : null,
           projects: absoluteFolders(field(body, "projects")),
@@ -807,7 +810,14 @@ export function createRunnerServer({
       }
 
       if (url.pathname === "/templates" && request.method === "POST") {
-        const template = await templates.save(await readBody(request));
+        const body = await readBody(request);
+        const asked = templateOf(body);
+        const tooLong = asked ? templateTooLong(asked) : [];
+        if (tooLong.length > 0) {
+          respond(response, origin, 400, { ok: false, error: tooLong.join("\n") });
+          return;
+        }
+        const template = await templates.save(body);
         respond(response, origin, template ? 200 : 400, template ? { ok: true, template } : { ok: false, error: "카드가 하나 이상 있는 템플릿만 저장할 수 있어요." });
         return;
       }
@@ -829,6 +839,11 @@ export function createRunnerServer({
         const templateId = field(body, "templateId");
         const cwd = field(body, "cwd");
         const intent = field(body, "intent");
+        const tooLong = typeof intent === "string" ? tooLongMessage(intent.length) : null;
+        if (tooLong) {
+          respond(response, origin, 400, { ok: false, error: tooLong });
+          return;
+        }
         const found = typeof templateId === "string" ? await templates.get(templateId) : null;
         if (!found || typeof cwd !== "string" || !cwd.startsWith("/") || !(await isDirectory(cwd))) {
           respond(response, origin, 400, { ok: false, error: "템플릿이나 워크트리 폴더를 찾지 못했어요." });
@@ -847,6 +862,11 @@ export function createRunnerServer({
         const routeId = field(body, "routeId");
         const text = field(body, "text");
         const action = runAction[2];
+        const tooLong = typeof text === "string" ? tooLongMessage(text.length) : null;
+        if (tooLong) {
+          respond(response, origin, 400, { ok: false, error: tooLong });
+          return;
+        }
         const result =
           action === "start"
             ? runs.start(runId)
@@ -864,6 +884,11 @@ export function createRunnerServer({
         const runId = decodeURIComponent(run[1] ?? "");
         const body = await readBody(request);
         const edited = templateOf({ id: runId, name: field(body, "name"), cards: field(body, "cards"), routes: field(body, "routes") });
+        const tooLong = edited ? templateTooLong(edited) : [];
+        if (tooLong.length > 0) {
+          respond(response, origin, 400, { ok: false, error: tooLong.join("\n") });
+          return;
+        }
         const result = edited ? runs.edit(runId, edited) : { ok: false as const, error: "고친 카드나 선을 읽지 못했어요." };
         respond(response, origin, result.ok ? 200 : 409, result.ok ? { ok: true, run: result.run } : { ok: false, error: result.error });
         return;

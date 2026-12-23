@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
-import { asksForTrust, SessionRegistry, trimChunks, type PtyProcess, type SpawnPty } from "./SessionRegistry.ts";
+import { asksForTrust, MAX_PROMPT_ARG_BYTES, SessionRegistry, trimChunks, type PtyProcess, type SpawnPty } from "./SessionRegistry.ts";
 
 interface FakePty extends PtyProcess {
   emitData(data: string): void;
@@ -57,6 +58,57 @@ function setup(scrollbackLimit = 1024, secretOf?: (ref: { item: string; key: str
   });
   return { registry, spawn, ptys, onChange };
 }
+
+describe("SessionRegistry long first prompts", () => {
+  const one = "가".repeat(200_000);
+
+  it("starts Claude with one 200,000 character prompt as an argument", () => {
+    const { registry, spawn } = setup();
+    registry.launch({ cwd: "/repo", prompt: one });
+    expect(spawn.mock.calls[0]?.[1]?.at(-1) === one).toBe(true);
+  });
+
+  it("keeps the argument limit under what the system lets a process start with", () => {
+    const text = "가".repeat(Math.floor(MAX_PROMPT_ARG_BYTES / 3));
+    const run = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.argv[1].length))", text], { encoding: "utf8" });
+    expect(run.stdout).toBe(String(text.length));
+  });
+
+  it("pastes a longer prompt once Claude shows its input box, after the folder question", async () => {
+    vi.useFakeTimers();
+    try {
+      const { registry, spawn, ptys } = setup();
+      const prompt = `${one}\n${one}`;
+      const session = registry.launch({ cwd: "/repo", prompt });
+      expect(session).toMatchObject({ status: "working", prompted: true });
+      expect(spawn.mock.calls[0]?.[1]?.join(" ").includes("가")).toBe(false);
+      ptys[0]?.emitData("Do you trust this folder?\r\n❯ 1. Yes, I trust this folder\r\n");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ptys[0]?.written).toEqual([]);
+      ptys[0]?.emitData("\x1b[2J\x1b[H────\r\n❯ \r\n────");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ptys[0]?.written.length).toBe(2);
+      expect(ptys[0]?.written[0] === `\x1b[200~${prompt}\x1b[201~`).toBe(true);
+      expect(ptys[0]?.written[1]).toBe("\r");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not type into a session that closed before it was ready", async () => {
+    vi.useFakeTimers();
+    try {
+      const { registry, ptys } = setup();
+      const session = registry.launch({ cwd: "/repo", prompt: one + one });
+      registry.close(session.id);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ptys[0]?.written).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("SessionRegistry canvas agents", () => {
   it("puts a canvas agent's secrets into the process env only and records what to restore", () => {

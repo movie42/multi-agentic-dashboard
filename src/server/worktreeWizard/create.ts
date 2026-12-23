@@ -1,10 +1,10 @@
+import { tooLongMessage } from "@/common/actions/limits";
 import type { WizardOrigin, WizardTemplate, WorktreePlan } from "@/common/worktreeWizard/types";
 import { services } from "@/server/container";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const REF = /^(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 const JIRA_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
-const MAX_PROMPT = 8000;
 
 /** Field-level problems with a plan the user may have edited; empty when it can be created. */
 export function planProblems(plan: WorktreePlan): string[] {
@@ -13,7 +13,8 @@ export function planProblems(plan: WorktreePlan): string[] {
   if (!REF.test(plan.branch) || plan.branch.endsWith("/")) problems.push("브랜치 이름이 올바르지 않아요");
   if (!REF.test(plan.baseBranch)) problems.push("기준 브랜치 이름이 올바르지 않아요");
   if (plan.reference !== null && !JIRA_KEY.test(plan.reference)) problems.push("Jira 키는 ABC-123 모양이어야 해요");
-  if (plan.firstPrompt.length > MAX_PROMPT) problems.push("첫 요청이 너무 길어요");
+  const tooLong = tooLongMessage(plan.firstPrompt.length);
+  if (tooLong) problems.push(tooLong);
   return problems;
 }
 

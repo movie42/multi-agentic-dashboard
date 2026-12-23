@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { tooLongMessage } from "@/common/actions/limits";
 import { newSiaOf } from "@/common/bots/newSia";
 import type { BotDefinition } from "@/common/bots/types";
 import type { ConductorScopeKind } from "@/common/orchestration/types";
@@ -61,6 +62,8 @@ export function ConductorLauncher({ worktreePath, scope, scopeName, card, onClos
         const botId = target === NEW_SIA ? (await makeSia(card.title)).id : target;
         useToastStore.getState().show(await dispatchCardTo(botId, card.id));
       } else {
+        const tooLong = tooLongMessage(prompt.length);
+        if (tooLong) throw new Error(tooLong);
         const made = await makeSia(prompt);
         onMade?.(made.id);
         await wakeBot(made.id, { prompt, projects });
