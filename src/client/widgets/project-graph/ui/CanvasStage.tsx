@@ -8,6 +8,8 @@ import { clampZoom, type Viewport } from "../model/canvasState";
 import { projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
 import {
   areaKey,
+  CLUSTER_HEAD,
+  CLUSTER_PAD,
   type EdgeEnds,
   type HeadWidths,
   intersects,
@@ -18,13 +20,16 @@ import {
   NODE_SIZE,
   portRects as placePorts,
   type Point,
+  PROJECT_HEAD,
+  PROJECT_PAD,
   type Rect,
   type Side,
   type Size,
   type Sizes,
   unionRect,
 } from "../model/layout";
-import { boxSizeOf, drawingReachOf, frameRects, sketchFramesOf } from "../model/frames";
+import { minus, rebaseDrawings } from "../model/drawings";
+import { boxSizeOf, drawingReachOf, frameRects, keepingCorners, sketchFramesOf } from "../model/frames";
 import { EdgeMarkers, GraphEdges } from "./GraphEdges";
 import { AreaFrame, ClusterFrame, ProjectFrame, ResizeCorner } from "./Frames";
 import { NodeBox, type NodeExtras } from "./NodeBox";
@@ -32,7 +37,7 @@ import { SiaNode, siaChildren } from "./SiaNode";
 import { FocusTab } from "./FocusTab";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
-import { isSketchTool, type SectionCarry, SKETCH_TOOLS, SketchCapture, SketchItems, useSketchTools } from "./SketchLayer";
+import { isSketchTool, type PutDown, type SectionCarry, SKETCH_TOOLS, SketchCapture, SketchItems, useSketchTools } from "./SketchLayer";
 import { CanvasToolbar, POINTER_TOOLS, type PointerTool } from "./CanvasToolbar";
 import { AgentSetup, NEW_AGENT, SETUP_WIDTH, setupSpot, type AgentDraft, type AgentSetupTarget, type SessionStarts } from "./AgentSetup";
 import type { CanvasAgentContext } from "./AgentShape";
@@ -127,6 +132,7 @@ interface CanvasStageProps {
   viewport: Viewport | null;
   aim?: CanvasAim | null;
   onAimed?: (before: Viewport) => void;
+  onView?: (view: Viewport) => void;
   focusedId?: string | null;
   onFocusBox?: (id: string) => void;
   /** Memos and drawings on this canvas. */
@@ -157,7 +163,7 @@ interface CanvasStageProps {
   /** A box clicked twice in a row without moving. */
   onOpenNode?: (id: string) => void;
   onSelectEdge: (edge: GraphEdge) => void;
-  onDrawingsPutDown?: (frames: string[]) => void;
+  onDrawingsPutDown?: (put: PutDown) => void;
   /**
    * Boxes or frames dragged. For boxes dragged by themselves, `dropArea` is the area of their worktree
    * they were dropped on, or null outside every area; it is undefined when a frame was dragged.
@@ -264,7 +270,14 @@ export function CanvasStage(props: CanvasStageProps) {
   );
   const shownAnchor = (id: string) =>
     resizing?.id === id ? { x: resizing.rect.x, y: resizing.rect.y } : shifted(anchors.get(id) ?? { x: 0, y: 0 }, drag, id);
-  const frames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, ...drawingReachOf(sketch.items) });
+  const bareFrames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
+  const stillOrigins = drag ? frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths }).origins : null;
+  const originsMoved = new Map([...bareFrames.origins].flatMap(([id, to]): Array<[string, Point]> => {
+    const from = drag?.ids.has(id) && stillOrigins?.get(id);
+    return from ? [[id, minus(to, from)]] : [];
+  }));
+  const reachNow = (items: SketchItem[]) => drawingReachOf(stillOrigins ? rebaseDrawings(stillOrigins, bareFrames.origins, originsMoved)(items) : items);
+  const frames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, ...reachNow(sketch.items) });
   const { areas: areaRects, clusters: clusterRects, projects: projectRects } = frames;
   /** A cluster drag carries its area headers along, so an empty or folded one moves with the frame. */
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
@@ -284,16 +297,13 @@ export function CanvasStage(props: CanvasStageProps) {
   const within = (point: Point, rect: Rect) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
   // A section holding a frame being dragged stays where it was until the frame is dropped (or moves by its own drag).
   const draggedFrames = drag?.frames ?? [];
-  const stillOrigins =
-    draggedFrames.length > 0
-      ? frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths, ...drawingReachOf(sketch.items) }).origins
-      : null;
+  const placeOrigins = new Map([...(stillOrigins ?? frames.origins), ...[...frames.origins].filter(([id]) => drag?.ids.has(id))]);
   // What a section covers is judged by the frames' own bodies: a frame grown to wrap a section never outruns it.
-  const bareFrames = frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths });
   const sketchFrames: TreeFrames = {
     ...sketchFramesOf(frames, bareFrames),
-    ...(stillOrigins
-      ? { still: new Map([...frames.origins, ...draggedFrames.flatMap((id): Array<[string, Point]> => { const corner = stillOrigins.get(id); return corner ? [[id, corner]] : []; })]) }
+    origins: placeOrigins,
+    ...(stillOrigins && draggedFrames.length > 0
+      ? { still: new Map([...placeOrigins, ...draggedFrames.flatMap((id): Array<[string, Point]> => { const corner = stillOrigins.get(id); return corner ? [[id, corner]] : []; })]) }
       : {}),
   };
   /** A frame dropped by its header: the sections that held it or that it lands on decide again whether they hold it. */
@@ -313,7 +323,7 @@ export function CanvasStage(props: CanvasStageProps) {
           })
           .map((item) => item.id),
       );
-      return touched.size === 0 ? stored : commitTree(stored, world, touched, { frames: sketchFrames.frames, origins: sketchFrames.origins });
+      return touched.size === 0 ? stored : commitTree(stored, world, touched, { frames: sketchFrames.frames, origins: sketchFrames.origins }, { keep: touched, taking: new Set([frameId]) });
     });
   };
   const folderOf = (frameId: string | undefined): string | null => {
@@ -401,10 +411,19 @@ export function CanvasStage(props: CanvasStageProps) {
     onConnect: props.onConnect,
     onPlaceAgent: props.onAgentSetup && ((box) => props.onAgentSetup?.({ kind: "new", box })),
     onPutDown: props.onDrawingsPutDown,
+    cornerIn: (id) => {
+      const corner = bareFrames.origins.get(id);
+      const project = id.startsWith(projectKey(""));
+      return corner ? { x: corner.x + (project ? PROJECT_PAD : CLUSTER_PAD), y: corner.y + (project ? PROJECT_HEAD : CLUSTER_HEAD) } : null;
+    },
     carry: sectionCarry,
   });
   const drawnFrames = sketchUi.landing
-    ? frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, ...drawingReachOf(sketchUi.landing) })
+    ? keepingCorners(
+        frameRects({ graph, positions: shown, anchorOf: shownAnchor, sizes, areas, projectFrames, headWidths, ...reachNow(sketchUi.landing) }),
+        frameRects({ graph, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes, areas, projectFrames, headWidths, ...drawingReachOf(sketch.items) }),
+        drag?.ids ?? new Set(),
+      )
     : frames;
   const pickedRect = pickedFrame
     ? (drawnFrames.clusters.get(pickedFrame) ??
@@ -515,6 +534,7 @@ export function CanvasStage(props: CanvasStageProps) {
 
   // Save the view a moment after it stops changing.
   useEffect(() => {
+    props.onView?.(view);
     if (
       viewport &&
       viewport.x === view.x &&
@@ -1087,10 +1107,10 @@ export function CanvasStage(props: CanvasStageProps) {
           })}
           {props.onFocusBox &&
             graph.clusters.map(({ id, worktree }) => (
-              <FocusTab key={id} label={`${worktree.name} 워크트리`} rect={clusterRects.get(id)!} focused={props.focusedId === id} onPress={() => props.onFocusBox?.(id)} />
+              <FocusTab key={id} label={`${worktree.name} 워크트리`} rect={drawnFrames.clusters.get(id)!} focused={props.focusedId === id} onPress={() => props.onFocusBox?.(id)} />
             ))}
           {props.onFocusBox &&
-            projectRects
+            drawnFrames.projects
               .filter(({ repo }) => repo !== "")
               .map(({ repo, rect }) => (
                 <FocusTab key={repo} label={`${repo} 프로젝트`} rect={rect} zoom={view.zoom} focused={props.focusedId === projectKey(repo)} onPress={() => props.onFocusBox?.(projectKey(repo))} />

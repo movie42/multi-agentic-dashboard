@@ -34,18 +34,20 @@ interface Shape {
   projects: Record<string, number[]>;
   sias?: Record<string, number>;
   free?: number;
+  leads?: Record<string, string[]>;
   areas?: Record<string, SessionArea[]>;
 }
 
 const wt = (repo: string, index: number) => clusterId(`/p/${repo}-${index}`);
 
-function graphOf({ projects, sias = {}, free = 0 }: Shape, projectFrames: boolean): ProjectGraph {
+function graphOf({ projects, sias = {}, free = 0, leads = {} }: Shape, projectFrames: boolean): ProjectGraph {
+  const linksOf = (id: string) => (leads[id] ?? []).map((to) => ({ id: `${id}>${to}`, from: id, to, kind: "delegate" as const, prompt: null, paused: false, createdAt: 0, trips: 0 }));
   const agents = [
     ...Object.entries(projects).flatMap(([repo, counts]) => [
       ...counts.flatMap((count, index) => Array.from({ length: count }, (_, at) => agentCard({ id: `${repo}-${index}-${at}`, repo, worktreeId: `/p/${repo}-${index}` }))),
       ...Array.from({ length: sias[repo] ?? 0 }, (_, at) => agentCard({ id: `sia-${repo}-${at}`, repo, worktreeId: "", orchestration: { conductor, parentId: null, links: [] } })),
     ]),
-    ...Array.from({ length: free }, (_, at) => agentCard({ id: `sia-${at}`, repo: "", worktreeId: "", orchestration: { conductor, parentId: null, links: [] } })),
+    ...Array.from({ length: free }, (_, at) => agentCard({ id: `sia-${at}`, repo: "", worktreeId: "", orchestration: { conductor, parentId: null, links: linksOf(`sia-${at}`) } })),
   ];
   const worktrees = Object.entries(projects).flatMap(([repo, counts]) => counts.map((_, index) => worktree(`/p/${repo}-${index}`, repo)));
   return buildGraph(agents, worktrees, [], [], agents, projectFrames ? { repos: Object.keys(projects) } : {});
@@ -233,6 +235,38 @@ describe("tidying a project", () => {
   });
 });
 
+describe("tidying a 시아 that controls sessions", () => {
+  it("puts her right beside the project she controls, level with her worktree, not with the project she lay over", () => {
+    const board = open({
+      shape: { projects: { shop: [1, 2], web: [1], docs: [1], app: [1] }, free: 1, leads: { "sia-0": ["shop-1-0", "shop-1-1", "web-0-0"] } },
+      saved: { "sia-0": { x: 30, y: 3010 }, "shop-0-0": { x: 0, y: 0 }, "app-0-0": { x: 0, y: 3000 } },
+    });
+    expect(intersects(board.see().box("sia-0"), board.see().project("app"))).toBe(true);
+    const after = board.tidy({ kind: "canvas" });
+    const sia = after.box("sia-0");
+    expect(after.project("shop").x - right(sia)).toBe(CLUSTER_GAP);
+    expect(sia.y).toBe(after.worktree("shop", 1).y);
+    for (const repo of ["shop", "web", "docs", "app"]) expect(intersects(sia, after.project(repo))).toBe(false);
+    expect(near(board.tidy({ kind: "canvas" }).all, after.all)).toEqual([]);
+  });
+
+  it("stacks two of them beside the same project without overlapping", () => {
+    const board = open({ shape: { projects: { shop: [1], web: [1] }, free: 2, leads: { "sia-0": ["web-0-0"], "sia-1": ["web-0-0"] } }, saved: { "sia-0": { x: 5000, y: 0 }, "sia-1": { x: -3000, y: 900 } } });
+    const after = board.tidy({ kind: "canvas" });
+    for (const id of ["sia-0", "sia-1"]) expect(after.project("web").x - right(after.box(id))).toBe(CLUSTER_GAP);
+    expect(after.box("sia-1").y - bottom(after.box("sia-0"))).toBe(NODE_GAP);
+    for (const id of ["sia-0", "sia-1"]) expect(intersects(after.box(id), after.project("shop"))).toBe(false);
+  });
+
+  it("puts her beside her worktree on a canvas of one project", () => {
+    const board = open({ shape: { projects: { shop: [1, 1, 1] }, free: 1, leads: { "sia-0": ["shop-1-0"] } }, saved: { "sia-0": { x: 4000, y: 3000 } }, projectFrames: false });
+    const after = board.tidy({ kind: "canvas" });
+    expect(after.worktree("shop", 1).x - right(after.box("sia-0"))).toBe(CLUSTER_GAP);
+    expect(after.box("sia-0").y).toBe(after.worktree("shop", 1).y);
+    expect(near(board.tidy({ kind: "canvas" }).all, after.all)).toEqual([]);
+  });
+});
+
 describe("tidying a worktree", () => {
   it("lines up its sessions and areas only, one gap apart, keeping its corner and hand-set sizes", () => {
     const areas = { "/p/shop-0": [{ id: "doing", name: "하는 일", memberIds: ["shop-0-3"], collapsed: false }] };
@@ -279,7 +313,7 @@ describe("any canvas", () => {
     const ids = Object.entries(projects).flatMap(([repo, counts]) => counts.flatMap((count, index) => Array.from({ length: count }, (_, at) => `${repo}-${index}-${at}`)));
     const frames = [...repos.map(projectKey), ...Object.entries(projects).flatMap(([repo, counts]) => counts.map((_, index) => wt(repo, index)))];
     const board = open({
-      shape: { projects, sias, free: pick(2) },
+      shape: { projects, sias, free: pick(3), leads: { "sia-0": ids.filter(() => pick(6) === 0), "sia-1": ids.filter(() => pick(6) === 0) } },
       saved: Object.fromEntries(ids.filter(() => pick(3) === 0).map((id) => [id, { x: pick(4000) - 1000, y: pick(3000) - 1000 }])),
       sizes: Object.fromEntries([...ids.filter(() => pick(5) === 0).map((id) => [id, { w: 200 + pick(400), h: 88 + pick(300) }]), ...frames.filter(() => pick(4) === 0).map((id) => [id, { w: 240 + pick(900), h: 120 + pick(900) }])]),
       headWidths: Object.fromEntries(frames.filter(() => pick(3) === 0).map((id) => [id, 300 + pick(500)])),

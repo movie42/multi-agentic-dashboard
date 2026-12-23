@@ -18,6 +18,7 @@ export interface TreeFrame {
   within?: string;
   /** The frame without the drawings it grew to wrap: what a section is judged to cover. Defaults to `rect`. */
   body?: SketchRect;
+  inner?: SketchRect;
 }
 
 export interface TreeFrames {
@@ -94,7 +95,7 @@ function withoutParent(item: SketchItem): SketchItem {
 /**
  * Stores the canvas after a person put down the `touched` items, given every item where it is now shown (`world`).
  * Each touched item joins the innermost frame or section its middle is in; a touched section holds the frames it
- * covers more than half of (and does not lie in), takes in the drawings beside it whose middle it now covers, and
+ * goes all the way around (and does not lie in) and those dropped mostly in it, takes in the drawings beside it whose middle it now covers, and
  * gives back the ones it no longer covers. A section already in a frame stays in it when it is resized, or moved with
  * its middle still in the frame, and then only holds frames inside that one. Every other item keeps its parent and its stored spot, so it goes on following its parent.
  */
@@ -103,6 +104,17 @@ export interface CommitOptions {
   startAt?: ReadonlyMap<string, SketchPoint>;
   /** Resized items: they stay in their parent, which grows or shrinks with them. */
   keep?: ReadonlySet<string>;
+  taking?: ReadonlySet<string>;
+}
+
+export function homeFrameOf(items: ReadonlyMap<string, SketchItem>, frames: TreeFrames, id: string, depth = 0): string | undefined {
+  const item = items.get(id);
+  if (!item || depth > items.size) return undefined;
+  const held = sectionHolds(item)[0];
+  if (held) return frames.frames.find((frame) => frame.id === held)?.within;
+  const host = item.parent?.id;
+  if (host === undefined) return undefined;
+  return frames.frames.some((frame) => frame.id === host) ? host : homeFrameOf(items, frames, host, depth + 1);
 }
 
 export function commitTree(stored: readonly SketchItem[], world: readonly SketchItem[], touched: ReadonlySet<string>, frames: TreeFrames, options: CommitOptions = {}): SketchItem[] {
@@ -125,19 +137,15 @@ export function commitTree(stored: readonly SketchItem[], world: readonly Sketch
     ];
     return candidates.sort((a, b) => area(a.rect) - area(b.rect))[0]?.id;
   };
-  const homeFrameOf = (id: string, depth = 0): string | undefined => {
-    const item = storedById.get(id);
-    if (!item || depth > world.length) return undefined;
-    const held = sectionHolds(item)[0];
-    if (held) return frames.frames.find((frame) => frame.id === held)?.within;
-    const host = item.parent?.id;
-    if (host === undefined) return undefined;
-    return frames.frames.some((frame) => frame.id === host) ? host : homeFrameOf(host, depth + 1);
-  };
   const at = (point: SketchPoint): SketchRect => ({ ...point, w: 0, h: 0 });
   /** Where a touched item goes: where it was started, its parent kept, or the innermost holder of its middle; never a frame it holds. */
   const homeOf = (id: string, box: SketchRect, held: ReadonlySet<string> = new Set()): string | undefined => {
-    const skip = (other: string) => other === id || held.has(other) || isInside(other, id);
+    const home = homeFrameOf(storedById, frames, id);
+    const onlyTouched = (other: string) => {
+      const frame = worldById.get(id)?.kind === "section" && storedById.has(id) && other !== home ? frames.frames.find((entry) => entry.id === other) : undefined;
+      return frame !== undefined && frame.id.startsWith("wt:") && !holdsWhole(frame.inner ?? frame.body ?? frame.rect, box);
+    };
+    const skip = (other: string) => other === id || held.has(other) || isInside(other, id) || onlyTouched(other);
     const start = options.startAt?.get(id);
     if (start) return containerOf(at(start), skip);
     const before = storedById.get(id);
@@ -157,9 +165,10 @@ export function commitTree(stored: readonly SketchItem[], world: readonly Sketch
       parents.set(id, homeOf(id, box));
       return;
     }
-    const homeFrame = frames.frames.find((frame) => frame.id === homeFrameOf(id));
+    const homeFrame = frames.frames.find((frame) => frame.id === homeFrameOf(storedById, frames, id));
+    const heldBefore = sectionHolds(storedById.get(id) ?? item);
     const stays = homeFrame !== undefined && (options.keep?.has(id) || centerIn(homeFrame.rect, box));
-    const held = frames.frames.filter((frame) => covers(box, frame) && (!stays || frame.within === homeFrame.id));
+    const held = frames.frames.filter((frame) => covers(box, frame) && (heldBefore.includes(frame.id) || (options.taking ? options.taking.has(frame.id) : holdsWhole(box, frame.body ?? frame.rect))) && (!stays || frame.within === homeFrame.id));
     const heldIds = new Set(held.map((frame) => frame.id));
     // A worktree in a held project is under the section too.
     const under = new Set([...heldIds, ...frames.frames.filter((frame) => frame.within && heldIds.has(frame.within)).map((frame) => frame.id)]);

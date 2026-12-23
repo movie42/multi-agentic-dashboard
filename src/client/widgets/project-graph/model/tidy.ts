@@ -2,6 +2,7 @@ import { resolveTree } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
 import { splitByArea, type SessionArea } from "@/client/entities/session-area";
 import { resolveLayout } from "./canvasState";
+import { isMove, minus, rebaseDrawings, replayDrawings } from "./drawings";
 import { boxSizeOf, drawingReachOf, frameRects, type AreaMembers } from "./frames";
 import { projectKey, type GraphCluster, type ProjectGraph } from "./graph";
 import { autoLayout, CLUSTER_GAP, flowRows, intersects, nodeRect, NODE_GAP, PROJECT_COLUMNS, PROJECT_GAP, PROJECT_HEAD, PROJECT_PAD, unionRect, worktreeColumns, MAX_COLUMNS, GRID_COLUMNS, type HeadWidths, type Point, type Rect, type Sizes } from "./layout";
@@ -33,32 +34,12 @@ interface Block {
   ids: string[];
 }
 
-type Origins = ReadonlyMap<string, Point>;
-
 const NONE: Point = { x: 0, y: 0 };
-const EPSILON = 0.001;
 const centerIn = (outer: Rect, inner: Rect) => {
   const x = inner.x + inner.w / 2;
   const y = inner.y + inner.h / 2;
   return x >= outer.x && x <= outer.x + outer.w && y >= outer.y && y <= outer.y + outer.h;
 };
-const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-const isMove = (by: Point) => Math.abs(by.x) > EPSILON || Math.abs(by.y) > EPSILON;
-
-function carryDrawings(before: Origins, after: Origins, moved: Origins, drift: Origins) {
-  return (items: SketchItem[]): SketchItem[] => {
-    const next = items.map((item): SketchItem => {
-      const push = drift.get(item.id);
-      const placed = push && item.kind === "section" ? { ...item, x: item.x + push.x, y: item.y + push.y } : item;
-      const from = item.parent && before.get(item.parent.id);
-      const to = item.parent && after.get(item.parent.id);
-      if (!item.parent || !from || !to) return placed;
-      const off = minus(minus(to, from), moved.get(item.parent.id) ?? NONE);
-      return isMove(off) ? { ...placed, parent: { ...item.parent, x: item.parent.x + off.x, y: item.parent.y + off.y } } : placed;
-    });
-    return next.some((item, index) => item !== items[index]) ? next : items;
-  };
-}
 
 export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: TidyUnit): Tidied {
   const { graph, saved, inArea, sizes, areas, areasOf, projectFrames, headWidths } = input;
@@ -69,14 +50,18 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
     return { positions, frames: frameRects({ ...drawing, positions, anchorOf: (id) => anchors.get(id) ?? NONE, ...drawingReachOf(items) }) };
   };
   const settled = (spots: Record<string, Point>, items: readonly SketchItem[], lead: string[]) => {
-    const result = settleLayout({ ...drawing, auto, saved: spots, inArea, ...drawingReachOf(items), focus: { lead } });
-    return { pushed: result.pushed, spots: { ...spots, ...Object.fromEntries(missingPins(spots, result.positions, result.anchors, inArea)) } };
+    const result = settleLayout({ ...drawing, auto, saved: spots, inArea, drawings: items, collide: true, focus: { lead } });
+    return { drawings: result.drawings, spots: { ...spots, ...Object.fromEntries(missingPins(spots, result.positions, result.anchors, inArea)) } };
   };
 
-  const items = [...input.items];
-  const base = settled(saved, items, []).spots;
+  const untouched = settleLayout({ ...drawing, auto, saved, inArea, drawings: input.items });
+  const opening = look({ ...saved, ...Object.fromEntries(missingPins(saved, untouched.positions, untouched.anchors, inArea)) }, input.items).frames;
+  const start = settled(saved, input.items, unit.kind === "canvas" ? [] : [unit.kind === "project" ? projectKey(unit.repo) : unit.id]);
+  const items = start.drawings;
+  const base = start.spots;
+  const opened = replayDrawings(input.items, items);
   const now = look(base, items);
-  const unchanged: Tidied = { positions: base, carry: (current) => current, laidOut: new Set() };
+  const unchanged: Tidied = { positions: base, carry: opened, laidOut: new Set() };
   const shown = resolveTree(items, { frames: [], origins: now.frames.origins });
   const sizeOf = boxSizeOf(graph, sizes);
   const boxRect = (id: string) => nodeRect(now.positions.get(id) ?? NONE, sizeOf(id));
@@ -152,23 +137,53 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
 
   const finish = (lead: string[], laidOut: ReadonlySet<string> = new Set()): Tidied => {
     const placed = look(next, items);
-    const first = carryDrawings(now.frames.origins, placed.frames.origins, moved, drift);
+    const first = rebaseDrawings(now.frames.origins, placed.frames.origins, moved, drift);
     const carried = first(items);
-    const { pushed, spots } = settled(next, carried, lead);
-    const second = carryDrawings(placed.frames.origins, look(spots, carried).frames.origins, pushed, new Map());
-    return { positions: spots, carry: (current) => second(first(current)), laidOut };
+    const { drawings, spots } = settled(next, carried, lead);
+    const second = replayDrawings(carried, drawings);
+    return { positions: spots, carry: (current) => second(first(opened(current))), laidOut };
   };
 
   if (unit.kind === "canvas") {
     const projects = now.frames.projects.filter((project) => project.repo !== "");
+    const members = new Set(projects.flatMap((project) => project.conductorIds));
+    const order = projectFrames ? projects.map((project) => projectKey(project.repo)) : graph.clusters.map((cluster) => cluster.id);
+    const frameOf = new Map(graph.clusters.flatMap((cluster) => cluster.nodeIds.map((id) => [id, projectFrames ? projectKey(cluster.worktree.repo) : cluster.id] as const)));
+    const frameRect = (id: string) => now.frames.clusters.get(id) ?? projects.find((project) => projectKey(project.repo) === id)?.rect;
+    const seats = new Map(
+      cards.flatMap((id) => {
+        if (members.has(id)) return [];
+        const workers = new Set([
+          ...(graph.conducted.get(id) ?? []).map((agent) => agent.id),
+          ...graph.edges.flatMap((edge) => (edge.from === id ? [edge.to] : edge.to === id ? [edge.from] : [])),
+        ]);
+        const counts = order.map((frame) => ({ frame, count: [...workers].filter((worker) => frameOf.get(worker) === frame).length }));
+        const most = counts.reduce<{ frame: string; count: number } | null>((best, entry) => (entry.count > (best?.count ?? 0) ? entry : best), null);
+        const rect = most && frameRect(most.frame);
+        if (!most || !rect || centerIn(rect, boxRect(id))) return [];
+        const tops = graph.clusters.flatMap((cluster) => (cluster.nodeIds.some((node) => workers.has(node) && frameOf.get(node) === most.frame) ? [now.frames.clusters.get(cluster.id)?.y ?? rect.y] : []));
+        return [[id, { frame: most.frame, y: Math.min(...tops) }] as const];
+      }),
+    );
+    const roaming = cards.filter((id) => !seats.has(id));
     const frames = projectFrames
       ? projects.map((project) => ({
           frame: projectKey(project.repo),
           rect: project.rect,
-          ids: [...new Set([projectKey(project.repo), ...project.conductorIds, ...project.clusters.flatMap(clusterIds), ...ridersOf(project.rect, cards)])],
+          ids: [...new Set([projectKey(project.repo), ...project.conductorIds, ...project.clusters.flatMap(clusterIds), ...ridersOf(project.rect, roaming)])],
         }))
-      : worktreeBlocks(graph.clusters, cards);
-    const blocks = joined(frames);
+      : worktreeBlocks(graph.clusters, roaming);
+    const blocks = joined(frames).map((block) => {
+      const beside = [...seats].flatMap(([id, seat]) => (block.ids.includes(seat.frame) ? [{ id, y: seat.y }] : [])).sort((a, b) => a.y - b.y);
+      const seated = beside.reduce<Rect[]>((above, { id, y }) => {
+        const size = sizeOf(id);
+        const last = above.at(-1);
+        const rect = { x: block.rect.x - CLUSTER_GAP - size.w, y: Math.max(y, last ? last.y + last.h + NODE_GAP : y), ...size };
+        next[id] = { x: rect.x, y: rect.y };
+        return [...above, rect];
+      }, []);
+      return { rect: unionRect([block.rect, ...seated]) ?? block.rect, ids: [...block.ids, ...beside.map((seat) => seat.id)] };
+    });
     const corner = unionRect(blocks.map((block) => block.rect));
     if (!corner) return unchanged;
     const riding = new Set(blocks.flatMap((block) => block.ids));
@@ -185,7 +200,8 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
   if (unit.kind === "project") {
     const key = projectKey(unit.repo);
     const project = now.frames.projects.find((entry) => entry.repo === unit.repo);
-    if (!project) return unchanged;
+    const held = opening.projects.find((entry) => entry.repo === unit.repo)?.rect;
+    if (!project || !held) return unchanged;
     const sessions = drawnAt(project.conductorIds);
     const worktrees = joined(worktreeBlocks(project.clusters, sessions));
     const riding = new Set(worktrees.flatMap((block) => block.ids));
@@ -193,17 +209,17 @@ export function tidyLayout<A extends AreaMembers>(input: TidyInput<A>, unit: Tid
     const sections = looseSections(key, own);
     const sias = withoutSeated(own, sections).map((id): Block => ({ rect: boxRect(id), ids: [id] }));
     if (worktrees.length + sias.length === 0) return unchanged;
-    const at = { x: project.rect.x + PROJECT_PAD, y: project.rect.y + PROJECT_HEAD };
+    const at = { x: held.x + PROJECT_PAD, y: held.y + PROJECT_HEAD };
     const top = lineUp(sias, MAX_COLUMNS, CLUSTER_GAP, at);
     const bottom = unionRect(top);
     const rows = lineUp(worktrees, worktreeColumns(worktrees.length), CLUSTER_GAP, { x: at.x, y: bottom ? bottom.y + bottom.h + CLUSTER_GAP : at.y });
     giveWay(sections, [...top, ...rows], CLUSTER_GAP);
-    next[key] = { x: project.rect.x, y: project.rect.y };
+    next[key] = { x: held.x, y: held.y };
     return finish([key]);
   }
 
   const cluster = graph.clusters.find((entry) => entry.id === unit.id);
-  const rect = now.frames.clusters.get(unit.id);
+  const rect = opening.clusters.get(unit.id);
   if (!cluster || !rect) return unchanged;
   const loose = splitByArea(drawnAt(cluster.nodeIds).map((id) => ({ id })), areasOf(cluster.worktree.worktreeId)).unassigned.map((entry) => entry.id);
   const sections = looseSections(cluster.id, loose);

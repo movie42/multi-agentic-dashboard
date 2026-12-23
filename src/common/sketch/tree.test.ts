@@ -101,8 +101,10 @@ describe("the sketch tree", () => {
     expect(after.get("t1")?.parent?.id).toBe("s");
   });
 
-  it("takes in a drawing that is mostly in a section, and holds a frame the section covers more than half of", () => {
-    const items = commitTree([], [text("t1", 420, 120), section("s", 150, 60, 300, 260)], new Set(["t1", "s"]), frames());
+  it("takes in a drawing that is mostly in a section, and holds a frame the section goes all the way around, not one it only covers half of", () => {
+    const half = commitTree([], [section("s", 150, 60, 300, 260)], new Set(["s"]), frames());
+    expect(sectionHolds(byId(half).get("s")!)).toEqual([]);
+    const items = commitTree([], [text("t1", 420, 120), section("s", 90, 60, 360, 260)], new Set(["t1", "s"]), frames());
     const shown = byId(items);
     expect(sectionHolds(shown.get("s")!)).toEqual(["wt:a"]);
     expect(shown.get("t1")?.parent?.id).toBe("s");
@@ -148,7 +150,7 @@ describe("the sketch tree", () => {
     const web = { id: "project:web", rect: { x: 1200, y: 0, w: 400, h: 300 } };
     const webA = { id: "wt:web-a", rect: { x: 1220, y: 40, w: 300, h: 200 }, within: "project:web" };
     const both: TreeFrames = { ...frames(), frames: [...frames().frames, web, webA] };
-    const items = commitTree([], [section("s", 50, 50, 1600, 300)], new Set(["s"]), both);
+    const items = commitTree([], [section("s", 50, -10, 1600, 360)], new Set(["s"]), both);
     expect(sectionHolds(byId(items).get("s")!)).toEqual(["project:web"]);
   });
 });

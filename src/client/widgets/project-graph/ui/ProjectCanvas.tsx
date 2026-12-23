@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ActionRequest } from "@/common/actions/schema";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
@@ -9,7 +9,9 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
-import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
+import type { SketchItem } from "@/common/sketch/types";
+import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState, type Viewport } from "../model/canvasState";
+import { minus, rebaseDrawings, replayDrawings } from "../model/drawings";
 import { boxSizeOf, drawingReachOf, frameRects } from "../model/frames";
 import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
 import { tidyLayout, type TidyUnit } from "../model/tidy";
@@ -43,7 +45,7 @@ import { draftFromSelection } from "../model/templateDraft";
 import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverlays";
 import { SiaButton, ViewMenu } from "./GraphToolbar";
 import type { AgentSetupTarget } from "./AgentSetup";
-import { AGENT_SIZE } from "./SketchLayer";
+import { AGENT_SIZE, type PutDown } from "./SketchLayer";
 import { withoutCanvasAgents } from "../model/canvasGraph";
 import { handoffCanvasAgent, startCanvasAgent } from "../model/canvasAgents";
 import { useRoles } from "@/client/entities/role";
@@ -214,11 +216,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
   const claimed = claimedSpots(claims, drawn, canvas.positions);
   const requested = Object.fromEntries(claimed.map((claim) => [claim.nodeId, claim.at]));
-  const [drawnIntoFrames, setDrawnIntoFrames] = useState<string[]>([]);
-  const settle = (state: CanvasState, focus?: SettleFocus) =>
+  const autoOf = (state: CanvasState) => autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths });
+  const settle = (state: CanvasState, focus?: SettleFocus, drawings: readonly SketchItem[] = sketch.items, collide = false) =>
     settleLayout({
       graph: drawn,
-      auto: autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
+      auto: autoOf(state),
       saved: state.positions,
       requested,
       inArea,
@@ -226,8 +228,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       areas: canvasAreas,
       projectFrames,
       headWidths: state.headWidths,
-      ...drawingReachOf(sketch.items),
-      focus: focus ?? { lead: drawnIntoFrames },
+      drawings,
+      collide,
+      ...(focus ? { focus } : {}),
     });
   const { positions, anchors } = settle(canvas);
   // Everything drawn keeps its spot from then on: new boxes and frames are saved where they first land.
@@ -257,6 +260,34 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   }, [handedOverSignature, canvasReady]);
   /** After a drop or a resize: frames pushed off each other keep their new spots. */
   const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
+  const originsIn = (state: CanvasState) => {
+    const { positions, anchors } = resolveLayout(autoOf(state), state.positions, inArea);
+    return frameRects({ graph: drawn, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths }).origins;
+  };
+  const rearrange = (state: CanvasState, next: CanvasState, focus: SettleFocus | null, moved: readonly string[] = []): CanvasState => {
+    const before = originsIn(state);
+    const after = originsIn(next);
+    const riding = new Map(moved.flatMap((id) => {
+      const from = before.get(id);
+      const to = after.get(id);
+      return from && to ? [[id, minus(to, from)] as const] : [];
+    }));
+    const items = sketch.now();
+    const kept = rebaseDrawings(before, after, riding)(items);
+    if (!focus) {
+      sketch.follow(replayDrawings(items, kept));
+      return next;
+    }
+    const settled = settle(next, focus, kept, true);
+    sketch.follow(replayDrawings(items, settled.drawings));
+    return movePositions(next, settled.changed);
+  };
+  const putDown = ({ ids, frames, dragged }: PutDown) => {
+    const sections = sketch.now().flatMap((item) => (item.kind === "section" && ids.has(item.id) ? [{ id: item.id, holds: item.holds ?? [] }] : []));
+    const held = new Set(sections.flatMap((section) => section.holds));
+    const own = sections.map((section) => section.holds[0] ?? section.id);
+    save((current) => rearrange(current, current, dragged ? { yielding: own, lead: frames.filter((id) => !held.has(id)) } : { lead: [...frames, ...own] }));
+  };
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
 
   const unseenTurns = useUnseenTurns();
@@ -267,6 +298,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const [showAllLinks, setShowAllLinks] = useState(false);
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const [stageKey, setStageKey] = useState(0);
+  const viewShown = useRef<Viewport | null>(null);
   const [menu, setMenu] = useState<{ target: MenuTarget; at: Point; screen: Point } | null>(null);
   const [agentSetup, setAgentSetup] = useState<AgentSetupTarget | null>(null);
   const queryClient = useQueryClient();
@@ -413,11 +445,18 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     }
     // A sia goes wherever she is dropped, even inside a frame: nothing makes room for her.
     if (!frame && sias.length === sessions.length && sessions.length > 0) {
-      save((current) => movePositions(current, kept));
+      save((current) => rearrange(current, movePositions(current, kept), null));
       return;
     }
     // A 시아 riding in a dropped frame goes with it, not against it.
-    save((current) => settleAfter(frame ? { yielding: [frame], lead: sessions.filter((id) => graph.nodes.get(id)?.agent.orchestration?.conductor) } : { lead: sessions })(movePositions(current, kept)));
+    save((current) =>
+      rearrange(
+        current,
+        movePositions(current, kept),
+        frame ? { yielding: [frame], lead: sessions.filter((id) => graph.nodes.get(id)?.agent.orchestration?.conductor) } : { lead: sessions },
+        [...moved.keys()],
+      ),
+    );
   };
 
   // A session put in an area from the session tabs forgets its dragged spot here too, the next time this canvas is open.
@@ -507,7 +546,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       const relaid = new Set(whole.edges.flatMap((edge) => (edge.linkId && tidied.laidOut.has(edge.from) && tidied.laidOut.has(edge.to) ? [edge.linkId] : [])));
       const next = releaseEnds({ ...current, positions: tidied.positions }, relaid);
       if (unit.kind !== "canvas") return next;
-      const view = current.viewport;
+      const view = viewShown.current ?? current.viewport;
       // The window's middle stands in for the canvas's: picking the nearest frame needs no more precision.
       const middle = view && { x: (window.innerWidth / 2 - view.x) / view.zoom, y: (window.innerHeight / 2 - view.y) / view.zoom };
       const point = at ?? middle;
@@ -967,6 +1006,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           viewport={canvas.viewport}
           aim={canvasReady && pendingAim?.canvas === canvasKey(scope) ? pendingAim : null}
           onAimed={takeAim}
+          onView={(view) => {
+            viewShown.current = view;
+          }}
           focusedId={focusedId}
           onFocusBox={(id) => toggleBoxAim(canvasKey(scope), id)}
           now={now}
@@ -1023,9 +1065,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             setShowAllLinks(false);
             setEdgeId(edge.id);
           }}
-          onDrawingsPutDown={setDrawnIntoFrames}
+          onDrawingsPutDown={putDown}
           onMove={moveBoxes}
-          onResize={(id, size, at) => save((current) => settleAfter({ lead: [id] })(resizeBox(current, id, size, at)))}
+          onResize={(id, size, at) => save((current) => rearrange(current, resizeBox(current, id, size, at), { lead: [id] }))}
           onResetSize={(id) => save((current) => resetSize(current, id))}
           onOpenProject={onOpenProject}
           onConnect={connect}

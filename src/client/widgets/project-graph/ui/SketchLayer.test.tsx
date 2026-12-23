@@ -25,6 +25,7 @@ function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames
   const [items, setItems] = useState(initial);
   const sketch: Sketch = {
     items,
+    now: () => items,
     change: (edit) =>
       setItems((current) => {
         const next = edit(current);

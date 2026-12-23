@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clusterId, projectKey } from "../model/graph";
 import { boundsOf, capPoints, dragBox, moveItems, penPath, resizeItem, simplify } from "@/common/sketch/ops";
-import { type CommitOptions, commitTree, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
+import { type CommitOptions, commitTree, homeFrameOf, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/common/sketch/schema";
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
@@ -148,11 +148,29 @@ type PenPoint = [number, number];
 type Gesture =
   | { kind: "draw"; tool: SketchTool; start: SketchPoint; end: SketchPoint; points: PenPoint[]; moved: boolean }
   /** `open` is the agent a plain click on it opens in the session panel. */
-  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null; carrying: boolean }
+  | { kind: "move"; ids: Set<string>; start: SketchPoint; by: SketchPoint; moved: boolean; open: SketchAgent | null; carrying: boolean; walls: Wall[] }
   /** `offset` is from the pointer to the real corner, so the corner does not jump to where it was grabbed. */
   | { kind: "resize"; id: string; corner: SketchPoint; offset: SketchPoint }
   /** One end of an arrow being moved; it attaches to what it is dropped on. */
   | { kind: "end"; id: string; which: ArrowEnd; at: SketchPoint };
+
+interface Wall {
+  box: SketchRect;
+  home: SketchRect;
+  corner: SketchPoint;
+  holding: boolean;
+  entering: boolean;
+}
+
+function stopAtWalls(by: SketchPoint, walls: readonly Wall[]): SketchPoint {
+  return walls.reduce((moved, { box, home, corner, holding, entering }) => {
+    const middle = { x: box.x + by.x + box.w / 2, y: box.y + by.y + box.h / 2 };
+    const inside = middle.x >= home.x && middle.x <= home.x + home.w && middle.y >= home.y && middle.y <= home.y + home.h;
+    if (!holding && !inside) return moved;
+    const least = { x: corner.x - box.x, y: corner.y - box.y };
+    return entering ? { x: Math.max(moved.x, least.x), y: Math.max(moved.y, least.y) } : { x: Math.max(moved.x, Math.min(least.x, 0)), y: Math.max(moved.y, Math.min(least.y, 0)) };
+  }, by);
+}
 
 type ArrowEnd = "from" | "to";
 
@@ -211,9 +229,16 @@ interface SketchToolsOptions {
   onConnect?: (from: string, to: string, at: SketchPoint) => void;
   /** The agent tool's press: the box a new agent would take, before its setup places it. */
   onPlaceAgent?: (box: SketchRect) => void;
-  onPutDown?: (frames: string[]) => void;
+  onPutDown?: (put: PutDown) => void;
+  cornerIn?: (frame: string) => SketchPoint | null;
   /** What a dragged section carries besides drawings: the canvas's frames and boxes inside it. */
   carry?: SectionCarry;
+}
+
+export interface PutDown {
+  ids: ReadonlySet<string>;
+  frames: string[];
+  dragged: boolean;
 }
 
 export interface SectionCarry {
@@ -250,6 +275,7 @@ function framesOfItems(items: readonly SketchItem[], ids: ReadonlySet<string>): 
 /** The shape being drawn: it has no place in the tree yet, so it shows over every frame until it is put down. */
 const DRAFT_ID = "draft";
 
+const NOTHING: ReadonlySet<string> = new Set();
 const NO_FRAMES: TreeFrames = { frames: [], origins: new Map() };
 
 export type SketchUi = ReturnType<typeof useSketchTools>;
@@ -259,7 +285,7 @@ export type SketchUi = ReturnType<typeof useSketchTools>;
  * (or project) frame belongs to it and moves when the frame moves; dropped outside, it is free.
  * Presses on items are kept from the canvas, so a memo drags without moving the view.
  */
-export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, onPutDown, carry }: SketchToolsOptions) {
+export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, onPutDown, cornerIn, carry }: SketchToolsOptions) {
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -273,15 +299,18 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   /** What an arrow end dropped at `point` attaches to: a drawn item, else a session box. */
   const attachAt = (point: SketchPoint): string | null => targetAt(point, items, []) ?? nodeAt?.(point) ?? null;
   /** Edits shown items; the `touched` ones were put down by a person and find their place in the tree again. */
-  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}) =>
+  const edit = (change: (current: SketchItem[]) => SketchItem[], touched: ReadonlySet<string> = new Set(), options: CommitOptions = {}) => {
+    const put: { frames: string[] | null } = { frames: null };
     sketch.change((stored) => {
       const shownNow = resolveTree(stored, frames);
       const next = change(shownNow);
       if (next === shownNow) return stored;
       const committed = commitTree(stored, next, touched, frames, options);
-      if (touched.size > 0) onPutDown?.(framesOfItems(committed, touched));
+      if (touched.size > 0) put.frames = framesOfItems(committed, touched);
       return committed;
     });
+    if (put.frames) onPutDown?.({ ids: touched, frames: put.frames, dragged: options.taking !== undefined });
+  };
   const live = new Set(items.map((item) => item.id));
   const picked = new Set([...selected].filter((id) => live.has(id)));
   const keyOf = (ids: ReadonlySet<string>) => [...ids].sort().join("\n");
@@ -314,7 +343,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
   })();
 
   const landing: SketchItem[] | null = (() => {
-    if (preview?.kind === "move" && preview.moved) return commitTree(sketch.items, shown, preview.ids, frames);
+    if (preview?.kind === "move" && preview.moved) return commitTree(sketch.items, shown, preview.ids, frames, { taking: NOTHING });
     if (preview?.kind === "resize") return commitTree(sketch.items, shown, new Set([preview.id]), frames, { keep: new Set([preview.id]) });
     return null;
   })();
@@ -392,7 +421,19 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       return at !== undefined && depth <= items.length && (next.has(at) || inPicked(at, depth + 1));
     };
     const carried = items.filter((item) => inPicked(item.id));
-    update({ kind: "move", ids: new Set([...next, ...carried.map((item) => item.id)]), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open, carrying });
+    const byId = new Map(sketch.items.map((item) => [item.id, item]));
+    const walls = sections.flatMap((item): Wall[] => {
+      if (inPicked(item.id)) return [];
+      const homeId = homeFrameOf(byId, frames, item.id);
+      const holding = sectionHolds(item).length > 0;
+      if (homeId === undefined && holding) return [];
+      const homes = frames.frames.filter((frame) => (homeId === undefined ? frames.frames.some((inner) => inner.within === frame.id) : frame.id === homeId));
+      return homes.flatMap((home) => {
+        const corner = cornerIn?.(home.id);
+        return corner ? [{ box: boundsOf(item), home: home.rect, corner, holding, entering: homeId === undefined }] : [];
+      });
+    });
+    update({ kind: "move", ids: new Set([...next, ...carried.map((item) => item.id)]), start: toWorld(event.clientX, event.clientY), by: { x: 0, y: 0 }, moved: false, open, carrying, walls });
   };
 
   const onResizeDown = (id: string, event: React.PointerEvent<SVGElement>) => {
@@ -423,8 +464,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       const moved = current.moved || Math.hypot(at.x - current.start.x, at.y - current.start.y) * zoom > DRAG_THRESHOLD;
       update({ ...current, end: at, moved, points: current.tool === "pen" ? [...current.points, [at.x, at.y]] : current.points });
     } else if (current.kind === "move") {
-      const by = { x: at.x - current.start.x, y: at.y - current.start.y };
-      const moved = current.moved || Math.hypot(by.x, by.y) * zoom > DRAG_THRESHOLD;
+      const pulled = { x: at.x - current.start.x, y: at.y - current.start.y };
+      const by = stopAtWalls(pulled, current.walls);
+      const moved = current.moved || Math.hypot(pulled.x, pulled.y) * zoom > DRAG_THRESHOLD;
       update({ ...current, by, moved });
       if (current.carrying && moved) carry?.move(by);
     } else if (current.kind === "end") {
@@ -478,7 +520,7 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (current.tool !== "pen") onDone();
     } else if (current.kind === "move") {
       if (current.carrying) carry?.drop(current.moved ? current.by : null);
-      if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids);
+      if (current.moved) edit((all) => moveItems(all, current.ids, current.by), current.ids, { taking: NOTHING });
       else if (current.open?.sessionId) agents?.onOpen(current.open.sessionId);
       else if (current.open) agents?.onStart(current.open.id);
     } else if (current.kind === "end") {

@@ -7,7 +7,7 @@ const grow = (rect: Rect, by: number): Rect => ({ x: rect.x - by, y: rect.y - by
  * each. The nearest clear spot always lines up with the current spot or with an edge of a taken box
  * on each axis, so only those coordinates are tried. `forward` only looks right of and below where it is.
  */
-export function freeSpot(rect: Rect, taken: ReadonlyArray<Rect>, gap: number, forward = false): Point {
+export function freeSpot(rect: Rect, taken: ReadonlyArray<Rect>, gap: number, forward = false, floor?: Point): Point {
   const blocked = taken.map((other) => grow(other, gap));
   const clear = (x: number, y: number) => !blocked.some((other) => intersects(other, { x, y, w: rect.w, h: rect.h }));
   if (clear(rect.x, rect.y)) return { x: rect.x, y: rect.y };
@@ -17,6 +17,7 @@ export function freeSpot(rect: Rect, taken: ReadonlyArray<Rect>, gap: number, fo
   const spots = xs
     .flatMap((x) => ys.map((y) => ({ x, y })))
     .filter((spot) => !forward || (spot.x >= rect.x && spot.y >= rect.y))
+    .filter((spot) => !floor || (spot.x >= Math.min(floor.x, rect.x) && spot.y >= Math.min(floor.y, rect.y)))
     .sort((a, b) => distance(a) - distance(b));
   return spots.find((spot) => clear(spot.x, spot.y)) ?? { x: rect.x, y: rect.y };
 }
@@ -48,6 +49,7 @@ export interface Spaced {
   placed?: boolean;
   /** Pushed aside by something that grew: moves only right or down, so the canvas grows one way. */
   forward?: boolean;
+  floor?: Point | undefined;
 }
 
 /**
@@ -65,7 +67,7 @@ export function separate(items: ReadonlyArray<Spaced>, gap: number): Map<string,
       settled.push(item);
       return;
     }
-    const spot = freeSpot(item.rect, [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)], gap, item.forward);
+    const spot = freeSpot(item.rect, [...settled.map((other) => other.rect), ...items.slice(index + 1).map((later) => later.rect)], gap, item.forward, item.floor);
     moved.set(item.id, spot);
     settled.push({ ...item, rect: { ...item.rect, ...spot } });
   });

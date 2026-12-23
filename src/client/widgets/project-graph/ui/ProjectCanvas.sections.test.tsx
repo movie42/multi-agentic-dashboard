@@ -135,6 +135,7 @@ const start = async (items: (frames: { shop: Box; a: Box }) => SketchItem[]) => 
 };
 
 const inProject = ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x + shop.w - 60, y: shop.y + 100, w: 200, h: 150 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })];
+const underWorktrees = ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x + 28, y: shop.y + shop.h + 28, w: 200, h: 150 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })];
 const inWorktree = ({ a }: { a: Box }) => [boxed("sec", { x: a.x + 40, y: a.y + 90, w: 150, h: 100 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y } })];
 const aroundWorktree = ({ a }: { a: Box }) => [boxed("sec", { x: a.x - 20, y: a.y - 40, w: a.w + 40, h: a.h + 60 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y }, holds: ["wt:/p/shop-a"] })];
 const aroundProject = ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x - 40, y: shop.y - 60, w: shop.w + 80, h: shop.h + 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y }, holds: ["project:shop"] })];
@@ -161,10 +162,10 @@ describe("sections in a frame", () => {
   });
 
   it("shrinks the project along with its section, during the drag too", async () => {
-    await start(inProject);
-    resizing("sec", { x: 700, y: 900 })();
+    await start(underWorktrees);
+    resizing("sec", { x: 1400, y: 900 })();
     const wide = project("shop");
-    const drop = resizing("sec", { x: -500, y: -600 });
+    const drop = resizing("sec", { x: -1200, y: -600 });
     const during = project("shop");
     expect(during.w).toBeLessThan(wide.w);
     expect(during.h).toBeLessThan(wide.h);
@@ -173,18 +174,86 @@ describe("sections in a frame", () => {
     expect(project("shop")).toEqual(during);
   });
 
-  it("wraps a project's section moved up and left, during the drag, after it and once opened again, leaving the section where it was dropped", async () => {
-    await start(inProject);
-    resizing("sec", { x: 700, y: 900 })();
-    const before = section();
-    const drop = dragging("sec", { x: -420, y: -300 });
-    expect(wraps(project("shop"), section())).toBe(true);
+  it("stops a section at its project's title and left padding, so the project never moves along with it", async () => {
+    await start(underWorktrees);
+    const shop = project("shop");
+    const drop = dragging("sec", { x: -60, y: shop.y - 20 - section().y });
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+    expect(section()).toMatchObject({ x: shop.x + 28, y: shop.y + 48 });
     drop();
-    expect(section()).toEqual({ ...before, x: before.x - 420, y: before.y - 300 });
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+    expect(wraps(project("shop"), section())).toBe(true);
+    const after = { section: section(), shop: project("shop") };
+    await reopen();
+    expect({ section: section(), shop: project("shop") }).toEqual(after);
+  });
+
+  it("keeps the project's title still while a section that reached past its worktrees is dragged away from it", async () => {
+    await start(({ shop }) => [boxed("sec", { x: shop.x - 200, y: shop.y - 300, w: 180, h: 120 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+    const shop = project("shop");
+    const drop = dragging("sec", { x: 60, y: 120 });
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+    drop();
+    expect(wraps(project("shop"), section())).toBe(true);
+  });
+
+  it("stops a section brought in from the empty canvas under the project's title too", async () => {
+    await start(({ shop }) => [boxed("sec", { x: shop.x + 60, y: shop.y - 400, w: 200, h: 150 })]);
+    const shop = project("shop");
+    const drop = dragging("sec", { x: 0, y: 340 });
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+    expect(section().y).toBe(shop.y + 48);
+    drop();
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+    expect(wraps(project("shop"), section())).toBe(true);
+  });
+
+  it("lets go of a worktree it no longer covers once made smaller, without going into that worktree", async () => {
+    await start(aroundWorktree);
+    const shop = project("shop");
+    resizing("sec", { x: -200, y: 0 })();
+    await reopen();
+    expect(server.items).toMatchObject([{ id: "sec", parent: { id: "project:shop" }, holds: [] }]);
+    expect(apart(section(), cluster("/p/shop-a"))).toBe(true);
+    expect(project("shop")).toMatchObject({ x: shop.x, y: shop.y });
+  });
+
+  it("clears a section dropped on a worktree off it, as a dropped worktree is, neither holding nor moving the worktree", async () => {
+    await start(({ shop, a }) => [boxed("sec", { x: a.x, y: shop.y + shop.h + 28, w: a.w + 60, h: a.h + 60 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+    const a = cluster("/p/shop-a");
+    const b = cluster("/p/shop-b");
+    dragging("sec", { x: 10, y: a.y - 20 - section().y })();
+    expect(cluster("/p/shop-a")).toEqual(a);
+    expect(cluster("/p/shop-b")).toEqual(b);
+    expect(apart(section(), a)).toBe(true);
+    expect(apart(section(), b)).toBe(true);
     expect(wraps(project("shop"), section())).toBe(true);
     await reopen();
-    expect(section()).toEqual({ ...before, x: before.x - 420, y: before.y - 300 });
+    expect(server.items).toMatchObject([{ id: "sec", parent: { id: "project:shop" } }]);
+    expect(server.items.flatMap((item) => (item.kind === "section" ? (item.holds ?? []) : []))).toEqual([]);
+  });
+
+  it("pushes the worktrees a section grows over out of its way instead of taking them", async () => {
+    await start(({ shop, a }) => [boxed("sec", { x: a.x, y: a.y - 400, w: 200, h: 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+    resizing("sec", { x: 200, y: 450 })();
+    expect(apart(section(), cluster("/p/shop-a"))).toBe(true);
+    expect(apart(section(), cluster("/p/shop-b"))).toBe(true);
+    expect(apart(cluster("/p/shop-a"), cluster("/p/shop-b"))).toBe(true);
     expect(wraps(project("shop"), section())).toBe(true);
+  });
+
+  it("holds a worktree dropped into it, showing all of it inside", async () => {
+    await start(({ shop }) => [boxed("sec", { x: shop.x + 28, y: shop.y + shop.h + 28, w: 700, h: 500 }, { parent: { id: "project:shop", x: shop.x, y: shop.y } })]);
+    const box = section();
+    const b = cluster("/p/shop-b");
+    const by = { x: box.x + box.w - b.w + 80 - b.x, y: box.y + 150 - b.y };
+    const header = document.querySelector('[data-drag="cluster"][data-id="wt:/p/shop-b"]')!;
+    fireEvent.pointerDown(header, { button: 0, pointerId: 6, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(header, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    fireEvent.pointerUp(header, { button: 0, pointerId: 6, clientX: by.x, clientY: by.y });
+    expect(wraps(section(), cluster("/p/shop-b"), 28, 48)).toBe(true);
+    expect(wraps(project("shop"), section())).toBe(true);
+    expect(apart(section(), cluster("/p/shop-a"))).toBe(true);
   });
 
   it("keeps a section bigger than the rest of its project in the project when it is nudged", async () => {

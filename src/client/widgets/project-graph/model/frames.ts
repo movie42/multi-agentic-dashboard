@@ -135,6 +135,18 @@ export function frameRects<A extends AreaMembers>({ graph, positions, anchorOf, 
   return { areas: areaRects, clusters, projects, origins };
 }
 
+export function keepingCorners<A extends AreaMembers>(now: FrameRects<A>, before: FrameRects<A>, moving: ReadonlySet<string>): FrameRects<A> {
+  const held = (id: string, rect: Rect): Rect => {
+    const was = moving.has(id) ? undefined : (before.clusters.get(id) ?? before.projects.find((project) => projectKey(project.repo) === id)?.rect);
+    return (was && unionRect([rect, { x: was.x, y: was.y, w: 0, h: 0 }])) ?? rect;
+  };
+  return {
+    ...now,
+    clusters: new Map([...now.clusters].map(([id, rect]) => [id, held(id, rect)])),
+    projects: now.projects.map((project) => ({ ...project, rect: held(projectKey(project.repo), project.rect) })),
+  };
+}
+
 /** The frames the canvas's memos and drawings can sit in: each worktree (in its project frame) and each project frame. */
 type SketchFrameSource = Pick<FrameRects<AreaMembers>, "clusters" | "projects" | "origins">;
 
@@ -145,12 +157,13 @@ export function sketchFramesOf({ clusters, projects, origins }: SketchFrameSourc
     const body = bare?.clusters.get(id) ?? bare?.projects.find((project) => projectKey(project.repo) === id)?.rect;
     return body ? { body } : {};
   };
+  const innerOf = (rect: Rect): Rect => ({ x: rect.x + CLUSTER_PAD, y: rect.y + CLUSTER_HEAD, w: rect.w - CLUSTER_PAD, h: rect.h - CLUSTER_HEAD });
   return {
     frames: [
       ...projects.filter((project) => project.repo !== "").map((project) => ({ id: projectKey(project.repo), rect: project.rect, ...bodyOf(projectKey(project.repo)) })),
       ...[...clusters].map(([id, rect]) => {
         const within = projectOf.get(id);
-        return { id, rect, ...(within ? { within } : {}), ...bodyOf(id) };
+        return { id, rect, ...(within ? { within } : {}), inner: innerOf(bare?.clusters.get(id) ?? rect), ...bodyOf(id) };
       }),
     ],
     origins,

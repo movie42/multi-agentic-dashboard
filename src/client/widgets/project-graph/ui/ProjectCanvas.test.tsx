@@ -407,6 +407,41 @@ describe("ProjectCanvas", () => {
         expect(viewNow()).toEqual(tidied);
       });
 
+      describe("with 정리하기 from the right-click menu", () => {
+        const item = (label: string) => screen.queryAllByRole("menuitem").find((entry) => entry.textContent?.includes(label));
+        const tidy = (target: string, label: string) => {
+          fireEvent.contextMenu(document.querySelector(target)!, { clientX: 500, clientY: 300 });
+          if (!item(label)) fireEvent.click(item("정리")!);
+          fireEvent.click(item(label)!);
+        };
+        const units: Array<[string, string]> = [["svg", "캔버스 정리하기"], ['[data-project="web"]', "프로젝트 정리하기"], ['[data-node="w"]', "워크트리 정리하기"]];
+
+        it.each(units)("stays where %s · %s left the view on Esc, and the next 포커스 comes back there", (target, label) => {
+          renderAll();
+          press("축소");
+          const start = viewNow();
+          press("web 프로젝트 포커스");
+          tidy(target, label);
+          const tidied = viewNow();
+          expect(tidied).not.toEqual(start);
+          esc();
+          expect(viewNow()).toEqual(tidied);
+          press("shop 프로젝트 포커스");
+          expect(viewNow()).not.toEqual(tidied);
+          esc();
+          expect(viewNow()).toEqual(tidied);
+        });
+
+        it.each(units)("keeps the project in focus where it was on screen when %s · %s is pressed right after", (target, label) => {
+          renderAll();
+          press("web 프로젝트 포커스");
+          const there = middleOf("w");
+          tidy(target, label);
+          expect(middleOf("w").x).toBeCloseTo(there.x, 0);
+          expect(middleOf("w").y).toBeCloseTo(there.y, 0);
+        });
+      });
+
       it("lets the first Esc only drop a picked memo", async () => {
         const memo = { kind: "note", id: "n1", x: 0, y: 0, w: 200, h: 160, color: "yellow", text: "할 일" };
         vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, items: [memo] }))));
