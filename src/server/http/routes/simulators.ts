@@ -1,4 +1,4 @@
-import { simulatorIdSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorsResponse } from "@/common/simulator/types";
+import { simulatorIdSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorRotationResponse, type SimulatorsResponse } from "@/common/simulator/types";
 import { services } from "@/server/container";
 
 const refused = (error: string, status: number) => Response.json({ ok: false, error } satisfies SimulatorActionResponse, { status });
@@ -48,6 +48,16 @@ export async function STREAM(request: Request, params: Record<string, string>): 
       view.close();
       throw error;
     }
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function ROTATION(_request: Request, params: Record<string, string>): Promise<Response> {
+  const id = simulatorIdSchema.safeParse(params.id);
+  if (!id.success) return refused("invalid simulator", 400);
+  try {
+    return Response.json({ ok: true, rotation: await services().simulators.rotation(id.data) } satisfies SimulatorRotationResponse);
   } catch (error) {
     return failure(error);
   }

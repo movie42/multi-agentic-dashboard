@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import path from "node:path";
 import { packager } from "@electron/packager";
+import { copyPackage } from "./serverPackages.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -57,6 +58,8 @@ const typescriptDir = path.join("node_modules", "typescript");
 for (const entry of ["package.json", "lib"]) {
   cpSync(path.join(root, typescriptDir, entry), path.join(stage, "server", typescriptDir, entry), { recursive: true });
 }
+// Run as a program of its own to show a simulator, so it is not in the bundle either.
+copyPackage(root, path.join(stage, "server"), "serve-sim");
 cpSync(path.join(root, "desktop", "main.mjs"), path.join(stage, "main.mjs"));
 cpSync(path.join(root, "desktop", "pageShortcut.mjs"), path.join(stage, "pageShortcut.mjs"));
 cpSync(path.join(root, "desktop", "appId.mjs"), path.join(stage, "appId.mjs"));

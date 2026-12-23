@@ -259,7 +259,7 @@
     },
     "tasks": {
       "status": "now",
-      "summary": "코멘트 모아 보내기까지 끝 · iPhone Duo와 설치한 앱 확인 진행 중",
+      "summary": "구현 끝 · 설치한 앱에서 실제 세션으로 보내 보는 확인만 남음",
       "conclusion": [
         "앱 서버가 시뮬레이터 화면과 터치를 중계한다 [[P1]].",
         "캔버스에 시뮬레이터 화면을 놓고 누른다 [[P2]].",
@@ -611,13 +611,13 @@
               "빌드 결과에 전송 도구가 들어 있다",
               "접은 화면과 펼친 화면에서 누른 자리가 맞는다"
             ],
-            "file": "scripts/desktopBundle.test.mjs"
+            "file": "test/serverPackages.test.ts"
           },
           "items": [
             {
               "id": "P5-1",
               "title": "iPhone Duo 화면 전환",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -625,18 +625,22 @@
                 ],
                 [
                   "결정",
-                  "펼친 상태의 터치는 아직 확인하지 않았다. 전송 도구에 관련 이슈가 열려 있다."
+                  "전송 화면은 항상 기기 기준 세로로 온다. 화면, 터치 좌표, 멈춘 화면을 앱 방향에 맞춰 함께 돌린다."
                 ],
                 [
                   "파일",
-                  "<code>src/server/simulator/SimulatorHost.ts</code>"
+                  "<code>src/common/simulator/rotation.ts</code> <code>src/server/simulator/serveSim.ts</code> <code>src/client/entities/simulator/ui/SimulatorScreen.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "시험용 iPhone Duo로 확인했다. 접은 화면과 펼친 화면 모두 누른 버튼이 동작했다."
                 ]
               ]
             },
             {
               "id": "P5-2",
               "title": "설치한 앱에 전송 도구 넣기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -644,14 +648,19 @@
                 ],
                 [
                   "파일",
-                  "<code>scripts/build-desktop.mjs</code>"
+                  "<code>scripts/build-desktop.mjs</code> <code>scripts/serverPackages.mjs</code>"
+                ],
+                [
+                  "결정",
+                  "빌드한 앱 안의 서버로 화면 전송, 터치 복구, 터치를 확인했다. 앱은 아직 설치하지 않았다."
                 ]
               ]
             },
             {
               "id": "P5-V",
               "title": "검증: vitest 전체 · tsc · eslint · 청사진의 넘어가는 기준 네 가지",
-              "done": false
+              "done": false,
+              "rows": []
             }
           ]
         }
@@ -737,6 +746,30 @@
                   "src/common/sketch/screenComments.test.ts",
                   "src/client/features/screen-feedback/model/cropComment.test.ts",
                   "src/client/features/screen-feedback/ui/SendComments.test.tsx"
+                ]
+              }
+            },
+            "P5": {
+              "red": {
+                "at": "2026-12-23 16:42:35",
+                "ts": 1798011755.299137,
+                "cmd": "bunx vitest run src/common/simulator/rotation.test.ts src/client/entities/simulator/ui/SimulatorScreen.test.tsx src/server/simulator/SimulatorHost.test.ts",
+                "files": [
+                  "src/common/simulator/rotation.test.ts",
+                  "src/client/entities/simulator/ui/SimulatorScreen.test.tsx",
+                  "src/server/simulator/SimulatorHost.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 16:42:36",
+                "ts": 1798011756.758198,
+                "cmd": "bunx vitest run src/common/simulator/rotation.test.ts src/client/entities/simulator/ui/SimulatorScreen.test.tsx src/server/simulator/SimulatorHost.test.ts src/server/http/routes.test.ts src/client/widgets/project-graph/ui/SimulatorItem.test.tsx",
+                "files": [
+                  "src/common/simulator/rotation.test.ts",
+                  "src/client/entities/simulator/ui/SimulatorScreen.test.tsx",
+                  "src/server/simulator/SimulatorHost.test.ts",
+                  "src/server/http/routes.test.ts",
+                  "src/client/widgets/project-graph/ui/SimulatorItem.test.tsx"
                 ]
               }
             }

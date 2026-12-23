@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Simulator, SimulatorActionResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
+import type { ScreenRotation } from "@/common/simulator/rotation";
+import type { Simulator, SimulatorActionResponse, SimulatorRotationResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
 import { readJson } from "@/client/shared/api/json";
 
 const POLL_MS = 5000;
@@ -23,6 +24,26 @@ export function useSimulators() {
     refetchOnWindowFocus: false,
     retry: false,
   });
+}
+
+const ROTATION_POLL_MS = 1000;
+
+async function requestRotation(udid: string, signal: AbortSignal): Promise<ScreenRotation> {
+  const payload = await readJson<SimulatorRotationResponse>(await fetch(`/api/simulators/${udid}/rotation`, { cache: "no-store", signal }));
+  if (!payload.ok) throw new Error(payload.error);
+  return payload.rotation;
+}
+
+/** How far to turn the shown screen; the stream itself does not say when a person turns or unfolds the device. */
+export function useScreenRotation(udid: string): ScreenRotation {
+  const query = useQuery({
+    queryKey: ["simulators", udid, "rotation"],
+    queryFn: ({ signal }) => requestRotation(udid, signal),
+    refetchInterval: ROTATION_POLL_MS,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  return query.data ?? 0;
 }
 
 async function post(path: string, body?: unknown): Promise<void> {

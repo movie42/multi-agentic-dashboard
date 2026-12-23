@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ScreenRotation } from "./rotation";
 
 export interface Simulator {
   udid: string;
@@ -18,4 +19,5 @@ export const SIMULATOR_TOUCH_LIMIT = 200;
 export const simulatorTouchesSchema = z.object({ touches: z.array(simulatorTouchSchema).min(1).max(SIMULATOR_TOUCH_LIMIT) });
 
 export type SimulatorsResponse = { ok: true; simulators: Simulator[] } | { ok: false; error: string };
+export type SimulatorRotationResponse = { ok: true; rotation: ScreenRotation } | { ok: false; error: string };
 export type SimulatorActionResponse = { ok: true } | { ok: false; error: string };

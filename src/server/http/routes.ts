@@ -109,6 +109,7 @@ export const routes: Route[] = [
   { method: "DELETE", path: "/api/secrets", handler: secrets.DELETE },
   { method: "GET", path: "/api/simulators", handler: simulators.GET },
   { method: "GET", path: "/api/simulators/:id/stream", handler: simulators.STREAM },
+  { method: "GET", path: "/api/simulators/:id/rotation", handler: simulators.ROTATION },
   { method: "POST", path: "/api/simulators/:id/touch", handler: simulators.TOUCH },
   { method: "POST", path: "/api/simulators/:id/repair", handler: simulators.REPAIR },
   { method: "POST", path: "/api/simulators/device-hub", handler: simulators.DEVICE_HUB },

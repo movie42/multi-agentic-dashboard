@@ -26,6 +26,7 @@ function setup() {
     helpers.push(helper);
     return {
       streamUrl: `http://127.0.0.1:1/${udid}/${helpers.length}`,
+      rotation: async () => 90,
       touch: async (touches) => void helper.touches.push(...touches),
       stop: () => {
         helper.stopped = true;
@@ -50,6 +51,19 @@ describe("SimulatorHost", () => {
     expect(await setup().host.list()).toEqual([
       { udid: PHONE, name: "iPhone 18 Pro", touchBlocked: false },
       { udid: DUO, name: "iPhone Duo", touchBlocked: true },
+    ]);
+  });
+
+  it("still lists the others when one simulator does not answer about its touch input", async () => {
+    const execFile = fakeExecFile(({ args }) => {
+      if (args.includes("list")) return JSON.stringify(devices);
+      if (args.includes(DUO)) throw new Error("timed out");
+      return "com.apple.coredevice.dtuhidd.active 0\n";
+    });
+    const host = new SimulatorHost({ execFile, launch: vi.fn(), repair: vi.fn() });
+    expect((await host.list()).map(({ udid, touchBlocked }) => [udid, touchBlocked])).toEqual([
+      [PHONE, false],
+      [DUO, false],
     ]);
   });
 
@@ -110,6 +124,13 @@ describe("SimulatorHost", () => {
     await host.touch(PHONE, touches);
     expect(helpers[0]?.touches).toEqual(touches);
     await expect(host.touch(DUO, touches)).rejects.toThrow("화면이 열려 있지 않아요");
+  });
+
+  it("tells how the shown screen is turned, and nothing for one that is not shown", async () => {
+    const { host } = setup();
+    expect(await host.rotation(DUO)).toBe(0);
+    await host.view(DUO);
+    expect(await host.rotation(DUO)).toBe(90);
   });
 
   it("restarts the helper around a touch repair", async () => {

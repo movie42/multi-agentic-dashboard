@@ -81,6 +81,7 @@ const BEFORE = [
   "DELETE /api/secrets",
   "GET /api/simulators",
   "GET /api/simulators/:id/stream",
+  "GET /api/simulators/:id/rotation",
   "POST /api/simulators/:id/touch",
   "POST /api/simulators/:id/repair",
   "POST /api/simulators/device-hub",

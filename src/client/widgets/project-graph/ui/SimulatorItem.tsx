@@ -60,8 +60,8 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
         udid={device.udid}
         name={device.name}
         interactive={interactive}
-        onFreeze={async (image) => {
-          const frozen = await captureScreen(image);
+        onFreeze={async (image, rotation) => {
+          const frozen = await captureScreen(image, rotation);
           onPatch((current) => ({ ...current, frame: frozen }));
         }}
       />

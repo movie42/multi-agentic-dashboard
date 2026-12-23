@@ -1,6 +1,8 @@
 import net from "node:net";
 import path from "node:path";
 import WebSocket from "ws";
+import { z } from "zod";
+import { rotationOf } from "@/common/simulator/rotation";
 import type { SimulatorTouch } from "@/common/simulator/types";
 import { nodeExecFile } from "@/server/shared/ports";
 import type { ScreenHelper } from "./SimulatorHost";
@@ -12,6 +14,8 @@ const ACK_TIMEOUT_MS = 3000;
 /** serve-sim's socket tags: a touch going in, and its delivery report coming back. */
 const TOUCH_TAG = 0x03;
 const ACK_TAG = 0x84;
+
+const configSchema = z.object({ width: z.number(), height: z.number(), orientation: z.string().nullish() });
 
 // Both the dev server (repo root) and the installed app (server folder) run beside node_modules.
 const cliFile = () => path.join(process.cwd(), "node_modules", "serve-sim", "dist", "serve-sim.js");
@@ -99,6 +103,7 @@ export async function launchServeSim(udid: string): Promise<ScreenHelper> {
       queue.last = sent.catch(() => undefined);
       return sent;
     },
+    rotation: async () => rotationOf(configSchema.parse(await (await fetch(`http://${base}/config`)).json())),
     stop: helper.stop,
     exited: helper.exited,
   };

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
+import { rawPoint, type ScreenRotation } from "@/common/simulator/rotation";
 import type { SimulatorTouch } from "@/common/simulator/types";
-import { openDeviceHub, repairTouch, screenUrl, sendTouches, useSimulators } from "../api/simulators";
+import { openDeviceHub, repairTouch, screenUrl, sendTouches, useScreenRotation, useSimulators } from "../api/simulators";
 import { createTouchSender } from "../model/touchSender";
 
 interface SimulatorScreenProps {
@@ -9,7 +10,7 @@ interface SimulatorScreenProps {
   /** False while another canvas tool is on or the canvas is panned: presses then go to the canvas. */
   interactive: boolean;
   /** Stops on the frame now shown, to comment on it. */
-  onFreeze?: (image: HTMLImageElement) => Promise<void>;
+  onFreeze?: (image: HTMLImageElement, rotation: ScreenRotation) => Promise<void>;
 }
 
 const ratio = (at: number, start: number, length: number) => Math.min(1, Math.max(0, (at - start) / length));
@@ -19,6 +20,7 @@ const BUTTON = "pointer-events-auto rounded-[6px] px-2 py-1 text-[12px] font-sem
 /** A booted simulator's live screen; a press on it is a touch in the simulator. */
 export function SimulatorScreen({ udid, name, interactive, onFreeze }: SimulatorScreenProps) {
   const { data: simulators, refetch } = useSimulators();
+  const rotation = useScreenRotation(udid);
   const [error, setError] = useState<string | null>(null);
   const screenRef = useRef<HTMLImageElement>(null);
   const [repairing, setRepairing] = useState(false);
@@ -42,9 +44,10 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
   const simulator = simulators.find((entry) => entry.udid === udid);
   if (!simulator) return <p className="p-3 text-[13px] text-muted">시뮬레이터가 꺼져 있어요</p>;
 
+  const sideways = rotation === 90 || rotation === 270;
   const touch = (type: SimulatorTouch["type"], event: React.PointerEvent<HTMLImageElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    send({ type, x: ratio(event.clientX, box.left, box.width), y: ratio(event.clientY, box.top, box.height) });
+    send({ type, ...rawPoint(rotation, { x: ratio(event.clientX, box.left, box.width), y: ratio(event.clientY, box.top, box.height) }) });
   };
   const onDown = (event: React.PointerEvent<HTMLImageElement>) => {
     if (!interactive || event.button !== 0) return;
@@ -82,7 +85,7 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5">
-      <div className="flex min-h-0 flex-1 items-center justify-center">
+      <div className="relative min-h-0 flex-1 [container-type:size]">
         <img
           key={attempt}
           ref={screenRef}
@@ -94,7 +97,8 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
           onPointerUp={onUp}
           onPointerCancel={onUp}
           onError={() => setError("화면을 불러오지 못했어요")}
-          className="max-h-full max-w-full rounded-[10px] select-none"
+          style={{ transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}
+          className={`absolute top-1/2 left-1/2 rounded-[10px] select-none ${sideways ? "max-h-[100cqw] max-w-[100cqh]" : "max-h-full max-w-full"}`}
         />
       </div>
       {simulator.touchBlocked && (
@@ -113,7 +117,7 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => {
               setError(null);
-              if (screenRef.current) onFreeze(screenRef.current).catch(fail);
+              if (screenRef.current) onFreeze(screenRef.current, rotation).catch(fail);
             }}
             className={`${BUTTON} bg-fg text-bg`}
           >

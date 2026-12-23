@@ -6,13 +6,15 @@ import { SimulatorScreen } from "./SimulatorScreen";
 
 const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
 const requests: { path: string; body: unknown }[] = [];
-const server = { simulators: [] as Simulator[] };
+const server = { simulators: [] as Simulator[], rotation: 0 };
 
 beforeEach(() => {
   requests.length = 0;
+  server.rotation = 0;
   server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", touchBlocked: false }];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
+    if (path.endsWith("/rotation")) return Response.json({ ok: true, rotation: server.rotation });
     if (init?.method !== "POST") return Response.json({ ok: true, simulators: server.simulators });
     requests.push({ path, body: JSON.parse(String(init.body)) });
     if (path.endsWith("/repair")) server.simulators = server.simulators.map((entry) => ({ ...entry, touchBlocked: false }));
@@ -51,6 +53,17 @@ describe("SimulatorScreen", () => {
       { path: `/api/simulators/${PHONE}/touch`, body: { touches: [{ type: "end", x: 0.25, y: 0.5 }] } },
     ]);
     expect(onCanvas).not.toHaveBeenCalled();
+  });
+
+  it("turns a sideways screen upright and sends the press to the place under it", async () => {
+    server.rotation = 90;
+    show();
+    const image = await phone();
+    await waitFor(() => expect(image.style.transform).toContain("rotate(90deg)"));
+    image.getBoundingClientRect = () => new DOMRect(0, 0, 400, 200);
+    fireEvent.pointerDown(image, { button: 0, clientX: 300, clientY: 20, pointerId: 1 });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]?.body).toEqual({ touches: [{ type: "begin", x: 0.1, y: 0.25 }] });
   });
 
   it("keeps a drag that leaves the screen on its edge", async () => {

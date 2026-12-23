@@ -1,5 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
+import type { ScreenRotation } from "@/common/simulator/rotation";
 import type { Simulator, SimulatorTouch } from "@/common/simulator/types";
 import type { ExecFileFn } from "@/server/shared/ports";
 
@@ -7,6 +8,8 @@ import type { ExecFileFn } from "@/server/shared/ports";
 export interface ScreenHelper {
   streamUrl: string;
   touch: (touches: readonly SimulatorTouch[]) => Promise<void>;
+  /** How far to turn the streamed picture for the app to stand upright. */
+  rotation: () => Promise<ScreenRotation>;
   stop: () => void;
   /** Settles when the helper process is gone, stopped or crashed. */
   exited: Promise<void>;
@@ -77,6 +80,11 @@ export class SimulatorHost {
     await (await screen.helper).touch(touches);
   }
 
+  async rotation(udid: string): Promise<ScreenRotation> {
+    const screen = this.screens.get(udid);
+    return screen ? (await screen.helper).rotation() : 0;
+  }
+
   /** Closes every app running in the simulator, so it runs only when a person asks. The helper must reconnect after it. */
   async repairTouch(udid: string): Promise<void> {
     const screen = this.screens.get(udid);
@@ -120,7 +128,13 @@ export class SimulatorHost {
   }
 
   private async touchBlocked(udid: string): Promise<boolean> {
-    const { stdout } = await this.options.execFile("xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", TOUCH_TAKEN_KEY], { timeout: 5000 });
-    return stdout.trim() === `${TOUCH_TAKEN_KEY} 1`;
+    try {
+      const { stdout } = await this.options.execFile("xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", TOUCH_TAKEN_KEY], { timeout: 5000 });
+      return stdout.trim() === `${TOUCH_TAKEN_KEY} 1`;
+    } catch (error) {
+      // A simulator that is starting or busy may not answer; a refused touch still tells, and the next poll asks again.
+      console.warn("[simulator] touch state unknown", udid, error instanceof Error ? error.message : error);
+      return false;
+    }
   }
 }
