@@ -3,7 +3,12 @@
   "title": "캔버스에서 끝난 세션과 프로젝트로 이동",
   "type": "기능 개발",
   "branch": "feat/canvas-jump",
-  "links": [],
+  "links": [
+    {
+      "label": "PR #58",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/58"
+    }
+  ],
   "stages": {
     "tasks": {
       "status": "done",
@@ -38,7 +43,7 @@
               "rows": [
                 [
                   "파일",
-                  "<code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/server/board/BoardService.ts</code> · <code>src/server/sessions/summarize.ts</code> · <code>src/server/sessions/SessionTranscripts.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/server/board/BoardService.test.ts</code> · <code>src/server/sessions/summarize.test.ts</code>"
+                  "<code>src/common/board/types.ts</code> · <code>src/server/board/boardCards.ts</code> · <code>src/server/board/BoardService.ts</code> · <code>src/server/sessions/summarize.ts</code> · <code>src/server/sessions/SessionTranscripts.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/server/board/BoardService.test.ts</code> · <code>src/server/sessions/summarize.test.ts</code> · <code>src/server/sessions/SessionTranscripts.test.ts</code>"
                 ],
                 [
                   "결정",
@@ -229,7 +234,121 @@
             }
           ]
         }
-      ]
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P4": {
+              "red": {
+                "at": "2026-12-23 21:31:34",
+                "ts": 1798029094.48768,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/client/widgets/project-graph/model/canvasAim.test.ts src/server/sessions/SessionTranscripts.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/client/widgets/project-graph/model/canvasAim.test.ts",
+                  "src/server/sessions/SessionTranscripts.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 21:31:39",
+                "ts": 1798029099.095156,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx src/client/widgets/project-graph/model/canvasAim.test.ts src/server/sessions/SessionTranscripts.test.ts",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx",
+                  "src/client/widgets/project-graph/model/canvasAim.test.ts",
+                  "src/server/sessions/SessionTranscripts.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "done",
+      "summary": "PR #58",
+      "conclusion": [
+        "PR #58을 열었다: [캔버스에서 대답을 기다리는 세션과 프로젝트로 화면 바로 옮기기](https://github.com/movie42/multi-agentic-dashboard/pull/58).",
+        "사용자가 12/23에 화면이 잘 이동하는 것을 확인했다.",
+        "머지 뒤 main 체크아웃에서 <code>bun run desktop:redeploy</code>를 돌려야 앱에 반영된다."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵 행이 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버나 기획에 넘길 요청이 없다."
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "<code>/code-review medium</code>이 중요한 지적 1건과 사소한 지적 4건을 냈다. 다섯 건 모두 고쳤다."
+                ],
+                [
+                  "결정",
+                  "포커스 고르기나 자동 정리로 화면이 바뀌면 돌아갈 자리를 버린다. 예전 자리로 튀지 않게 하기 위해서다."
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "고친 뒤 전체 테스트 2209개, tsc, lint가 통과했다."
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "PR #58을 열었다."
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "옵시디언 기록",
+          "unknown": {
+            "vault": "이 컴퓨터에 볼트 폴더가 없어 기록하지 못했다."
+          }
+        }
+      }
     }
   }
 }

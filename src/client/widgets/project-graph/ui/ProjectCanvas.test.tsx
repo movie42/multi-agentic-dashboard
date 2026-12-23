@@ -247,6 +247,21 @@ describe("ProjectCanvas", () => {
       expect(useStoredListStore.getState().lists["agent-control:canvas-chips:shop"]).toEqual([]);
     });
 
+    it("keeps the chips for a 시아, who is drawn whatever they say", () => {
+      localStorage.setItem("agent-control:canvas-chips:shop", JSON.stringify(["working"]));
+      renderCanvas([finished("c", 10, { orchestration: { conductor, parentId: null, links: [] } }), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      fireEvent.click(jump());
+      expect(front()).toBe("c 일");
+      expect(screen.getByRole("button", { name: "작업 중 1" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("leaves G alone while a dialog is open", () => {
+      renderCanvas([finished("a", 10)]);
+      fireEvent.click(screen.getByRole("button", { name: "시아" }));
+      fireEvent.keyDown(window, { code: "KeyG", key: "g" });
+      expect(front()).toBe("세션");
+    });
+
     it("goes to a session waiting on a permission, and leaves the 내 차례 chip a filter", () => {
       renderCanvas([finished("a", 10), finished("p", 20, { state: "blocked" })]);
       fireEvent.click(jump());
@@ -380,6 +395,39 @@ describe("ProjectCanvas", () => {
         const scrolled = viewNow();
         esc();
         expect(viewNow()).toEqual(scrolled);
+      });
+
+      it("has no way back after 자동 정리 moved the boxes", () => {
+        renderAll();
+        press("web 프로젝트 포커스");
+        fireEvent.keyDown(window, { key: "l" });
+        const tidied = viewNow();
+        expect(useCanvasAimStore.getState().returnTo).toBeNull();
+        esc();
+        expect(viewNow()).toEqual(tidied);
+      });
+
+      it("lets the first Esc only drop a picked memo", async () => {
+        const memo = { kind: "note", id: "n1", x: 0, y: 0, w: 200, h: 160, color: "yellow", text: "할 일" };
+        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, items: [memo] }))));
+        renderAll();
+        const drawnMemo = await waitFor(() => {
+          const found = document.querySelector('[data-sketch="n1"]');
+          expect(found).not.toBeNull();
+          return found!;
+        });
+        const start = viewNow();
+        press("web 프로젝트 포커스");
+        const there = viewNow();
+        fireEvent.pointerDown(drawnMemo, { button: 0, clientX: 10, clientY: 10 });
+        fireEvent.pointerUp(drawnMemo, { button: 0, clientX: 10, clientY: 10 });
+        expect(document.querySelector("[data-sketch-picked]")).not.toBeNull();
+        esc();
+        expect(document.querySelector("[data-sketch-picked]")).toBeNull();
+        expect(viewNow()).toEqual(there);
+        esc();
+        expect(viewNow()).toEqual(start);
+        vi.unstubAllGlobals();
       });
 
       it("lets Esc close an open menu first, and leaves Esc typed in a field alone", () => {

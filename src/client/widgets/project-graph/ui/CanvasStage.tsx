@@ -912,7 +912,7 @@ export function CanvasStage(props: CanvasStageProps) {
 
   return (
     // A drag on the canvas never selects the page's text.
-    <div className="relative h-full w-full overflow-hidden bg-canvas select-none">
+    <div data-sketch-picked={sketchUi.selected.size > 0 ? "" : undefined} className="relative h-full w-full overflow-hidden bg-canvas select-none">
       <svg
         ref={svgRef}
         className={`absolute inset-0 h-full w-full touch-none ${cursor}`}

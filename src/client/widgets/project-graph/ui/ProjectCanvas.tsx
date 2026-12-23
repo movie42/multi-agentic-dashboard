@@ -21,7 +21,7 @@ import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
 import { openedBy, openedByLabel } from "@/client/entities/agent";
 import { areaKey, autoLayout, nearestRect, nodeRect, type Point, type Rect, type Side } from "../model/layout";
-import { focusedBox, requestAim, returnFromAim, takeAim, toggleBoxAim, useCanvasAimStore } from "../model/canvasAim";
+import { focusedBox, forgetReturn, requestAim, returnFromAim, takeAim, toggleBoxAim, useCanvasAimStore } from "../model/canvasAim";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
 import { useSketch } from "../model/useSketch";
 import { CanvasStage, type CanvasArea, type MenuTarget } from "./CanvasStage";
@@ -622,7 +622,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           setShowAllLinks(false);
           setEdgeId(edgeId);
         },
-        onTidy: () => tidy(menu.target, menu.at),
+        onTidy: () => {
+          forgetReturn();
+          tidy(menu.target, menu.at);
+        },
         onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
         onSetupAgent: setAgentSetup,
         renameSia: (botId, name) => {
@@ -755,7 +758,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const { agent } = next;
     setVisitedTurns(next.visited);
     if (!agents.some((shown) => shown.id === agent.id)) onShowHidden?.(agent);
-    if (!matchesChips(agent, chipsOn, rest.restOf)) writeChips([]);
+    if (!agent.orchestration?.conductor && !matchesChips(agent, chipsOn, rest.restOf)) writeChips([]);
     clearSelection();
     setMenu(null);
     setPending(null);
@@ -767,24 +770,28 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     unseenTurns.markSeen([agent]);
     requestAim(canvasKey(scope), { kind: "session", id: agent.id }, { comeBack: true });
   };
+  const somethingOpen = () =>
+    [menu, pending, conductorFor, templateFor, agentSetup, editing, deleting, recoloring].some((open) => open !== null) ||
+    connecting ||
+    document.querySelector("[role=menu], [role=dialog]") !== null;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "KeyG" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
-      if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside, [role=dialog]"))) return;
+      if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside")) || somethingOpen()) return;
       goToNextTurn();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const somethingOpen = [menu, pending, conductorFor, templateFor, agentSetup, editing, deleting, recoloring].some((open) => open !== null) || connecting;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing || isTyping(event.target)) return;
       if (event.target instanceof Element && event.target.closest("aside")) return;
-      if (somethingOpen || document.querySelector("[role=menu], [role=dialog]")) {
+      if (somethingOpen()) {
         setAgentSetup(null);
         return;
       }
+      if (document.querySelector("[data-sketch-picked]")) return;
       returnFromAim(canvasKey(scope));
     };
     window.addEventListener("keydown", onKey, true);
@@ -911,7 +918,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
                 }
                 setShowAllLinks(!showAllLinks);
               }}
-              onTidy={() => tidy(null, null)}
+              onTidy={() => {
+                forgetReturn();
+                tidy(null, null);
+              }}
             />
           }
           positions={positions}

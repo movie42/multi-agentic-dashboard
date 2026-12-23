@@ -42,9 +42,10 @@ export class SessionTranscripts {
     if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) return cached;
     const firstPrompt =
       cached?.firstPrompt ?? headFacts((await readRange(file, 0, Math.min(info.size, HEAD_BYTES))).split("\n")).firstPrompt;
-    const { lastAssistant, lastAssistantAt } = locatorTail((await readTail(file, info.size, TAIL_BYTES)).split("\n"));
+    const { lastAssistant, lastAssistantAt: inTail } = locatorTail((await readTail(file, info.size, TAIL_BYTES)).split("\n"));
     const resume = cached && info.size >= cached.scanned ? cached : null;
     const { lines, resumeAt } = await readLinesFrom(file, info.size, resume?.scanned ?? 0);
+    const lastAssistantAt = inTail ?? locatorTail(lines).lastAssistantAt ?? resume?.lastAssistantAt ?? null;
     const linkMessages = [...linkRepliesIn(lines).reverse(), ...(resume?.linkMessages ?? [])].slice(0, LINK_MESSAGE_LIMIT);
     const entry: Cached = { file, size: info.size, mtimeMs: info.mtimeMs, firstPrompt, lastAssistant, lastAssistantAt, linkMessages, scanned: resumeAt };
     this.cache.set(file, entry);

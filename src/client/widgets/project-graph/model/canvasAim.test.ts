@@ -58,6 +58,15 @@ describe("the canvas's next view", () => {
     expect(useCanvasAimStore.getState().pending?.target).toEqual({ kind: "view", view: { x: 3, y: 3, zoom: 1 } });
   });
 
+  it("lets the way back go once something else moves the view", () => {
+    requestAim(":all", { kind: "box", id: "a" }, { comeBack: true });
+    takeAim(before);
+    requestAim(":all", { kind: "projects", repos: ["shop"] });
+    takeAim({ x: 9, y: 9, zoom: 1 });
+    returnFromAim(":all");
+    expect(useCanvasAimStore.getState()).toMatchObject({ pending: null, returnTo: null });
+  });
+
   it("goes to a box on the first press and back on the second, but only while the view is still there", () => {
     const press = (id: string, view = before) => {
       toggleBoxAim(":all", id);

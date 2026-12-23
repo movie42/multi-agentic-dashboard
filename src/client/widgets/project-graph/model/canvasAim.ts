@@ -61,7 +61,7 @@ export function dropAim(): void {
 export function takeAim(before: Viewport): void {
   useCanvasAimStore.setState(({ pending, returnTo }) => ({
     pending: null,
-    returnTo: pending?.comeBack ? { canvas: pending.canvas, view: returnTo?.canvas === pending.canvas ? returnTo.view : before, at: pending.target } : returnTo,
+    returnTo: pending?.comeBack ? { canvas: pending.canvas, view: returnTo?.canvas === pending.canvas ? returnTo.view : before, at: pending.target } : null,
   }));
 }
 
