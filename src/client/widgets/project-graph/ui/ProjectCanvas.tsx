@@ -36,7 +36,7 @@ import { openInPanel, useDocViewerStore } from "@/client/features/view-doc";
 import { botKeys, botsQueryOptions, removeBot, saveBot, useRunnerSessions } from "@/client/entities/runner";
 import type { BotDefinition } from "@/common/bots/types";
 import { toastError } from "@/client/shared/model/toastStore";
-import { countChips, finishedSessions, matchesChips, nextFinished, openSessionWindow, requestDock, STATE_CHIPS, useRestOverrides, useSessionDockStore, useUnseenTurns, type StateChip } from "@/client/entities/agent";
+import { countChips, matchesChips, myTurnSessions, nextMyTurn, openSessionWindow, requestDock, STATE_CHIPS, useRestOverrides, useSessionDockStore, useUnseenTurns, type StateChip } from "@/client/entities/agent";
 import { blankTemplate, TemplateEditor } from "@/client/features/edit-template";
 import { ItemColorEditor, type ItemColorTarget } from "@/client/features/customize-canvas-color";
 import type { TemplateRun, WorkflowTemplate } from "@/common/templates/types";
@@ -51,7 +51,7 @@ import { useRoles } from "@/client/entities/role";
 import { boardKeys } from "@/client/entities/board";
 import { importPickedProject } from "@/client/features/import-project";
 import { Legend } from "./Legend";
-import { FinishedJump } from "./FinishedJump";
+import { MyTurnJump } from "./MyTurnJump";
 import { StateChips } from "./StateChips";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
@@ -744,10 +744,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (panelCollapsed) writePanelPref([]);
   };
 
-  const finished = finishedSessions(projectFrames ? everyAgent : agents, rest.restOf);
+  const waitingTurns = myTurnSessions(projectFrames ? everyAgent : agents, rest.restOf);
   const [visitedTurns, setVisitedTurns] = useState<string[]>([]);
-  const goToNextFinished = () => {
-    const next = nextFinished(finished, visitedTurns);
+  const goToNextTurn = () => {
+    const next = nextMyTurn(waitingTurns, visitedTurns);
     if (!next) return;
     const { agent } = next;
     setVisitedTurns(next.visited);
@@ -768,7 +768,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "KeyG" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
       if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside, [role=dialog]"))) return;
-      goToNextFinished();
+      goToNextTurn();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1007,7 +1007,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
               <StateChips sessions={agents.length - chipCounts.terminal} counts={chipCounts} on={chipsOn} onToggle={toggleChip} onClear={() => writeChips([])} />
             </div>
             <div className="pointer-events-auto self-start">
-              <FinishedJump count={finished.length} onJump={goToNextFinished} />
+              <MyTurnJump count={waitingTurns.length} onJump={goToNextTurn} />
             </div>
             {connecting && <p className="text-[12px] font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</p>}
             {agentError && (

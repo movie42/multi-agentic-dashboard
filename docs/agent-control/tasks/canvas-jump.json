@@ -9,7 +9,7 @@
       "status": "done",
       "summary": "구현 완료",
       "conclusion": [
-        "'최근 순서대로 이동하기'를 누르면 최근에 끝난 세션부터 차례로 화면이 옮겨 가고 그 세션이 선택된다 [[P1]].",
+        "'최근 순서대로 이동하기'를 누르면 내 대답을 기다리는 세션으로 최근에 끝난 것부터 차례로 화면이 옮겨 가고, 그 세션이 선택되어 패널이 열린다 [[P1]].",
         "캔버스 검색창에서 Enter를 누르면 맞는 프로젝트에 화면이 맞고, Esc를 누르면 보던 자리로 돌아온다 [[P2]].",
         "포커스를 걸면 남은 프로젝트에 화면이 맞고, 포커스 고르기 창에서 이름으로 찾을 수 있다 [[P3]]."
       ],
@@ -18,16 +18,16 @@
           "slot": "phase",
           "type": "checklist",
           "id": "P1",
-          "title": "Phase 1 · 끝난 세션으로 이동",
+          "title": "Phase 1 · 대답을 기다리는 세션으로 이동",
           "tests": {
             "core": "최근에 끝난 세션부터 차례로 가고 끝에 닿으면 처음으로 돌아온다",
             "items": [
               "누르는 도중 새로 끝난 세션은 다음 차례에 가고, 아직 안 간 세션은 건너뛰지 않는다",
-              "갈 곳이 없으면 버튼을 누를 수 없다",
+              "버튼은 항상 보이고 기다리는 세션 수를 함께 보여 준다. 기다리는 세션이 없으면 누를 수 없다",
               "칩에 가려진 세션으로 가면 칩이 꺼진다",
               "상자와 틀의 저장된 자리는 그대로다"
             ],
-            "file": "<code>src/client/entities/agent/model/finishedTour.test.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
+            "file": "<code>src/client/entities/agent/model/myTurnTour.test.ts</code> · <code>src/server/board/boardCards.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code>"
           },
           "items": [
             {
@@ -45,22 +45,22 @@
                 ],
                 [
                   "결정",
-                  "대화 기록에 답변이 하나도 없는 세션은 끝난 일로 보지 않는다."
+                  "대화 기록에 답변이 하나도 없는 세션은 순서의 맨 뒤에 둔다."
                 ]
               ]
             },
             {
               "id": "P1-2",
-              "title": "이동 순서 함수 <code>finishedSessions</code> · <code>nextFinished</code>",
+              "title": "이동 순서 함수 <code>myTurnSessions</code> · <code>nextMyTurn</code>",
               "done": true,
               "rows": [
                 [
                   "파일",
-                  "<code>src/client/entities/agent/model/finishedTour.ts</code> · <code>src/client/entities/agent/model/finishedTour.test.ts</code> · <code>src/client/entities/agent/index.ts</code>"
+                  "<code>src/client/entities/agent/model/myTurnTour.ts</code> · <code>src/client/entities/agent/model/myTurnTour.test.ts</code> · <code>src/client/entities/agent/index.ts</code>"
                 ],
                 [
                   "결정",
-                  "시아, 터미널, 작업 중, 막힘, 사람이 멈춘 세션, 사람이 쉬는 중으로 내린 세션은 뺀다. 두 시간 넘게 둔 세션은 넣는다."
+                  "대상은 '내 차례' 칩이 세는 묶음 그대로다(다 끝남, 막힘, 내 입력 대기). 사용자가 12/23에 정했다. 답을 보내 상태가 바뀐 세션은 차례에서 빠진다."
                 ]
               ]
             },
@@ -71,7 +71,7 @@
               "rows": [
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/FinishedJump.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code> · <code>src/client/widgets/project-graph/model/canvasAim.ts</code> · <code>src/client/widgets/project-graph/model/canvasAim.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code> · <code>src/client/widgets/project-graph/index.ts</code>"
+                  "<code>src/client/widgets/project-graph/ui/MyTurnJump.tsx</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> · <code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code> · <code>src/client/widgets/project-graph/model/canvasAim.ts</code> · <code>src/client/widgets/project-graph/model/canvasAim.test.ts</code> · <code>src/client/widgets/project-graph/ui/ProjectCanvas.test.tsx</code> · <code>src/client/widgets/project-graph/index.ts</code>"
                 ],
                 [
                   "결정",

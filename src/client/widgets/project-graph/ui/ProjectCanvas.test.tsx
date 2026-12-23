@@ -195,7 +195,7 @@ describe("ProjectCanvas", () => {
 
     const finished = (id: string, at: number, more: Partial<AgentCard> = {}) =>
       agentCard({ id, worktreeId: "/p/shop-a", worktreeName: "shop-a", title: `${id} 일`, state: "done", stateSince: at, updatedAt: at, terminalHandle: id, ...more });
-    const jump = () => screen.getByRole("button", { name: "최근 순서대로 이동하기" });
+    const jump = () => screen.getByRole("button", { name: /^최근 순서대로 이동하기 \d+$/ });
     const viewNow = () => {
       const [, x, y, zoom] = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector("svg > g[transform]")?.getAttribute("transform") ?? "") ?? [];
       return { x: Number(x), y: Number(y), zoom: Number(zoom) };
@@ -209,8 +209,9 @@ describe("ProjectCanvas", () => {
     const front = () => screen.getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
     const spots = () => JSON.parse(localStorage.getItem(KEY) ?? "{}").positions;
 
-    it("goes from the session that finished last to the first, picking each one, then starts over", () => {
+    it("goes from the session that stopped last to the first, picking each one, then starts over", () => {
       renderCanvas([finished("a", 10), finished("b", 20), agentCard({ id: "busy", worktreeId: "/p/shop", title: "도는 일", state: "working" })]);
+      expect(jump().textContent).toBe("최근 순서대로 이동하기 2");
       const before = spots();
       const went = [1, 2, 3].map(() => {
         fireEvent.click(jump());
@@ -229,9 +230,10 @@ describe("ProjectCanvas", () => {
       expect(front()).toBe("a 일");
     });
 
-    it("cannot be pressed with nothing finished", () => {
+    it("stays on the canvas but cannot be pressed when no session waits", () => {
       renderCanvas([agentCard({ id: "busy", worktreeId: "/p/shop", state: "working" })]);
       expect(jump()).toHaveProperty("disabled", true);
+      expect(jump().textContent).toBe("최근 순서대로 이동하기 0");
     });
 
     it("turns the chips off to go to a session they hide", () => {
@@ -243,6 +245,13 @@ describe("ProjectCanvas", () => {
       expect(front()).toBe("a 일");
       expect(middleOf("a").x).toBeCloseTo(500);
       expect(useStoredListStore.getState().lists["agent-control:canvas-chips:shop"]).toEqual([]);
+    });
+
+    it("goes to a session waiting on a permission, and leaves the 내 차례 chip a filter", () => {
+      renderCanvas([finished("a", 10), finished("p", 20, { state: "blocked" })]);
+      fireEvent.click(jump());
+      expect(front()).toBe("p 일");
+      expect(screen.getByRole("button", { name: "내 차례 2" }).getAttribute("aria-pressed")).toBe("false");
     });
 
     it("unfolds the side panel for the session", () => {
