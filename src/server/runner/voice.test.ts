@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DICTATION_HANDLE } from "@/common/runner/types";
-import { createVoice, readPrompt, VOICE_DRAFT_ERROR, VOICE_OFF_ERROR, withDictation, type VoiceTerminal } from "./voice";
+import { readPrompt } from "./promptBox";
+import { createVoice, VOICE_DRAFT_ERROR, VOICE_OFF_ERROR, withDictation, type VoiceTerminal } from "./voice";
 
 function fakeTerminal(screens: { lines: string[] }[]) {
   const typed: string[] = [];
@@ -35,7 +36,7 @@ const box = (status: string, text: string) => ({ lines: [status, RULE, `❯ ${t
 const idle = box("71127 tokens", "");
 const rec = (text = "") => box("  ⏺ REC · tap to send", `${text}▁`);
 const listening = (text = "") => box("                listening…", `${text}▁`);
-const fast = { sleep: async () => {}, startTimeoutMs: 300, pollMs: 100, settleMs: 200, stopTimeoutMs: 1000 };
+const fast = { sleep: () => new Promise<void>((resolve) => setTimeout(resolve, 0)), idleReleaseMs: 500, startTimeoutMs: 300, pollMs: 100, settleMs: 200, stopTimeoutMs: 1000 };
 const tap = { ...fast, mode: async () => "tap" as const };
 const hold = { ...fast, mode: async () => "hold" as const };
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

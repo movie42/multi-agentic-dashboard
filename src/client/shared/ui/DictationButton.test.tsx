@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { appendDictation } from "./DictationButton";
+import { appendDictation, latestWords } from "./DictationButton";
+
+describe("latestWords", () => {
+  it("shows the end of a long transcript", () => {
+    expect(latestWords("짧은 말")).toBe("짧은 말");
+    expect(latestWords(`${"앞 ".repeat(100)}마지막 말`)).toMatch(/^….*마지막 말$/);
+  });
+});
 
 describe("appendDictation", () => {
   it("fills an empty field, joins with one space and ignores an empty transcript", () => {

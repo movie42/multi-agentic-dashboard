@@ -22,7 +22,7 @@ import { WorktreeMeta } from "./projects/WorktreeMeta";
 import { liveConversations } from "./runner/liveConversations";
 import { RunnerClient } from "./runner/RunnerClient";
 import { RUNNER_BASE_URL, spawnDaemon } from "./runner/spawnDaemon";
-import { createVoice, withDictation, type VoiceIntent, type VoiceTerminal, type VoiceToggleResult } from "./runner/voice";
+import { createVoice, withDictation, type VoiceIntent, type VoiceReadResult, type VoiceTerminal, type VoiceToggleResult } from "./runner/voice";
 import { CLAUDE_SETTINGS_FILE, readVoiceMode } from "./runner/voiceMode";
 import { SessionTranscripts } from "./sessions/SessionTranscripts";
 import { nodeExecFile, nodeFileSystem } from "./shared/ports";
@@ -102,7 +102,7 @@ export interface Services {
   runner: RunnerClient;
   voice: {
     toggle: (terminalHandle: string, intent?: VoiceIntent) => Promise<VoiceToggleResult>;
-    read: (terminalHandle: string) => Promise<{ recording: boolean; transcript: string }>;
+    read: (terminalHandle: string) => Promise<VoiceReadResult>;
   };
   projects: ProjectRegistry;
   settings: AppSettings;

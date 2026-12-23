@@ -23,7 +23,7 @@ interface Live {
 }
 
 const COLS = 120;
-const ROWS = 32;
+const ROWS = 200;
 const PROMPT_LINE = /^\s*❯/;
 const TRUST_YES = /Yes, I trust this folder/;
 const ARROW_DOWN = "\x1b[B";

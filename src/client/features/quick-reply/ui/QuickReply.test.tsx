@@ -67,6 +67,37 @@ describe("QuickReply", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it("keeps the words when the recording ends by itself, and says why", async () => {
+    toggle.mockResolvedValueOnce({ recording: true });
+    read.mockResolvedValue({ recording: false, transcript: "끊기기 전 말", notice: "음성 입력이 멈췄어요" });
+    render(<QuickReply terminalHandle="term-1" working={false} />);
+    await userEvent.click(screen.getByRole("button", { name: /음성으로 말하기/ }));
+    await waitFor(() => expect(boxText()).toBe("끊기기 전 말"));
+    expect(screen.getByRole("button", { name: /음성으로 말하기/ })).toBeTruthy();
+    expect(useToastStore.getState().toasts).toMatchObject([{ message: "음성 입력이 멈췄어요" }]);
+  });
+
+  it("keeps the words heard so far when stopping fails", async () => {
+    read.mockResolvedValue({ recording: true, transcript: "여기까지 말했어요" });
+    toggle.mockResolvedValueOnce({ recording: true }).mockRejectedValueOnce(new Error("연결 끊김"));
+    render(<QuickReply terminalHandle="term-1" working={false} />);
+    await userEvent.click(screen.getByRole("button", { name: /음성으로 말하기/ }));
+    await screen.findByText("여기까지 말했어요");
+    await userEvent.click(screen.getByRole("button", { name: /듣는 중/ }));
+    await waitFor(() => expect(boxText()).toBe("여기까지 말했어요"));
+  });
+
+  it("stops the microphone when it leaves the screen and saves the words to the draft", async () => {
+    read.mockResolvedValue({ recording: true, transcript: "" });
+    toggle.mockResolvedValueOnce({ recording: true }).mockResolvedValueOnce({ recording: false, transcript: "떠나기 전 말" });
+    const { unmount } = render(<QuickReply terminalHandle="term-1" working={false} />);
+    await userEvent.click(screen.getByRole("button", { name: /음성으로 말하기/ }));
+    await screen.findByRole("button", { name: /듣는 중/ });
+    unmount();
+    expect(toggle).toHaveBeenLastCalledWith("term-1", "stop");
+    await waitFor(() => expect(window.localStorage.getItem("quick-reply-draft:term-1")).toBe("떠나기 전 말"));
+  });
+
   it("sends the text, clears the box and says it was sent", async () => {
     post.mockResolvedValue();
     render(<QuickReply terminalHandle="term-1" working={false} />);

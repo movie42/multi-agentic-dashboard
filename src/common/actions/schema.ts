@@ -115,7 +115,7 @@ export type VoiceToggleResponse =
   | { ok: true; recording: true }
   | { ok: true; recording: false; transcript: string }
   | { ok: false; error: string };
-export type VoiceReadResponse = { ok: true; recording: boolean; transcript: string } | { ok: false; error: string };
+export type VoiceReadResponse = { ok: true; recording: boolean; transcript: string; notice?: string } | { ok: false; error: string };
 export type FolderPickResponse = { ok: true; path: string | null } | { ok: false; error: string };
 export type AttachmentResponse = { ok: true; path: string } | { ok: false; error: string };
 

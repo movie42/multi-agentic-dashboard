@@ -7,7 +7,7 @@ import { toastError } from "@/client/shared/model/toastStore";
 import { AttachButton } from "@/client/shared/ui/AttachmentControls";
 import { PromptEditor } from "@/client/shared/ui/PromptEditor";
 import { useAttachments, type DraftCursor } from "@/client/shared/lib/useAttachments";
-import { useDraft } from "@/client/shared/lib/useDraft";
+import { appendDraft, useDraft } from "@/client/shared/lib/useDraft";
 import { isResumePicker, opensTerminalDialog } from "../lib/terminalDialog";
 import { useVoice } from "@/client/shared/lib/useVoice";
 import { ResumePicker } from "./ResumePicker";
@@ -28,7 +28,8 @@ interface QuickReplyProps {
 
 export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, currentSessionId = null }: QuickReplyProps) {
   const [picking, setPicking] = useState(false);
-  const [text, setText] = useDraft(`quick-reply-draft:${terminalHandle}`);
+  const draftKey = `quick-reply-draft:${terminalHandle}`;
+  const [text, setText] = useDraft(draftKey);
   const [dismissedId, setDismissedId] = useState(0);
   const [stopping, setStopping] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
@@ -55,7 +56,7 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
   const voice = useVoice(terminalHandle, (transcript) => {
     setText(text.trim() ? `${text.trimEnd()} ${transcript}` : transcript);
     if (!sending) dismiss();
-  });
+  }, (transcript) => appendDraft(draftKey, transcript));
 
   const addFiles = (files: File[]) => {
     if (!sending) dismiss();
@@ -135,9 +136,11 @@ export function QuickReply({ terminalHandle, working, autoFocus = false, cwd, cu
         }`}
       >
         {voice.recording && (
-          <p aria-live="polite" className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
-            {voice.transcript || "듣고 있어요…"}
-          </p>
+          <div className="flex max-h-40 flex-col-reverse overflow-y-auto">
+            <p aria-live="polite" className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted">
+              {voice.transcript || "듣고 있어요…"}
+            </p>
+          </div>
         )}
         <div className="flex items-end gap-2">
           <AttachButton onFiles={addFiles} />
