@@ -45,6 +45,7 @@ export function useWorktreeWizard(origin: WizardOrigin) {
   const [step, setStep] = useState<Step>({ kind: "closed" });
   const [error, setError] = useState<string | null>(null);
   const [template, setTemplate] = useState<WizardTemplate | null>(null);
+  const [reply, setReply] = useState("");
 
   const showTurn = (payload: WizardResponse) => {
     if (!payload.ok || !("sessionId" in payload)) return;
@@ -57,6 +58,7 @@ export function useWorktreeWizard(origin: WizardOrigin) {
     setStep({ kind: "thinking", label });
     try {
       showTurn(await post(request));
+      setReply("");
     } catch (runError) {
       console.error("[worktree-wizard]", runError);
       setError(runError instanceof Error ? runError.message : String(runError));
@@ -98,26 +100,25 @@ export function useWorktreeWizard(origin: WizardOrigin) {
     setStep({ kind: "closed" });
     setError(null);
     setTemplate(null);
+    setReply("");
   };
 
   const busy = step.kind === "thinking" || step.kind === "creating";
 
-  return { origin, step, busy, error, template, setTemplate, open, answer, editPlan, create, close };
+  return { origin, step, busy, error, template, setTemplate, reply, setReply, open, answer, editPlan, create, close };
 }
 
 export type WorktreeWizard = ReturnType<typeof useWorktreeWizard>;
 
 interface ReplyBoxProps {
   placeholder: string;
-  onSend: (text: string) => void;
+  wizard: WorktreeWizard;
 }
 
-function ReplyBox({ placeholder, onSend }: ReplyBoxProps) {
-  const [text, setText] = useState("");
+function ReplyBox({ placeholder, wizard }: ReplyBoxProps) {
+  const { reply, setReply } = wizard;
   const send = () => {
-    if (!text.trim()) return;
-    onSend(text.trim());
-    setText("");
+    if (reply.trim()) wizard.answer(reply.trim());
   };
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -127,17 +128,17 @@ function ReplyBox({ placeholder, onSend }: ReplyBoxProps) {
   return (
     <div className="flex gap-2">
       <input
-        value={text}
-        onChange={(event: React.ChangeEvent<HTMLInputElement>) => setText(event.target.value)}
+        value={reply}
+        onChange={(event: React.ChangeEvent<HTMLInputElement>) => setReply(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         className="min-w-0 flex-1 rounded-[8px] bg-bg px-3 py-1.5 text-[13px] outline-none placeholder:text-muted"
       />
-      <DictationButton onText={(spoken) => setText((current) => appendDictation(current, spoken))} />
+      <DictationButton onText={(spoken) => setReply((current) => appendDictation(current, spoken))} />
       <button
         type="button"
         onClick={send}
-        disabled={!text.trim()}
+        disabled={!reply.trim()}
         className="shrink-0 rounded-full border border-hair px-3 py-1 text-[13px] hover:bg-bg disabled:opacity-30"
       >
         보내기
@@ -267,7 +268,7 @@ function PlanCard({ wizard, plan }: PlanCardProps) {
           만들기
         </button>
         <div className="flex-1">
-          <ReplyBox placeholder="에이전트에게 고칠 점 말하기 · 예: develop에서 따 줘" onSend={wizard.answer} />
+          <ReplyBox placeholder="에이전트에게 고칠 점 말하기 · 예: develop에서 따 줘" wizard={wizard} />
         </div>
       </div>
     </div>
@@ -316,7 +317,7 @@ export function WorktreeWizardPanel({ wizard }: WorktreeWizardPanelProps) {
               ))}
             </div>
           )}
-          <ReplyBox placeholder="Jira 키나 작업 한 줄 · Enter 보내기" onSend={wizard.answer} />
+          <ReplyBox placeholder="Jira 키나 작업 한 줄 · Enter 보내기" wizard={wizard} />
         </div>
       )}
       {step.kind === "plan" && <PlanCard wizard={wizard} plan={step.plan} />}

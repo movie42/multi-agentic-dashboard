@@ -18,6 +18,7 @@ import type { RestoreRequest } from "./restore.ts";
 import { terminalMenu } from "../../src/common/terminal/menu.ts";
 import { createHeadlessScreen, renderLog, type CreateScreen, type Screen } from "./screen.ts";
 import type { StatusLineReport } from "./statusLine.ts";
+import { pasteOf } from "./paste.ts";
 import { permissionModeOnScreen } from "./permissionMode.ts";
 import { nextStatus, type StatusSignal } from "./status.ts";
 import { readShellMarks } from "./shellIntegration.ts";
@@ -116,6 +117,7 @@ interface Entry {
   /** A /compact is running; its end shows only as a SessionStart with source `compact`. */
   compacting: boolean;
   modeCheck: ReturnType<typeof setTimeout> | null;
+  typing: ReturnType<typeof setTimeout> | null;
   /** The start of a shell mark cut off at the end of the last output chunk. */
   markCarry: string;
 }
@@ -139,6 +141,10 @@ export function compactEndedOnScreen(lines: string[]): boolean {
   return asked !== -1 && lines.slice(asked + 1).some((line) => COMPACT_ENDED_LINE.test(line));
 }
 const MODE_CHECK_MS = 300;
+export const MAX_PROMPT_ARG_BYTES = 700_000;
+const PROMPT_BOX_LINE = /^\s*❯(?!\s*\d+\.)/;
+const PROMPT_POLL_MS = 300;
+const PROMPT_SUBMIT_MS = 300;
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
 export function asksForTrust(output: string): boolean {
@@ -205,10 +211,11 @@ export class SessionRegistry {
     const now = this.#options.now();
     const conductor = kind === "claude" && request.conductor !== undefined;
     const claude = kind === "claude";
+    const typed = prompt !== undefined && Buffer.byteLength(prompt) > MAX_PROMPT_ARG_BYTES;
     const command = this.#options.commandFor({
       id,
       kind,
-      prompt,
+      prompt: typed ? undefined : prompt,
       resumeSessionId,
       ...(conductor ? { conductor } : {}),
       ...(conductor && request.conductor?.bot ? { bot: true } : {}),
@@ -271,6 +278,7 @@ export class SessionRegistry {
       trustAsked: false,
       compacting: false,
       modeCheck: null,
+      typing: null,
       markCarry: "",
     };
     this.#entries.set(id, entry);
@@ -286,6 +294,7 @@ export class SessionRegistry {
         if (this.#entries.get(id) === entry) this.close(id);
       }, this.#options.exitedTtlMs).unref?.();
     });
+    if (typed && prompt) this.#typeWhenReady(entry, prompt);
     console.log("[runner] launched", kind, id, cwd, resumeSessionId ? "(resume)" : "");
     this.#changed();
     return entry.session;
@@ -414,6 +423,7 @@ export class SessionRegistry {
     if (!entry) return false;
     this.#releasePermission(entry, {});
     if (entry.modeCheck) clearTimeout(entry.modeCheck);
+    if (entry.typing) clearTimeout(entry.typing);
     if (entry.session.status !== "exited") entry.pty.kill();
     entry.screen.dispose();
     this.#entries.delete(id);
@@ -461,6 +471,21 @@ export class SessionRegistry {
     if (mode === entry.session.permissionMode) return;
     entry.session = { ...entry.session, permissionMode: mode };
     this.#changed();
+  }
+
+  #typeWhenReady(entry: Entry, prompt: string): void {
+    entry.typing = setTimeout(() => {
+      void entry.screen.lines().then((lines) => {
+        if (entry.session.status === "exited" || this.#entries.get(entry.session.id) !== entry) return;
+        const ready = lines.some((line) => PROMPT_BOX_LINE.test(line)) && terminalMenu(lines) === null && !asksForTrust(lines.join("\n"));
+        if (!ready) {
+          this.#typeWhenReady(entry, prompt);
+          return;
+        }
+        entry.pty.write(pasteOf(prompt));
+        entry.typing = setTimeout(() => entry.session.status !== "exited" && entry.pty.write("\r"), PROMPT_SUBMIT_MS);
+      });
+    }, PROMPT_POLL_MS);
   }
 
   async #checkMenu(entry: Entry): Promise<void> {

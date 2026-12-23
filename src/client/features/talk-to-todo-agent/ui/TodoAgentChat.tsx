@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { AgentFailure } from "@/common/todos/agentTurn";
 import { todoKeys } from "@/client/entities/todo";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
@@ -37,8 +37,7 @@ function ChangesLine({ changes, failures }: ChangesLineProps) {
 
 export function TodoAgentChat() {
   const queryClient = useQueryClient();
-  const { lines, pending, sessionCount, send: sendToStore, reset } = useTodoAgentStore();
-  const [input, setInput] = useState("");
+  const { lines, pending, sessionCount, draft, setDraft, send: sendToStore, sendDraft, reset } = useTodoAgentStore();
   const chatEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,11 +48,7 @@ export function TodoAgentChat() {
     chatEnd.current?.scrollIntoView({ block: "nearest" });
   }, [lines.length, pending]);
 
-  const send = (text: string) => {
-    if (!text.trim() || pending) return;
-    setInput("");
-    sendToStore(text, { onSettled: () => void queryClient.invalidateQueries({ queryKey: todoKeys.all }) });
-  };
+  const onSettled = () => void queryClient.invalidateQueries({ queryKey: todoKeys.all });
 
   return (
     <div className="flex h-full flex-col">
@@ -77,7 +72,7 @@ export function TodoAgentChat() {
         {lines.length === 0 && (
           <div className="flex flex-wrap gap-2">
             {startersOf(sessionCount).map((starter) => (
-              <button key={starter} type="button" onClick={() => send(starter)} className="rounded-full bg-tint px-3 py-1.5 text-left text-muted hover:text-fg">
+              <button key={starter} type="button" onClick={() => sendToStore(starter, { onSettled })} className="rounded-full bg-tint px-3 py-1.5 text-left text-muted hover:text-fg">
                 {starter}
               </button>
             ))}
@@ -113,19 +108,19 @@ export function TodoAgentChat() {
         <textarea
           aria-label="에이전트에게 말하기"
           rows={2}
-          value={input}
+          value={draft}
           placeholder="예: 예전 세션 중 선물하기 관련된 것 모아서 남은 할일 만들어 줘"
-          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value)}
           onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
-              send(input);
+              sendDraft({ onSettled });
             }
           }}
           className="flex-1 resize-none rounded-[10px] bg-tint px-3 py-2 text-[13px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--faint)]"
         />
-        <DictationButton onText={(text) => setInput(appendDictation(input, text))} className="mb-1" />
-        <button type="button" onClick={() => send(input)} disabled={pending || !input.trim()} className={`${BUTTON} bg-fg text-bg`}>
+        <DictationButton onText={(text) => setDraft(appendDictation(useTodoAgentStore.getState().draft, text))} className="mb-1" />
+        <button type="button" onClick={() => sendDraft({ onSettled })} disabled={pending || !draft.trim()} className={`${BUTTON} bg-fg text-bg`}>
           보내기
         </button>
       </div>

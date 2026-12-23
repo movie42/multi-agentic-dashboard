@@ -248,8 +248,8 @@ export function Dashboard() {
       ?.focus({ preventScroll: true });
   }, [jump, prefs.selectedRepo]);
 
-  const runAction = async (action: ActionRequest) => {
-    if (action.type === "open-artifact" && openInPanel(action.target)) return;
+  const sendAction = async (action: ActionRequest): Promise<boolean> => {
+    if (action.type === "open-artifact" && openInPanel(action.target)) return true;
     const pendingId =
       action.type === "launch-agent"
         ? startPendingLaunch(action.worktreePath, board?.agents ?? [])
@@ -257,13 +257,19 @@ export function Dashboard() {
     try {
       await postAction(action);
       if (pendingId) void queryClient.invalidateQueries({ queryKey: boardKeys.all });
+      return true;
     } catch (actionError) {
       if (pendingId) cancelPendingLaunch(pendingId);
       toastError("action", actionError, { type: action.type });
+      return false;
     } finally {
       // A batch close that partly fails still counted the sessions that did close.
       if (action.type === "close-terminal" || action.type === "close-terminals") void queryClient.invalidateQueries({ queryKey: tokenKeys.all });
     }
+  };
+
+  const runAction = async (action: ActionRequest): Promise<void> => {
+    await sendAction(action);
   };
 
   const folded = foldWorkers(board?.agents ?? []);
@@ -452,7 +458,7 @@ export function Dashboard() {
   const runCanvasAction = async (action: ActionRequest) => {
     const botId = action.type === "rename-session" ? canvasAgents.find((agent) => agent.session?.id === action.sessionId)?.orchestration?.conductor?.bot : null;
     if (action.type === "rename-session" && botId) return updateSia(botId, (bot) => ({ ...bot, name: action.title.trim() }));
-    return runAction(action);
+    return sendAction(action);
   };
   const siaTeams = (siaBots ?? []).map((bot) => ({ bot, team: botTeam(board.agents, bot.id) }));
   const siaMembers = [...new Map(siaTeams.flatMap(({ team }) => team.members).map((agent) => [agent.id, agent])).values()];
@@ -811,7 +817,7 @@ export function Dashboard() {
             renderCard={projectViewCard}
             renderPanelCard={canvasPanelCard}
             expandedId={jump?.targets[0] ?? null}
-            onAction={runAction}
+            onAction={sendAction}
             focused={focused.has(selectedRepo)}
             onToggleFocus={() => toggleFocus(selectedRepo)}
             onOpenWorktree={(worktreeId) => prefs.selectWorktree(selectedRepo, worktreeId)}
@@ -852,7 +858,7 @@ interface ProjectViewProps {
   /** The session card drawn in the canvas side panel, where the panel itself is the card's edge. */
   renderPanelCard: (agent: AgentCard) => React.ReactNode;
   expandedId: string | null;
-  onAction: (action: ActionRequest) => Promise<void>;
+  onAction: (action: ActionRequest) => Promise<boolean | void>;
   focused: boolean;
   onToggleFocus: () => void;
   onOpenWorktree: (worktreeId: string) => void;
@@ -891,6 +897,9 @@ function ProjectView({
   onOpenAll,
   onOpenCanvas,
 }: ProjectViewProps) {
+  const runAction = async (action: ActionRequest): Promise<void> => {
+    await onAction(action);
+  };
   const { ordered } = useWorktreeOrder(repo, worktrees);
   const worktree =
     ordered.find((candidate) => candidate.worktreeId === selectedWorktreeId) ?? ordered[0] ?? null;
@@ -926,11 +935,11 @@ function ProjectView({
           onNewSession={() => void onAction({ type: "launch-agent", worktreePath: worktree.path, prompt: "" })}
           renderCard={renderCard}
           workersOf={agents.workersOf}
-          onAction={onAction}
+          onAction={runAction}
         />
       )}
       terminalHandles={terminalHandlesOf(worktree)}
-      onAction={onAction}
+      onAction={runAction}
     />
   ) : null;
 
@@ -996,7 +1005,7 @@ function ProjectView({
       {!worktree ? (
         <p className="text-[15px] text-muted">이 프로젝트에 워크트리가 없어요.</p>
       ) : feature ? (
-        <FeatureGroup feature={feature} onAction={onAction}>
+        <FeatureGroup feature={feature} onAction={runAction}>
           <div className="pt-4">{panel}</div>
         </FeatureGroup>
       ) : (

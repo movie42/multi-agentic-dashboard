@@ -44,4 +44,12 @@ describe("draftPrompt", () => {
     expect(prompt).toContain('"name":"A"');
     expect(prompt).not.toContain("secret");
   });
+
+  it("keeps the whole description and shortens long example prompts", () => {
+    const description = "가".repeat(200_000);
+    const card = { key: "a", title: "A", prompt: "나".repeat(200_000), kind: "work" as const, model: null, effort: null, continueFrom: false, pauseAfter: false, check: null };
+    const prompt = draftPrompt(description, [{ id: "t", name: "A", cards: [card], routes: [], updatedAt: 1 }]);
+    expect(prompt.includes(description)).toBe(true);
+    expect(prompt.length).toBeLessThan(210_000);
+  });
 });

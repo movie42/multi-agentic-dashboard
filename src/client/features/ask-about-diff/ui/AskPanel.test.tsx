@@ -90,6 +90,30 @@ describe("AskPanel, a side panel like a browser agent's", () => {
     expect(ask).toHaveBeenCalledWith({ question: "이건 왜 이래?", attachments: [{ anchor, context }], writerSessionId: null, fresh: false }, expect.any(Function));
   });
 
+  it("puts the question back after a failed send, before what was written meanwhile", async () => {
+    const failing = { reject: (_error: Error) => {} };
+    ask.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { failing.reject = reject; }));
+    render(<Harness />);
+    await userEvent.type(input(), "긴 질문{Enter}");
+    expect((input() as HTMLTextAreaElement).value).toBe("");
+    await userEvent.type(input(), "새 글");
+    failing.reject(new Error("끊겼어요"));
+    await waitFor(() => expect((input() as HTMLTextAreaElement).value).toBe("긴 질문\n새 글"));
+  });
+
+  it("puts a failed question back into the tab it was written in", async () => {
+    const failing = { reject: (_error: Error) => {} };
+    ask.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { failing.reject = reject; }));
+    render(<Harness screenContent={null} />);
+    await userEvent.type(input(), "긴 질문{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "새 탭" }));
+    failing.reject(new Error("끊겼어요"));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect((input() as HTMLTextAreaElement).value).toBe("");
+    await userEvent.click(screen.getAllByRole("tab")[0]!);
+    await waitFor(() => expect((input() as HTMLTextAreaElement).value).toBe("긴 질문"));
+  });
+
   it("keeps Shift+Enter as a line break", async () => {
     render(<Harness />);
     await userEvent.type(input(), "첫 줄{Shift>}{Enter}{/Shift}둘째 줄");

@@ -1,7 +1,7 @@
+import { tooLongMessage } from "@/common/actions/limits";
 import { services } from "@/server/container";
 import type { AskAnchor, AskAttachment, AskContext, AskEvent, AskThreadsResponse } from "@/common/intentDiff/types";
 
-const MAX_QUESTION = 8000;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -81,7 +81,8 @@ export async function POST(request: Request) {
   const worktreePath = isRecord(body) && typeof body.worktreePath === "string" ? body.worktreePath : null;
   if (!isRecord(body) || !worktreePath || !(await services().isWorktree(worktreePath))) return badRequest("worktreePath가 올바르지 않아요");
   const question = typeof body.question === "string" ? body.question.trim() : "";
-  if (!question || question.length > MAX_QUESTION) return badRequest("질문이 비었거나 너무 길어요");
+  const problem = question ? tooLongMessage(question.length) : "질문이 비었거나 너무 길어요";
+  if (problem) return badRequest(problem);
 
   const prepared = await prepare(body, worktreePath, question);
   if (prepared instanceof Response) return prepared;

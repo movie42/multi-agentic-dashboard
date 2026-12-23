@@ -19,7 +19,7 @@ export interface MenuContext {
   graph: ProjectGraph;
   selected: string[];
   select: (ids: string[]) => void;
-  onAction: (action: ActionRequest) => Promise<void>;
+  onAction: (action: ActionRequest) => Promise<boolean | void>;
   /** Open a document in the right panel, or outside the app when the panel cannot show it. */
   onOpenDoc: (target: string) => void;
   onOpenWorktree: (worktreeId: string) => void;

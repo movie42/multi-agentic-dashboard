@@ -25,7 +25,7 @@ export async function toggleVoice(
   return payload.recording ? { recording: true } : { recording: false, transcript: payload.transcript };
 }
 
-export async function readVoice(terminalHandle: string): Promise<{ recording: boolean; transcript: string }> {
+export async function readVoice(terminalHandle: string): Promise<{ recording: boolean; transcript: string; notice?: string }> {
   const response = await fetch("/api/actions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -33,7 +33,7 @@ export async function readVoice(terminalHandle: string): Promise<{ recording: bo
   });
   const payload = await readJson<VoiceReadResponse>(response);
   if (!payload.ok) throw new Error(payload.error);
-  return { recording: payload.recording, transcript: payload.transcript };
+  return { recording: payload.recording, transcript: payload.transcript, notice: payload.notice };
 }
 
 export async function uploadAttachment(file: File): Promise<string> {

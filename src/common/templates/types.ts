@@ -1,3 +1,5 @@
+import { tooLongMessage } from "../actions/limits";
+
 export const CARD_KINDS = ["work", "judge"] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
 
@@ -67,11 +69,7 @@ export interface TemplateRun {
   createdAt: number;
 }
 
-export const MAX_TEMPLATE_PROMPT = 8000;
-
 export const BUILTIN_TEMPLATE_PREFIX = "builtin:";
-
-export const MAX_TEMPLATE_DRAFT = 4000;
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
@@ -87,7 +85,7 @@ export function cardOf(value: unknown): TemplateCard | null {
   return {
     key: raw.key,
     title: text(raw.title).trim() || raw.key,
-    prompt: text(raw.prompt).slice(0, MAX_TEMPLATE_PROMPT),
+    prompt: text(raw.prompt),
     kind,
     model: optionalText(raw.model),
     effort: optionalText(raw.effort),
@@ -101,7 +99,7 @@ export function routeOf(value: unknown): TemplateRoute | null {
   const raw = record(value);
   if (!raw || typeof raw.id !== "string" || typeof raw.from !== "string" || typeof raw.to !== "string") return null;
   const kind = ROUTE_KINDS.find((item) => item === raw.kind) ?? "next";
-  const prompt = kind === "next" && typeof raw.prompt === "string" && raw.prompt.trim() ? raw.prompt.slice(0, MAX_TEMPLATE_PROMPT) : null;
+  const prompt = kind === "next" && typeof raw.prompt === "string" && raw.prompt.trim() ? raw.prompt : null;
   return { id: raw.id, from: raw.from, to: raw.to, kind, label: optionalText(raw.label), prompt };
 }
 
@@ -123,6 +121,14 @@ export function templateOf(value: unknown): WorkflowTemplate | null {
     routes,
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0,
   };
+}
+
+export function templateTooLong({ cards, routes }: Pick<WorkflowTemplate, "cards" | "routes">): string[] {
+  const titleOf = (key: string) => cards.find((card) => card.key === key)?.title ?? key;
+  return [
+    ...cards.map((card) => ({ where: `'${card.title}' 카드`, problem: tooLongMessage(card.prompt.length) })),
+    ...routes.map((route) => ({ where: `'${titleOf(route.from)}' → '${titleOf(route.to)}' 길`, problem: tooLongMessage(route.prompt?.length ?? 0) })),
+  ].flatMap(({ where, problem }) => (problem ? [`${where} · ${problem}`] : []));
 }
 
 export function templatesOf(value: unknown): WorkflowTemplate[] {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { routesFrom, runOf, templateOf, templatesOf } from "./types";
+import { MAX_SESSION_INPUT } from "../actions/limits";
+import { routesFrom, runOf, templateOf, templatesOf, templateTooLong } from "./types";
 
 describe("templateOf", () => {
   it("fills defaults and drops broken routes and repeated keys", () => {
@@ -25,6 +26,22 @@ describe("templateOf", () => {
     expect(template?.cards[1]).toMatchObject({ kind: "judge", continueFrom: false, title: "review" });
     expect(template?.routes.map((route) => route.id)).toEqual(["r1", "r2"]);
     expect(routesFrom(template?.routes ?? [], "review")).toEqual([{ id: "r2", from: "review", to: "plan", kind: "next", label: "고칠 것 있음", prompt: null }]);
+  });
+
+  it("keeps long prompts whole and says which one is over the limit", () => {
+    const long = "가".repeat(MAX_SESSION_INPUT + 1);
+    const template = templateOf({
+      id: "t",
+      name: "긴 글",
+      cards: [{ key: "a", title: "계획", prompt: long }, { key: "b", title: "구현", prompt: long.slice(1) }],
+      routes: [{ id: "r", from: "a", to: "b", prompt: long }],
+    });
+    expect(template?.cards[0]?.prompt.length).toBe(long.length);
+    expect(template?.routes[0]?.prompt?.length).toBe(long.length);
+    expect(template && templateTooLong(template)).toEqual([
+      "'계획' 카드 · 보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)",
+      "'계획' → '구현' 길 · 보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)",
+    ]);
   });
 
   it("rejects a template without cards", () => {

@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_SESSION_INPUT } from "@/common/actions/limits";
 import { siaTemplate, type BotDefinition } from "@/common/bots/types";
 import { boardKeys } from "@/client/entities/board";
 import { botKeys } from "@/client/entities/runner";
+import { useToastStore } from "@/client/shared/model/toastStore";
 import { ConductorLauncher } from "./ConductorLauncher";
 
 const compose: BotDefinition = { ...siaTemplate(1), id: "compose", name: "컴포즈", scopeProjects: ["/code/compose"] };
@@ -50,6 +52,17 @@ describe("ConductorLauncher", () => {
     expect(made?.body).not.toHaveProperty("isDefault");
     expect(woke?.url).toMatch(/\/bots\/sia-1\/wake$/);
     expect(woke?.body).toMatchObject({ prompt: "환불 버그 봐 줘", projects: ["/code/compose", "/code/dash"] });
+  });
+
+  it("makes no sia when the task is over the limit, and keeps the text", async () => {
+    const { calls } = daemon();
+    renderLauncher();
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "맡길 일" });
+    fireEvent.change(box, { target: { value: "가".repeat(MAX_SESSION_INPUT + 1) } });
+    fireEvent.click(screen.getByRole("button", { name: "시아 열기" }));
+    await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.message).toContain("보낼 내용이 너무 길어요 (200,001자 / 최대 200,000자)"));
+    expect(calls()).toEqual([]);
+    expect(box.value.length).toBe(MAX_SESSION_INPUT + 1);
   });
 
   it("offers no project presets: a sia is named by the person or from her task, tied to no project", async () => {

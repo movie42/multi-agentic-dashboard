@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { AgentFailure, TodoAgentTurn } from "@/common/todos/agentTurn";
 import { sendTodoAgentMessage } from "@/client/entities/todo";
+import { restoreUnsent } from "@/client/shared/lib/restoreUnsent";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 
 export type ChatLine =
@@ -15,6 +16,7 @@ interface SendOptions {
   transport?: (request: { conversationId: string | null; message: string }) => Promise<TodoAgentTurn>;
   /** Runs after the turn ends, whether or not any screen still shows the conversation. */
   onSettled?: () => void;
+  onFailed?: () => void;
 }
 
 interface TodoAgentState {
@@ -25,7 +27,10 @@ interface TodoAgentState {
   /** Open sessions no card holds, as the to-do board counted them when it opened the agent. */
   sessionCount: number;
   setSessionCount: (count: number) => void;
+  draft: string;
+  setDraft: (draft: string) => void;
   send: (text: string, options?: SendOptions) => void;
+  sendDraft: (options?: Omit<SendOptions, "onFailed">) => void;
   reset: () => void;
 }
 
@@ -43,8 +48,10 @@ export const useTodoAgentStore = create<TodoAgentState>()(
 
       return {
         ...INITIAL,
+        draft: "",
+        setDraft: (draft) => set({ draft }),
         setSessionCount: (sessionCount) => set({ sessionCount }),
-        send: (text, { transport = sendTodoAgentMessage, onSettled } = {}) => {
+        send: (text, { transport = sendTodoAgentMessage, onSettled, onFailed } = {}) => {
           const message = text.trim();
           if (!message || get().pending) return;
           append({ role: "user", text: message });
@@ -59,11 +66,20 @@ export const useTodoAgentStore = create<TodoAgentState>()(
                   : []),
               );
             })
-            .catch((error: unknown) => append({ role: "note", text: `에이전트가 답하지 못했어요: ${errorMessage(error)}` }))
+            .catch((error: unknown) => {
+              append({ role: "note", text: `에이전트가 답하지 못했어요: ${errorMessage(error)}` });
+              onFailed?.();
+            })
             .finally(() => {
               set({ pending: false });
               onSettled?.();
             });
+        },
+        sendDraft: (options = {}) => {
+          const unsent = get().draft.trim();
+          if (!unsent || get().pending) return;
+          set({ draft: "" });
+          get().send(unsent, { ...options, onFailed: () => set((state) => ({ draft: restoreUnsent(state.draft, unsent) })) });
         },
         reset: () => set(INITIAL),
       };

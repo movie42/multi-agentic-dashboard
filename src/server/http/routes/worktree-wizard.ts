@@ -1,10 +1,10 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import type { WizardOrigin, WizardRequest, WizardResponse, WorktreePlan } from "@/common/worktreeWizard/types";
+import { tooLongMessage } from "@/common/actions/limits";
+import type { WizardOrigin, WizardRequest, WizardResponse, WizardTemplate, WorktreePlan } from "@/common/worktreeWizard/types";
 import { services } from "@/server/container";
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const MAX_ANSWER = 2000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -40,8 +40,8 @@ function isPlan(value: unknown): value is WorktreePlan {
   );
 }
 
-function isTemplate(value: unknown): boolean {
-  return isRecord(value) && typeof value.id === "string" && value.id.length > 0 && typeof value.intent === "string" && value.intent.length <= MAX_ANSWER * 4;
+function isTemplate(value: unknown): value is WizardTemplate {
+  return isRecord(value) && typeof value.id === "string" && value.id.length > 0 && typeof value.intent === "string";
 }
 
 function isRequest(value: unknown): value is WizardRequest {
@@ -52,11 +52,15 @@ function isRequest(value: unknown): value is WizardRequest {
       typeof value.sessionId === "string" &&
       SESSION_ID.test(value.sessionId) &&
       typeof value.answer === "string" &&
-      value.answer.trim().length > 0 &&
-      value.answer.length <= MAX_ANSWER
+      value.answer.trim().length > 0
     );
   }
   return value.action === "create" && isPlan(value.plan) && (value.template === undefined || value.template === null || isTemplate(value.template));
+}
+
+function writtenLength(request: WizardRequest): number {
+  if (request.action === "answer") return request.answer.length;
+  return request.action === "create" ? (request.template?.intent.length ?? 0) : 0;
 }
 
 export async function POST(request: Request) {
@@ -64,6 +68,8 @@ export async function POST(request: Request) {
   if (!isRequest(body)) {
     return Response.json({ ok: false, error: "invalid request" } satisfies WizardResponse, { status: 400 });
   }
+  const tooLong = tooLongMessage(writtenLength(body));
+  if (tooLong) return Response.json({ ok: false, error: tooLong } satisfies WizardResponse, { status: 400 });
   try {
     const info = await stat(body.origin.anchorPath);
     if (!info.isDirectory()) throw new Error("워크트리 폴더가 없어요");

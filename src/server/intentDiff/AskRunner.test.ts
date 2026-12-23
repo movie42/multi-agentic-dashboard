@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { text } from "node:stream/consumers";
 import { describe, expect, it, vi } from "vitest";
 import type { AskEvent } from "@/common/intentDiff/types";
 import { type AskChild, AskRunner, cwdFromHead, readStreamMessage, type SpawnAsk } from "./AskRunner";
@@ -12,7 +13,7 @@ function fakeChild(lines: unknown[], code = 0): AskChild {
   const emitter = new EventEmitter();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
-  const child = Object.assign(emitter, { stdout, stderr, stdin: null, kill: vi.fn(() => true) });
+  const child = Object.assign(emitter, { stdout, stderr, stdin: new PassThrough(), kill: vi.fn(() => true) });
   setTimeout(() => {
     stdout.end(lines.map((line) => (typeof line === "string" ? line : JSON.stringify(line))).join("\n") + "\n");
     stderr.end();
@@ -90,6 +91,17 @@ describe("AskRunner", () => {
     expect(warn).toHaveBeenCalledWith("ask", expect.anything(), { line: "not json" });
   });
 
+  it("gives a 200,000 character question on stdin, not as an argument", async () => {
+    const child = fakeChild([{ type: "result", result: "답" }]);
+    const received = text(child.stdin as unknown as PassThrough);
+    const { runner } = await setup(vi.fn<SpawnAsk>(() => child));
+    const question = "가".repeat(200_000);
+    const prepared = await runner.prepareNewThread({ ...input, question });
+    await runner.run(prepared, () => {});
+    expect((await received).includes(question)).toBe(true);
+    expect(prepared.args.some((arg) => arg.includes("가가"))).toBe(false);
+  });
+
   it("keeps follow-ups written while the answer was streaming", async () => {
     const { runner, store } = await setup(vi.fn<SpawnAsk>(() => fakeChild([{ type: "result", result: "첫 답" }])));
     const first = await runner.prepareNewThread(input);
@@ -143,14 +155,14 @@ describe("AskRunner", () => {
     const third = { anchor: { kind: "lines" as const, file: "src/third.ts", startLine: 2, endLine: 2 }, context: { label: "src/third.ts", planItem: null, intents: [], diff: " const third = 3;" } };
     const attached = runner.prepareFollowUp(first.thread, "둘이 어떻게 이어져?", [other, third]);
     expect(attached.thread.turns.at(-1)).toMatchObject({ question: "둘이 어떻게 이어져?", anchors: [other.anchor, third.anchor] });
-    const prompt = attached.args[attached.args.indexOf("-p") + 1];
+    const prompt = attached.prompt;
     expect(prompt).toContain("src/other.ts:7-9");
     expect(prompt).toContain("const other = 1;");
     expect(prompt).toContain("src/third.ts:2");
     expect(prompt).toContain("const third = 3;");
     expect(prompt).toContain("질문: 둘이 어떻게 이어져?");
     const plain = runner.prepareFollowUp(first.thread, "그럼?");
-    expect(plain.args[plain.args.indexOf("-p") + 1]).toBe("그럼?");
+    expect(plain.prompt).toBe("그럼?");
     expect(plain.thread.turns.at(-1)?.anchors).toEqual([]);
   });
 
@@ -160,7 +172,7 @@ describe("AskRunner", () => {
     const prepared = await runner.prepareNewThread({ ...input, extra: [extra] });
     expect(prepared.thread.anchor).toEqual(input.anchor);
     expect(prepared.thread.turns[0]?.anchors).toEqual([input.anchor, extra.anchor]);
-    const prompt = prepared.args[prepared.args.indexOf("-p") + 1];
+    const prompt = prepared.prompt;
     expect(prompt).toContain("src/b.ts:4-6");
     expect(prompt).toContain("const b = 2;");
   });
@@ -170,7 +182,7 @@ describe("AskRunner", () => {
     const prepared = await runner.prepareNewThread({ ...input, anchor: null, context: null, question: "이 브랜치에서 뭐가 남았어?" });
     expect(prepared.thread.anchor).toBeNull();
     expect(prepared.thread.turns[0]?.anchors).toEqual([]);
-    const prompt = prepared.args[prepared.args.indexOf("-p") + 1];
+    const prompt = prepared.prompt;
     expect(prompt).not.toContain("위치:");
     expect(prompt).toContain("질문: 이 브랜치에서 뭐가 남았어?");
   });

@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
-import { promisify } from "node:util";
 import type { AgentCard, BoardSnapshot, WorktreeSummary } from "@/common/board/types";
 import { archivedCards, boardCards, TodoRuleError } from "@/common/todos/board";
 import { dayOf } from "@/common/todos/sprint";
@@ -15,10 +13,10 @@ import {
 import type { TodoOp, TodoOpResult } from "@/common/todos/ops";
 import type { TodoActor, TodoBoard } from "@/common/todos/types";
 import { resolveClaudeBin } from "@/server/intentDiff/AskRunner";
+import { runWithInput } from "@/server/shared/runWithInput";
 import { clip } from "@/server/sessions/transcriptText";
 import type { ScannedSession } from "@/server/sessions/summarize";
 
-const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 3 * 60_000;
 const MODEL = process.env.TODO_DRAFT_MODEL ?? "sonnet";
 const MAX_OPEN_SESSIONS = 30;
@@ -134,9 +132,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-async function execClaude(args: string[]): Promise<string> {
+async function execClaude(prompt: string, args: string[]): Promise<string> {
   try {
-    const { stdout } = await execFileAsync(resolveClaudeBin(), [...args, ...ARGS], {
+    const { stdout } = await runWithInput(resolveClaudeBin(), ["-p", ...args, ...ARGS], prompt, {
       cwd: tmpdir(),
       timeout: TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
@@ -150,7 +148,7 @@ async function execClaude(args: string[]): Promise<string> {
 }
 
 async function runClaude(prompt: string, conversationId: string | null): Promise<AgentRunResult> {
-  const stdout = await execClaude(["-p", prompt, ...(conversationId ? ["--resume", conversationId] : [])]);
+  const stdout = await execClaude(prompt, conversationId ? ["--resume", conversationId] : []);
   const messages: unknown = JSON.parse(stdout);
   const result = Array.isArray(messages) ? messages.find((message) => isRecord(message) && message.type === "result") : messages;
   if (!isRecord(result) || typeof result.session_id !== "string") throw new Error("에이전트 응답을 읽지 못했어요");
