@@ -11,6 +11,7 @@
       "conclusion": [
         "정리는 우클릭한 단위의 바로 아래 것만 줄 세워요. 캔버스는 프로젝트 틀, 프로젝트는 워크트리 틀과 시아, 워크트리는 세션과 영역이에요 [[P1]].",
         "프로젝트나 워크트리에 속한 섹션은 키우거나 옮기는 동안에도 틀이 안쪽 여백까지 감싸요 [[P2]].",
+        "캔버스를 정리하면 시아는 맡은 세션이 가장 많은 프로젝트 왼쪽에 놓여요. 놓은 섹션과 워크트리는 가까운 빈자리나 원래 자리로 비켜나요 [[P3]].",
         "메뉴 문구 '캔버스 정리하기', '프로젝트 정리하기', '워크트리 정리하기'는 임시예요."
       ],
       "blocks": [
@@ -133,6 +134,10 @@
                 [
                   "파일",
                   "<code>src/client/widgets/project-graph/model/tidy.ts</code>"
+                ],
+                [
+                  "결정",
+                  "프로젝트에 속한 시아는 그 프로젝트에 남아요. 어느 프로젝트에도 속하지 않은 시아만 옮겨요"
                 ]
               ]
             },
@@ -144,6 +149,10 @@
                 [
                   "파일",
                   "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/drawings.ts</code><br><code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "정리한 뒤의 화면 위치와 배율은 바꾸지 않아요. 포커스 직후 정리할 때의 화면 위치 수정은 요청 범위 밖이라 되돌렸어요"
                 ]
               ]
             },
@@ -155,6 +164,10 @@
                 [
                   "파일",
                   "<code>src/common/sketch/tree.ts</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code><br><code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "섹션은 워크트리를 통째로 둘러싸거나 워크트리를 안에 놓았을 때만 담아요"
                 ]
               ]
             },
@@ -166,6 +179,10 @@
                 [
                   "파일",
                   "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/placement.ts</code>"
+                ],
+                [
+                  "결정",
+                  "원래 있던 것은 그대로 두고 놓은 것이 비켜나요. 섹션을 키울 때는 옆에 있던 것이 밀려나요"
                 ]
               ]
             }
