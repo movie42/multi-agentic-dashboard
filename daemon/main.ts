@@ -57,7 +57,7 @@ const statusLine = { node: process.execPath, script: path.join(import.meta.dirna
 const attachmentDir = path.join(tmpdir(), "agent-control", "attachments");
 mkdir(attachmentDir, { recursive: true }).catch((error: unknown) => console.warn("[daemon] attachment folder", error));
 // macOS tmpdir() is /var/folders/..., a symlink into /private/var; Claude may report either spelling.
-const attachmentDirs = [...new Set([attachmentDir, path.join(realpathSync(tmpdir()), "agent-control", "attachments")])];
+const attachmentDirs = [...new Set([attachmentDir, path.join(realpathSync(tmpdir()), "agent-control", "attachments"), path.join(dataDir, "attachments")])];
 
 const sessionsFile = process.env.RUNNER_SESSIONS_FILE ?? path.join(dataDir, SESSIONS_FILE);
 const orchestrationFile = process.env.RUNNER_ORCHESTRATION_FILE ?? path.join(dataDir, ORCHESTRATION_FILE);

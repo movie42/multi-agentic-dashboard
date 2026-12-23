@@ -976,6 +976,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           agents={{
             roles: roles.roles,
             sessionOf: (id) => graph.nodes.get(id),
+            takesPrompt: (id) => {
+              const node = graph.nodes.get(id);
+              return node ? node.kind !== "shell" : graph.sia?.id === id && graph.sia.agent !== null;
+            },
             folders: worktrees.map((worktree) => ({ path: worktree.path, name: `${worktree.repo} · ${worktree.name}` })),
             onStart: (itemId, items) => {
               setAgentError(null);

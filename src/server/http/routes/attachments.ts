@@ -3,10 +3,13 @@ import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AttachmentResponse } from "@/common/actions/schema";
+import { appEnv } from "@/common/app/env";
 import { imageTypeOf, isSvg } from "@/common/files/imageTypes";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const ATTACHMENT_DIR = path.join(os.tmpdir(), "agent-control", "attachments");
+/** Files the canvas points at later, out of the temp folder the OS clears. The daemon lets sessions read it: daemon/main.ts. */
+const keptDir = () => path.join(appEnv("DATA_DIR") ?? path.join(os.homedir(), ".local", "share", "agent-control"), "attachments");
 
 function safeName(name: string): string {
   const cleaned = path
@@ -30,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const directory = path.join(ATTACHMENT_DIR, randomUUID());
+    const directory = path.join(form?.get("keep") ? keptDir() : ATTACHMENT_DIR, randomUUID());
     await mkdir(directory, { recursive: true });
     const target = path.join(directory, safeName(file.name));
     await writeFile(target, Buffer.from(await file.arrayBuffer()));
@@ -63,14 +66,11 @@ function contentTypeOf(file: string): string {
   return imageTypeOf(file) ?? MEDIA_TYPES[extension] ?? "application/octet-stream";
 }
 
-/** The real file behind `requested` when it lies inside the attachment folder; null otherwise or when it is gone. */
+/** The real file behind `requested` when it lies inside an attachment folder; null otherwise or when it is gone. */
 async function attachedFile(requested: string): Promise<string | null> {
-  try {
-    const [root, file] = await Promise.all([realpath(ATTACHMENT_DIR), realpath(requested)]);
-    return file.startsWith(root + path.sep) ? file : null;
-  } catch {
-    return null;
-  }
+  const file = await realpath(requested).catch(() => null);
+  const roots = await Promise.all([ATTACHMENT_DIR, keptDir()].map((dir) => realpath(dir).catch(() => null)));
+  return file && roots.some((root) => root && file.startsWith(root + path.sep)) ? file : null;
 }
 
 type ByteRange = { start: number; end: number } | "whole" | "unsatisfiable";

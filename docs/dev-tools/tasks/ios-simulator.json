@@ -259,7 +259,7 @@
     },
     "tasks": {
       "status": "now",
-      "summary": "캔버스 화면 끝 · 화면 멈추고 코멘트 달기 진행 중",
+      "summary": "코멘트 모아 보내기까지 끝 · iPhone Duo와 설치한 앱 확인 진행 중",
       "conclusion": [
         "앱 서버가 시뮬레이터 화면과 터치를 중계한다 [[P1]].",
         "캔버스에 시뮬레이터 화면을 놓고 누른다 [[P2]].",
@@ -454,7 +454,7 @@
             {
               "id": "P3-1",
               "title": "코멘트 형식",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -473,7 +473,7 @@
             {
               "id": "P3-2",
               "title": "멈춘 화면 보관",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -485,7 +485,7 @@
                 ],
                 [
                   "파일",
-                  "<code>src/server/http/routes/attachments.ts</code>"
+                  "<code>src/server/http/routes/attachments.ts</code> <code>src/client/features/screen-feedback/model/captureScreen.ts</code> <code>daemon/main.ts</code>"
                 ],
                 [
                   "재사용",
@@ -496,7 +496,7 @@
             {
               "id": "P3-3",
               "title": "코멘트 도구와 핀",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -504,18 +504,19 @@
                 ],
                 [
                   "결정",
-                  "코멘트 도구를 켜면 화면이 멈춘다. 단축키는 C다."
+                  "'화면 멈추고 코멘트 달기' 버튼을 누르면 화면이 멈춘다. 단축키는 두지 않는다. 계획한 C는 시아 열기에 이미 쓰인다."
                 ],
                 [
                   "파일",
-                  "<code>src/client/features/screen-feedback/ui/CommentPins.tsx</code> <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                  "<code>src/client/features/screen-feedback/ui/CommentPins.tsx</code> <code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code>"
                 ]
               ]
             },
             {
               "id": "P3-V",
               "title": "검증: vitest screenComments.test.ts · CommentPins.test.tsx",
-              "done": false
+              "done": true,
+              "rows": []
             }
           ]
         },
@@ -539,7 +540,7 @@
             {
               "id": "P4-1",
               "title": "메시지 만들기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -558,7 +559,7 @@
             {
               "id": "P4-2",
               "title": "보내기 버튼과 보냄 표시",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
@@ -567,6 +568,10 @@
                 [
                   "결정",
                   "화면 하나의 받는 세션은 하나다."
+                ],
+                [
+                  "결정",
+                  "셸 터미널은 받는 세션이 될 수 없다. 셸은 코멘트 글을 명령으로 실행한다."
                 ],
                 [
                   "결정",
@@ -585,7 +590,13 @@
             {
               "id": "P4-V",
               "title": "검증: vitest src/client/features/screen-feedback · 실제 세션이 이미지를 읽는지 확인",
-              "done": false
+              "done": false,
+              "rows": [
+                [
+                  "결정",
+                  "개발 서버에서 코멘트 2개를 보냈다. 가짜 세션 서버에 메시지 하나가 도착했다. 실제 Claude 세션이 이미지를 읽는지는 아직 확인하지 않았다."
+                ]
+              ]
             }
           ]
         },
@@ -682,6 +693,50 @@
                 "cmd": "bunx vitest run src/client/widgets/project-graph/ui/SimulatorItem.test.tsx",
                 "files": [
                   "src/client/widgets/project-graph/ui/SimulatorItem.test.tsx"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-23 16:32:06",
+                "ts": 1798011126.098169,
+                "cmd": "bunx vitest run src/common/sketch/screenComments.test.ts src/client/features/screen-feedback/ui/CommentPins.test.tsx src/server/http/routes/attachments.test.ts",
+                "files": [
+                  "src/common/sketch/screenComments.test.ts",
+                  "src/client/features/screen-feedback/ui/CommentPins.test.tsx",
+                  "src/server/http/routes/attachments.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 16:32:06",
+                "ts": 1798011126.887161,
+                "cmd": "bunx vitest run src/common/sketch/screenComments.test.ts src/client/features/screen-feedback/ui/CommentPins.test.tsx src/server/http/routes/attachments.test.ts",
+                "files": [
+                  "src/common/sketch/screenComments.test.ts",
+                  "src/client/features/screen-feedback/ui/CommentPins.test.tsx",
+                  "src/server/http/routes/attachments.test.ts"
+                ]
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-23 16:34:02",
+                "ts": 1798011242.397362,
+                "cmd": "bunx vitest run src/common/sketch/screenComments.test.ts src/client/features/screen-feedback/model/cropComment.test.ts src/client/features/screen-feedback/ui/SendComments.test.tsx",
+                "files": [
+                  "src/common/sketch/screenComments.test.ts",
+                  "src/client/features/screen-feedback/model/cropComment.test.ts",
+                  "src/client/features/screen-feedback/ui/SendComments.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 16:34:03",
+                "ts": 1798011243.084812,
+                "cmd": "bunx vitest run src/common/sketch/screenComments.test.ts src/client/features/screen-feedback/model/cropComment.test.ts src/client/features/screen-feedback/ui/SendComments.test.tsx",
+                "files": [
+                  "src/common/sketch/screenComments.test.ts",
+                  "src/client/features/screen-feedback/model/cropComment.test.ts",
+                  "src/client/features/screen-feedback/ui/SendComments.test.tsx"
                 ]
               }
             }

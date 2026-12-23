@@ -36,9 +36,14 @@ export async function readVoice(terminalHandle: string): Promise<{ recording: bo
   return { recording: payload.recording, transcript: payload.transcript, notice: payload.notice };
 }
 
-export async function uploadAttachment(file: File): Promise<string> {
+/** Where a page shows an uploaded file from. */
+export const attachmentUrl = (path: string) => `/api/attachments/raw?path=${encodeURIComponent(path)}`;
+
+/** `keep` puts the file where the OS does not clear it. */
+export async function uploadAttachment(file: File, { keep = false } = {}): Promise<string> {
   const form = new FormData();
   form.append("file", file);
+  if (keep) form.append("keep", "1");
   const response = await fetch("/api/attachments", { method: "POST", body: form });
   const payload = await readJson<AttachmentResponse>(response);
   if (!payload.ok) throw new Error(payload.error);

@@ -8,6 +8,9 @@ import { targetAt } from "@/common/sketch/wiring";
 import { SketchCapture, SketchItems, type SketchTool, useSketchTools } from "./SketchLayer";
 
 const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
+const frame = { path: "/data/screen.jpg", width: 1206, height: 2622 };
+vi.mock("@/client/features/screen-feedback", async (original) => ({ ...(await original<object>()), captureScreen: async () => frame }));
+
 const placed: SketchItem = { kind: "simulator", id: "s1", x: 0, y: 0, w: 320, h: 700, color: "ink", device: { udid: PHONE, name: "iPhone 18 Pro" } };
 
 function Canvas({ tool, initial, onItems }: { tool: SketchTool | "select"; initial: SketchItem[]; onItems: (items: SketchItem[]) => void }) {
@@ -67,6 +70,24 @@ describe("a simulator on the canvas", () => {
     expect(onItems).not.toHaveBeenCalled();
     drag(screen.getByText("iPhone 18 Pro"), 50);
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ x: 50 })]);
+  });
+
+  it("stops on the shown screen to comment, and keeps the comments when the live screen is back", async () => {
+    const { onItems } = draw("select", [placed]);
+    fireEvent.click(await screen.findByRole("button", { name: "화면 멈추고 코멘트 달기" }));
+    const surface = await screen.findByTestId("comment-surface");
+    surface.getBoundingClientRect = () => new DOMRect(0, 0, 100, 200);
+    fireEvent.pointerDown(surface, { button: 0, clientX: 50, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(surface, { clientX: 50, clientY: 50, pointerId: 1 });
+    fireEvent.change(screen.getByRole("textbox", { name: "코멘트" }), { target: { value: "글자가 잘려요" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    const comment = expect.objectContaining({ frame, x: 0.5, y: 0.25, text: "글자가 잘려요", sent: false });
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ frame, comments: [comment] })]);
+    fireEvent.click(screen.getByRole("button", { name: "실시간 화면으로" }));
+    expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ frame: undefined, comments: [comment] })]);
+    fireEvent.click(screen.getByRole("button", { name: "코멘트 1 보기" }));
+    expect(await screen.findByTestId("comment-surface")).toBeTruthy();
   });
 
   it("is kept in the saved drawing and takes an arrow's end", () => {

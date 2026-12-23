@@ -5,6 +5,7 @@ import { clusterId, projectKey } from "../model/graph";
 import { boundsOf, capPoints, dragBox, moveItems, penPath, resizeItem, simplify } from "@/common/sketch/ops";
 import { type CommitOptions, commitTree, homeFrameOf, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/common/sketch/schema";
+import { receiverOf } from "@/common/sketch/screenComments";
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
 import { SKETCH_COLORS, SKETCH_LABEL_LIMIT, secretKeySchema } from "@/common/sketch/schema";
@@ -890,14 +891,17 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
           />
         </>
       );
-    case "simulator":
+    case "simulator": {
+      const joined = receiverOf(item.id, ui.items);
       return (
         <SimulatorItem
           item={item}
           interactive={ui.interactive}
-          onPick={(device) => ui.patch(item.id, (current) => (current.kind === "simulator" ? { ...current, device } : current))}
+          receiver={joined !== null && agents?.takesPrompt?.(joined) ? joined : null}
+          onPatch={(change) => ui.patch(item.id, (current) => (current.kind === "simulator" ? change(current) : current))}
         />
       );
+    }
     case "section":
       return (
         <>

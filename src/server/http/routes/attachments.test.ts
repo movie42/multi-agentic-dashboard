@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { GET } from "./attachments";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GET, POST } from "./attachments";
 
 const folder = path.join(os.tmpdir(), "agent-control", "attachments", randomUUID());
 const image = path.join(folder, "shot.png");
@@ -52,5 +52,27 @@ describe("GET /api/attachments/raw", () => {
     const response = await request(video, { Range: "bytes=50-" });
     expect(response.status).toBe(416);
     expect(response.headers.get("Content-Range")).toBe("bytes */10");
+  });
+});
+
+describe("POST /api/attachments", () => {
+  const upload = async (keep: boolean) => {
+    const form = new FormData();
+    form.append("file", new File(["jpg-bytes"], "screen.jpg"));
+    if (keep) form.append("keep", "1");
+    const response = await POST(new Request("http://127.0.0.1:3100/api/attachments", { method: "POST", body: form }));
+    return String((await response.json()).path);
+  };
+
+  it("puts a file to keep in the app's data folder, which the OS does not clear, and serves it", async () => {
+    const data = path.join(folder, "data");
+    vi.stubEnv("SIA_DATA_DIR", data);
+    const kept = await upload(true);
+    expect(kept.startsWith(path.join(data, "attachments") + path.sep)).toBe(true);
+    expect(await (await request(kept)).text()).toBe("jpg-bytes");
+    const passing = await upload(false);
+    expect(passing.startsWith(path.join(os.tmpdir(), "agent-control", "attachments") + path.sep)).toBe(true);
+    await rm(path.dirname(passing), { recursive: true });
+    vi.unstubAllEnvs();
   });
 });

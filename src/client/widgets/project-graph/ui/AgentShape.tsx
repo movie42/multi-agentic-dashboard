@@ -12,6 +12,8 @@ export interface CanvasAgentContext {
   roles: readonly AgentRole[];
   /** The session a started shape holds, while the board knows it. */
   sessionOf: (sessionId: string) => GraphNode | undefined;
+  /** Whether this is an open session a message can go to; a shell is not one, since it would run the words. */
+  takesPrompt?: (sessionId: string) => boolean;
   /** Folders an agent outside every worktree frame can work in. */
   folders: ReadonlyArray<{ path: string; name: string }>;
   /** The worktree folder of the frame the shape sits in. */

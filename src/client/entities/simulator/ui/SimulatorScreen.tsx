@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SimulatorTouch } from "@/common/simulator/types";
 import { openDeviceHub, repairTouch, screenUrl, sendTouches, useSimulators } from "../api/simulators";
 import { createTouchSender } from "../model/touchSender";
@@ -8,6 +8,8 @@ interface SimulatorScreenProps {
   name: string;
   /** False while another canvas tool is on or the canvas is panned: presses then go to the canvas. */
   interactive: boolean;
+  /** Stops on the frame now shown, to comment on it. */
+  onFreeze?: (image: HTMLImageElement) => Promise<void>;
 }
 
 const ratio = (at: number, start: number, length: number) => Math.min(1, Math.max(0, (at - start) / length));
@@ -15,9 +17,10 @@ const ratio = (at: number, start: number, length: number) => Math.min(1, Math.ma
 const BUTTON = "pointer-events-auto rounded-[6px] px-2 py-1 text-[12px] font-semibold disabled:opacity-50";
 
 /** A booted simulator's live screen; a press on it is a touch in the simulator. */
-export function SimulatorScreen({ udid, name, interactive }: SimulatorScreenProps) {
+export function SimulatorScreen({ udid, name, interactive, onFreeze }: SimulatorScreenProps) {
   const { data: simulators, refetch } = useSimulators();
   const [error, setError] = useState<string | null>(null);
+  const screenRef = useRef<HTMLImageElement>(null);
   const [repairing, setRepairing] = useState(false);
   /** Changes the stream's address, since the browser does not reopen one that ended. */
   const [attempt, setAttempt] = useState(0);
@@ -82,6 +85,7 @@ export function SimulatorScreen({ udid, name, interactive }: SimulatorScreenProp
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <img
           key={attempt}
+          ref={screenRef}
           src={screenUrl(udid, attempt)}
           alt={`${name} 화면`}
           draggable={false}
@@ -102,15 +106,24 @@ export function SimulatorScreen({ udid, name, interactive }: SimulatorScreenProp
         </div>
       )}
       {error && <p className="text-[12px] text-accent">{error}</p>}
-      <button
-        type="button"
-        data-sketch-ui
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => void openDeviceHub().catch(fail)}
-        className={`${BUTTON} self-start text-muted hover:bg-tint`}
-      >
-        DeviceHub에서 열기
-      </button>
+      <div data-sketch-ui className="flex gap-1">
+        {onFreeze && (
+          <button
+            type="button"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => {
+              setError(null);
+              if (screenRef.current) onFreeze(screenRef.current).catch(fail);
+            }}
+            className={`${BUTTON} bg-fg text-bg`}
+          >
+            화면 멈추고 코멘트 달기
+          </button>
+        )}
+        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => void openDeviceHub().catch(fail)} className={`${BUTTON} text-muted hover:bg-tint`}>
+          DeviceHub에서 열기
+        </button>
+      </div>
     </div>
   );
 }
