@@ -84,7 +84,7 @@ export function outputsOf(agentId: string, items: SketchItem[]): string[] {
   return items.flatMap((item) => (item.kind === "arrow" && item.from === agentId && item.to !== undefined && notes.has(item.to) ? [item.to] : []));
 }
 
-const ATTACHABLE: ReadonlySet<SketchItem["kind"]> = new Set(["agent", "note", "secret", "text", "rect", "ellipse"]);
+const ATTACHABLE: ReadonlySet<SketchItem["kind"]> = new Set(["agent", "note", "secret", "text", "rect", "ellipse", "simulator"]);
 
 const contains = (rect: SketchRect, point: SketchPoint) => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
 

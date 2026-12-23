@@ -14,9 +14,10 @@ import type { SecretsResponse } from "@/common/canvas/api";
 import { readJson } from "@/client/shared/api/json";
 import type { Sketch } from "../model/useSketch";
 import { AgentShape, type CanvasAgentContext } from "./AgentShape";
+import { SimulatorItem } from "./SimulatorItem";
 
 /** The drawing tools; 편집 (select) also picks, moves and edits what was drawn. */
-export type SketchTool = "agent" | "note" | "secret" | "text" | "rect" | "ellipse" | "arrow" | "pen" | "section";
+export type SketchTool = "agent" | "note" | "secret" | "text" | "rect" | "ellipse" | "arrow" | "pen" | "section" | "simulator";
 
 export const SKETCH_TOOLS: ReadonlyArray<{ tool: SketchTool; label: string; key: string; code: string; hint: string; icon: React.ReactNode }> = [
   {
@@ -55,6 +56,14 @@ export const SKETCH_TOOLS: ReadonlyArray<{ tool: SketchTool; label: string; key:
     code: "KeyF",
     hint: "끌어서 섹션을 그려요. 섹션 안 메모와 비밀 값은 섹션 안 에이전트 모두에게 가요",
     icon: <path d="M2.5 5.5h11v8h-11z M2.5 3.5h5" />,
+  },
+  {
+    tool: "simulator",
+    label: "시뮬레이터",
+    key: "M",
+    code: "KeyM",
+    hint: "누른 자리에 켜져 있는 iOS 시뮬레이터 화면을 띄워요",
+    icon: <path d="M5 2h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M7 12h2" />,
   },
 ];
 
@@ -134,6 +143,7 @@ const DEFAULT_SIZE: Record<Exclude<SketchTool, "arrow" | "pen">, { w: number; h:
   agent: AGENT_SIZE,
   secret: { w: 220, h: 130 },
   section: { w: 520, h: 360 },
+  simulator: { w: 320, h: 720 },
   note: { w: 200, h: 160 },
   text: { w: 240, h: 40 },
   rect: { w: 160, h: 100 },
@@ -212,6 +222,7 @@ function drawn(gesture: Extract<Gesture, { kind: "draw" }>, id: string): SketchI
   if (tool === "agent")
     return { kind: "agent", id, color: "ink", x: box.x, y: box.y, ...size, shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId: null, cwd: null };
   if (tool === "secret") return { kind: "secret", id, color: "gray", keys: [], x: box.x, y: box.y, ...size };
+  if (tool === "simulator") return { kind: "simulator", id, color: "ink", device: null, x: box.x, y: box.y, ...size };
   if (tool === "section") return { kind: "section", id, color: "gray", title: "섹션", x: box.x, y: box.y, ...size };
   return { kind: tool, id, color: "ink", x: box.x, y: box.y, ...size };
 }
@@ -592,6 +603,8 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     items: shown,
     landing,
     zoom,
+    /** A press on what an item shows, such as a live screen, is for that and not for the canvas. */
+    interactive: tool === "select" && !passive,
     selected: picked,
     editingId,
     dragging: preview !== null,
@@ -876,6 +889,14 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
             onDone={ui.stopEditing}
           />
         </>
+      );
+    case "simulator":
+      return (
+        <SimulatorItem
+          item={item}
+          interactive={ui.interactive}
+          onPick={(device) => ui.patch(item.id, (current) => (current.kind === "simulator" ? { ...current, device } : current))}
+        />
       );
     case "section":
       return (

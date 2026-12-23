@@ -22,3 +22,4 @@ export type SketchResponse = { ok: true; items: SketchItem[] } | { ok: false; er
 export type SketchAgent = Extract<SketchItem, { kind: "agent" }>;
 export type SketchArrow = Extract<SketchItem, { kind: "arrow" }>;
 export type SketchSecret = Extract<SketchItem, { kind: "secret" }>;
+export type SketchSimulator = Extract<SketchItem, { kind: "simulator" }>;

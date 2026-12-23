@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AGENT_EFFORTS, AGENT_MODELS, AGENT_SHAPES } from "@/common/roles/roles";
+import { simulatorIdSchema } from "@/common/simulator/types";
 
 export const SKETCH_TEXT_LIMIT = 5000;
 export const SKETCH_ITEM_LIMIT = 2000;
@@ -68,6 +69,12 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
     sessionId: z.string().min(1).nullable(),
     /** The folder it works in, taken from the frame it was put in. */
     cwd: z.string().min(1).nullable().optional(),
+  }),
+  z.object({
+    kind: z.literal("simulator"),
+    ...box,
+    /** The simulator shown; null until a person picks one. The name still reads when that simulator is off. */
+    device: z.object({ udid: simulatorIdSchema, name: z.string().max(SKETCH_LABEL_LIMIT) }).nullable(),
   }),
   z.object({ kind: z.literal("pen"), id: z.string().min(1), points: z.array(z.tuple([finite, finite])).min(1).max(SKETCH_POINT_LIMIT), color: sketchColorSchema, parent }),
 ]);
