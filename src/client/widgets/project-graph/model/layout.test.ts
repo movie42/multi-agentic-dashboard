@@ -4,7 +4,7 @@ import type { OrchestrationLink, SessionOrchestration } from "@/common/orchestra
 import { agentCard } from "../../../../../test/fixtures";
 import { buildGraph, clusterId, projectKey, SIA_SPOT_ID } from "./graph";
 import { AREA_HEAD, areaKey, areaRect, autoLayout, chainColumns, nearestRect, CLUSTER_HEAD, clusterRect, edgeGeometry, NODE_H, NODE_W, nearestSide, sharedLanes, siaSize } from "./layout";
-import { EMPTY_CANVAS, parseCanvasState, pruneCanvas, groupsToAreas, resetPositions, resolveLayout, resolvePositions, setEdgeEnd, tidyViewport } from "./canvasState";
+import { EMPTY_CANVAS, parseCanvasState, pruneCanvas, groupsToAreas, releaseEnds, resolveLayout, resolvePositions, setEdgeEnd, tidyViewport } from "./canvasState";
 
 function worktree(path: string, overrides: Partial<WorktreeSummary> = {}): WorktreeSummary {
   return {
@@ -417,11 +417,12 @@ describe("line ends", () => {
     expect(nearestSide(left, { x: 2, y: 20 })).toBe("left");
   });
 
-  it("keeps pinned sides across a reload and drops them on tidy", () => {
+  it("keeps pinned sides across a reload and lets go of only the named lines", () => {
     const pinned = setEdgeEnd(EMPTY_CANVAS, "l1", "to", "top");
     const reloaded = parseCanvasState(JSON.stringify({ ...pinned, ends: { ...pinned.ends, bad: { from: "middle" } } }));
     expect(reloaded.ends).toEqual({ l1: { to: "top" } });
-    expect(resetPositions(reloaded).ends).toEqual({});
+    expect(releaseEnds(reloaded, new Set(["other"])).ends).toEqual({ l1: { to: "top" } });
+    expect(releaseEnds(reloaded, new Set(["l1"])).ends).toEqual({});
   });
 });
 

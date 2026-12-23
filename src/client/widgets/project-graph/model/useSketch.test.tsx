@@ -36,6 +36,20 @@ describe("useSketch", () => {
     expect(result.current.items).toEqual([note("a")]);
   });
 
+  it("follows the canvas's layout without adding a step to undo, in the steps kept for undo too", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => respond({ ok: true, items: [] })));
+    const { result } = renderHook(() => useSketch("/repo"));
+    const moved = (items: SketchItem[]) => items.map((item) => (item.kind === "note" ? { ...item, x: item.x + 50 } : item));
+    act(() => result.current.change((items) => [...items, note("a")]));
+    act(() => result.current.change((items) => [...items, note("b")]));
+    act(() => result.current.follow(moved));
+    expect(result.current.items).toEqual([{ ...note("a"), x: 50 }, { ...note("b"), x: 50 }]);
+    act(() => result.current.undo());
+    expect(result.current.items).toEqual([{ ...note("a"), x: 50 }]);
+    act(() => result.current.redo());
+    expect(result.current.items).toEqual([{ ...note("a"), x: 50 }, { ...note("b"), x: 50 }]);
+  });
+
   it("keeps two edits made before a re-render", async () => {
     vi.stubGlobal("fetch", vi.fn(() => respond({ ok: true, items: [] })));
     const { result } = renderHook(() => useSketch("/repo"));

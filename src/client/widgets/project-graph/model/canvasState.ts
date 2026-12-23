@@ -173,9 +173,10 @@ export function pruneCanvas(state: CanvasState, live: ReadonlySet<string>, hande
   return unchanged ? state : { ...state, positions, groups, sizes };
 }
 
-/** '자동 정리': every box and line end back to its auto spot, groups and sizes kept. */
-export function resetPositions(state: CanvasState): CanvasState {
-  return { ...state, positions: {}, ends: {} };
+export function releaseEnds(state: CanvasState, linkIds: ReadonlySet<string>): CanvasState {
+  const ends = Object.entries(state.ends);
+  const kept = ends.filter(([id]) => !linkIds.has(id));
+  return kept.length === ends.length ? state : { ...state, ends: Object.fromEntries(kept) };
 }
 
 export function setEdgeEnd(state: CanvasState, linkId: string, end: "from" | "to", side: Side): CanvasState {
@@ -197,8 +198,8 @@ export function resetSize(state: CanvasState, id: string): CanvasState {
 }
 
 /**
- * The view after '자동 정리': same zoom, moved so the right-clicked frame or box sits where it was on
- * screen. With nothing right-clicked the view stays; with no view saved yet the canvas fits (null).
+ * The view after '캔버스 정리하기': same zoom, moved so the frame nearest the click (or the middle of the
+ * window) sits where it was on screen. With no frame the view stays; with no view saved yet the canvas fits (null).
  */
 export function tidyViewport(viewport: Viewport | null, before: Rect | null, after: Rect | null): Viewport | null {
   if (!viewport || !before || !after) return viewport;

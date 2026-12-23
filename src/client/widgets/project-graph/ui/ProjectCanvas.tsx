@@ -9,13 +9,15 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
-import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, resetPositions, resetSize, resizeBox, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
-import { boxSizeOf, frameRects } from "../model/frames";
-import { frameExtentsOf } from "@/common/sketch/ops";
-import { sectionHolds } from "@/common/sketch/tree";
-import { missingPins, settleLayout, type SectionGroup, type SettleFocus } from "../model/settle";
+import { homeFrameOf, resolveTree } from "@/common/sketch/tree";
+import type { SketchItem } from "@/common/sketch/types";
+import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
+import { minus, rebaseDrawings, replayDrawings } from "../model/drawings";
+import { boxSizeOf, drawingReachOf, frameRects, shownRects, sketchFramesOf } from "../model/frames";
+import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
+import { tidyLayout, type TidyUnit } from "../model/tidy";
 import { CLAIM_TTL, claimedSpots, type SpotClaim } from "../model/spotClaims";
-import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode } from "../model/graph";
+import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
 import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
@@ -44,7 +46,7 @@ import { draftFromSelection } from "../model/templateDraft";
 import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverlays";
 import { SiaButton, ViewMenu } from "./GraphToolbar";
 import type { AgentSetupTarget } from "./AgentSetup";
-import { AGENT_SIZE } from "./SketchLayer";
+import { AGENT_SIZE, type PutDown } from "./SketchLayer";
 import { withoutCanvasAgents } from "../model/canvasGraph";
 import { handoffCanvasAgent, startCanvasAgent } from "../model/canvasAgents";
 import { useRoles } from "@/client/entities/role";
@@ -168,10 +170,17 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const chipsOn = STATE_CHIPS.filter((chip) => chipPref.includes(chip));
   const toggleChip = (chip: StateChip) => writeChips(chipsOn.includes(chip) ? chipsOn.filter((on) => on !== chip) : [...chipsOn, chip]);
   // A conductor stays whatever the chips: she is where the other sessions are sent from.
-  const shownAgents = agents.filter((agent) => agent.orchestration?.conductor || matchesChips(agent, chipsOn, rest.restOf));
+  const [landedSias, setLandedSias] = useState<ReadonlyMap<string, string>>(new Map());
+  const settledIn = (agent: AgentCard): AgentCard => {
+    const repo = landedSias.get(agent.id);
+    return repo === undefined || repo === agent.repo ? agent : { ...agent, repo };
+  };
+  const forgetLanding = (id: string, repo?: string) =>
+    setLandedSias((current) => (current.has(id) && (repo === undefined || current.get(id) === repo) ? new Map([...current].filter(([other]) => other !== id)) : current));
+  const shownAgents = agents.map(settledIn).filter((agent) => agent.orchestration?.conductor || matchesChips(agent, chipsOn, rest.restOf));
   const shownWorktrees = chipsOn.length === 0 ? worktrees : worktrees.filter((worktree) => shownAgents.some((agent) => agent.worktreeId === worktree.worktreeId));
   const shownRepos = repos && chipsOn.length > 0 ? repos.filter((repo) => shownAgents.some((agent) => agent.repo === repo)) : repos;
-  const built = buildGraph(shownAgents, shownWorktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(shownRepos ? { repos: shownRepos } : {}) });
+  const built = buildGraph(shownAgents, shownWorktrees, overlaps, runs, everyAgent.map(settledIn), { ...(sia ? { sia } : {}), ...(shownRepos ? { repos: shownRepos } : {}) });
   const todoBoard = useQuery(todoBoardQueryOptions()).data ?? null;
   const cardsOf = cardsOfAgent(todoBoard?.cards ?? []);
   const openers = everyAgent;
@@ -193,13 +202,15 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const roles = useRoles();
   const [agentError, setAgentError] = useState<string | null>(null);
   const worktreeAreas = useWorktreeAreas(worktrees.map((worktree) => worktree.worktreeId));
-  const canvasAreas: CanvasArea[] = graph.clusters.flatMap((cluster) =>
-    worktreeAreas.areasOf(cluster.worktree.worktreeId).map((area) => ({
-      area,
-      clusterId: cluster.id,
-      memberIds: area.memberIds.filter((id) => cluster.nodeIds.includes(id)),
-    })),
-  );
+  const areasIn = (shownGraph: ProjectGraph): CanvasArea[] =>
+    shownGraph.clusters.flatMap((cluster) =>
+      worktreeAreas.areasOf(cluster.worktree.worktreeId).map((area) => ({
+        area,
+        clusterId: cluster.id,
+        memberIds: area.memberIds.filter((id) => cluster.nodeIds.includes(id)),
+      })),
+    );
+  const canvasAreas = areasIn(graph);
   const inArea = new Set(canvasAreas.flatMap((entry) => entry.memberIds));
   const projectFrames = scope.kind === "all";
   /** Right-clicks that started a box not on the canvas yet; it lands where the click was. */
@@ -213,29 +224,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
   const claimed = claimedSpots(claims, drawn, canvas.positions);
   const requested = Object.fromEntries(claimed.map((claim) => [claim.nodeId, claim.at]));
-  /** Sections holding frames, placed by the first frame each holds. */
-  const sectionGroups: SectionGroup[] = sketch.items.flatMap((item) => {
-    const held = sectionHolds(item);
-    const anchor = held[0];
-    if (item.kind !== "section" || !anchor || item.parent?.id !== anchor) return [];
-    return [{ anchor, offset: { x: item.x - item.parent.x, y: item.y - item.parent.y, w: item.w, h: item.h }, frames: held }];
-  });
-  /** Everything that moves with a frame a section holds: 자동 정리 leaves them where they are, around their section. */
-  const heldByGroups = new Set(
-    sectionGroups.flatMap((group) =>
-      group.frames.flatMap((id) => {
-        if (id.startsWith(projectKey(""))) {
-          const repo = id.slice(projectKey("").length);
-          return [id, ...graph.clusters.filter((cluster) => cluster.worktree.repo === repo).flatMap((cluster) => [cluster.id, ...cluster.nodeIds])];
-        }
-        return [id, ...(graph.clusters.find((cluster) => cluster.id === id)?.nodeIds ?? [])];
-      }),
-    ),
-  );
-  const settle = (state: CanvasState, focus?: SettleFocus) =>
+  const autoOf = (state: CanvasState) => autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths });
+  const settle = (state: CanvasState, focus?: SettleFocus, drawings: readonly SketchItem[] = sketch.items, collide = false, on: ProjectGraph = drawn) =>
     settleLayout({
-      graph: drawn,
-      auto: autoLayout(drawn, { sizes: state.sizes, byProject: projectFrames, areasOf: worktreeAreas.areasOf, headWidths: state.headWidths }),
+      graph: on,
+      auto: autoOf(state),
       saved: state.positions,
       requested,
       inArea,
@@ -243,8 +236,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       areas: canvasAreas,
       projectFrames,
       headWidths: state.headWidths,
-      extents: frameExtentsOf(sketch.items),
-      groups: sectionGroups,
+      drawings,
+      collide,
       ...(focus ? { focus } : {}),
     });
   const { positions, anchors } = settle(canvas);
@@ -275,6 +268,64 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   }, [handedOverSignature, canvasReady]);
   /** After a drop or a resize: frames pushed off each other keep their new spots. */
   const settleAfter = (focus: SettleFocus) => (state: CanvasState) => movePositions(state, settle(state, focus).changed);
+  const originsIn = (state: CanvasState, on: ProjectGraph = drawn) => {
+    const { positions, anchors } = resolveLayout(autoOf(state), state.positions, inArea);
+    return frameRects({ graph: on, positions, anchorOf: (id) => anchors.get(id) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths }).origins;
+  };
+  const rearrange = (state: CanvasState, next: CanvasState, focus: SettleFocus | null, moved: readonly string[] = [], on: ProjectGraph = drawn): CanvasState => {
+    const before = originsIn(state);
+    const after = originsIn(next, on);
+    const riding = new Map(moved.flatMap((id) => {
+      const from = before.get(id);
+      const to = after.get(id);
+      return from && to ? [[id, minus(to, from)] as const] : [];
+    }));
+    const items = sketch.now();
+    const kept = rebaseDrawings(before, after, riding)(items);
+    if (!focus) {
+      sketch.follow(replayDrawings(items, kept));
+      return next;
+    }
+    const settled = settle(next, { ...focus, was: shownRects(drawnIn(canvas).frames, sketch.items) }, kept, true, on);
+    sketch.follow(replayDrawings(items, settled.drawings));
+    return movePositions(next, settled.changed);
+  };
+  const putDown = ({ ids, frames, by, carried }: PutDown) => {
+    const moved = new Map([...(carried?.moved ?? [])].filter(([id]) => !id.startsWith(areaKey("")) && !inArea.has(id)));
+    const sections = sketch.now().flatMap((item) => (item.kind === "section" && ids.has(item.id) ? [{ id: item.id, holds: item.holds ?? [] }] : []));
+    const held = new Set(sections.flatMap((section) => section.holds));
+    const own = sections.map((section) => section.holds[0] ?? section.id);
+    const drawnEmpty = by === "draw" && own.length > 0 && held.size === 0;
+    const conductors = [...graph.conductors.map((node) => node.id), ...(graph.sia ? [graph.sia.id] : [])];
+    const focus: SettleFocus =
+      by === "drag" ? { yielding: own, lead: [...frames.filter((id) => !held.has(id)), ...conductors.filter((id) => moved.has(id))] } : drawnEmpty ? { yielding: own, lead: [...frames, ...conductors] } : { lead: [...frames, ...own] };
+    const items = new Map(sketch.now().map((item) => [item.id, item]));
+    const tree = sketchFramesOf(drawnIn(canvas).frames);
+    const landings = projectFrames
+      ? [...(carried?.sias ?? [])].flatMap(([id, section]) => {
+          const agent = graph.nodes.get(id)?.agent;
+          const bot = agent?.orchestration?.conductor?.bot;
+          if (!agent || !bot) return [];
+          const home = homeFrameOf(items, tree, section);
+          const repo = graph.clusters.find((cluster) => cluster.id === home)?.worktree.repo ?? graph.projects.find((project) => projectKey(project.repo) === home)?.repo ?? "";
+          return repo === agent.repo ? [] : [{ id, bot, repo }];
+        })
+      : [];
+    landings.forEach(({ id, bot, repo }) => {
+      setLandedSias((current) => new Map(current).set(id, repo));
+      setTimeout(() => forgetLanding(id, repo), CLAIM_TTL);
+      onMoveSia?.(bot, repo || null);
+    });
+    const landedIn = new Map(landings.map((landing) => [landing.id, landing.repo]));
+    const on = {
+      ...drawn,
+      projects: [...drawn.projects, ...(landings.some((landing) => landing.repo === "") && !drawn.projects.some((project) => project.repo === "") ? [{ repo: "", conductorIds: [] }] : [])].map((project) => ({
+        ...project,
+        conductorIds: [...project.conductorIds.filter((id) => !landedIn.has(id)), ...landings.filter((landing) => landing.repo === project.repo).map((landing) => landing.id)],
+      })),
+    };
+    save((current) => rearrange(current, movePositions(current, moved), focus, [...moved.keys()], on));
+  };
   const [renamingAreaId, setRenamingAreaId] = useState<string | null>(null);
 
   const unseenTurns = useUnseenTurns();
@@ -397,6 +448,31 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const unareaSelected = () => {
     if (selectedSessions.length > 0) areaActions.moveTo(selectedSessions, null);
   };
+  const bringSections = (dropped: ReadonlyMap<string, Point>) => {
+    const { frames } = drawnIn(canvas);
+    const sizeOf = boxSizeOf(drawn, canvas.sizes);
+    const landed = graph.clusters.flatMap((cluster) =>
+      cluster.nodeIds.flatMap((id) => {
+        const at = dropped.get(id);
+        const origin = frames.origins.get(cluster.id);
+        if (!at || !origin) return [];
+        const size = sizeOf(id);
+        return [{ parent: { id: cluster.id, x: origin.x, y: origin.y }, middle: { x: at.x + size.w / 2, y: at.y + size.h / 2 } }];
+      }),
+    );
+    if (landed.length === 0) return;
+    sketch.change((items) => {
+      const shown = resolveTree(items, { frames: [], origins: frames.origins });
+      const next = items.map((item, index): SketchItem => {
+        const box = shown[index];
+        const host = item.parent?.id;
+        if (item.kind !== "section" || box?.kind !== "section" || (item.holds?.length ?? 0) > 0 || (host !== undefined && !host.startsWith(projectKey("")))) return item;
+        const into = landed.find(({ middle }) => middle.x >= box.x && middle.x <= box.x + box.w && middle.y >= box.y && middle.y <= box.y + box.h);
+        return into ? { ...box, parent: into.parent } : item;
+      });
+      return next.some((item, index) => item !== items[index]) ? next : items;
+    });
+  };
   /**
    * Boxes dragged by themselves join the area they land on, or leave theirs when they land outside every
    * area; boxes in an area keep no dragged spot. Area headers only ride along with their worktree.
@@ -426,16 +502,27 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
         const size = sizeOf(id);
         const center = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
         const landed = projects.find(({ repo, rect }) => repo !== "" && center.x >= rect.x && center.x <= rect.x + rect.w && center.y >= rect.y && center.y <= rect.y + rect.h)?.repo ?? null;
-        if (landed !== (graph.nodes.get(id)?.agent.repo || null)) onMoveSia?.(bot, landed);
+        if (landed !== (graph.nodes.get(id)?.agent.repo || null)) {
+          forgetLanding(id);
+          onMoveSia?.(bot, landed);
+        }
       });
     }
     // A sia goes wherever she is dropped, even inside a frame: nothing makes room for her.
     if (!frame && sias.length === sessions.length && sessions.length > 0) {
-      save((current) => movePositions(current, kept));
+      save((current) => rearrange(current, movePositions(current, kept), null));
       return;
     }
+    if (!frame) bringSections(kept);
     // A 시아 riding in a dropped frame goes with it, not against it.
-    save((current) => settleAfter(frame ? { yielding: [frame], lead: sessions.filter((id) => graph.nodes.get(id)?.agent.orchestration?.conductor) } : { lead: sessions })(movePositions(current, kept)));
+    save((current) =>
+      rearrange(
+        current,
+        movePositions(current, kept),
+        frame ? { yielding: [frame], lead: sessions.filter((id) => graph.nodes.get(id)?.agent.orchestration?.conductor) } : { lead: sessions },
+        [...moved.keys()],
+      ),
+    );
   };
 
   // A session put in an area from the session tabs forgets its dragged spot here too, the next time this canvas is open.
@@ -461,7 +548,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   }, [groupCount, nodeCount]);
   const drawnIn = (state: CanvasState) => {
     const { positions, anchors } = settle(state);
-    const frames = frameRects({ graph: drawn, positions, anchorOf: (anchorId) => anchors.get(anchorId) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths, extents: frameExtentsOf(sketch.items) });
+    const frames = frameRects({ graph: drawn, positions, anchorOf: (anchorId) => anchors.get(anchorId) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths, ...drawingReachOf(sketch.items) });
     return { positions, frames };
   };
   /** Where a box or frame is drawn for this state, by its id in the layout (`wt:…`, `project:…`, `area:…` or a node id). */
@@ -483,24 +570,56 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       : [...frames.clusters].map(([id, rect]) => ({ id, rect }));
     return nearestRect(point, candidates)?.id ?? null;
   };
+  const tidyUnitOf = (target: MenuTarget): TidyUnit => {
+    const ofFrame = (frameId: string | undefined, depth = 0): TidyUnit => {
+      if (frameId === undefined || depth > sketch.items.length) return { kind: "canvas" };
+      if (graph.clusters.some((cluster) => cluster.id === frameId)) return { kind: "worktree", id: frameId };
+      if (projectFrames && frameId.startsWith(projectKey("")) && frameId !== projectKey("")) return { kind: "project", repo: frameId.slice(projectKey("").length) };
+      return ofFrame(sketch.items.find((item) => item.id === frameId)?.parent?.id, depth + 1);
+    };
+    if (target.kind === "cluster") return ofFrame(target.id);
+    if (target.kind === "project") return ofFrame(projectKey(target.id));
+    if (target.kind === "area") return ofFrame(canvasAreas.find((entry) => entry.area.id === target.id)?.clusterId);
+    if (target.kind === "agent") return ofFrame(sketch.items.find((item) => item.id === target.id)?.parent?.id);
+    if (target.kind !== "node") return { kind: "canvas" };
+    const cluster = graph.clusters.find((entry) => entry.nodeIds.includes(target.id));
+    return ofFrame(cluster?.id ?? projectKey(graph.nodes.get(target.id)?.agent.repo ?? ""));
+  };
   /**
-   * '자동 정리' keeps the zoom; what was right-clicked stays where it was on screen, so the view never jumps away.
-   * Right-clicked on empty canvas, it keeps the frame nearest the click; from the toolbar or a key, the one nearest the middle of the window.
+   * '정리하기' lines up one unit's own children. A project or worktree keeps its corner, so the view stays; tidying the
+   * canvas keeps the zoom and holds the frame nearest the click still on screen — from a key, the one nearest the
+   * middle of the window. Boxes the chips hide are laid out too, so nothing overlaps once they are back.
    */
-  const tidy = (target: MenuTarget | null, at: Point | null) => {
-    const clicked = target?.kind === "node" || target?.kind === "cluster" ? target.id : target?.kind === "project" ? projectKey(target.id) : target?.kind === "area" ? areaKey(target.id) : null;
+  const tidy = (unit: TidyUnit, at: Point | null) => {
+    const whole = chipsOn.length === 0 ? drawn : withoutCanvasAgents(buildGraph(agents, worktrees, overlaps, runs, everyAgent, { ...(sia ? { sia } : {}), ...(repos ? { repos } : {}) }), sketch.items);
+    const wholeAreas = areasIn(whole);
     save((current) => {
-      const cleared = resetPositions(current);
-      // A section and the frames it holds stay one block where they are; everything else is laid out again.
-      const reset = { ...cleared, positions: Object.fromEntries(Object.entries(current.positions).filter(([id]) => heldByGroups.has(id))) };
+      const tidied = tidyLayout(
+        {
+          graph: whole,
+          saved: current.positions,
+          inArea: new Set(wholeAreas.flatMap((entry) => entry.memberIds)),
+          sizes: current.sizes,
+          areas: wholeAreas,
+          areasOf: worktreeAreas.areasOf,
+          projectFrames,
+          headWidths: current.headWidths,
+          items: sketch.items,
+        },
+        unit,
+      );
+      sketch.follow(tidied.carry);
+      const relaid = new Set(whole.edges.flatMap((edge) => (edge.linkId && tidied.laidOut.has(edge.from) && tidied.laidOut.has(edge.to) ? [edge.linkId] : [])));
+      const next = releaseEnds({ ...current, positions: tidied.positions }, relaid);
+      if (unit.kind !== "canvas") return next;
       const view = current.viewport;
       // The window's middle stands in for the canvas's: picking the nearest frame needs no more precision.
       const middle = view && { x: (window.innerWidth / 2 - view.x) / view.zoom, y: (window.innerHeight / 2 - view.y) / view.zoom };
       const point = at ?? middle;
-      const key = clicked ?? (point ? frameNear(current, point) : null);
-      return { ...reset, viewport: tidyViewport(view, key ? rectIn(current, key) : null, key ? rectIn(reset, key) : null) };
+      const key = point ? frameNear(current, point) : null;
+      return { ...next, viewport: tidyViewport(view, key ? rectIn(current, key) : null, key ? rectIn(next, key) : null) };
     });
-    setStageKey((count) => count + 1);
+    if (unit.kind === "canvas") setStageKey((count) => count + 1);
   };
 
   // A session sent here from another window — dropped on the panel or "메인 창으로" — opens as a panel tab.
@@ -625,9 +744,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           setShowAllLinks(false);
           setEdgeId(edgeId);
         },
+        tidies: tidyUnitOf(menu.target).kind,
         onTidy: () => {
           forgetReturn();
-          tidy(menu.target, menu.at);
+          tidy(tidyUnitOf(menu.target), menu.at);
         },
         onNewSession: (worktreeId) => setAgentSetup({ kind: "new", box: { x: menu.at.x, y: menu.at.y, ...AGENT_SIZE }, worktreeId }),
         onSetupAgent: setAgentSetup,
@@ -923,7 +1043,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
               }}
               onTidy={() => {
                 forgetReturn();
-                tidy(null, null);
+                tidy({ kind: "canvas" }, null);
               }}
             />
           }
@@ -1008,8 +1128,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             setShowAllLinks(false);
             setEdgeId(edge.id);
           }}
+          onDrawingsPutDown={putDown}
           onMove={moveBoxes}
-          onResize={(id, size, at) => save((current) => settleAfter({ lead: [id] })(resizeBox(current, id, size, at)))}
+          onResize={(id, size, at) => save((current) => rearrange(current, resizeBox(current, id, size, at), { lead: [id] }))}
           onResetSize={(id) => save((current) => resetSize(current, id))}
           onOpenProject={onOpenProject}
           onConnect={connect}

@@ -407,6 +407,33 @@ describe("ProjectCanvas", () => {
         expect(viewNow()).toEqual(tidied);
       });
 
+      describe("with 정리하기 from the right-click menu", () => {
+        const item = (label: string) => screen.queryAllByRole("menuitem").find((entry) => entry.textContent?.includes(label));
+        const tidy = (target: string, label: string) => {
+          fireEvent.contextMenu(document.querySelector(target)!, { clientX: 500, clientY: 300 });
+          if (!item(label)) fireEvent.click(item("정리")!);
+          fireEvent.click(item(label)!);
+        };
+        const units: Array<[string, string]> = [["svg", "캔버스 정리하기"], ['[data-project="web"]', "프로젝트 정리하기"], ['[data-node="w"]', "워크트리 정리하기"]];
+
+        it.each(units)("stays where %s · %s left the view on Esc, and the next 포커스 comes back there", async (target, label) => {
+          renderAll();
+          press("축소");
+          const start = viewNow();
+          press("web 프로젝트 포커스");
+          await waitFor(() => expect(JSON.parse(localStorage.getItem(ALL) ?? "{}").viewport).toEqual(viewNow()));
+          tidy(target, label);
+          const tidied = viewNow();
+          expect(tidied).not.toEqual(start);
+          esc();
+          expect(viewNow()).toEqual(tidied);
+          press("shop 프로젝트 포커스");
+          expect(viewNow()).not.toEqual(tidied);
+          esc();
+          expect(viewNow()).toEqual(tidied);
+        });
+      });
+
       it("lets the first Esc only drop a picked memo", async () => {
         const memo = { kind: "note", id: "n1", x: 0, y: 0, w: 200, h: 160, color: "yellow", text: "할 일" };
         vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, items: [memo] }))));
@@ -650,7 +677,7 @@ describe("ProjectCanvas", () => {
     localStorage.removeItem("agent-control:canvas:shop");
   });
 
-  it("carries a shape drawn inside a worktree frame along when 자동 정리 moves the frame", async () => {
+  it("carries a shape drawn inside a worktree frame along when 캔버스 정리하기 moves the frame", async () => {
     localStorage.setItem("agent-control:canvas:shop", JSON.stringify({ positions: { s1: { x: 1800, y: 1400 } }, viewport: { x: 0, y: 0, zoom: 1 } }));
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
       String(input).startsWith("/api/sketches") ? new Response(JSON.stringify({ ok: true, items: [] })) : new Response(JSON.stringify({ ok: false, error: "none" }), { status: 500 }),
@@ -760,7 +787,7 @@ describe("ProjectCanvas", () => {
       done();
     });
 
-    it("lets a section started in a worktree grow out past its project without the canvas freezing, and then holds the worktree it covers most of", async () => {
+    it("lets a section started in a worktree grow out past its project without the canvas freezing, the worktree and the project wrapping it all the way", async () => {
       localStorage.setItem("agent-control:canvas::all", JSON.stringify({ positions: {}, viewport: { x: 0, y: 0, zoom: 1 } }));
       const fetchMock = sketchesFetch();
       const errors = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -785,15 +812,8 @@ describe("ProjectCanvas", () => {
       fireEvent.pointerUp(corner, { button: 0, pointerId: 6, ...client(target) });
       await act(async () => {});
       expect(errors.mock.calls.filter((call) => String(call[0]).includes("Maximum update depth"))).toEqual([]);
-      // The section now covers most of the worktree it started in, so it holds it: dragging the section carries it.
-      const grown = sectionRect();
-      const before = rectOf('[data-cluster="wt:/p/shop-a"] > rect');
-      const from = { x: grown.x + 5, y: grown.y + 5 };
-      const to = { x: from.x - 1500, y: from.y - 1500 };
-      fireEvent.pointerDown(sectionGroup(), { button: 0, pointerId: 4, ...client(from) });
-      fireEvent.pointerMove(sectionGroup(), { button: 0, pointerId: 4, ...client(to) });
-      fireEvent.pointerUp(sectionGroup(), { button: 0, pointerId: 4, ...client(to) });
-      expect(rectOf('[data-cluster="wt:/p/shop-a"] > rect')).toMatchObject({ x: before.x - 1500, y: before.y - 1500 });
+      expect(holds(rectOf('[data-cluster="wt:/p/shop-a"] > rect'), sectionRect())).toBe(true);
+      expect(holds(project(), rectOf('[data-cluster="wt:/p/shop-a"] > rect'))).toBe(true);
       errors.mockRestore();
       fetchMock.mockRestore();
       localStorage.removeItem("agent-control:canvas::all");
@@ -818,7 +838,7 @@ describe("ProjectCanvas", () => {
       done();
     });
 
-    it("keeps a section holding a worktree, and what is drawn in it, together through 자동 정리, with other worktrees kept out", async () => {
+    it("keeps a section holding a worktree, and what is drawn in it, together through 캔버스 정리하기, with other worktrees kept out", async () => {
       const done = await start();
       draw("f", "KeyF", { x: 1680, y: 1230 }, { x: 2200, y: 1650 });
       draw("b", "KeyB", { x: 1700, y: 1250 }, { x: 1740, y: 1280 });

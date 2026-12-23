@@ -1,0 +1,373 @@
+{
+  "id": "canvas-tidy",
+  "title": "캔버스 정리하기를 단위별로 나누고 섹션이 틀 밖으로 나가던 문제 고치기",
+  "type": "버그 수정",
+  "branch": "fix/canvas-tidy",
+  "links": [
+    {
+      "label": "PR #59",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/59"
+    }
+  ],
+  "stages": {
+    "tasks": {
+      "status": "done",
+      "summary": "구현 완료",
+      "conclusion": [
+        "정리는 우클릭한 단위의 바로 아래 것만 줄 세워요. 캔버스는 프로젝트 틀, 프로젝트는 워크트리 틀과 시아, 워크트리는 세션과 영역이에요 [[P1]].",
+        "프로젝트나 워크트리에 속한 섹션은 키우거나 옮기는 동안에도 틀이 안쪽 여백까지 감싸요 [[P2]].",
+        "캔버스를 정리하면 시아는 맡은 세션이 가장 많은 프로젝트 왼쪽에 놓여요. 놓은 섹션과 워크트리는 가까운 빈자리나 원래 자리로 비켜나요 [[P3]].",
+        "섹션을 움직이면 안에 있는 세션과 시아도 함께 움직여요. 세션이 든 섹션은 워크트리를 벗어나지 않아요 [[P3]].",
+        "메뉴 문구 '캔버스 정리하기', '프로젝트 정리하기', '워크트리 정리하기'는 임시예요."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 단위별 정리",
+          "tests": {
+            "core": "정리한 단위의 이웃 간격이 같고, 안쪽 배치와 왼쪽 위 모서리가 그대로이며, 두 번째 정리에는 아무것도 움직이지 않는다",
+            "items": [
+              "손으로 키운 틀, 머리글 폭, 섹션까지 넣은 크기로 계산한다",
+              "커진 틀이 덮은 이웃만 필요한 만큼 밀린다"
+            ],
+            "file": "src/client/widgets/project-graph/model/tidy.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "단위별 배치 계산",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/tidy.ts</code>"
+                ],
+                [
+                  "결정",
+                  "간격은 프로젝트 72, 워크트리 56, 세션 28이에요. 세션과 영역 사이도 20에서 28로 맞췄어요"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "첫 배치 계산에 손으로 키운 프로젝트 크기 넣기",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/layout.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "우클릭 메뉴와 L 키 연결",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code><br><code>src/client/widgets/project-graph/ui/canvasMenuItems.ts</code>"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 섹션을 감싸는 틀",
+          "tests": {
+            "core": "섹션을 키우거나 줄이거나 옮기는 동안과 놓은 뒤에 틀이 섹션을 안쪽 여백까지 감싼다",
+            "items": [
+              "섹션이 자기 틀을 절반 넘게 덮어도 그 틀을 담는 섹션으로 바뀌지 않는다",
+              "섹션을 틀 밖으로 끌어내면 소속이 풀린다"
+            ],
+            "file": "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "재현 테스트 9개 중 8개가 고치기 전에 실패함",
+              "done": true
+            },
+            {
+              "id": "P2-2",
+              "title": "섹션의 소속을 크기 조절 뒤에도 유지",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/sketch/tree.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "끄는 동안의 크기로 틀을 그리고 여백을 더함",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/frames.ts</code><br><code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 시아 자리와 섹션 충돌",
+          "tests": {
+            "core": "섹션을 끌거나 키워도 워크트리와 겹치지 않고 프로젝트 제목이 움직이지 않는다",
+            "items": [
+              "시아는 맡은 세션이 가장 많은 프로젝트 옆에 놓인다",
+              "섹션은 통째로 둘러싸거나 안에 떨어뜨린 워크트리만 담는다",
+              "놓은 섹션과 워크트리는 가장 가까운 빈자리로 비켜나고, 원래 자리가 더 가까우면 그리로 돌아간다"
+            ],
+            "file": "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "캔버스를 정리할 때 시아를 맡은 프로젝트 옆에 놓음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/tidy.ts</code>"
+                ],
+                [
+                  "결정",
+                  "프로젝트에 속한 시아는 그 프로젝트에 남아요. 어느 프로젝트에도 속하지 않은 시아만 옮겨요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "섹션을 워크트리와 같은 충돌 계산에 넣음",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/drawings.ts</code><br><code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "정리한 뒤의 화면 위치와 배율은 바꾸지 않아요. 포커스 직후 정리할 때의 화면 위치 수정은 요청 범위 밖이라 되돌렸어요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "섹션이 제목 아래에서 멈추고 워크트리를 함부로 담지 않게 함",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/common/sketch/tree.ts</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code><br><code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "섹션은 워크트리를 통째로 둘러싸거나 워크트리를 안에 놓았을 때만 담아요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-4",
+              "title": "놓은 섹션이 멀리 튕기지 않게 하고, 섹션 안에 놓은 워크트리가 이미 있던 워크트리를 피하게 함",
+              "done": true,
+              "rows": [
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/placement.ts</code>"
+                ],
+                [
+                  "결정",
+                  "원래 있던 것은 그대로 두고 놓은 것이 비켜나요. 섹션을 키울 때는 옆에 있던 것이 밀려나요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-5",
+              "title": "리뷰에서 나온 섹션과 시아 자리 문제 고치기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 만지지 않은 것은 움직이지 않게 해요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/client/widgets/project-graph/model/tidy.ts</code><br><code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "새로 그린 빈 섹션은 놓은 섹션처럼 비켜나요. 이미 걸쳐 있던 섹션은 그대로 둬요. 시아를 덮는 세션 카드가 있으면 시아가 옆으로 비켜나요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-6",
+              "title": "섹션에서 워크트리를 꺼낼 때 섹션이 늘어나던 문제 고치기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "마우스를 놓은 자리로만 섹션의 소속을 정해요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "화면이 마우스보다 늦으면 마지막에 그린 자리로 소속을 판정했어요. 이제 놓은 좌표로 판정하고, 워크트리와 섹션도 그 좌표에 놓아요"
+                ]
+              ]
+            },
+            {
+              "id": "P3-7",
+              "title": "섹션이 안에 있는 세션과 시아를 데리고 움직이게 하기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "섹션에 넣은 것은 종류와 상관없이 섹션과 함께 움직이게 해요"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/CanvasStage.tsx</code><br><code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code><br><code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code><br><code>src/client/widgets/project-graph/model/settle.ts</code><br><code>src/common/sketch/tree.ts</code>"
+                ],
+                [
+                  "테스트",
+                  "<code>src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "세션이 든 섹션은 그 세션의 워크트리에 남아요. 워크트리 밖의 섹션에 세션을 넣으면 섹션이 그 워크트리에 속해요. 시아의 소속은 섹션이 놓인 프로젝트를 따라가요"
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P3": {
+              "red": {
+                "at": "2026-12-23 23:21:31",
+                "ts": 1798035691.6733508,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-23 23:21:42",
+                "ts": 1798035702.157619,
+                "cmd": "bunx vitest run src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/ProjectCanvas.sections.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "done": {
+      "status": "done",
+      "summary": "PR #59",
+      "conclusion": [
+        "PR은 [#59](https://github.com/movie42/multi-agentic-dashboard/pull/59)예요.",
+        "리뷰가 찾은 문제 5건 중 3건을 고쳤어요. 나머지 2건은 사소해서 남겼어요.",
+        "앱 재설치와 데몬 재시작은 사람이 해요."
+      ],
+      "blocks": [
+        {
+          "slot": "pr",
+          "type": "checklist",
+          "title": "PR 전",
+          "items": [
+            {
+              "id": "D1",
+              "title": "SOT 맵 근거를 실제 코드 파일:줄로 바꿈",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "이 작업에는 SOT 맵이 없어요"
+                ]
+              ]
+            },
+            {
+              "id": "D2",
+              "title": "남은 Computed · 계산 행을 서버 · 기획 요청으로 정리",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "서버나 기획에 요청할 것이 없어요"
+                ]
+              ]
+            },
+            {
+              "id": "D3",
+              "title": "<code>/code-review</code> — 크리티컬한 지적을 고침",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "고친 것은 세 가지예요: 걸쳐 둔 섹션이 다른 세션을 옮길 때 밀리던 문제, 새로 그린 섹션이 프로젝트를 밀던 문제, 워크트리 정리에서 세션 카드가 시아를 덮던 문제"
+                ],
+                [
+                  "결정",
+                  "남긴 것은 두 가지예요: 섹션과 메모를 함께 끌면 섹션이 제목에 닿을 때 메모도 멈춰요. 메모를 지운 뒤 틀 모서리가 바뀌면 되살린 메모의 자리가 어긋날 수 있어요"
+                ]
+              ]
+            },
+            {
+              "id": "D4",
+              "title": "고친 뒤 typecheck · lint · test 다시 통과 (04 검증이 있으면 그것도 완료)",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "최신 <code>main</code> 위에서 타입 검사, 린트, 전체 테스트가 통과했어요. 격리한 앱에서 마우스로 섹션 끌기, 그리기, 세션 옮기기를 확인했어요"
+                ]
+              ]
+            },
+            {
+              "id": "D5",
+              "title": "PR — <code>/git-pr</code>로 만들거나, 안 만들면 결론에 기록",
+              "done": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "intent": [
+    {
+      "text": "정리하기는 캔버스, 프로젝트, 워크트리 단위마다 다르게 동작하고, 프로젝트에 속한 섹션은 크기가 바뀌어도 프로젝트가 감싼다.",
+      "state": "confirmed",
+      "basis": "대화 12/23"
+    },
+    {
+      "text": "캔버스를 정리하면 시아는 자기가 맡은 프로젝트와 워크트리 바로 옆에 놓이고, 섹션은 워크트리처럼 서로 자리를 비켜 주며 제목이나 워크트리를 끌고 다니지 않는다.",
+      "state": "confirmed",
+      "basis": "대화 12/23"
+    }
+  ]
+}
