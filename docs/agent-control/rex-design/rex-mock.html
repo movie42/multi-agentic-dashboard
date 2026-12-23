@@ -335,12 +335,12 @@ body{font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFo
 <div id="bar">
   <b>시안</b>
   <div class="seg" role="group" aria-label="모습 고르기">
-    <button data-set-look="now">지금 모습</button><button data-set-look="a">A안</button><button data-set-look="b">B안</button><button id="lookc">C안</button><button id="lookd">D안</button>
+    <button data-set-look="now">지금 모습</button><button data-set-look="a">A안</button><button data-set-look="b">B안</button><button id="lookc">C안</button><button id="lookd">D안</button><button id="looke">E안</button>
   </div>
   <div class="seg" role="group" aria-label="밝기 고르기">
     <button data-set-theme="light">밝은 화면</button><button data-set-theme="dark">어두운 화면</button>
   </div>
-  <span class="hint">1–5 모습 &nbsp; D 밝기 &nbsp; 끌기 이동 &nbsp; ⌘+휠 확대 &nbsp; 카드를 누르면 고르기 &nbsp; 아래로 내리면 표</span>
+  <span class="hint">1–6 모습 &nbsp; D 밝기 &nbsp; 끌기 이동 &nbsp; ⌘+휠 확대 &nbsp; 카드를 누르면 고르기 &nbsp; 아래로 내리면 표</span>
 </div>
 <div id="app"></div>
 <section id="doc"><div id="docin"></div></section>
@@ -572,7 +572,7 @@ addEventListener('pointermove',e=>{if(!grab)return;const dx=e.clientX-grab.x,dy=
 addEventListener('pointerup',()=>{grab=null;app.querySelector('.stage').classList.remove('pan')});
 app.addEventListener('wheel',e=>{if(!e.target.closest('.stage')||!(e.metaKey||e.ctrlKey))return;e.preventDefault();const r=app.querySelector('.stage').getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.004),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 app.addEventListener('pointerover',e=>{const c=e.target.closest('[data-card]');const demo=CARDS.find(k=>k.hov).id;app.querySelector(`[data-card=${demo}]`).classList.toggle('hov',!c||c.dataset.card===demo)});
-addEventListener('keydown',e=>{if(e.target.matches('input')||e.metaKey||e.ctrlKey)return;const L={1:'now',2:'a',3:'b'}[e.key];if(L)set(L,root.dataset.theme);if(e.key==='4')document.getElementById('lookc').click();if(e.key==='5')document.getElementById('lookd').click();if(e.key.toLowerCase()==='d')set(root.dataset.look,root.dataset.theme==='dark'?'light':'dark')});
+addEventListener('keydown',e=>{if(e.target.matches('input')||e.metaKey||e.ctrlKey)return;const L={1:'now',2:'a',3:'b'}[e.key];if(L)set(L,root.dataset.theme);if(e.key==='4')document.getElementById('lookc').click();if(e.key==='5')document.getElementById('lookd').click();if(e.key==='6')document.getElementById('looke').click();if(e.key.toLowerCase()==='d')set(root.dataset.look,root.dataset.theme==='dark'?'light':'dark')});
 addEventListener('resize',fit);
 
 /* ───────── 아래 표 ───────── */
@@ -623,6 +623,7 @@ function drawDoc(){
 }
 document.getElementById('lookc').onclick=()=>{location.href='rex-mock-c.html#'+root.dataset.theme};
 document.getElementById('lookd').onclick=()=>{location.href='rex-mock-d.html#'+root.dataset.theme};
+document.getElementById('looke').onclick=()=>{location.href='rex-mock-e.html#'+root.dataset.theme};
 const [l0,t0]=location.hash.slice(1).split('-');
 root.dataset.look=['now','a','b'].includes(l0)?l0:'a';root.dataset.theme=t0==='dark'?'dark':'light';
 render();fit();drawDoc();
