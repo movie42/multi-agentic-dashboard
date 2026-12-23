@@ -645,6 +645,10 @@
                 [
                   "결정",
                   "iPhone Duo는 켜진 뒤 한 번도 접거나 펴지 않으면 터치를 받고도 버린다. 화면을 열 때 접힘 각도를 모르면 30도로 움직였다가 0도로 되돌린다. 파일: <code>src/server/simulator/wakeFold.ts</code>"
+                ],
+                [
+                  "결정",
+                  "접기와 펼치기는 이 되돌리기가 끝난 뒤에 보낸다. 먼저 보내면 0도로 되돌리는 명령이 펼친 화면을 다시 접는다. 가짜 전송 도구로 재현했고 실제 iPhone Duo로는 확인하지 않았다. 테스트: <code>src/server/simulator/serveSim.test.ts</code>"
                 ]
               ]
             },

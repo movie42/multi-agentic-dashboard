@@ -116,7 +116,8 @@ export async function launchServeSim(udid: string, { folds }: { folds: boolean }
     }).catch((error: unknown) => console.warn("[simulator] fold state unknown", error));
   };
   // The screen shows at once; touches wait until the simulator takes them.
-  const queue = { last: wake(), ack: 0 };
+  const woken = wake();
+  const queue = { last: woken, ack: 0 };
   return {
     streamUrl: `http://${base}/stream.mjpeg`,
     touch: (touches) => {
@@ -132,6 +133,7 @@ export async function launchServeSim(udid: string, { folds }: { folds: boolean }
       return { rotation: rotationOf(current), width: current.width, height: current.height, ...(current.hingeDegrees === undefined ? {} : { hinge: current.hingeDegrees }) };
     },
     fold: async (degrees) => {
+      await woken;
       // The named poses sweep the hinge like a hand does; a plain angle jumps.
       const pose = degrees === 0 ? "closed" : degrees === 180 ? "open" : null;
       if (!pose) return fold(degrees);
