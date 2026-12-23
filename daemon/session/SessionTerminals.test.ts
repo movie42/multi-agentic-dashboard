@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Orchestration, parseSavedOrchestration } from "../orchestration/Orchestration.ts";
 import { SessionRegistry, type PtyProcess } from "./SessionRegistry.ts";
-import { SessionTerminals } from "./SessionTerminals.ts";
+import { botRules } from "../bots/botHome.ts";
+import { siaTemplate } from "../../src/common/bots/types.ts";
+import { CONDUCTOR_TOOLS, conductorInstructions } from "../orchestration/conductorMcp.ts";
+import { SessionTerminals, TERMINAL_CLOSE_RULE } from "./SessionTerminals.ts";
+import { SESSION_TOOLS, sessionInstructions } from "./sessionTools.ts";
 
 const FOLDER = "/repo";
 const LATER = 1_000;
@@ -78,6 +82,19 @@ describe("reusing a terminal a session opened", () => {
     expect(open(me, "bun run build")).toEqual({ id: shell, reused: true });
     expect(written(shell)).toEqual(["bun test\r", "bun run build\r"]);
     expect(registry.get(shell)?.title).toBe("bun run build");
+  });
+
+  it("keeps the last command's log above the next one's", async () => {
+    const { registry, launch, open, emit, starts, ends } = setup();
+    const me = launch();
+    const { id } = open(me, "bun test");
+    starts(id, "bun test");
+    emit(id, "FAIL login.test.ts\r\n");
+    ends(id);
+    expect(open(me, "bun run build").reused).toBe(true);
+    starts(id, "bun run build");
+    emit(id, "built\r\n");
+    expect(await registry.log(id, 40)).toMatch(/FAIL login\.test\.ts[\s\S]*built/);
   });
 
   it("goes back to the terminal's folder first when a command left it elsewhere", () => {
@@ -198,6 +215,17 @@ describe("reusing a terminal a session opened", () => {
 });
 
 describe("closing a terminal a session opened", () => {
+  it("is told the same way everywhere: a finished one stays open for its log, failed or not, until the person asks", () => {
+    expect(TERMINAL_CLOSE_RULE).toContain("stays open, whether it succeeded or failed");
+    expect(TERMINAL_CLOSE_RULE).toContain("only when the person asks");
+    const described = (tools: ReadonlyArray<{ name: string; description: string }>) => tools.find((tool) => tool.name === "close_terminal")?.description;
+    const texts = [sessionInstructions(), conductorInstructions(), conductorInstructions(true), botRules(siaTemplate(0), "/home/sia"), described(SESSION_TOOLS), described(CONDUCTOR_TOOLS)];
+    texts.forEach((text) => {
+      expect(text).toContain(TERMINAL_CLOSE_RULE);
+      expect(text).not.toContain("nothing more to read");
+    });
+  });
+
   it("closes its own, running or not, and no one else's", () => {
     const { registry, orchestration, terminals, launch, open, starts, prompt } = setup();
     const me = launch();

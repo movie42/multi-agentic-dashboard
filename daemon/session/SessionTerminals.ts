@@ -14,10 +14,14 @@ export interface SessionTerminalsDeps {
   orchestration: Pick<Orchestration, "connectOpened" | "terminalsOf" | "moveTerminals">;
 }
 
+/** When a session closes a terminal it opened; every place that tells a session about it uses these words. */
+export const TERMINAL_CLOSE_RULE =
+  "A terminal whose command has finished stays open, whether it succeeded or failed, so the person can read its log; your next start_terminal in that folder uses it again. Close one with close_terminal only when the person asks you to stop its server or to close it.";
+
 /** The start_terminal tool's answer. */
 export function openedText({ id, reused }: { id: string; reused: boolean }, { cwd, command }: TerminalRequest): string {
   const lead = reused ? `Reused terminal ${id} in ${cwd}, whose last command had finished,` : `Opened terminal ${id} in ${cwd}`;
-  return `${lead}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines; close_terminal closes it once you are done with it.`;
+  return `${lead}${command ? ` running \`${command}\`` : ""}. read_result shows its recent lines.`;
 }
 
 /**

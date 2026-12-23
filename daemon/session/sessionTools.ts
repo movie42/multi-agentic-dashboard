@@ -2,7 +2,7 @@ import { isAbsolute } from "node:path";
 import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner/types.ts";
 import { MCP_SERVER_NAME } from "../orchestration/conductorMcp.ts";
 import { isWithin } from "../orchestration/Orchestration.ts";
-import { openedText, type SessionTerminals } from "./SessionTerminals.ts";
+import { openedText, TERMINAL_CLOSE_RULE, type SessionTerminals } from "./SessionTerminals.ts";
 import { callUiTool, RENDER_UI_TOOL, UI_TOOL, uiInstructions } from "../ui/uiMcp.ts";
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -68,8 +68,7 @@ export const SESSION_TOOLS = [
   },
   {
     name: "close_terminal",
-    description:
-      "Close a terminal you opened with start_terminal, stopping whatever still runs in it. Close it when you stop a server or have nothing more to read there. A terminal the person opened cannot be closed.",
+    description: `Close a terminal you opened with start_terminal, stopping whatever still runs in it. ${TERMINAL_CLOSE_RULE} A terminal the person opened cannot be closed.`,
     inputSchema: { type: "object", properties: { session_id: str("Terminal id") }, required: ["session_id"] },
   },
 ];
@@ -100,7 +99,7 @@ export function sessionInstructions(): string {
     `The ${MCP_SERVER_NAME} MCP tools open work beside you on the dashboard, where the person can see it:`,
     "- The person asks for a new session: open it with start_session instead of answering in this one. It may open in a worktree of your project or of any project on the dashboard.",
     "- Builds, dev servers, full test runs, watchers and logs: run them with start_terminal, not with your own Bash, then check them with read_result. Short checks whose output you need at once may stay in Bash.",
-    "- Close a terminal you opened with close_terminal when you stop its server or have nothing more to read there; do not leave finished ones open.",
+    `- ${TERMINAL_CLOSE_RULE}`,
     "- The person asks for a new worktree: use the ac-worktree skill, which makes it the way the dashboard does so it shows on the board; then start_session there if work should start.",
   ].join("\n");
 }
