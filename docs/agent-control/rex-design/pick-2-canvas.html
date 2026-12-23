@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>sia 고르기 2 · 상자 없는 캔버스</title>
+<style>
+*{box-sizing:border-box;margin:0}button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+body{font:14px/20px "Pretendard Variable",Pretendard,-apple-system,sans-serif;background:#fff;color:#111;word-break:keep-all;-webkit-font-smoothing:antialiased;padding:28px 28px 96px}
+h1{font-size:20px;line-height:28px;font-weight:700}h1+p{color:#666;margin:2px 0 22px}
+#g{display:grid;grid-template-columns:repeat(auto-fill,820px);gap:32px 24px}
+.o{display:block;width:820px}.n{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}.n b{font-size:28px;line-height:32px;font-weight:700}.n span{color:#666}.n em{margin-left:auto;font-style:normal;font-weight:600;color:#fff;background:#111;border-radius:99px;padding:2px 12px;visibility:hidden}
+.s{position:relative;display:block;height:540px;border-radius:14px;overflow:hidden;outline:1px solid #e4e4e4;background:var(--bg);color:var(--ink)}.o:hover .s{outline:2px solid #999}.o[aria-pressed=true] .s{outline:4px solid #111}.o[aria-pressed=true] .n em{visibility:visible}.o:focus-visible{outline:3px solid #0a7aff;outline-offset:6px;border-radius:8px}
+.s>*{position:absolute;white-space:nowrap}.s svg{display:block}.s small{display:block;font-size:13px;line-height:18px;color:var(--sub);font-weight:400;letter-spacing:0}.c{text-align:center;transform:translateX(-50%)}
+.wl{left:0;top:0;pointer-events:none}.cap{font-size:13px;color:var(--sub)}
+.b{border-radius:20px;padding:11px 16px;font-size:15px;line-height:21px;background:var(--bub);color:var(--bink)}.b u{display:flex;gap:16px;text-decoration:none;font-weight:600;margin-top:6px;color:var(--act)}.b u i{font-style:normal;font-weight:400;color:var(--bsub)}
+.dots{display:inline-flex;gap:4px;vertical-align:2px;margin-left:6px}.dots i{width:5px;height:5px;border-radius:9px;background:currentColor;animation:dots 1.2s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+.bl{transform-box:fill-box;transform-origin:center;animation:blink 4.4s infinite}.lk{animation:look 2.6s ease-in-out infinite}.pu{border-radius:50%;animation:pulse 1.9s infinite}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96.500%{transform:scaleY(.1)}}@keyframes dots{0%,60%,100%{opacity:.25}30%{opacity:1}}@keyframes look{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}@keyframes pulse{0%{transform:scale(1);opacity:.45}100%{transform:scale(2.3);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+#bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;padding:8px 8px 8px 22px;display:flex;gap:18px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25);white-space:nowrap}#bar button{background:#fff;color:#111;border-radius:99px;padding:6px 16px;font-weight:600}
+</style></head><body>
+<h1>상자 없는 캔버스</h1><p>앞에서 고른 글자만, 얼굴, 점과 이름, 말풍선을 섞었습니다. 마음에 드는 것을 누르세요. 여섯 개 모두 내용이 같습니다.</p>
+<div id="g"></div><div id="bar"><span id="out">고른 것 없음</span><button id="cp">복사</button></div>
+<script>
+const T={ask:'결제 화면 스크롤 고치기',done:'포커스 버튼 추가',w1:'캔버스 카드 다시 그리기',w2:'연결선 겹침 줄이기',zz:'예전 문서 옮기기',tm:'개발 서버'},Q='개발 DB를 비우는 명령이에요.<br>실행을 허락할까요?',OK='포커스 버튼을 넣었어요.',DT='<span class="dots"><i></i><i></i><i></i></span>',U='<u>허용<i>거부</i></u>';
+const at=(x,y,h,c='',st='')=>`<span class="${c}" style="left:${x}px;top:${y}px;${st}">${h}</span>`;
+const SH={o:'<circle cx="50" cy="50" r="50"/>',sq:'<rect width="100" height="100" rx="30"/>',drop:'<path d="M50 0C78 0 100 26 100 58s-20 42-50 42S0 90 0 58 22 0 50 0z"/>',arch:'<path d="M0 50a50 50 0 0 1 100 0v38a12 12 0 0 1-12 12H12A12 12 0 0 1 0 88z"/>',flower:'<path d="M50 3c10-6 24 0 27 12 12 2 20 14 16 26 8 9 5 24-6 30 0 13-12 22-24 19-8 9-24 9-31-1C20 91 8 81 10 68-1 61-3 46 6 37 3 25 12 13 24 13 28 2 41-2 50 3z"/>',hill:'<path d="M0 72C0 30 24 8 50 8s50 22 50 64v16a12 12 0 0 1-12 12H12A12 12 0 0 1 0 88z"/>'};
+/* 얼굴: 기분은 상태를 따른다 */
+const F=(m,s,fill,eye='#fff',sh='o')=>{const e=(x,y,w,h)=>`<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${w/2}" fill="${eye}"/>`;const st=`stroke="${eye}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+const M={sia:`<g class="bl">${e(36,50,11,26)}${e(64,50,11,26)}</g>`,ask:`<g class="bl">${e(35,42,13,20)}${e(65,42,13,20)}</g><circle cx="50" cy="69" r="6" fill="${eye}"/>`,done:`<path ${st} d="M28 47q8-10 16 0M56 47q8-10 16 0M38 64q12 11 24 0"/>`,work:`<g class="lk">${e(37,56,10,17)}${e(63,56,10,17)}</g>`,zz:`<path ${st} d="M27 53q8 7 16 0M57 53q8 7 16 0"/>`,tm:`<path ${st} stroke-width="7" d="m31 38 14 13-14 13M54 65h17"/>`};
+return`<svg width="${s}" height="${s}" viewBox="0 0 100 100"><g fill="${fill}">${SH[sh]}</g>${M[m]}</svg>`};
+const W=d=>`<svg class="wl" width="820" height="540" fill="none" stroke="var(--line)" stroke-width="1.500" stroke-linecap="round">${d}</svg>`;
+const ln=a=>a.map(([x,y,X,Y])=>`<path d="M${x} ${y}L${X} ${Y}"/>`).join('');
+const P={light:'--bg:#fff;--ink:#111;--sub:#6e6e73;--line:#d9d9dd;--bub:#f0f0f2;--bink:#111;--bsub:#6e6e73;--act:#0066d6',dark:'--bg:#0e1116;--ink:#eef1f5;--sub:#98a2b0;--line:#333c48;--bub:#fff;--bink:#111;--bsub:#6e6e73;--act:#a85a00',warm:'--bg:#f4f1ea;--ink:#1d1a15;--sub:#6b665c;--line:#1d1a15;--bub:#fff;--bink:#1d1a15;--bsub:#6b665c;--act:#b3401a'};
+const O=[
+['흑백 얼굴과 말풍선',P.light,
+ at(52,212,F('sia',92,'#111'))+at(98,314,'<b style="font-size:17px">시아</b>','c')+
+ at(230,34,'feat-canvas-tidy','cap')+at(230,96,F('ask',84,'#ff8a3d'))+at(330,66,Q+U,'b')+at(330,172,`<b style="font-size:19px">${T.ask}</b>`)+
+ at(612,112,F('done',60,'#111'))+at(642,182,`<b>${T.done}</b><small>내 차례</small>`,'c')+
+ at(262,250,F('work',60,'#111'))+at(292,320,`<b>${T.w1}</b><small>작업 중</small>`,'c')+at(490,250,F('work',60,'#111'))+at(520,320,`<b>${T.w2}</b><small>작업 중</small>`,'c')+
+ at(230,408,'docs-site','cap')+at(262,438,F('zz',46,'#dcdce0','#6e6e73'))+at(322,450,`<span style="color:var(--sub)">${T.zz}</span>`)+at(490,438,F('tm',46,'#dcdce0','#333','sq'))+at(550,450,T.tm)],
+['큰 글자와 점',P.light,
+ W(ln([[63,58,63,470]]))+at(56,44,'<span style="display:block;width:16px;height:16px;border-radius:9px;background:#111"></span>')+at(92,36,'<b style="font-size:22px;line-height:30px">시아</b>')+
+ at(53,122,'<span style="display:block;width:22px;height:22px;border-radius:99px;background:#ff7a1a"></span>')+at(92,106,`<b style="font-size:42px;line-height:52px;letter-spacing:-.03em">${T.ask}</b>`)+at(94,164,'<span style="font-size:18px;line-height:26px">개발 DB를 비우는 명령이에요. 실행을 허락할까요?</span>')+at(94,196,'<b style="font-size:16px;color:var(--act)">허용</b><span style="margin-left:18px;color:var(--sub);font-size:16px">거부</span>')+
+ at(56,261,'<span style="display:block;width:16px;height:16px;border-radius:9px;background:#ff7a1a"></span>')+at(92,250,`<b style="font-size:26px;line-height:36px;letter-spacing:-.02em">${T.done}</b>`)+at(300,260,`<span style="font-size:15px;color:var(--sub)">${OK}</span>`)+
+ at(58,321,'<span style="display:block;width:11px;height:11px;border-radius:9px;background:#111"></span>')+at(92,312,`<span style="font-size:20px;line-height:28px;font-weight:500">${T.w1}</span>${DT}`)+at(58,363,'<span style="display:block;width:11px;height:11px;border-radius:9px;background:#111"></span>')+at(92,354,`<span style="font-size:20px;line-height:28px;font-weight:500">${T.w2}</span>${DT}`)+
+ at(59,421,'<span style="display:block;width:9px;height:9px;border-radius:9px;background:#fff;box-shadow:0 0 0 2px #a5a5ab"></span>')+at(92,415,`<span style="color:var(--sub)">${T.zz}</span>`)+at(59,465,'<span style="display:block;width:9px;height:9px;background:#a5a5ab"></span>')+at(92,459,`<span style="color:var(--sub)">${T.tm}</span>`)+
+ at(766,122,'feat-canvas-tidy','cap','transform:translateX(-100%)')+at(766,415,'docs-site','cap','transform:translateX(-100%)')],
+['밤하늘',P.dark,
+ W(ln([[390,272,200,150],[390,272,610,168],[390,272,250,392],[390,272,452,440],[390,272,650,352],[650,352,716,446]]))+
+ at(354,236,F('sia',72,'#eef1f5','#0e1116'))+at(390,314,'<b style="font-size:16px">시아</b>','c')+
+ `<span class="pu" style="left:166px;top:116px;width:68px;height:68px;background:#ffb224"></span>`+at(166,116,F('ask',68,'#ffb224','#1d1400'))+at(244,74,Q+U,'b','border-bottom-left-radius:5px')+at(200,196,`<b style="font-size:17px">${T.ask}</b>`,'c','text-shadow:0 0 3px #0e1116,0 0 3px #0e1116,0 0 5px #0e1116,0 0 5px #0e1116')+
+ at(588,146,F('done',44,'#ffb224','#1d1400'))+at(610,198,`<b>${T.done}</b><small>내 차례</small>`,'c')+
+ at(231,373,F('work',38,'#eef1f5','#0e1116'))+at(250,418,`${T.w1}<small>작업 중</small>`,'c')+at(433,421,F('work',38,'#eef1f5','#0e1116'))+at(452,466,`${T.w2}<small>작업 중</small>`,'c')+
+ at(640,342,'<span style="display:block;width:20px;height:20px;border-radius:99px;background:#0e1116;box-shadow:inset 0 0 0 2px #7d8794"></span>')+at(672,342,`<span style="color:var(--sub)">${T.zz}</span>`)+at(708,438,'<span style="display:block;width:16px;height:16px;border-radius:4px;background:#7d8794"></span>')+at(716,462,`<span style="color:var(--sub)">${T.tm}</span>`,'c')],
+['둘러앉은 대화',P.light,
+ at(40,34,'<b style="font-size:20px;line-height:28px">feat-canvas-tidy</b>')+
+ at(40,96,F('ask',72,'#ff8a3d'))+at(130,82,`<small>${T.ask} · 3분</small>`)+at(130,104,Q+U,'b','font-size:17px;line-height:25px;border-top-left-radius:6px;background:#ffeadb;--act:#a03d00;--bsub:#6b5a4d')+
+ at(40,228,F('done',56,'#111'))+at(130,222,`<small>${T.done} · 1분</small>`)+at(130,244,OK,'b','border-top-left-radius:6px')+
+ at(40,316,F('work',44,'#111'))+at(74,316,F('work',44,'#111'),'','filter:drop-shadow(-3px 0 0 #fff)')+at(130,318,`${T.w1}, ${T.w2}<small>작업 중${DT}</small>`)+
+ at(40,408,'<b style="font-size:16px;color:var(--sub)">docs-site</b>')+at(40,440,F('zz',40,'#dcdce0','#6e6e73'))+at(72,440,F('tm',40,'#dcdce0','#333'),'','filter:drop-shadow(-3px 0 0 #fff)')+at(130,440,`<span style="color:var(--sub)">${T.zz}, ${T.tm}<small>2일 전, 켜져 있음</small></span>`)+
+ at(676,206,F('sia',104,'#111'))+at(728,320,'<b style="font-size:17px">시아</b><small>둘이 답을 기다려요</small>','c')],
+['글 속의 얼굴',P.warm+';--act:#b3401a',
+ at(48,40,'<span style="font-size:15px;color:var(--sub)">시아가 맡긴 일</span>')+at(48,76,F('ask',56,'#e8622c'))+at(120,76,`<b style="font-size:44px;line-height:56px;letter-spacing:-.035em">${T.ask}</b>`)+at(122,140,'<span style="font-size:19px;line-height:28px">개발 DB를 비우는 명령이에요. 실행을 허락할까요?</span>')+at(122,176,'<b style="font-size:17px;color:var(--act)">허용</b><span style="font-size:17px;margin-left:20px;color:var(--sub)">거부</span>')+
+ at(48,244,F('done',40,'#e8622c'))+at(102,244,`<b style="font-size:30px;line-height:40px;letter-spacing:-.03em">${T.done}</b>`)+at(330,256,OK,'cap','font-size:16px')+
+ at(48,318,F('work',32,'#1d1a15'))+at(94,318,`<b style="font-size:22px;line-height:32px;font-weight:600;letter-spacing:-.02em">${T.w1}</b>`)+at(420,318,F('work',32,'#1d1a15'))+at(466,318,`<b style="font-size:22px;line-height:32px;font-weight:600;letter-spacing:-.02em">${T.w2}</b>`)+
+ at(48,402,F('zz',24,'#cfc8ba','#5d584f'))+at(84,404,`<span style="font-size:16px;color:var(--sub)">${T.zz}</span>`)+at(420,402,F('tm',24,'#cfc8ba','#3b372f'))+at(456,404,`<span style="font-size:16px;color:var(--sub)">${T.tm}</span>`)+
+ at(48,478,F('sia',32,'#1d1a15','#f4f1ea'))+at(92,484,'<b>시아</b>')],
+['저마다 다른 친구들',P.warm,
+ W('<path d="M44 292H776M300 474H776"/>')+
+ at(56,350,F('sia',124,'#1d1a15','#f4f1ea','hill'))+at(118,482,'<b style="font-size:17px">시아</b>','c')+
+ at(90,176,F('ask',116,'#f08a4b','#1d1a15','drop'))+at(194,72,Q+U,'b','border-bottom-left-radius:5px;box-shadow:0 4px 14px rgba(80,60,20,.1)')+at(148,300,`<b style="font-size:16px">${T.ask}</b>`,'c')+
+ at(330,212,F('done',80,'#e9bf5b','#1d1a15','flower'))+at(370,300,`<b>${T.done}</b><small>내 차례</small>`,'c')+
+ at(498,216,F('work',76,'#9dbfa6','#1d1a15','arch'))+at(536,300,`<b>${T.w1}</b><small>작업 중</small>`,'c')+at(656,220,F('work',72,'#a9b9d6','#1d1a15','sq'))+at(692,300,`<b>${T.w2}</b><small>작업 중</small>`,'c')+
+ at(774,264,'feat-canvas-tidy','cap','transform:translateX(-100%);display:none')+
+ at(356,414,F('zz',60,'#d8d1c2','#5d584f','hill'))+at(386,482,`<span style="color:var(--sub)">${T.zz}</span>`,'c')+at(560,418,F('tm',56,'#1d1a15','#f4f1ea','sq'))+at(588,482,T.tm,'c')+
+ at(776,266,'feat-canvas-tidy','cap','transform:translate(-100%,-150px)')+at(776,444,'docs-site','cap','transform:translateX(-100%)')],
+];
+g.innerHTML=O.map(([n,v,h],i)=>`<button class="o" aria-pressed="false" data-i="${i+1}"><span class="n"><b>${i+1}</b><span>${n}</span><em>좋음</em></span><span class="s" style="${v}">${h}</span></button>`).join('');
+const txt=()=>{const l=[...document.querySelectorAll('[aria-pressed=true]')].map(e=>e.dataset.i);return l.length?`좋음: ${l.join(', ')}번`:'고른 것 없음'};
+g.onclick=e=>{const o=e.target.closest('.o');if(!o)return;o.setAttribute('aria-pressed',o.getAttribute('aria-pressed')!=='true');out.textContent=txt()};
+cp.onclick=async()=>{try{await navigator.clipboard.writeText(txt());cp.textContent='복사했어요'}catch{const r=document.createRange();r.selectNodeContents(out);getSelection().removeAllRanges();getSelection().addRange(r);cp.textContent='⌘C를 누르세요'}setTimeout(()=>cp.textContent='복사',1800)};
+</script></body></html>
