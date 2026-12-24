@@ -9,6 +9,7 @@ import { buildSteps, roundDocOf } from "@/common/workflow/steps";
 import type { WorkflowMode } from "@/common/workflow/types";
 import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
+import { boundsOf } from "@/common/sketch/ops";
 import { homeFrameOf, resolveTree } from "@/common/sketch/tree";
 import type { SketchItem } from "@/common/sketch/types";
 import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
@@ -22,6 +23,7 @@ import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entitie
 import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
 import { openedBy, openedByLabel } from "@/client/entities/agent";
+import { freeSpot } from "../model/placement";
 import { areaKey, autoLayout, nearestRect, nodeRect, type Point, type Rect, type Side } from "../model/layout";
 import { focusedBox, forgetReturn, requestAim, returnFromAim, takeAim, toggleBoxAim, useCanvasAimStore } from "../model/canvasAim";
 import { canvasKey, useCanvasState, type CanvasScope } from "../model/useCanvasState";
@@ -59,6 +61,8 @@ import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
 
 
+/** Between a simulator a session put on the canvas and what stands there already. */
+const SIMULATOR_GAP = 40;
 const PANEL_PREF = "agent-control:canvas-panel";
 /** Session tabs stay per canvas, so each project keeps the sessions opened on it. */
 const tabsPref = (key: string) => `agent-control:panel-tabs:${key}`;
@@ -551,6 +555,38 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const frames = frameRects({ graph: drawn, positions, anchorOf: (anchorId) => anchors.get(anchorId) ?? { x: 0, y: 0 }, sizes: state.sizes, areas: canvasAreas, projectFrames, headWidths: state.headWidths, ...drawingReachOf(sketch.items) });
     return { positions, frames };
   };
+  // A simulator a session put here waits for a spot: beside that session, clear of everything, so nothing makes room for it.
+  const sessionsKnown = runner.state === "online" && everyAgent.length > 0;
+  const landing = sketch.items.flatMap((item) => {
+    if (item.kind !== "simulator" || item.beside === undefined || !canvasReady || chipsOn.length > 0) return [];
+    const drawnHere = graph.nodes.has(item.beside) || sketch.items.some(({ id }) => id === item.beside);
+    // The simulator of a session that closed meanwhile still gets a spot; one whose session is only late waits for it.
+    return drawnHere || (sessionsKnown && !everyAgent.some(({ id }) => id === item.beside)) ? [item] : [];
+  });
+  const landingSignature = landing.length > 0 ? landing.map((item) => item.id).join("\u0000") : "";
+  useEffect(() => {
+    if (!landingSignature) return;
+    const { positions, frames } = drawnIn(canvas);
+    const sizeOf = boxSizeOf(drawn, canvas.sizes);
+    const boxes = [...positions].flatMap(([id, point]) => (graph.nodes.has(id) ? [{ id, rect: nodeRect(point, sizeOf(id)) }] : []));
+    const outer = [...frames.projects.map(({ rect }) => rect), ...frames.clusters.values(), ...boxes.map(({ rect }) => rect)];
+    const shown = resolveTree(sketch.now(), { frames: [], origins: frames.origins });
+    const spots = landing.reduce<Map<string, Rect>>((placed, item) => {
+      const beside = boxes.find(({ id }) => id === item.beside)?.rect ?? shown.flatMap((entry) => (entry.id === item.beside ? [boundsOf(entry)] : []))[0] ?? { x: 0, y: 0, w: 0, h: 0 };
+      const others = shown.flatMap((entry) => (entry.kind === "arrow" || landing.some(({ id }) => id === entry.id) ? [] : [boundsOf(entry)]));
+      const wanted = { x: beside.x + beside.w + SIMULATOR_GAP, y: beside.y, w: item.w, h: item.h };
+      return new Map(placed).set(item.id, { ...wanted, ...freeSpot(wanted, [...outer, ...others, ...placed.values()], SIMULATOR_GAP) });
+    }, new Map());
+    // Followed, not changed: undo must not put it back where it had no spot.
+    sketch.follow((items) =>
+      items.map((item) => {
+        const spot = spots.get(item.id);
+        return item.kind === "simulator" && spot ? { ...item, x: spot.x, y: spot.y, beside: undefined } : item;
+      }),
+    );
+    // Runs when one arrives; the layout changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landingSignature]);
   /** Where a box or frame is drawn for this state, by its id in the layout (`wt:…`, `project:…`, `area:…` or a node id). */
   const rectIn = (state: CanvasState, id: string): Rect | null => {
     const { positions, frames } = drawnIn(state);

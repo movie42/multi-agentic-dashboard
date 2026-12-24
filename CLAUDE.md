@@ -34,6 +34,7 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 24 | A simulator on the canvas needs no other window. sia boots it without one, boots it again when it goes off while shown, and never opens the Simulator app. DeviceHub opens only from its button. | 12/24 |
 | 25 | Screenshots and recordings of a simulator stay in a list on its card and go to the joined session from there. The person never has to find the file on the desktop. | 12/24 |
 | 26 | "시뮬레이터 끄기" on a simulator card shuts the simulator down, and sia does not boot it again until someone turns it on. Closing the card leaves it running. | 12/24 |
+| 27 | Sessions and 시아 show an iOS simulator on the canvas with `show_simulator`, beside the session that works on the app and joined to it by an arrow, instead of opening the Simulator app or DeviceHub. A 시아 joins it to the session she handed the work to. | 12/24 |
 
 ## Applying a change to the running app
 

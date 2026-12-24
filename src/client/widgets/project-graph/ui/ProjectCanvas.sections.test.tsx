@@ -152,6 +152,20 @@ const inWorktree = ({ a }: { a: Box }) => [boxed("sec", { x: a.x + 40, y: a.y + 
 const aroundWorktree = ({ a }: { a: Box }) => [boxed("sec", { x: a.x - 20, y: a.y - 40, w: a.w + 40, h: a.h + 60 }, { parent: { id: "wt:/p/shop-a", x: a.x, y: a.y }, holds: ["wt:/p/shop-a"] })];
 const aroundProject = ({ shop }: { shop: Box }) => [boxed("sec", { x: shop.x - 40, y: shop.y - 60, w: shop.w + 80, h: shop.h + 100 }, { parent: { id: "project:shop", x: shop.x, y: shop.y }, holds: ["project:shop"] })];
 
+describe("a simulator a session put on the canvas", () => {
+  it("lands beside that session, clear of every project, and moves nothing", async () => {
+    const phone: SketchItem = { kind: "simulator", id: "sim", x: 0, y: 0, w: 320, h: 720, color: "ink", device: null, beside: "a" };
+    const blocker: SketchItem = { kind: "note", id: "memo", x: -4000, y: 0, w: 200, h: 160, color: "yellow", text: "" };
+    server.items = [phone, blocker];
+    await open();
+    await vi.waitFor(() => expect(server.items.find(({ id }) => id === "sim")).not.toHaveProperty("beside"), { timeout: 3000 });
+    const [placed, memo] = server.items;
+    if (placed?.kind !== "simulator") throw new Error("no simulator");
+    expect(memo).toEqual(blocker);
+    [project("shop"), project("web")].forEach((frame) => expect(apart(placed, frame)).toBe(true));
+  });
+});
+
 describe("sections in a frame", () => {
   beforeAll(() => {
     Element.prototype.setPointerCapture = () => {};

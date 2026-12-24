@@ -107,6 +107,8 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
     frame: screenFrameSchema.optional(),
     comments: z.array(screenCommentSchema).max(SKETCH_COMMENT_LIMIT).optional(),
     captures: z.array(screenCaptureSchema).max(SKETCH_CAPTURE_LIMIT).optional(),
+    /** A session put it here: the box it goes beside, until a canvas that knows where that box is gives it a spot. */
+    beside: z.string().min(1).optional(),
   }),
   z.object({ kind: z.literal("pen"), id: z.string().min(1), points: z.array(z.tuple([finite, finite])).min(1).max(SKETCH_POINT_LIMIT), color: sketchColorSchema, parent }),
 ]);
