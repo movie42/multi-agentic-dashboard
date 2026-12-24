@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homeEdge, rawDelta, rawPoint, rotationOf } from "./rotation";
+import { homeEdge, rawDelta, rawPoint, rotationOf, turnedPoint } from "./rotation";
 
 it("turns a screen the app shows sideways upright, and leaves one that already arrives sideways", () => {
   expect(rotationOf({ width: 1206, height: 2622, orientation: "portrait" })).toBe(0);
@@ -36,4 +36,10 @@ it("scrolls a turned panel the way the wheel goes on the screen", () => {
   expect(rawDelta(90, { dx: 0.1, dy: 0.2 })).toEqual({ dx: 0.2, dy: -0.1 });
   expect(rawDelta(180, { dx: 0.1, dy: 0.2 })).toEqual({ dx: -0.1, dy: -0.2 });
   expect(rawDelta(270, { dx: 0.1, dy: 0.2 })).toEqual({ dx: -0.2, dy: 0.1 });
+});
+
+it.each([0, 90, 180, 270] as const)("goes from the picture as it arrives to the one turned by %i and back", (rotation) => {
+  const place = turnedPoint(rotation, rawPoint(rotation, { x: 0.2, y: 0.7 }));
+  expect(place.x).toBeCloseTo(0.2);
+  expect(place.y).toBeCloseTo(0.7);
 });

@@ -42,6 +42,10 @@ export function createDeviceTurn() {
       state.reported = orientation;
       return ROTATIONS[(state.quarters + inner) % 4] ?? 0;
     },
+    /** The way it is held; null until that is sure. */
+    held(): string | null {
+      return state.known && state.quarters !== null ? (ORIENTATIONS[state.quarters] ?? null) : null;
+    },
     /** Turns it a quarter clockwise and names the way it is held then. */
     next(now: number): string {
       state.quarters = ((state.quarters ?? 0) + 1) % 4;

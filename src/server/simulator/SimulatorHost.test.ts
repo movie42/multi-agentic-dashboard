@@ -20,23 +20,27 @@ const devices = {
   },
 };
 
+const NONE_OFF = { read: async () => [], update: async () => [] };
+
 const listing = (state: string) =>
   JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [{ udid: OFF, name: "iPhone 17", state }] } });
 
 function setup() {
-  const helpers: { udid: string; touches: SimulatorTouch[]; folds: number[]; stopped: boolean; crash: () => void }[] = [];
+  const helpers: { udid: string; touches: SimulatorTouch[]; folds: number[]; stopped: boolean; frozen: boolean; recorded: number; crash: () => void }[] = [];
   const launch = vi.fn<(udid: string, device: { folds: boolean }) => Promise<ScreenHelper>>(async (udid) => {
     const exit = Promise.withResolvers<void>();
-    const helper = { udid, touches: [] as SimulatorTouch[], folds: [] as number[], stopped: false, crash: () => exit.resolve() };
+    const helper = { udid, touches: [] as SimulatorTouch[], folds: [] as number[], stopped: false, frozen: false, recorded: 0, crash: () => exit.resolve() };
     helpers.push(helper);
     return {
       streamUrl: `http://127.0.0.1:1/${udid}/${helpers.length}`,
+      bodyUrl: "body",
       shape: async () => ({ rotation: 90, width: 2007, height: 2853, hinge: 180 }),
       fold: async (degrees) => void helper.folds.push(degrees),
       press: async () => {},
       scroll: async () => {},
       turn: async () => {},
-      startRecording: async () => {},
+      startRecording: async () => void (helper.recorded += 1),
+      frozen: async () => helper.frozen,
       stopRecording: async () => 12,
       touch: async (touches) => void helper.touches.push(...touches),
       stop: () => {
@@ -52,7 +56,7 @@ function setup() {
     if (args.includes("list")) return JSON.stringify(devices);
     return `com.apple.coredevice.dtuhidd.active ${args.includes(DUO) ? 1 : 0}\n`;
   });
-  return { host: new SimulatorHost({ execFile, launch, repair, drawBezel, takeScenes: vi.fn(), idleMs: IDLE_MS }), helpers, launch, repair, drawBezel };
+  return { host: new SimulatorHost({ keptOff: NONE_OFF, execFile, launch, repair, drawBezel, takeScenes: vi.fn(), idleMs: IDLE_MS }), helpers, launch, repair, drawBezel };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -61,9 +65,9 @@ afterEach(() => void vi.useRealTimers());
 describe("SimulatorHost", () => {
   it("lists the iOS simulators, booted ones first, and tells which ones lost touch input", async () => {
     expect(await setup().host.list()).toEqual([
-      { udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false },
-      { udid: DUO, name: "iPhone Duo", os: "iOS 27.2", booted: true, touchBlocked: true },
-      { udid: OFF, name: "iPhone 17", os: "iOS 27.2", booted: false, touchBlocked: false },
+      { udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false, keptOff: false },
+      { udid: DUO, name: "iPhone Duo", os: "iOS 27.2", booted: true, touchBlocked: true, keptOff: false },
+      { udid: OFF, name: "iPhone 17", os: "iOS 27.2", booted: false, touchBlocked: false, keptOff: false },
     ]);
   });
 
@@ -104,6 +108,91 @@ describe("SimulatorHost", () => {
     await expect(host.stopRecording(PHONE, "/tmp/a.mp4")).rejects.toThrow("녹화하고 있지 않아요");
   });
 
+  describe("a screen whose pictures stopped coming", () => {
+    it("gets a new helper by itself while it is looked at", async () => {
+      const { host, helpers } = setup();
+      await host.view(PHONE);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(helpers).toHaveLength(1);
+      Object.assign(helpers[0] ?? {}, { frozen: true });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(helpers[0]?.stopped).toBe(true);
+      await host.shape(PHONE);
+      expect(helpers).toHaveLength(2);
+    });
+
+    it("is recorded by a new helper", async () => {
+      const { host, helpers } = setup();
+      await host.view(PHONE);
+      Object.assign(helpers[0] ?? {}, { frozen: true });
+      await host.startRecording(PHONE);
+      expect(helpers.map(({ recorded }) => recorded)).toEqual([0, 1]);
+      expect(await host.stopRecording(PHONE, "movie.mp4")).toBe(12);
+    });
+
+    it("keeps its helper until a recording under way is saved", async () => {
+      const { host, helpers } = setup();
+      await host.view(PHONE);
+      await host.startRecording(PHONE);
+      Object.assign(helpers[0] ?? {}, { frozen: true });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(helpers[0]?.stopped).toBe(false);
+      expect(await host.stopRecording(PHONE, "movie.mp4")).toBe(12);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(helpers[0]?.stopped).toBe(true);
+    });
+  });
+
+  describe("one a person turned off", () => {
+    function turnedOff() {
+      const phone = { state: "Booted" };
+      const kept: string[][] = [];
+      const commands: string[] = [];
+      const execFile = fakeExecFile(({ file, args }) => {
+        if (file === "pgrep") throw new Error("no match");
+        if (args.includes("list")) return listing(phone.state);
+        if (args.includes("notifyutil")) return "com.apple.coredevice.dtuhidd.active 0\n";
+        commands.push(args.slice(1).join(" "));
+        if (args.includes("boot")) phone.state = "Booted";
+        if (args.includes("shutdown")) phone.state = "Shutdown";
+        return "";
+      });
+      const keptOff = {
+        read: async () => kept.at(-1) ?? [],
+        update: async (work: (udids: string[]) => string[]) => {
+          const next = work(kept.at(-1) ?? []);
+          kept.push(next);
+          return next;
+        },
+      };
+      const open = () => new SimulatorHost({ execFile, keptOff, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() });
+      return { phone, commands, open };
+    }
+
+    it("is shut down and stays marked, also after the app starts anew", async () => {
+      const { commands, open } = turnedOff();
+      await open().shutDown(OFF);
+      expect(commands).toEqual([`shutdown ${OFF}`]);
+      expect(await open().list()).toMatchObject([{ udid: OFF, booted: false, keptOff: true }]);
+    });
+
+    it("is no longer marked once it was turned on here or elsewhere", async () => {
+      const { phone, open } = turnedOff();
+      const host = open();
+      await host.shutDown(OFF);
+      const booted = host.boot(OFF);
+      await vi.advanceTimersByTimeAsync(5000);
+      await booted;
+      phone.state = "Shutdown";
+      expect(await host.list()).toMatchObject([{ keptOff: false }]);
+      await host.shutDown(OFF);
+      phone.state = "Booted";
+      await host.list();
+      phone.state = "Shutdown";
+      expect(await host.list()).toMatchObject([{ keptOff: false }]);
+    });
+  });
+
   it("boots one that is off without a window and takes touch back once Device Hub took it", async () => {
     const steps: string[] = [];
     const taken = { asked: 0 };
@@ -116,7 +205,7 @@ describe("SimulatorHost", () => {
       steps.push(args.slice(1).join(" "));
       return "";
     });
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: async (udid) => void steps.push(`repair ${udid}`) });
+    const host = new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: async (udid) => void steps.push(`repair ${udid}`) });
     const booted = host.boot(OFF);
     await vi.advanceTimersByTimeAsync(10_000);
     await booted;
@@ -139,10 +228,12 @@ describe("SimulatorHost", () => {
     });
     const helper: ScreenHelper = {
       streamUrl: "screen",
+      bodyUrl: "body",
       press: async () => undefined,
       scroll: async () => undefined,
       turn: async () => undefined,
       startRecording: async () => undefined,
+      frozen: async () => false,
       stopRecording: async () => 0,
       touch: async () => undefined,
       shape: async () => ({ rotation: 0, width: 1, height: 1 }),
@@ -154,7 +245,7 @@ describe("SimulatorHost", () => {
       order.push("launch");
       return helper;
     };
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch, repair: async () => void order.push("repair") });
+    const host = new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch, repair: async () => void order.push("repair") });
     const boots = [host.boot(OFF), host.boot(OFF)];
     await vi.advanceTimersByTimeAsync(0);
     await Promise.all([...boots, host.view(OFF)]);
@@ -181,7 +272,7 @@ describe("SimulatorHost", () => {
       return answer("");
     };
     const booted = vi.fn();
-    void new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }).boot(OFF).then(booted);
+    void new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }).boot(OFF).then(booted);
     await vi.advanceTimersByTimeAsync(0);
     phone.state = "Shutting Down";
     await vi.advanceTimersByTimeAsync(3000);
@@ -198,7 +289,7 @@ describe("SimulatorHost", () => {
       return args.includes("bootstatus") ? new Promise<never>(() => undefined) : { stdout: "", stderr: "" };
     };
     const failed = vi.fn();
-    void new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }).boot(OFF).catch(failed);
+    void new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }).boot(OFF).catch(failed);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(failed).toHaveBeenCalledWith(new Error("켜는 동안 시뮬레이터가 자꾸 꺼져요"));
   });
@@ -213,7 +304,7 @@ describe("SimulatorHost", () => {
     });
     const repair = vi.fn();
     // Resolves with the timers never moved.
-    await new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair }).boot(OFF);
+    await new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair }).boot(OFF);
     expect(repair).not.toHaveBeenCalled();
   });
 
@@ -227,7 +318,7 @@ describe("SimulatorHost", () => {
     });
     const repair = vi.fn(async () => {});
     repair.mockRejectedValueOnce(new Error("timed out"));
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair });
+    const host = new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair });
     await host.boot(OFF);
     expect(repair).toHaveBeenCalledTimes(2);
     repair.mockRejectedValue(new Error("timed out"));
@@ -257,7 +348,7 @@ describe("SimulatorHost", () => {
       if (args.includes(DUO)) throw new Error("timed out");
       return "com.apple.coredevice.dtuhidd.active 0\n";
     });
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() });
+    const host = new SimulatorHost({ keptOff: NONE_OFF, execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() });
     expect((await host.list()).map(({ udid, touchBlocked }) => [udid, touchBlocked])).toEqual([
       [PHONE, false],
       [DUO, false],

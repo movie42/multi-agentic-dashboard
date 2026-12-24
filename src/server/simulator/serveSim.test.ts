@@ -15,7 +15,7 @@ const http = require("node:http");
 require("node:fs").writeFileSync(require("node:path").join(__dirname, "helper.pid"), String(process.pid));
 const { WebSocketServer } = require(${JSON.stringify(createRequire(import.meta.url).resolve("ws"))});
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
-const state = { hinge: undefined };
+const state = { hinge: undefined, age: -4000 };
 const note = (line) => require("node:fs").appendFileSync(require("node:path").join(__dirname, "helper.log"), line + "\\n");
 require("node:child_process").execSync("open -ga Simulator");
 const server = http.createServer((request, response) => {
@@ -23,10 +23,13 @@ const server = http.createServer((request, response) => {
   if (request.url.includes("/recording/")) note(request.method + " " + request.url.split("/recording/")[1]);
   if (request.url.includes("/recording/stop")) return response.writeHead(200, { "X-Serve-Sim-Recording": JSON.stringify({ duration: 2.5 }) }).end("movie");
   response.setHeader("Content-Type", "application/json");
+  if (request.url.endsWith("/api/diagnostics")) return response.end(JSON.stringify({ sessions: [{ udid: process.argv[2], native: { capture: { last_frame_age_ms: (state.age += 5000) } } }] }));
   if (request.url.includes("/recording/start")) return response.end(JSON.stringify({ recording: true, token: "t1" }));
   response.end(JSON.stringify({ width: 10, height: 20, hingeDegrees: state.hinge }));
 });
 new WebSocketServer({ server }).on("connection", (socket) => {
+  const pieces = [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0, 1, 1]]];
+  socket.send(Buffer.concat([Buffer.from([0x83]), Buffer.from(JSON.stringify({ width: 1000, height: 900, panel: "cover", hingeDegrees: 30, pieces, hardware: [{ x: 0.5, y: 0.1, angle: 0 }] }))]));
   socket.on("message", (data) => {
     if (data[0] !== 0x0e) {
       const { ack, ...body } = JSON.parse(data.subarray(1).toString("utf8"));
@@ -133,8 +136,30 @@ it("keeps a foldable open when a person opens it while touch is still being woke
   }
 });
 
+it("tells where the folding body's screen and buttons lie on its picture", { timeout: 15_000 }, async () => {
+  const helper = await launchServeSim(UDID, { folds: true });
+  try {
+    expect((await helper.shape()).body).toEqual({ hinge: 30, pieces: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0, 1, 1]]], buttons: [{ x: 0.5, y: 0.1, angle: 0 }] });
+    expect(helper.bodyUrl).toMatch(/\/stream\.3d\.mjpeg$/);
+  } finally {
+    helper.stop();
+    await helper.exited;
+  }
+});
+
+it("tells when no picture came from the simulator for a while", { timeout: 15_000 }, async () => {
+  const helper = await launchServeSim(UDID, { folds: false });
+  try {
+    // The fake one's last picture is 1 second old at the first look and 6 at the second.
+    expect([await helper.frozen(), await helper.frozen()]).toEqual([false, true]);
+  } finally {
+    helper.stop();
+    await helper.exited;
+  }
+});
+
 it("leaves no helper process once the last viewer closed the screen", { timeout: 15_000 }, async () => {
-  const host = new SimulatorHost({ execFile: async () => ({ stdout: DEVICES, stderr: "" }), launch: launchServeSim, repair: async () => undefined, drawBezel: async () => null, takeScenes: async () => [], idleMs: 100 });
+  const host = new SimulatorHost({ keptOff: { read: async () => [], update: async () => [] }, execFile: async () => ({ stdout: DEVICES, stderr: "" }), launch: launchServeSim, repair: async () => undefined, drawBezel: async () => null, takeScenes: async () => [], idleMs: 100 });
   const view = await host.view(UDID);
   const pid = await helperPid();
   expect(alive(pid)).toBe(true);

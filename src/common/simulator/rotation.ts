@@ -16,6 +16,13 @@ export function rawPoint(rotation: ScreenRotation, { x, y }: { x: number; y: num
   return rotation === 270 ? { x: 1 - y, y: x } : { x, y };
 }
 
+/** The other way: the point on the turned picture over a place on the picture as it arrives. */
+export function turnedPoint(rotation: ScreenRotation, { x, y }: { x: number; y: number }): { x: number; y: number } {
+  if (rotation === 90) return { x: 1 - y, y: x };
+  if (rotation === 180) return { x: 1 - x, y: 1 - y };
+  return rotation === 270 ? { x: y, y: 1 - x } : { x, y };
+}
+
 /** How far down the screen the home bar's reach begins. */
 const HOME_REACH = 0.93;
 /** The panel's sides as the simulator numbers them, by what lies at the bottom of the turned screen. */

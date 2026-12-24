@@ -7,7 +7,7 @@ import { Writable } from "node:stream";
 import WebSocket from "ws";
 import { z } from "zod";
 import { rotationOf } from "@/common/simulator/rotation";
-import type { SimulatorTouch } from "@/common/simulator/types";
+import type { FoldingBody, SimulatorTouch } from "@/common/simulator/types";
 import { errorCode, nodeExecFile } from "@/server/shared/ports";
 import { type ScreenHelper, TOUCH_TAKEN_KEY } from "./SimulatorHost";
 import { spawnTied } from "./spawnTied";
@@ -25,14 +25,28 @@ const ORIENTATION_TAG = 0x07;
 const SCROLL_TAG = 0x0b;
 const SCREEN_SIZE_TAG = 0x0d;
 const ACK_TAG = 0x84;
+/** Where the parts of the folding body lie on its picture; sent whenever that changes. */
+const BODY_TAG = 0x83;
 /** Sets a foldable's hinge; the helper sends no report for it. */
 const POSE_TAG = 0x0e;
 
 /** Half the panel's frames and a fifth of the helper's own bitrate still read well and keep a minute under 60 MB. */
 const RECORDING_OPTIONS = "codec=h264&fps=30&bitrate=8000000";
 
+/** It sends a picture of a still screen five times a second, so one this old means that none comes. */
+const FROZEN_MS = 5000;
+const diagnosticsSchema = z.object({
+  sessions: z.array(z.object({ udid: z.string(), native: z.object({ capture: z.object({ last_frame_age_ms: z.number().nullish() }).nullish() }).nullish() })),
+});
+
 const recordingStartSchema = z.object({ token: z.string() });
 const recordingSummarySchema = z.object({ duration: z.number() });
+
+const bodySchema = z.object({
+  hingeDegrees: z.number(),
+  pieces: z.array(z.array(z.array(z.number()))),
+  hardware: z.array(z.object({ x: z.number(), y: z.number(), angle: z.number() })).default([]),
+});
 
 const configSchema = z.object({ width: z.number(), height: z.number(), orientation: z.string().nullish(), hingeDegrees: z.number().optional() });
 
@@ -64,9 +78,13 @@ function freePort(): Promise<number> {
   });
 }
 
-function connect(url: string): Promise<WebSocket> {
+const bytesOf = (data: WebSocket.RawData) => (Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data));
+
+function connect(url: string, onMessage: (frame: Buffer) => void): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
+    // From the start: the helper tells what it knows as soon as the socket opens.
+    socket.on("message", (data) => onMessage(bytesOf(data)));
     socket.once("open", () => resolve(socket));
     socket.once("error", reject);
   });
@@ -83,7 +101,7 @@ function deliver(socket: WebSocket, tag: number, input: object, ack: number): Pr
     };
     const timer = setTimeout(() => done(new Error("시뮬레이터가 답하지 않아요")), ACK_TIMEOUT_MS);
     const onMessage = (data: WebSocket.RawData) => {
-      const frame = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
+      const frame = bytesOf(data);
       if (frame[0] !== ACK_TAG) return;
       const reply: { ack: number; ok: boolean; error?: string } = JSON.parse(frame.subarray(1).toString("utf8"));
       if (reply.ack !== ack) return;
@@ -112,8 +130,14 @@ export async function launchServeSim(udid: string, { folds }: { folds: boolean }
     await wait(POLL_MS);
     return ready();
   };
+  const drawn: { body: FoldingBody | null } = { body: null };
+  const noteBody = (frame: Buffer) => {
+    if (frame[0] !== BODY_TAG) return;
+    const { hingeDegrees, pieces, hardware } = bodySchema.parse(JSON.parse(frame.subarray(1).toString("utf8")));
+    drawn.body = { hinge: hingeDegrees, pieces, buttons: hardware };
+  };
   const socket = await ready()
-    .then(() => connect(`ws://${base}/ws`))
+    .then(() => connect(`ws://${base}/ws`, noteBody))
     .catch((error: unknown) => {
       helper.stop();
       throw error;
@@ -153,21 +177,28 @@ export async function launchServeSim(udid: string, { folds }: { folds: boolean }
   };
   /** The device as a person holds it; an app that does not turn keeps reporting its own way up. */
   const held: { orientation: string | null } = { orientation: null };
+  const hold = (orientation: string) => {
+    held.orientation = orientation;
+    socket.send(Buffer.concat([Buffer.from([ORIENTATION_TAG]), Buffer.from(JSON.stringify({ orientation }))]));
+  };
   const deviceTurn = createDeviceTurn();
   const litPanel = createPanelWatch();
   const recording: { token: string | null } = { token: null };
   return {
     streamUrl: `http://${base}/stream.mjpeg`,
+    bodyUrl: `http://${base}/stream.3d.mjpeg`,
     touch: (touches: readonly SimulatorTouch[]) => deliverAll(TOUCH_TAG, touches),
     press: (press) => deliverAll(BUTTON_TAG, ["key" in press ? { button: press.key } : { button: "body", ...press, phase: "press" }]),
     scroll: (scroll) => deliverAll(SCROLL_TAG, [scroll]),
     turn: async () => {
       await looked;
-      if (!folds) {
-        const orientation = held.orientation ?? (await config()).orientation ?? "portrait";
-        held.orientation = ORIENTATIONS[(ORIENTATIONS.indexOf(orientation) + 1) % ORIENTATIONS.length] ?? "portrait";
-      }
-      socket.send(Buffer.concat([Buffer.from([ORIENTATION_TAG]), Buffer.from(JSON.stringify({ orientation: folds ? deviceTurn.next(Date.now()) : held.orientation }))]));
+      if (folds) return hold(deviceTurn.next(Date.now()));
+      const orientation = held.orientation ?? (await config()).orientation ?? "portrait";
+      hold(ORIENTATIONS[(ORIENTATIONS.indexOf(orientation) + 1) % ORIENTATIONS.length] ?? "portrait");
+    },
+    frozen: async () => {
+      const { sessions } = diagnosticsSchema.parse(await (await fetch(`http://127.0.0.1:${port}/api/diagnostics`)).json());
+      return (sessions.find((session) => session.udid === udid)?.native?.capture?.last_frame_age_ms ?? 0) > FROZEN_MS;
     },
     startRecording: async () => {
       const response = await fetch(`http://${base}/recording/start?${RECORDING_OPTIONS}`, { method: "POST" });
@@ -176,7 +207,10 @@ export async function launchServeSim(udid: string, { folds }: { folds: boolean }
     },
     stopRecording: async (file) => {
       const response = await fetch(`http://${base}/recording/stop?token=${recording.token ?? ""}`, { method: "POST" });
-      if (!response.ok || !response.body) throw new Error(`녹화를 저장하지 못했어요 (${response.status})`);
+      if (!response.ok || !response.body) {
+        console.error("[simulator] recording not saved", await response.text());
+        throw new Error(`녹화를 저장하지 못했어요 (${response.status})`);
+      }
       await response.body.pipeTo(Writable.toWeb(createWriteStream(file)));
       return recordingSummarySchema.parse(JSON.parse(response.headers.get("X-Serve-Sim-Recording") ?? "{}")).duration;
     },
@@ -185,7 +219,11 @@ export async function launchServeSim(udid: string, { folds }: { folds: boolean }
       const current = await config();
       const lit = folds ? litPanel({ ...current, hinge: current.hingeDegrees }, Date.now()) : null;
       if (lit) socket.send(Buffer.concat([Buffer.from([SCREEN_SIZE_TAG]), Buffer.from(JSON.stringify(lit))]));
-      return { rotation: folds ? deviceTurn.rotation(current, Date.now()) : rotationOf(current), width: current.width, height: current.height, ...(current.hingeDegrees === undefined ? {} : { hinge: current.hingeDegrees }) };
+      const rotation = folds ? deviceTurn.rotation(current, Date.now()) : rotationOf(current);
+      // The helper draws the body upright until it is told how the device is held.
+      const way = folds ? deviceTurn.held() : null;
+      if (way && way !== (held.orientation ?? "portrait")) hold(way);
+      return { ...(folds && drawn.body ? { body: drawn.body } : {}), rotation, width: current.width, height: current.height, ...(current.hingeDegrees === undefined ? {} : { hinge: current.hingeDegrees }) };
     },
     fold: async (degrees) => {
       await woken;

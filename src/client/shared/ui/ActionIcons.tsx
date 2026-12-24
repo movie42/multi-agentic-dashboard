@@ -172,6 +172,12 @@ export const ACTION_ICONS = {
       <path d="M4 7.5A6.5 6.5 0 0 1 15.5 4.5M15.8 1.8v3h-3" />
     </Icon>
   ),
+  power: (
+    <Icon>
+      <path d="M10 2.5v7" />
+      <path d="M6 5a6.5 6.5 0 1 0 8 0" />
+    </Icon>
+  ),
   deviceHub: (
     <Icon>
       <rect x="2" y="3.5" width="16" height="13" rx="2" />

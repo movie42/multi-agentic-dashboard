@@ -47,8 +47,8 @@ const MOVING_POLL_MS = 40;
 async function requestShape(udid: string, signal: AbortSignal): Promise<ScreenShape> {
   const payload = await readJson<SimulatorShapeResponse>(await fetch(`/api/simulators/${udid}/shape`, { cache: "no-store", signal }));
   if (!payload.ok) throw new Error(payload.error);
-  const { rotation, width, height, hinge, recordingSince } = payload;
-  return { rotation, width, height, hinge, recordingSince };
+  const { rotation, width, height, hinge, body, recordingSince } = payload;
+  return { rotation, width, height, hinge, body, recordingSince };
 }
 
 /** The shown screen itself does not say when a person turns or folds the device. */
@@ -95,6 +95,7 @@ async function post(path: string, body?: unknown): Promise<void> {
 }
 
 export const screenUrl = (udid: string, attempt: number) => `/api/simulators/${udid}/stream?attempt=${attempt}`;
+export const bodyUrl = (udid: string, attempt: number) => `/api/simulators/${udid}/body?attempt=${attempt}`;
 export const sendTouches = (udid: string, touches: SimulatorTouch[]) => post(`${udid}/touch`, { touches });
 export const foldSimulator = (udid: string, degrees: number) => post(`${udid}/fold`, { degrees });
 export const pressButton = (udid: string, press: SimulatorPress) => post(`${udid}/press`, press);
@@ -122,6 +123,15 @@ export function useBootSimulator() {
     mutationFn: (udid: string) => post(`${udid}/boot`),
     onSuccess: () => client.invalidateQueries({ queryKey: ["simulators"], exact: true }),
     onError: (error) => console.warn("[simulators] boot failed", error),
+  });
+}
+/** Turns a simulator off until a person turns it on. */
+export function useShutDownSimulator() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (udid: string) => post(`${udid}/shutdown`),
+    onSettled: () => client.invalidateQueries({ queryKey: ["simulators"], exact: true }),
+    onError: (error) => console.warn("[simulators] shutdown failed", error),
   });
 }
 /** Closes every app running in the simulator. */

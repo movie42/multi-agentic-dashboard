@@ -45,3 +45,12 @@ it("takes no word from the cover, whose apps stand still or report for the other
   expect(turn.rotation({ ...COVER, orientation: "landscape_left" }, 9000)).toBe(0);
   expect(turn.rotation({ ...INNER, orientation: "landscape_left" }, 10_000)).toBe(90);
 });
+
+it("names the way it is held only once that is sure", () => {
+  const turn = createDeviceTurn();
+  const reported = { ...INNER, orientation: "portrait_upside_down" };
+  turn.rotation(reported, 0);
+  expect(turn.held()).toBeNull();
+  turn.rotation(reported, 5000);
+  expect(turn.held()).toBe("landscape_left");
+});

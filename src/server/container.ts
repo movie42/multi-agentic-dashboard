@@ -1,6 +1,7 @@
 import { readRunningSubagents } from "@/server/sessions/subagents";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import { z } from "zod";
 import type { AskRunner } from "./intentDiff/AskRunner";
 import type { AskStore } from "./intentDiff/AskStore";
 import { createIntentDiffServices } from "./intentDiff/createServices";
@@ -9,7 +10,7 @@ type IntentDiffServices = ReturnType<typeof createIntentDiffServices>;
 import { BoardService } from "./board/BoardService";
 import { listWorktrees } from "./projects/gitWorktrees";
 import { OrcaImport } from "./projects/importFromOrca";
-import { ORCA_BIN, PROJECTS_FILE, SETTINGS_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTREE_META_FILE } from "./projects/paths";
+import { ORCA_BIN, PROJECTS_FILE, SETTINGS_FILE, SIMULATORS_OFF_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTREE_META_FILE } from "./projects/paths";
 import { AppSettings } from "./settings/AppSettings";
 import { TokenLedger } from "./tokens/TokenLedger";
 import { createTokenService, type TokenService } from "./tokens/recordCloses";
@@ -25,6 +26,7 @@ import { RUNNER_BASE_URL, spawnDaemon } from "./runner/spawnDaemon";
 import { createVoice, withDictation, type VoiceIntent, type VoiceReadResult, type VoiceTerminal, type VoiceToggleResult } from "./runner/voice";
 import { CLAUDE_SETTINGS_FILE, readVoiceMode } from "./runner/voiceMode";
 import { SessionTranscripts } from "./sessions/SessionTranscripts";
+import { JsonFile } from "./shared/JsonFile";
 import { nodeExecFile, nodeFileSystem } from "./shared/ports";
 import type { Highlighter } from "./intentDiff/Highlighter";
 import type { LanguageServices } from "./intentDiff/LanguageServices";
@@ -278,6 +280,7 @@ function createServices(): Services {
     simulators: new SimulatorHost({
       execFile: nodeExecFile,
       launch: launchServeSim,
+      keptOff: new JsonFile({ file: SIMULATORS_OFF_FILE, schema: z.array(z.string()), empty: () => [], warn, scope: "simulators-off" }),
       repair: repairTouchInput,
       drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel),
       takeScenes: (file, seconds) => recordingScenes(nodeExecFile, file, seconds),

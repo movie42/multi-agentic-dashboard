@@ -33,6 +33,7 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 23 | A bypass session's Bash command that Claude Code cannot read (zsh-only syntax) goes back to the agent, denied, to be sent again in plain syntax. sia never allows one on its own. It waits for the person when it holds a hard-to-undo word, or when one already went back in that turn. The card leads with what the command does and why it asks, and keeps the command text folded unless it holds such a word. | 12/24 |
 | 24 | A simulator on the canvas needs no other window. sia boots it without one, boots it again when it goes off while shown, and never opens the Simulator app. DeviceHub opens only from its button. | 12/24 |
 | 25 | Screenshots and recordings of a simulator stay in a list on its card and go to the joined session from there. The person never has to find the file on the desktop. | 12/24 |
+| 26 | "시뮬레이터 끄기" on a simulator card shuts the simulator down, and sia does not boot it again until someone turns it on. Closing the card leaves it running. | 12/24 |
 
 ## Applying a change to the running app
 

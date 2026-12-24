@@ -9,6 +9,8 @@ export interface Simulator {
   booted: boolean;
   /** Device Hub took the touch input over: the screen shows, but a touch does nothing until it is repaired. */
   touchBlocked: boolean;
+  /** A person turned it off here, so it stays off until a person turns it on. */
+  keptOff: boolean;
 }
 
 export const simulatorIdSchema = z.string().regex(/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/);
@@ -28,6 +30,16 @@ export const SIMULATOR_TOUCH_LIMIT = 200;
 export const simulatorTouchesSchema = z.object({ touches: z.array(simulatorTouchSchema).min(1).max(SIMULATOR_TOUCH_LIMIT) });
 
 export type SimulatorsResponse = { ok: true; simulators: Simulator[] } | { ok: false; error: string };
+/** Where the folding body's parts lie on its picture, in shares of the picture's width and height. */
+export interface FoldingBody {
+  /** Degrees the picture shows. */
+  hinge: number;
+  /** Flat parts of the panel: their corners clockwise from the panel's own top left, then [x, y, width, height] in shares of the panel. */
+  pieces: number[][][];
+  /** Volume down, volume up, power and camera control: the middle, and the way along the button in degrees. */
+  buttons: { x: number; y: number; angle: number }[];
+}
+
 /** The panel in use as it is painted, and how far to turn it for the app to stand upright. */
 export interface ScreenShape {
   rotation: ScreenRotation;
@@ -35,6 +47,8 @@ export interface ScreenShape {
   height: number;
   /** Degrees; only a foldable has one. 0 is closed, 180 is flat. */
   hinge?: number;
+  /** Only while a foldable's body is drawn. */
+  body?: FoldingBody;
   /** Since when it records, in milliseconds; unset while it does not. */
   recordingSince?: number;
 }

@@ -48,7 +48,7 @@ const drag = (target: Element, by: number) => {
 
 beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
-    Response.json(init?.method === "POST" ? { ok: true } : { ok: true, simulators: [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false }] }),
+    Response.json(init?.method === "POST" ? { ok: true } : { ok: true, simulators: [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false, keptOff: false }] }),
   );
 });
 

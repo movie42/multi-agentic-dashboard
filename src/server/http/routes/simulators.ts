@@ -35,13 +35,13 @@ export async function GET(): Promise<Response> {
 }
 
 /** The simulator's screen as an endless JPEG stream; the screen helper stops a while after the last viewer leaves. */
-export async function STREAM(request: Request, params: Record<string, string>): Promise<Response> {
+async function relay(request: Request, params: Record<string, string>, urlOf: (view: { streamUrl: string; bodyUrl: string }) => string): Promise<Response> {
   const id = simulatorIdSchema.safeParse(params.id);
   if (!id.success) return refused("invalid simulator", 400);
   try {
     const view = await services().simulators.view(id.data);
     try {
-      const upstream = await fetch(view.streamUrl, { signal: request.signal });
+      const upstream = await fetch(urlOf(view), { signal: request.signal });
       if (!upstream.ok || !upstream.body) throw new Error(`screen stream answered ${upstream.status}`);
       const reader = upstream.body.getReader();
       // Settles however the stream ends: the helper stopped, the viewer left or the connection broke.
@@ -67,6 +67,9 @@ export async function STREAM(request: Request, params: Record<string, string>): 
     return failure(error);
   }
 }
+
+export const STREAM = (request: Request, params: Record<string, string>) => relay(request, params, (view) => view.streamUrl);
+export const BODY = (request: Request, params: Record<string, string>) => relay(request, params, (view) => view.bodyUrl);
 
 export async function SHAPE(_request: Request, params: Record<string, string>): Promise<Response> {
   const id = simulatorIdSchema.safeParse(params.id);
@@ -114,6 +117,7 @@ export const PRESS = input(simulatorPressSchema, (id, press) => services().simul
 export const SCROLL = input(simulatorScrollSchema, (id, scroll) => services().simulators.scroll(id, scroll));
 export const TURN = command((id) => services().simulators.turn(id));
 export const BOOT = command((id) => services().simulators.boot(id));
+export const SHUTDOWN = command((id) => services().simulators.shutDown(id));
 /** Gives touch input back to the simulator. It closes every app running there. */
 export const REPAIR = command((id) => services().simulators.repairTouch(id));
 export const RECORD = command((id) => services().simulators.startRecording(id));

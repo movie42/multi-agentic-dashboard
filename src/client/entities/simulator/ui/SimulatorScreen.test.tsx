@@ -13,7 +13,7 @@ beforeEach(() => {
   server.shape = { rotation: 0, width: 1206, height: 2622 };
   server.bezel = null;
   server.bootFails = false;
-  server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false }];
+  server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false, keptOff: false }];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
     if (path.endsWith("/shape")) return Response.json({ ok: true, ...server.shape });
@@ -22,7 +22,8 @@ beforeEach(() => {
     requests.push({ path, body: JSON.parse(String(init.body)) });
     if (path.endsWith("/boot") && server.bootFails) return Response.json({ ok: false, error: "디스크가 가득 찼어요" });
     if (path.endsWith("/recording/stop")) return Response.json({ ok: true, path: "/kept/recording.mp4", seconds: 4 });
-    if (path.endsWith("/boot")) server.simulators = server.simulators.map((entry) => ({ ...entry, booted: true }));
+    if (path.endsWith("/boot")) server.simulators = server.simulators.map((entry) => ({ ...entry, booted: true, keptOff: false }));
+    if (path.endsWith("/shutdown")) server.simulators = server.simulators.map((entry) => ({ ...entry, booted: false, keptOff: true }));
     if (path.endsWith("/repair")) server.simulators = server.simulators.map((entry) => ({ ...entry, touchBlocked: false }));
     return Response.json({ ok: true });
   });
@@ -144,6 +145,17 @@ describe("SimulatorScreen", () => {
     expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
   });
 
+  it("turns the simulator off for good and boots it only when a person asks", async () => {
+    const client = show();
+    await phone();
+    fireEvent.click(screen.getByRole("button", { name: "시뮬레이터 끄기" }));
+    const start = await screen.findByRole("button", { name: "켜기" });
+    await client.invalidateQueries({ queryKey: ["simulators"] });
+    expect(requests.map(({ path }) => path)).toEqual([`/api/simulators/${PHONE}/shutdown`]);
+    fireEvent.click(start);
+    expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
+  });
+
   it("does not try over and over when booting fails, and lets a person try", async () => {
     server.simulators = server.simulators.map((entry) => ({ ...entry, booted: false }));
     server.bootFails = true;
@@ -226,34 +238,58 @@ describe("SimulatorScreen", () => {
     expect(device.style.transition).toContain("transform");
   });
 
-  it("tilts half of a half-folded device and still sends a press there to the right place", async () => {
-    server.shape = { rotation: 0, width: 2007, height: 2853, hinge: 180 };
+  /** An open device upright on its picture: the inner panel's own top is on the right. */
+  const openBody = {
+    hinge: 180,
+    pieces: [
+      [[0.9, 0.2], [0.9, 0.8], [0.5, 0.8], [0.5, 0.2], [0, 0, 1, 0.5]],
+      [[0.5, 0.2], [0.5, 0.8], [0.1, 0.8], [0.1, 0.2], [0, 0.5, 1, 0.5]],
+    ],
+    buttons: [{ x: 0.8, y: 0.18, angle: 0 }, { x: 0.7, y: 0.18, angle: 0 }, { x: 0.92, y: 0.4, angle: 90 }, { x: 0.92, y: 0.6, angle: 90 }],
+  };
+
+  it("draws a foldable's body in depth, with the live screen on it only while it lies still and flat", async () => {
+    server.shape = { rotation: 90, width: 2007, height: 2853, hinge: 180, body: openBody };
     show();
-    await phone();
-    const tilted = await screen.findByTestId("simulator-flap");
-    expect(tilted.style.visibility).toBe("hidden");
-    server.shape = { ...server.shape, hinge: 130 };
-    await waitFor(() => expect(tilted.style.transform).toContain("rotateX(50deg)"));
-    expect(tilted.style.visibility).toBe("");
-    const image = await phone();
-    fireEvent.pointerDown(image, { button: 0, clientX: 200, clientY: 350, pointerId: 1 });
-    await waitFor(() => expect(requests).toHaveLength(1));
-    const { touches } = requests[0]?.body as { touches: { x: number; y: number }[] };
-    expect(touches[0]?.x).toBeCloseTo(0.5);
-    // The picture's 0.7 lies further down the tilted half.
-    expect(touches[0]?.y).toBeGreaterThan(0.75);
+    const picture = await screen.findByTestId("simulator-body");
+    expect(picture.getAttribute("src")).toContain(`/api/simulators/${PHONE}/body`);
+    const device = screen.getByTestId("simulator-device");
+    await waitFor(() => expect(device.style.visibility).toBe(""));
+    expect(device.style.transform).toContain("rotate(90deg)");
+    server.shape = { ...server.shape, hinge: 130, body: { ...openBody, hinge: 130 } };
+    await waitFor(() => expect(device.style.visibility).toBe("hidden"));
   });
 
-  it("always draws both halves, also while the lit panel lags behind the hinge", async () => {
-    server.bezel = { image: "data:image/png;base64,Qk9EWQ==", mask: "data:image/png;base64,TUFTSw==", width: 500, height: 800, screen: { x: 50, y: 40, width: 400, height: 720 }, buttons: [] };
-    server.shape = { rotation: 0, width: 1398, height: 2034, hinge: 180 };
+  it("sends a press on the drawn body to the place on the panel under it, and leaves one beside it to the canvas", async () => {
+    const onCanvas = vi.fn();
+    server.shape = { rotation: 90, width: 2007, height: 2853, hinge: 130, body: { ...openBody, hinge: 130 } };
+    show(true, onCanvas);
+    const leaf = await waitFor(() => {
+      const found = document.querySelector("polygon");
+      if (!found) throw new Error("no leaf");
+      return found;
+    });
+    const panel = await phone();
+    panel.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 900);
+    fireEvent.pointerDown(panel, { button: 0, clientX: 20, clientY: 20, pointerId: 1 });
+    expect(onCanvas).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(leaf, { button: 0, clientX: 700, clientY: 450, pointerId: 1 });
+    fireEvent.pointerUp(leaf, { clientX: 700, clientY: 450, pointerId: 1 });
+    await waitFor(() => expect(requests).toHaveLength(2));
+    const { touches } = requests[0]?.body as { touches: { x: number; y: number }[] };
+    expect(touches[0]?.x).toBeCloseTo(0.5);
+    expect(touches[0]?.y).toBeCloseTo(0.25);
+    expect(onCanvas).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the buttons where the drawn body has them", async () => {
+    server.shape = { rotation: 90, width: 2007, height: 2853, hinge: 180, body: openBody };
+    server.bezel = { image: "data:image/png;base64,Qk9EWQ==", mask: null, width: 500, height: 800, screen: { x: 50, y: 40, width: 400, height: 720 }, buttons: [{ name: "Volume Up", page: 12, usage: 233, x: 0, y: 80, width: 50, height: 160 }] };
     show();
-    await phone();
-    expect(await screen.findAllByTestId("simulator-dark-half")).toHaveLength(2);
-    server.shape = { rotation: 90, width: 2007, height: 2853, hinge: 10 };
-    await waitFor(() => expect(screen.getAllByTestId("simulator-dark-half")).toHaveLength(1));
-    server.shape = { rotation: 90, width: 2007, height: 2853, hinge: 180 };
-    await waitFor(() => expect(screen.queryAllByTestId("simulator-dark-half")).toHaveLength(0));
+    const volume = await screen.findByRole("button", { name: "볼륨 올리기" });
+    await waitFor(() => expect([volume.style.left, volume.style.top]).toEqual(["70%", "18%"]));
+    fireEvent.click(volume);
+    await waitFor(() => expect(requests).toEqual([{ path: `/api/simulators/${PHONE}/press`, body: { page: 12, usage: 233 } }]));
   });
 
   it("folds and opens only a simulator that has a hinge", async () => {
@@ -269,7 +305,7 @@ describe("SimulatorScreen", () => {
   });
 
   it("offers to connect touch when Device Hub took it, and warns that apps close", async () => {
-    server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: true }];
+    server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: true, keptOff: false }];
     show();
     const connect = await screen.findByRole("button", { name: "터치 연결하기" });
     expect(screen.getByText("이 시뮬레이터에서 실행 중인 앱이 모두 닫혀요")).toBeTruthy();

@@ -259,13 +259,13 @@
     },
     "tasks": {
       "status": "now",
-      "summary": "구현 끝 · 입체 접기와 반쯤 접기가 남음",
+      "summary": "구현 끝 · 설치한 앱에서 사람이 하는 확인이 남음",
       "conclusion": [
         "앱 서버가 화면과 터치를 중계하고 [[P1]], 캔버스에 놓은 시뮬레이터를 누른다 [[P2]].",
         "화면을 멈춰 코멘트를 달고 [[P3]], 이은 세션에 묶어 보낸다 [[P4]].",
         "iPhone Duo와 설치한 앱에서 안정성을 확인하고 [[P5]], 설치한 앱은 원본 화면을 바로 그린다 [[P6]].",
         "DeviceHub의 조작과 녹화를 캔버스로 옮긴다 [[P7]].",
-        "접기와 돌리기를 매끄럽게 하고 [[P8]], DeviceHub와 같은 입체로 맞춘다 [[P9]]."
+        "접기와 돌리기를 매끄럽게 하고 [[P8]], DeviceHub와 같은 입체로 맞추고 시뮬레이터를 끄는 버튼을 둔다 [[P9]]."
       ],
       "blocks": [
         {
@@ -1001,11 +1001,14 @@
           "slot": "phase",
           "type": "checklist",
           "id": "P9",
-          "title": "Phase 9 · DeviceHub와 같은 입체 접기",
+          "title": "Phase 9 · DeviceHub와 같은 입체 접기와 시뮬레이터 끄기",
           "tests": {
-            "core": "접고 펼치는 동안 기기가 DeviceHub처럼 두께가 있는 입체로 보인다",
+            "core": "반쯤 접은 화면을 눌러도 그림 아래의 맞는 자리에 터치가 간다",
             "items": [
-              "반쯤 접은 모양과 놓인 각도가 DeviceHub와 같다"
+              "기기 그림은 입체로 나오고, 평평하게 멈춘 동안에만 원본 화면이 그 위에 놓인다",
+              "옆 버튼이 그림 속 버튼 자리에 있다",
+              "사람이 끈 시뮬레이터는 앱을 다시 열어도 꺼져 있고, 다른 곳에서 켜면 다시 따라간다",
+              "장면이 끊긴 시뮬레이터도 다시 이어져 녹화가 저장된다"
             ],
             "file": "src/client/entities/simulator/model/fold.test.ts"
           },
@@ -1013,22 +1016,80 @@
             {
               "id": "P9-1",
               "title": "접기 · 펼치기 · 반쯤 접기를 입체로 그리기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
-                  "지금은 납작한 그림 두 장이 기운다. DeviceHub는 두께가 있는 3D 기기가 움직인다. 대화 12/24"
+                  "DeviceHub처럼 두께가 있는 기기가 접히고 펼쳐지게 한다. 대화 12/24"
+                ],
+                [
+                  "결정",
+                  "DeviceHub와 같은 Xcode의 3D 모델을 <code>serve-sim</code>이 그린 그림으로 보여 준다. 평평하게 멈추면 선명한 원본 화면을 그 위에 놓는다."
+                ],
+                [
+                  "결정",
+                  "3D 모델이 없는 Xcode에서는 접힘을 그리지 않고 평면 기기로 보여 준다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/serveSim.ts</code> <code>src/client/entities/simulator/ui/SimulatorScreen.tsx</code> <code>src/client/entities/simulator/model/fold.ts</code>"
                 ]
               ]
             },
             {
               "id": "P9-2",
               "title": "반쯤 접기 동작을 DeviceHub와 맞추기",
-              "done": false,
+              "done": true,
               "rows": [
                 [
                   "의도",
-                  "반쯤 접은 상태의 동작이 DeviceHub와 다르다. 대화 12/24"
+                  "한쪽만 기울던 반쯤 접기를 양쪽이 함께 기울게 한다. 대화 12/24"
+                ],
+                [
+                  "파일",
+                  "<code>src/client/entities/simulator/model/fold.ts</code> <code>src/server/simulator/deviceTurn.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-3",
+              "title": "시뮬레이터 끄기 버튼",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "카드를 닫아도 뒤에서 켜져 있던 시뮬레이터를 시아에서 완전히 끈다. 대화 12/24"
+                ],
+                [
+                  "결정",
+                  "끈 시뮬레이터는 <code>켜기</code>를 누를 때까지 다시 켜지 않는다. 녹화 중에는 끌 수 없다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/SimulatorHost.ts</code> <code>src/server/projects/paths.ts</code> <code>src/client/entities/simulator/api/simulators.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P9-4",
+              "title": "끊긴 화면 전송을 다시 잇기",
+              "done": true,
+              "rows": [
+                [
+                  "증상",
+                  "녹화를 끝내면 <code>녹화를 저장하지 못했어요 (500)</code>가 나왔다. 대화 12/24"
+                ],
+                [
+                  "원인",
+                  "<code>serve-sim</code>이 시뮬레이터 화면과 끊긴 뒤 스스로 다시 잇지 않아, 녹화기에 장면이 하나도 들어오지 않았다."
+                ],
+                [
+                  "의도",
+                  "사람이 모르게 끊긴 화면을 시아가 알아채고 다시 이어 녹화를 잃지 않게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/SimulatorHost.ts</code> <code>src/server/simulator/serveSim.ts</code>"
                 ]
               ]
             },
@@ -1036,7 +1097,12 @@
               "id": "P9-V",
               "title": "검증: DeviceHub와 나란히 비교 · vitest 전체 · tsc · eslint",
               "done": false,
-              "rows": []
+              "rows": [
+                [
+                  "blocker",
+                  "DeviceHub와 나란히 놓고 비교하는 일이 남았다. 시험용 iPhone Duo에서 접기, 반쯤 접기, 펼치기, 돌리기와 기운 화면의 터치는 확인했다. 12/24"
+                ]
+              ]
             }
           ]
         }
@@ -1202,6 +1268,26 @@
                 "files": [
                   "src/server/simulator/panelWatch.test.ts",
                   "src/server/simulator/deviceTurn.test.ts"
+                ]
+              }
+            },
+            "P9": {
+              "red": {
+                "at": "2026-12-24 12:07:56",
+                "ts": 1798081676.250447,
+                "cmd": "bunx vitest run --project node src/server/simulator/SimulatorHost.test.ts src/server/simulator/serveSim.test.ts",
+                "files": [
+                  "src/server/simulator/SimulatorHost.test.ts",
+                  "src/server/simulator/serveSim.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-24 12:08:21",
+                "ts": 1798081701.2391129,
+                "cmd": "bunx vitest run --project node src/server/simulator/SimulatorHost.test.ts src/server/simulator/serveSim.test.ts",
+                "files": [
+                  "src/server/simulator/SimulatorHost.test.ts",
+                  "src/server/simulator/serveSim.test.ts"
                 ]
               }
             }
