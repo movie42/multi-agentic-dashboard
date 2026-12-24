@@ -61,20 +61,23 @@ interface ToolPromptProps extends PromptBodyProps {
 function ToolPrompt({ terminalHandle, permission, permissionMode }: ToolPromptProps) {
   const { status, send, locked } = useSend(terminalHandle, permission.id);
   const [denying, setDenying] = useState(false);
+  const [reason, setReason] = useState("");
   const [commandOpen, setCommandOpen] = useState(commandOpensFirst(permission));
 
   const onAction = (action: UiAction) => {
     if (action.name === "allow") send({ behavior: "allow", suggestionIndex: null });
     else if (action.name === "allowSuggestion" && typeof action.context.index === "number") send({ behavior: "allow", suggestionIndex: action.context.index });
-    else if (action.name === "toggleCommand") setCommandOpen((open) => !open);
-    else if (action.name === "openDeny") setDenying(true);
+    else if (action.name === "toggleCommand") {
+      if (typeof action.context.reason === "string") setReason(action.context.reason);
+      setCommandOpen((open) => !open);
+    } else if (action.name === "openDeny") setDenying(true);
     else if (action.name === "cancelDeny") setDenying(false);
     else if (action.name === "deny") send({ behavior: "deny", message: typeof action.context.reason === "string" ? action.context.reason.trim() : "" });
   };
 
   return (
     <>
-      <A2uiView messages={permissionSurface(permission, { denying, commandOpen, permissionMode })} onAction={onAction} locked={locked} />
+      <A2uiView messages={permissionSurface(permission, { denying, reason, commandOpen, permissionMode })} onAction={onAction} locked={locked} />
       <StatusLine status={status} />
     </>
   );

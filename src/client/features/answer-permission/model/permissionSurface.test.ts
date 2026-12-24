@@ -16,7 +16,7 @@ const components = (messages: ReturnType<typeof permissionSurface>) =>
 
 describe("permissionSurface", () => {
   it("builds a valid surface with allow, deny, the command and each suggestion", () => {
-    const messages = permissionSurface(tool, { denying: false, commandOpen: true, permissionMode: null });
+    const messages = permissionSurface(tool, { denying: false, reason: "", commandOpen: true, permissionMode: null });
     expect(validateUiMessages(messages).ok).toBe(true);
     const json = components(messages);
     expect(json).toContain("rm -rf dist");
@@ -28,7 +28,7 @@ describe("permissionSurface", () => {
   });
 
   it("swaps the buttons for a reason field while denying", () => {
-    const messages = permissionSurface(tool, { denying: true, commandOpen: true, permissionMode: null });
+    const messages = permissionSurface(tool, { denying: true, reason: "", commandOpen: true, permissionMode: null });
     expect(validateUiMessages(messages).ok).toBe(true);
     const json = components(messages);
     expect(json).toContain("거부 사유 (Claude에게 전달돼요)");
@@ -39,7 +39,7 @@ describe("permissionSurface", () => {
 
   it("shows a plan as markdown with no conductor delegation", () => {
     const plan: RunnerPermission = { ...tool, toolName: "ExitPlanMode", toolInput: { plan: "## 계획\n- 하나" }, suggestions: [] };
-    const json = components(permissionSurface(plan, { denying: false, commandOpen: true, permissionMode: null }));
+    const json = components(permissionSurface(plan, { denying: false, reason: "", commandOpen: true, permissionMode: null }));
     expect(json).toContain("## 계획");
     expect(json).not.toContain('"name":"delegate"');
     expect(json).not.toContain("지휘자");

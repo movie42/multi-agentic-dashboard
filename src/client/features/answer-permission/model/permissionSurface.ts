@@ -60,15 +60,15 @@ export function commandOpensFirst({ toolInput }: RunnerPermission): boolean {
   return command !== null && (str(toolInput.description) === null || hardToUndoIn(command).length > 0);
 }
 
-function commandView(command: string, described: boolean, { commandOpen, permissionMode }: PermissionSurfaceOptions): Component[] {
+function commandView(command: string, source: string | null, { denying, commandOpen, permissionMode }: PermissionSurfaceOptions): Component[] {
   const risky = hardToUndoIn(command);
   // The PermissionRequest hook does not carry why Claude Code asked, so the reason is a guess from the command.
   const why = usesZshOnlySyntax(command) ? "Claude Code가 명령의 일부를 해석하지 못해서 물어본 것 같아요" : "이유를 알 수 없어요";
   const parts: Component[] = [
-    ...(described ? [text("source", "에이전트가 적은 설명이에요", "caption")] : []),
+    ...(source ? [text("source", source, "caption")] : []),
     ...(permissionMode === "bypassPermissions" ? [text("why", `왜 묻나요? ${why}`)] : []),
-    text("risk", risky.length > 0 ? `되돌리기 어려운 명령: ${escapeMarkdown(risky.join(", "))}` : "되돌리기 어려운 명령: 눈에 띄는 것은 없어요"),
-    { id: "toggleCommand", component: "Button", variant: "borderless", child: "toggleCommandLabel", action: { event: { name: "toggleCommand", context: {} } } },
+    text("risk", risky.length > 0 ? `되돌리기 어려운 명령: ${escapeMarkdown(risky.join(", "))}` : "되돌리기 어려운 명령: 자동으로 찾지 못했어요. 원문을 확인하세요"),
+    { id: "toggleCommand", component: "Button", variant: "borderless", child: "toggleCommandLabel", action: { event: { name: "toggleCommand", context: denying ? { reason: { "@path": "/reason" } } : {} } } },
     text("toggleCommandLabel", commandOpen ? "명령 원문 접기" : "명령 원문 보기"),
     ...(commandOpen ? [{ id: "inputBody", component: "Code", text: command }] : []),
   ];
@@ -92,17 +92,19 @@ function suggestionButtons(suggestions: RunnerPermissionSuggestion[]): Component
 
 interface PermissionSurfaceOptions {
   denying: boolean;
+  /** What the person typed so far: a changed surface starts over, so it goes back in. */
+  reason: string;
   commandOpen: boolean;
   permissionMode: string | null;
 }
 
 /** A tool permission request as an A2UI surface; its actions are allow, allowSuggestion, toggleCommand, openDeny, cancelDeny and deny. */
 export function permissionSurface(permission: RunnerPermission, options: PermissionSurfaceOptions): A2uiMessage[] {
-  const { denying } = options;
+  const { denying, reason } = options;
   const command = str(permission.toolInput.command);
   const description = command ? str(permission.toolInput.description) : null;
   const title = text("title", `**${escapeMarkdown(description ?? `${permission.toolName} 실행 허락이 필요해요`)}**`);
-  const input = command ? commandView(command, description !== null, options) : inputView(permission);
+  const input = command ? commandView(command, description && `${escapeMarkdown(permission.toolName)} · 에이전트가 적은 설명이에요`, options) : inputView(permission);
   const controls: Component[] = denying
     ? [
         { id: "controls", component: "Column", children: ["reason", "denyButtons"] },
@@ -121,6 +123,6 @@ export function permissionSurface(permission: RunnerPermission, options: Permiss
   return surface(
     PERMISSION_SURFACE,
     [{ id: "root", component: "Column", children }, title, ...input, ...controls, ...extras],
-    denying ? { reason: "" } : null,
+    denying ? { reason } : null,
   );
 }
