@@ -671,6 +671,23 @@ interface ArrowProps {
  * An arrow drawn by hand: from box to box it runs along the cable laid for it, as every line does; a loose one is straight. An attached end follows its shape. A memo pointing at a running agent can be sent again,
  * and a running agent pointing at a session box hands its last answer over when a person says so.
  */
+/** What the button on an arrow does: sends a memo's words again, or an agent's answer to a session once. */
+function arrowButtons(item: SketchArrow, byId: ReadonlyMap<string, SketchItem>, nodeRectOf: NodeRectOf | undefined) {
+  const target = item.to === undefined ? undefined : byId.get(item.to);
+  const source = item.from === undefined ? undefined : byId.get(item.from);
+  const words = wordsOf(source);
+  const resendTo = words && target?.kind === "agent" && target.sessionId ? target.sessionId : null;
+  const handoffTo = item.to !== undefined && !target && nodeRectOf?.(item.to) ? item.to : null;
+  const handoffFrom = handoffTo && source?.kind === "agent" && source.sessionId ? source.sessionId : null;
+  return { words, resendTo, handoffTo, handoffFrom };
+}
+
+/** The words an arrow shows, so its tag gets the room it takes. */
+export function arrowTags(item: SketchArrow, byId: ReadonlyMap<string, SketchItem>, nodeRectOf: NodeRectOf): string[] {
+  const { resendTo, handoffFrom } = arrowButtons(item, byId, nodeRectOf);
+  return [item.label, resendTo && "다시 보내기", handoffFrom && "넘기기"].filter((tag): tag is string => Boolean(tag));
+}
+
 function Arrow({ item, items, agents, nodeRectOf, cable }: ArrowProps) {
   const byId = new Map(items.map((entry) => [entry.id, entry]));
   const line = cable ? { x1: cable.points.at(-2)!.x, y1: cable.points.at(-2)!.y, x2: cable.end.x, y2: cable.end.y } : arrowEnds(item, attachRect(byId, nodeRectOf));
@@ -679,12 +696,7 @@ function Arrow({ item, items, agents, nodeRectOf, cable }: ArrowProps) {
   const head = 12;
   const wing = (offset: number) => `${line.x2 - head * Math.cos(angle + offset)} ${line.y2 - head * Math.sin(angle + offset)}`;
   const mid = cable?.mid ?? { x: (line.x1 + line.x2) / 2, y: (line.y1 + line.y2) / 2 };
-  const target = item.to === undefined ? undefined : byId.get(item.to);
-  const words = item.from === undefined ? null : wordsOf(byId.get(item.from));
-  const resendTo = words && target?.kind === "agent" && target.sessionId ? target.sessionId : null;
-  const source = item.from === undefined ? undefined : byId.get(item.from);
-  const handoffTo = item.to !== undefined && !target && nodeRectOf?.(item.to) ? item.to : null;
-  const handoffFrom = handoffTo && source?.kind === "agent" && source.sessionId ? source.sessionId : null;
+  const { words, resendTo, handoffTo, handoffFrom } = arrowButtons(item, byId, nodeRectOf);
   return (
     <>
       <path d={path} strokeWidth={14} className="fill-none stroke-transparent" />

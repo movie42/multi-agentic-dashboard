@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { WorktreeSummary } from "@/common/board/types";
+import { screenLinesOf } from "@/common/sketch/screenComments";
 import type { WorkflowStep } from "@/common/workflow/types";
 import type { SessionArea } from "@/client/entities/session-area";
 import { clampZoom, type Viewport } from "../model/canvasState";
@@ -38,7 +39,7 @@ import { SiaNode, siaChildren } from "./SiaNode";
 import { FocusTab } from "./FocusTab";
 import { ReservedBox } from "./ReservedBox";
 import { SeaRoutes } from "./SeaRoutes";
-import { isSketchTool, type PutDown, type SectionCarry, SKETCH_TOOLS, SketchCapture, SketchItems, useSketchTools } from "./SketchLayer";
+import { arrowTags, isSketchTool, type PutDown, type SectionCarry, SKETCH_TOOLS, SketchCapture, SketchItems, useSketchTools } from "./SketchLayer";
 import { CanvasToolbar, POINTER_TOOLS, type PointerTool } from "./CanvasToolbar";
 import { AgentSetup, NEW_AGENT, SETUP_WIDTH, setupSpot, type AgentDraft, type AgentSetupTarget, type SessionStarts } from "./AgentSetup";
 import type { CanvasAgentContext } from "./AgentShape";
@@ -195,6 +196,7 @@ interface CanvasStageProps {
     end: LineEnd,
     nodeId: string,
     side: Side,
+    at: Point,
   ) => void;
   /** `at` is on the canvas, `screen` in viewport pixels. */
   onContextMenu: (target: MenuTarget, at: Point, screen: Point) => void;
@@ -929,6 +931,7 @@ export function CanvasStage(props: CanvasStageProps) {
           current.end,
           hit,
           nearestSide(rect, toWorld(event.clientX, event.clientY)),
+          toWorld(event.clientX, event.clientY),
         );
     } else {
       const hit = boxOf(document.elementFromPoint(event.clientX, event.clientY));
@@ -942,10 +945,12 @@ export function CanvasStage(props: CanvasStageProps) {
     }
   };
 
-  const kept = new Set(graph.edges.map(arrowIdOf));
+  // Older lines of a simulator are neither drawn nor given room.
+  const kept = new Set([...graph.edges.map(arrowIdOf), ...screenLinesOf(sketchUi.items).map((line) => line.arrowId)]);
+  const drawnById = new Map(sketchUi.items.map((item) => [item.id, item]));
   const { lanes, arrowCables } = layLines({
     edges: graph.edges,
-    arrows: sketchUi.items.flatMap((item) => (item.kind === "arrow" && item.from && item.to && !kept.has(item.id) ? [{ id: item.id, from: item.from, to: item.to, label: item.label ?? null }] : [])),
+    arrows: sketchUi.items.flatMap((item) => (item.kind === "arrow" && item.from && item.to && !kept.has(item.id) ? [{ id: item.id, from: item.from, to: item.to, tags: arrowTags(item, drawnById, nodeRectOf) }] : [])),
     rectOf,
     obstacles: [...[...shown].map(([id, point]) => nodeRect(point, sizeOf(id))), ...drawnFrames.clusters.values(), ...drawnFrames.projects.map((entry) => entry.rect), ...portRects.values(), ...drawnWalls],
     titles: [

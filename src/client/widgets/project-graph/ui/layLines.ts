@@ -18,7 +18,8 @@ export interface DrawnArrow {
   id: string;
   from: string;
   to: string;
-  label: string | null;
+  /** The words on it: its name and its button. */
+  tags: string[];
 }
 
 interface LinesToLay {
@@ -70,9 +71,9 @@ export function layLines({ edges, arrows, rectOf, obstacles, titles, ends, endDr
     const request: CableRequest = { id: lead.id, group: lead.from, from, to, ends: pinned, tag: tagSize(tagged.map(edgeLabel)) };
     return [{ group, lead, tagged, request }];
   });
-  const drawn = arrows.flatMap(({ id, from, to, label }): CableRequest[] => {
+  const drawn = arrows.flatMap(({ id, from, to, tags }): CableRequest[] => {
     const [start, end] = [rectOf(from), rectOf(to)];
-    return start && end ? [{ id: `drawn:${id}`, group: from, from: start, to: end, ends: ends[id], tag: tagSize([label ?? "다시 보내기"]) }] : [];
+    return start && end ? [{ id: `drawn:${id}`, group: from, from: start, to: end, ends: ends[id], tag: tagSize(tags) }] : [];
   });
   const cables = routeCables([...routed.map((entry) => entry.request), ...drawn], obstacles, titles);
   const lanes: Lane[] = routed.flatMap(({ group, lead, tagged }) => {
