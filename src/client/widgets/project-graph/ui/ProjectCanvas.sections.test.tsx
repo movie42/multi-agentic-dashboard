@@ -281,6 +281,42 @@ describe("arrows drawn between agents", () => {
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "connect-sessions", from: "a", to: "b", kind: "report" }));
     expect(server.items).toHaveLength(1);
   });
+
+  const flow = (id: string, from: string, to: string): SketchItem => ({ kind: "arrow", id, x1: 0, y1: 0, x2: 0, y2: 0, color: "ink", from, to });
+  const arrows = () => server.items.flatMap((item) => (item.kind === "arrow" ? [item.id] : []));
+  const dropEnd = async (selector: string) => {
+    Object.assign(document, { elementFromPoint: () => document.querySelector(selector) });
+    fireEvent.pointerDown(document.querySelector('[data-end="to"]')!, { button: 0, pointerId: 5 });
+    await act(async () => void fireEvent.pointerUp(document.querySelector("svg.touch-none")!, { button: 0, pointerId: 5, clientX: 0, clientY: 0 }));
+    Reflect.deleteProperty(document, "elementFromPoint");
+  };
+
+  it("ask for the kind when their end is dropped on a session box, and give way to the line made there", async () => {
+    server.items = [shape("one", -4000, "a"), shape("two", -3000, null), flow("f", "one", "two")];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "끝나면" }));
+    await dropEnd('[data-node="b"]');
+    fireEvent.click(screen.getByRole("button", { name: /끝나면 보고/ }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "잇기" })));
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "connect-sessions", from: "a", to: "b", kind: "report" }));
+    await vi.waitFor(() => expect(arrows()).toEqual([]), { timeout: 2000 });
+  });
+
+  it("leave one line when their end is dropped on a shape they already reach", async () => {
+    server.items = [shape("one", -4000, null), shape("two", -3000, null), shape("three", -2000, null), { ...flow("f", "one", "two"), label: "둘" } as SketchItem, { ...flow("g", "one", "three"), label: "셋" } as SketchItem];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "끝나면 · 셋" }));
+    await dropEnd('[data-sketch="two"]');
+    await vi.waitFor(() => expect(arrows()).toEqual(["f"]), { timeout: 2000 });
+  });
+
+  it("pin a simulator's line to the side of the same shape it is dropped on", async () => {
+    server.items = [{ kind: "simulator", id: "sim", x: -5000, y: 0, w: 320, h: 720, color: "ink", device: { udid: "u", name: "iPhone Duo" } }, shape("one", -4000, "a"), flow("r", "sim", "one")];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "맡김 · 화면 코멘트" }));
+    await dropEnd('[data-sketch="one"]');
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(KEY) ?? "{}").ends).toMatchObject({ r: { to: expect.any(String) } }), { timeout: 2000 });
+  });
 });
 
 describe("sections in a frame", () => {

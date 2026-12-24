@@ -101,6 +101,8 @@ interface PendingConnect {
   from: string;
   to: string;
   at: Point;
+  /** The arrow this line takes the place of. */
+  replaces?: string;
   unsent?: { kind: LinkKind; prompt: string | null };
 }
 
@@ -750,6 +752,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     const isAgent = (id: string) => sketch.now().some((item) => item.id === id && item.kind === "agent");
     if (from === to || !isAgent(from) || !isAgent(to)) return false;
     const there = flowLinesOf(sketch.now()).find((line) => line.from.id === from && line.to.id === to);
+    if (there && there.arrow.id !== arrowId) sketch.change((items) => items.filter((item) => item.id !== arrowId));
     if (!there) {
       sketch.change((items) => {
         const before = items.find((item) => item.id === arrowId);
@@ -760,6 +763,13 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     pickEdge(`arrow:${there?.arrow.id ?? arrowId}`);
     return true;
   };
+  /** Lets the person pick what a line between two sessions does. False when the boxes are no two sessions. */
+  const askKind = (from: string, to: string, at: Point, replaces?: string): boolean => {
+    const [start, end] = [sessionAt(from), sessionAt(to)];
+    if (!start || !end || start === end || graph.reserved.has(start) || graph.reserved.has(end)) return false;
+    setPending({ from: start, to: end, at, replaces });
+    return true;
+  };
   /**
    * The one way two boxes are joined, by the arrow tool or 잇기: a simulator hands its screen to the session, two agent
    * shapes hand the answer on, and with a session box at either end the person picks what the line does. False for any
@@ -767,11 +777,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
    */
   const joinBoxes = (from: string, to: string, arrowId: string, at: Point): boolean => {
     if (joinScreenLine(from, to, arrowId) || joinFlow(from, to, arrowId)) return true;
-    const [start, end] = [sessionAt(from), sessionAt(to)];
     // An arrow that is already drawn stays what it is.
-    if (!start || !end || start === end || graph.reserved.has(start) || graph.reserved.has(end) || isDrawing(arrowId)) return false;
-    setPending({ from: start, to: end, at });
-    return true;
+    return !isDrawing(arrowId) && askKind(from, to, at);
   };
   const cutArrow = (arrowId: string) => {
     const lines = screenLinesOf(sketch.now());
@@ -805,14 +812,16 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
 
   /** Same box: pin the end to the side it was dropped on. Another box: the line now runs there instead. */
-  const moveEnd = async (edge: GraphEdge, end: "from" | "to", nodeId: string, side: Side) => {
+  const moveEnd = async (edge: GraphEdge, end: "from" | "to", nodeId: string, side: Side, at: Point) => {
     const arrowId = arrowIdOf(edge);
     const linkId = edge.linkId ?? arrowId;
     if (!linkId || edge.kind === "fork" || edge.kind === "overlap") return;
     // A line between sessions ends on a session, so one dropped on an agent shape goes to the session in it.
     const landed = arrowId ? nodeId : sessionAt(nodeId);
     if (!landed) return;
-    if (landed === edge[end]) {
+    // A simulator's line knows an agent shape by the session in it.
+    const shape = edge.screen && sketch.items.find((item) => item.id === nodeId);
+    if (landed === edge[end] || (shape && shape.kind === "agent" && shape.sessionId === edge[end])) {
       save((current) => setEdgeEnd(current, linkId, end, side));
       return;
     }
@@ -821,6 +830,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     if (from === to) return;
     if (arrowId) {
       if (edge.screen ? joinScreenLine(from, to, arrowId) : joinFlow(from, to, arrowId)) save((current) => releaseEnds(current, new Set([arrowId])));
+      else if (edge.flow) askKind(from, to, at, arrowId);
       return;
     }
     // A delegate prompt is not resent: moving the line should not hand the same work out twice.
@@ -838,6 +848,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     setPending(null);
     const sent = await onAction({ type: "connect-sessions", from: pending.from, to: pending.to, kind, prompt });
     if (sent === false) setPending((current) => current ?? { ...pending, unsent: { kind, prompt } });
+    else if (pending.replaces) cutArrow(pending.replaces);
   };
 
 
@@ -1266,7 +1277,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           onResetSize={(id) => save((current) => resetSize(current, id))}
           onOpenProject={onOpenProject}
           onConnect={connect}
-          onMoveEnd={(edge, end, nodeId, side) => void moveEnd(edge, end, nodeId, side)}
+          onMoveEnd={(edge, end, nodeId, side, at) => void moveEnd(edge, end, nodeId, side, at)}
           onContextMenu={(target, at, screen) => {
             setPending(null);
             // Right-clicking a box outside the selection makes it the selection, like Figma; anything else lets the selection go.

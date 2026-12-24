@@ -12,14 +12,14 @@ export function canvasSessionIds(graph: ProjectGraph, items: readonly SketchItem
 
 /**
  * The graph without the sessions a canvas shape holds: those show as their shape, not as an auto-laid box.
- * A line between two held sessions is left out where an arrow between their shapes shows it already.
+ * A 끝나면 line between two held sessions is left out where an arrow between their shapes shows it already.
  */
 export function withoutCanvasAgents(graph: ProjectGraph, items: readonly SketchItem[]): ProjectGraph {
   const held = canvasSessionIds(graph, items);
   if (held.size === 0) return graph;
   const drawn = new Set(flowLinesOf(items).map(({ from, to }) => `${from.sessionId}>${to.sessionId}`));
   const handleOf = (id: string) => graph.nodes.get(id)?.agent.terminalHandle ?? id;
-  const isDrawn = ({ from, to }: GraphEdge) => [from, handleOf(from)].some((a) => [to, handleOf(to)].some((b) => drawn.has(`${a}>${b}`)));
+  const isDrawn = ({ kind, from, to }: GraphEdge) => kind === "next" && [from, handleOf(from)].some((a) => [to, handleOf(to)].some((b) => drawn.has(`${a}>${b}`)));
   return {
     ...graph,
     nodes: new Map([...graph.nodes].filter(([id]) => !held.has(id))),

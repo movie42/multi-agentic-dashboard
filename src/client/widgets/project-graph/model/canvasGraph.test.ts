@@ -29,6 +29,12 @@ describe("withoutCanvasAgents", () => {
     expect(withoutCanvasAgents(graph, [...shapes, arrow]).edges).toEqual([]);
   });
 
+  it("keeps the work one shape's session handed another in sight next to their arrow", () => {
+    const links = [{ id: "l", from: "s1", to: "s2", kind: "delegate" as const, paused: false, prompt: "일", trips: 0, createdAt: 0 }];
+    const graph = buildGraph([agentCard({ id: "s1", orchestration: { conductor: null, parentId: null, links } }), agentCard({ id: "s2" })], [], [], [], []);
+    expect(withoutCanvasAgents(graph, [placedAgent("s1"), placedAgent("s2"), arrow]).edges.map((edge) => edge.id)).toEqual(["l"]);
+  });
+
   it("returns the same graph when no shape holds a session", () => {
     const graph = buildGraph([agentCard({ id: "s1", worktreeId: "/p/shop-a" })], [], [], [], []);
     expect(withoutCanvasAgents(graph, [])).toBe(graph);
