@@ -68,11 +68,18 @@ export interface GraphEdge {
   files: string[];
   /** The template run line behind a next / report edge between run cards. */
   route?: { runId: string; routeId: string; label: string | null };
+  /** The canvas arrow behind a simulator's line, the simulator's name, and whether the other end can be handed work. */
+  screen?: { arrowId: string; device: string; takesTask: boolean };
+  /** The canvas arrow between two agent shapes, its branch name, and the sessions the shapes hold. */
+  flow?: { arrowId: string; name: string | null; fromSession: string | null; toSession: string | null };
   /** A line 시아 drew: she opened the box it points at. */
   fromSia?: boolean;
   /** A line to a terminal, drawn dotted. */
   toShell?: boolean;
 }
+
+/** The canvas arrow a line is kept as; null for a line the daemon or a run keeps. */
+export const arrowIdOf = (edge: GraphEdge): string | null => edge.screen?.arrowId ?? edge.flow?.arrowId ?? null;
 
 /** Where 시아 sits: her session, or her spot while she sleeps. */
 export interface SiaSpot {

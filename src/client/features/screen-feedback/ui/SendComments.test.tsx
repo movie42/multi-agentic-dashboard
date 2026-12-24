@@ -13,7 +13,7 @@ const old: ScreenComment = { ...fresh, id: "c0", text: "지난번에 보낸 글"
 
 function show(comments = [old, fresh], receiver: string | null = "session-1") {
   const onSent = vi.fn();
-  render(<SendComments device="iPhone 18 Pro" comments={comments} receiver={receiver} onSent={onSent} />);
+  render(<SendComments device="iPhone 18 Pro" comments={comments} receiver={receiver} task="로그인 화면 고치기" onSent={onSent} />);
   return onSent;
 }
 
@@ -30,6 +30,7 @@ it("sends only the unsent comments, in one message, and reports them sent", asyn
   expect(action).toMatchObject({ type: "send-prompt", terminalHandle: "session-1" });
   expect(action.text).toContain("글자가 잘려요");
   expect(action.text).toContain("/data/c1-crop.jpg");
+  expect(action.text).toContain("로그인 화면 고치기");
   expect(action.text).not.toContain("지난번에 보낸 글");
 });
 

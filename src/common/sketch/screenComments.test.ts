@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sketchItemSchema } from "./schema";
-import { areaBetween, commentMessage, markSent, receiverOf, saveComment } from "./screenComments";
+import { areaBetween, commentMessage, joinScreen, markSent, receiverOf, saveComment, screenLinesOf, screenTaskText, withScreenTask } from "./screenComments";
 import type { ScreenComment, SketchItem } from "./types";
 
 const frame = { path: "/data/agent-control/attachments/3b1f6f0e-0000-4000-8000-000000000001/screen.jpg", width: 1206, height: 2622 };
@@ -59,6 +59,45 @@ describe("receiverOf", () => {
   });
 });
 
+describe("a simulator's line", () => {
+  const box = { x: 0, y: 0, w: 10, h: 10, color: "ink" as const };
+  const phone: SketchItem = { kind: "simulator", id: "s1", ...box, device: { udid: "u", name: "iPhone Duo" } };
+  const other: SketchItem = { ...phone, id: "s2" };
+  const memo: SketchItem = { kind: "note", id: "n1", ...box, text: "" };
+  const arrow = (id: string, from: string, to: string): SketchItem => ({ kind: "arrow", id, x1: 0, y1: 0, x2: 1, y2: 1, color: "ink", from, to });
+
+  it("runs from the simulator to the session whichever way it was drawn, and is no line when it joins a memo", () => {
+    expect(screenLinesOf([phone, memo, arrow("l0", "s1", "n1"), arrow("l1", "session-b", "s1")])).toEqual([
+      { arrowId: "l1", simulatorId: "s1", receiver: "session-b", device: "iPhone Duo", udid: "u", task: null },
+    ]);
+  });
+
+  it("moves to the session joined last, and leaves other lines alone", () => {
+    const items = [phone, other, memo, arrow("l0", "s1", "n1"), arrow("l1", "s1", "session-a"), arrow("l2", "s2", "session-a")];
+    const next = joinScreen(items, "session-b", "s1", "l3");
+    expect(screenLinesOf(next).map(({ arrowId, receiver }) => [arrowId, receiver])).toEqual([["l2", "session-a"], ["l3", "session-b"]]);
+    expect(next).toContainEqual(arrow("l0", "s1", "n1"));
+  });
+
+  it("keeps its arrow when its end moves to another session", () => {
+    expect(screenLinesOf(joinScreen([phone, arrow("l1", "s1", "session-a")], "s1", "session-b", "l1"))).toMatchObject([{ arrowId: "l1", receiver: "session-b" }]);
+  });
+
+  it("keeps the work written on it when its end moves, and starts blank when a new line takes its place", () => {
+    const written: SketchItem = { ...arrow("l1", "s1", "session-a"), kind: "arrow", x1: 0, y1: 0, x2: 1, y2: 1, color: "ink", prompt: "로그인 화면을 고쳐 주세요" };
+    expect(sketchItemSchema.parse(written)).toEqual(written);
+    expect(screenLinesOf(joinScreen([phone, written], "s1", "session-b", "l1"))).toMatchObject([{ receiver: "session-b", task: "로그인 화면을 고쳐 주세요" }]);
+    expect(screenLinesOf(joinScreen([phone, written], "s1", "session-b", "l2"))).toMatchObject([{ receiver: "session-b", task: null }]);
+  });
+
+  it("does not join a simulator to a memo or to another simulator", () => {
+    const items = [phone, other, memo];
+    expect(joinScreen(items, "s1", "n1", "l1")).toBe(items);
+    expect(joinScreen(items, "s1", "s2", "l1")).toBe(items);
+    expect(joinScreen(items, "session-a", "session-b", "l1")).toBe(items);
+  });
+});
+
 describe("commentMessage", () => {
   it("names the device and gives each comment its words, place and close-up, under the screen it was made on", () => {
     const area = { ...comment, id: "c2", w: 0.5, h: 0.25, text: "간격이 좁아요" };
@@ -75,6 +114,20 @@ describe("commentMessage", () => {
 위치: 왼쪽에서 25%, 위에서 50%부터 가로 50%, 세로 25% 영역
 가까이 본 이미지: /data/c2.jpg`,
     );
+  });
+});
+
+describe("the work written on a simulator's line", () => {
+  it("tells the session which simulator it is about and how to look at it", () => {
+    const text = screenTaskText({ device: "iPhone Duo", udid: "U-1" }, "  로그인 화면을 고쳐 주세요\n");
+    expect(text).toContain("iPhone Duo");
+    expect(text).toContain("xcrun simctl io U-1 screenshot");
+    expect(text.endsWith("\n\n로그인 화면을 고쳐 주세요")).toBe(true);
+  });
+
+  it("goes along with each message about the screen, and adds nothing when there is none", () => {
+    expect(withScreenTask("로그인 화면을 고쳐 주세요", "코멘트 1개")).toBe("이 시뮬레이터로 맡은 일: 로그인 화면을 고쳐 주세요\n\n코멘트 1개");
+    expect(withScreenTask(null, "코멘트 1개")).toBe("코멘트 1개");
   });
 });
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { captureMessage, clockOf } from "@/common/sketch/captures";
+import { withScreenTask } from "@/common/sketch/screenComments";
 import type { ScreenCapture } from "@/common/sketch/types";
 import { recordingScenes } from "@/client/entities/simulator";
 import { attachmentUrl, postAction } from "@/client/shared/api/actions";
@@ -9,6 +10,8 @@ interface CapturesProps {
   captures: readonly ScreenCapture[];
   /** The session the arrow joins; null without one that can take a message. */
   receiver: string | null;
+  /** The work the arrow handed over, sent along; null without any. */
+  task: string | null;
   onSent: (id: string) => void;
   onRemove: (id: string) => void;
 }
@@ -17,7 +20,7 @@ const BUTTON = "rounded-[6px] px-2 py-1 text-[12px] font-semibold disabled:opaci
 const timeOf = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** One capture opened: it plays in place and goes to the joined session with a note. */
-function OpenCapture({ device, capture, receiver, onSent, onRemove }: Omit<CapturesProps, "captures"> & { capture: ScreenCapture }) {
+function OpenCapture({ device, capture, receiver, task, onSent, onRemove }: Omit<CapturesProps, "captures"> & { capture: ScreenCapture }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +30,7 @@ function OpenCapture({ device, capture, receiver, onSent, onRemove }: Omit<Captu
     setError(null);
     try {
       const scenes = capture.kind === "video" ? await recordingScenes(capture.path, capture.seconds ?? 0) : [];
-      await postAction({ type: "send-prompt", terminalHandle, text: captureMessage(device, capture, note, scenes) });
+      await postAction({ type: "send-prompt", terminalHandle, text: withScreenTask(task, captureMessage(device, capture, note, scenes)) });
       setNote("");
       onSent(capture.id);
     } catch (failure) {
