@@ -54,7 +54,9 @@ import { TodoLinker } from "./todos/TodoLinker";
 import { TodoStore } from "./todos/TodoStore";
 import { UsageReader } from "./usage/UsageReader";
 import { DevPortReader } from "./devPorts/readDevPorts";
+import { attachedFile, newAttachment } from "./attachments/files";
 import { drawBezel } from "./simulator/bezel";
+import { recordingScenes } from "./simulator/recordings";
 import { launchServeSim, repairTouchInput } from "./simulator/serveSim";
 import { SimulatorHost } from "./simulator/SimulatorHost";
 import { readCommit, readCommitDiff } from "./gitGraph/readCommit";
@@ -128,6 +130,7 @@ export interface Services {
   tokens: TokenService;
   devPorts: DevPortReader;
   simulators: SimulatorHost;
+  attachments: { newAttachment: typeof newAttachment; attachedFile: typeof attachedFile };
   docs: DocServer;
   files: FileBrowser;
   fileWriter: FileWriter;
@@ -272,7 +275,14 @@ function createServices(): Services {
     usage: new UsageReader(),
     tokens: createTokenService({ ledger: new TokenLedger(TOKEN_LEDGER_FILE, warn), projectsDir: PROJECTS_DIR }),
     devPorts: new DevPortReader(nodeExecFile),
-    simulators: new SimulatorHost({ execFile: nodeExecFile, launch: launchServeSim, repair: repairTouchInput, drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel) }),
+    simulators: new SimulatorHost({
+      execFile: nodeExecFile,
+      launch: launchServeSim,
+      repair: repairTouchInput,
+      drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel),
+      takeScenes: (file, seconds) => recordingScenes(nodeExecFile, file, seconds),
+    }),
+    attachments: { newAttachment, attachedFile },
     docs,
     files: new FileBrowser({
       worktreePaths: (options) => board.worktreePaths(options),

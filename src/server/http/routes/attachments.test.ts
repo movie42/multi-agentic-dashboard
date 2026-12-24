@@ -5,6 +5,11 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "./attachments";
 
+vi.mock("@/server/container", async () => {
+  const attachments = await vi.importActual("@/server/attachments/files");
+  return { services: () => ({ attachments }) };
+});
+
 const folder = path.join(os.tmpdir(), "agent-control", "attachments", randomUUID());
 const image = path.join(folder, "shot.png");
 const video = path.join(folder, "clip.mp4");

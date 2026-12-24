@@ -15,3 +15,18 @@ export function rawPoint(rotation: ScreenRotation, { x, y }: { x: number; y: num
   if (rotation === 180) return { x: 1 - x, y: 1 - y };
   return rotation === 270 ? { x: 1 - y, y: x } : { x, y };
 }
+
+/** How far down the screen the home bar's reach begins. */
+const HOME_REACH = 0.93;
+/** The panel's sides as the simulator numbers them, by what lies at the bottom of the turned screen. */
+const BOTTOM_EDGE: Record<ScreenRotation, number> = { 0: 3, 90: 4, 180: 2, 270: 1 };
+
+/** The panel's side a drag that starts at this height came in over; only the bottom one, where a swipe goes home. */
+export const homeEdge = (rotation: ScreenRotation, y: number): number | undefined => (y >= HOME_REACH ? BOTTOM_EDGE[rotation] : undefined);
+
+/** A way across the turned screen as a way across the picture as it arrives. */
+export function rawDelta(rotation: ScreenRotation, { dx, dy }: { dx: number; dy: number }): { dx: number; dy: number } {
+  if (rotation === 90) return { dx: dy, dy: -dx };
+  if (rotation === 180) return { dx: -dx, dy: -dy };
+  return rotation === 270 ? { dx: -dy, dy: dx } : { dx, dy };
+}

@@ -1,15 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, open, realpath, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AttachmentResponse } from "@/common/actions/schema";
-import { appEnv } from "@/common/app/env";
 import { imageTypeOf, isSvg } from "@/common/files/imageTypes";
+import { services } from "@/server/container";
 
 const MAX_BYTES = 20 * 1024 * 1024;
-const ATTACHMENT_DIR = path.join(os.tmpdir(), "agent-control", "attachments");
-/** Files the canvas points at later, out of the temp folder the OS clears. The daemon lets sessions read it: daemon/main.ts. */
-const keptDir = () => path.join(appEnv("DATA_DIR") ?? path.join(os.homedir(), ".local", "share", "agent-control"), "attachments");
 
 function safeName(name: string): string {
   const cleaned = path
@@ -33,9 +28,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const directory = path.join(form?.get("keep") ? keptDir() : ATTACHMENT_DIR, randomUUID());
-    await mkdir(directory, { recursive: true });
-    const target = path.join(directory, safeName(file.name));
+    const target = await services().attachments.newAttachment(safeName(file.name), { keep: Boolean(form?.get("keep")) });
     await writeFile(target, Buffer.from(await file.arrayBuffer()));
     return Response.json({ ok: true, path: target } satisfies AttachmentResponse);
   } catch (error) {
@@ -66,13 +59,6 @@ function contentTypeOf(file: string): string {
   return imageTypeOf(file) ?? MEDIA_TYPES[extension] ?? "application/octet-stream";
 }
 
-/** The real file behind `requested` when it lies inside an attachment folder; null otherwise or when it is gone. */
-async function attachedFile(requested: string): Promise<string | null> {
-  const file = await realpath(requested).catch(() => null);
-  const roots = await Promise.all([ATTACHMENT_DIR, keptDir()].map((dir) => realpath(dir).catch(() => null)));
-  return file && roots.some((root) => root && file.startsWith(root + path.sep)) ? file : null;
-}
-
 type ByteRange = { start: number; end: number } | "whole" | "unsatisfiable";
 
 function byteRange(header: string | null, size: number): ByteRange {
@@ -85,7 +71,7 @@ function byteRange(header: string | null, size: number): ByteRange {
 
 export async function GET(request: Request) {
   const requested = new URL(request.url).searchParams.get("path");
-  const file = requested ? await attachedFile(requested) : null;
+  const file = requested ? await services().attachments.attachedFile(requested) : null;
   // The OS may clear the temp folder between the check above and the open below.
   const handle = file ? await open(file, "r").catch(() => null) : null;
   if (!file || !handle) return new Response("첨부 파일이 없어요", { status: 404 });

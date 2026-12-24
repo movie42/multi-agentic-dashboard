@@ -25,6 +25,9 @@ const chromeSchema = z.object({
   }),
   inputs: z.array(
     z.object({
+      accessibilityTitle: z.string(),
+      usagePage: z.number(),
+      usage: z.number(),
       image: z.string(),
       onTop: z.boolean(),
       anchor: z.enum(["left", "right", "top", "bottom"]),
@@ -53,7 +56,7 @@ interface Part extends Box {
 }
 
 /** Places the body's pictures and the screen around each other, in points, as Device Hub does. */
-export function layoutBezel({ images, inputs }: Chrome, sizes: ReadonlyMap<string, Size>, screen: Size): Size & { screen: Box; parts: Part[] } {
+export function layoutBezel({ images, inputs }: Chrome, sizes: ReadonlyMap<string, Size>, screen: Size): Size & { screen: Box; parts: Part[]; buttons: SimulatorBezel["buttons"] } {
   const { sizing, composite } = images;
   const sizeOf = (image: string | undefined): Size => (image && sizes.get(image)) || { width: 0, height: 0 };
   // A foldable's inner body is drawn smaller than its screen's points, so the body decides and the screen fills its opening.
@@ -82,7 +85,7 @@ export function layoutBezel({ images, inputs }: Chrome, sizes: ReadonlyMap<strin
     return placed.flatMap(([image, box]) => (image ? [{ image, ...box }] : []));
   };
 
-  const buttons = inputs.map(({ image, onTop, anchor, align, offsets }) => {
+  const buttons = inputs.map(({ image, onTop, anchor, align, offsets, accessibilityTitle: name, usagePage: page, usage }) => {
     const drawn = sizeOf(image);
     // Some of Apple's button pictures lie across the edge they belong to.
     const across = !onTop && (anchor === "left" || anchor === "right" ? drawn.width > drawn.height : drawn.height > drawn.width);
@@ -97,7 +100,7 @@ export function layoutBezel({ images, inputs }: Chrome, sizes: ReadonlyMap<strin
       // Only the home button, which lies on the body.
       bottom: { x: along(body.width, size.width, x), y: body.height + y },
     }[anchor];
-    return { onTop, part: { image, ...box, ...size } };
+    return { onTop, part: { image, ...box, ...size }, input: { name, page, usage } };
   });
   const parts = [...buttons.filter(({ onTop }) => !onTop).map(({ part }) => part), ...pieces(), ...buttons.filter(({ onTop }) => onTop).map(({ part }) => part)];
 
@@ -107,6 +110,7 @@ export function layoutBezel({ images, inputs }: Chrome, sizes: ReadonlyMap<strin
     width: Math.max(body.width, ...parts.map((part) => part.x + part.width)) - x,
     height: Math.max(body.height, ...parts.map((part) => part.y + part.height)) - y,
     screen: { x: sizing.leftWidth - x, y: sizing.topHeight - y, width: body.width - sizing.leftWidth - sizing.rightWidth, height: body.height - sizing.topHeight - sizing.bottomHeight },
+    buttons: buttons.map(({ input, part }) => ({ ...input, x: part.x - x, y: part.y - y, width: part.width, height: part.height })),
     parts: parts.map((part) => ({ ...part, x: part.x - x, y: part.y - y })),
   };
 }
@@ -158,7 +162,7 @@ export async function drawBezel({ execFile, readFile }: BezelOptions, deviceType
     ),
   );
   const scale = display.scale ?? 1;
-  const { parts, screen, width, height } = layoutBezel(chrome, sizes, { width: panel.width / scale, height: panel.height / scale });
+  const { parts, screen, buttons, width, height } = layoutBezel(chrome, sizes, { width: panel.width / scale, height: panel.height / scale });
 
   const draw = async (size: Size, drawn: (Box & { file: string })[]) => {
     const input = JSON.stringify({ ...size, scale: DRAWN_SCALE, parts: drawn });
@@ -171,5 +175,5 @@ export async function drawBezel({ execFile, readFile }: BezelOptions, deviceType
     draw({ width, height }, parts.map(({ image: name, ...box }) => ({ ...box, file: fileOf(name) }))),
     mask ? draw(opening, [{ x: 0, y: 0, ...opening, file: path.join(resources, `${mask}.pdf`) }]) : null,
   ]);
-  return { image, mask: outline, width, height, screen };
+  return { image, mask: outline, width, height, screen, buttons };
 }

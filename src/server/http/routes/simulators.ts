@@ -1,4 +1,19 @@
-import { simulatorFoldSchema, simulatorIdSchema, simulatorPanelSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorBezelResponse, type SimulatorShapeResponse, type SimulatorsResponse } from "@/common/simulator/types";
+import type { z } from "zod";
+import {
+  recordingScenesSchema,
+  simulatorFoldSchema,
+  simulatorIdSchema,
+  simulatorPanelSchema,
+  simulatorPressSchema,
+  simulatorScrollSchema,
+  simulatorTouchesSchema,
+  type RecordingScenesResponse,
+  type SimulatorActionResponse,
+  type SimulatorBezelResponse,
+  type SimulatorRecordingResponse,
+  type SimulatorShapeResponse,
+  type SimulatorsResponse,
+} from "@/common/simulator/types";
 import { services } from "@/server/container";
 
 const refused = (error: string, status: number) => Response.json({ ok: false, error } satisfies SimulatorActionResponse, { status });
@@ -74,31 +89,56 @@ export async function BEZEL(request: Request, params: Record<string, string>): P
   }
 }
 
-export async function TOUCH(request: Request, params: Record<string, string>): Promise<Response> {
-  const id = simulatorIdSchema.safeParse(params.id);
-  const body = simulatorTouchesSchema.safeParse(await request.json().catch(() => null));
-  if (!id.success || !body.success) return refused("invalid touch", 400);
-  return act(() => services().simulators.touch(id.data, body.data.touches));
-}
+/** An action on one simulator with a checked body. */
+const input =
+  <Schema extends z.ZodType>(schema: Schema, work: (id: string, body: z.infer<Schema>) => Promise<void>) =>
+  async (request: Request, params: Record<string, string>): Promise<Response> => {
+    const id = simulatorIdSchema.safeParse(params.id);
+    const body = schema.safeParse(await request.json().catch(() => null));
+    if (!id.success || !body.success) return refused("invalid input", 400);
+    return act(() => work(id.data, body.data));
+  };
 
-export async function FOLD(request: Request, params: Record<string, string>): Promise<Response> {
-  const id = simulatorIdSchema.safeParse(params.id);
-  const body = simulatorFoldSchema.safeParse(await request.json().catch(() => null));
-  if (!id.success || !body.success) return refused("invalid fold", 400);
-  return act(() => services().simulators.fold(id.data, body.data.degrees));
-}
+/** An action on one simulator that needs nothing else. */
+const command =
+  (work: (id: string) => Promise<void>) =>
+  async (_request: Request, params: Record<string, string>): Promise<Response> => {
+    const id = simulatorIdSchema.safeParse(params.id);
+    if (!id.success) return refused("invalid simulator", 400);
+    return act(() => work(id.data));
+  };
 
-export async function BOOT(_request: Request, params: Record<string, string>): Promise<Response> {
-  const id = simulatorIdSchema.safeParse(params.id);
-  if (!id.success) return refused("invalid simulator", 400);
-  return act(() => services().simulators.boot(id.data));
-}
-
+export const TOUCH = input(simulatorTouchesSchema, (id, { touches }) => services().simulators.touch(id, touches));
+export const FOLD = input(simulatorFoldSchema, (id, { degrees }) => services().simulators.fold(id, degrees));
+export const PRESS = input(simulatorPressSchema, (id, press) => services().simulators.press(id, press));
+export const SCROLL = input(simulatorScrollSchema, (id, scroll) => services().simulators.scroll(id, scroll));
+export const TURN = command((id) => services().simulators.turn(id));
+export const BOOT = command((id) => services().simulators.boot(id));
 /** Gives touch input back to the simulator. It closes every app running there. */
-export async function REPAIR(_request: Request, params: Record<string, string>): Promise<Response> {
+export const REPAIR = command((id) => services().simulators.repairTouch(id));
+export const RECORD = command((id) => services().simulators.startRecording(id));
+
+export async function STOP_RECORDING(_request: Request, params: Record<string, string>): Promise<Response> {
   const id = simulatorIdSchema.safeParse(params.id);
   if (!id.success) return refused("invalid simulator", 400);
-  return act(() => services().simulators.repairTouch(id.data));
+  try {
+    const file = await services().attachments.newAttachment("recording.mp4", { keep: true });
+    const seconds = await services().simulators.stopRecording(id.data, file);
+    return Response.json({ ok: true, path: file, seconds } satisfies SimulatorRecordingResponse);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function SCENES(request: Request): Promise<Response> {
+  const body = recordingScenesSchema.safeParse(await request.json().catch(() => null));
+  const file = body.success ? await services().attachments.attachedFile(body.data.path) : null;
+  if (!body.success || !file) return refused("녹화 파일이 없어요", 404);
+  try {
+    return Response.json({ ok: true, scenes: await services().simulators.scenes(file, body.data.seconds) } satisfies RecordingScenesResponse);
+  } catch (error) {
+    return failure(error);
+  }
 }
 
 export async function DEVICE_HUB(): Promise<Response> {

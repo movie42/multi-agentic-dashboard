@@ -8,6 +8,7 @@ export const SKETCH_POINT_LIMIT = 4000;
 export const SKETCH_LABEL_LIMIT = 200;
 export const SKETCH_SECRET_LIMIT = 50;
 export const SKETCH_COMMENT_LIMIT = 200;
+export const SKETCH_CAPTURE_LIMIT = 100;
 
 /** An environment variable name; a `KEY=value` line is not a key. */
 export const secretKeySchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128);
@@ -32,6 +33,17 @@ export const screenCommentSchema = z.object({
   w: ratio,
   h: ratio,
   text: z.string().min(1).max(SKETCH_TEXT_LIMIT),
+  sent: z.boolean(),
+});
+
+/** A screenshot or a recording of a simulator, kept as a file. */
+export const screenCaptureSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["image", "video"]),
+  path: z.string().min(1),
+  at: z.number().int().nonnegative(),
+  /** A recording's length. */
+  seconds: z.number().nonnegative().optional(),
   sent: z.boolean(),
 });
 
@@ -94,6 +106,7 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
     /** The frozen screen shown to comment on; the live screen shows without one. */
     frame: screenFrameSchema.optional(),
     comments: z.array(screenCommentSchema).max(SKETCH_COMMENT_LIMIT).optional(),
+    captures: z.array(screenCaptureSchema).max(SKETCH_CAPTURE_LIMIT).optional(),
   }),
   z.object({ kind: z.literal("pen"), id: z.string().min(1), points: z.array(z.tuple([finite, finite])).min(1).max(SKETCH_POINT_LIMIT), color: sketchColorSchema, parent }),
 ]);

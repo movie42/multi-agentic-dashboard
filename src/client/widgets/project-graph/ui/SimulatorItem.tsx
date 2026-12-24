@@ -1,7 +1,8 @@
 import { markSent, saveComment } from "@/common/sketch/screenComments";
-import type { SketchSimulator } from "@/common/sketch/types";
+import { SKETCH_CAPTURE_LIMIT } from "@/common/sketch/schema";
+import type { ScreenCapture, SketchSimulator } from "@/common/sketch/types";
 import { SimulatorScreen, useSimulators } from "@/client/entities/simulator";
-import { captureScreen, CommentPins, SendComments } from "@/client/features/screen-feedback";
+import { Captures, captureScreen, CommentPins, SendComments } from "@/client/features/screen-feedback";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { Toolbar, ToolButton } from "@/client/shared/ui/ToolButton";
 
@@ -42,7 +43,12 @@ function DevicePicker({ onPick }: { onPick: (device: { udid: string; name: strin
 
 /** A live simulator on the canvas: its header moves it, its screen takes touches, and a frozen screen takes comments. */
 export function SimulatorItem({ item, interactive, receiver, onPatch }: SimulatorItemProps) {
-  const { device, frame, comments = [] } = item;
+  const { device, frame, comments = [], captures = [] } = item;
+  const keepCapture = (capture: Pick<ScreenCapture, "kind" | "path" | "seconds">) =>
+    onPatch((current) => ({
+      ...current,
+      captures: [...(current.captures ?? []), { ...capture, id: crypto.randomUUID(), at: Date.now(), sent: false }].slice(-SKETCH_CAPTURE_LIMIT),
+    }));
   const content = (() => {
     if (!device) return <DevicePicker onPick={(picked) => onPatch((current) => ({ ...current, device: picked }))} />;
     if (frame)
@@ -66,6 +72,8 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
           const frozen = await captureScreen(image, rotation);
           onPatch((current) => ({ ...current, frame: frozen }));
         }}
+        onScreenshot={async (image, rotation) => keepCapture({ kind: "image", path: (await captureScreen(image, rotation)).path })}
+        onRecorded={({ path, seconds }) => keepCapture({ kind: "video", path, seconds })}
       />
     );
   })();
@@ -98,6 +106,15 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
               </button>
             ))}
           </div>
+        )}
+        {device && (
+          <Captures
+            device={device.name}
+            captures={captures}
+            receiver={receiver}
+            onSent={(id) => onPatch((current) => ({ ...current, captures: current.captures?.map((capture) => (capture.id === id ? { ...capture, sent: true } : capture)) }))}
+            onRemove={(id) => onPatch((current) => ({ ...current, captures: current.captures?.filter((capture) => capture.id !== id) }))}
+          />
         )}
         {device && (
           <SendComments

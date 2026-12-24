@@ -90,6 +90,13 @@ describe("a simulator on the canvas", () => {
     expect(await screen.findByTestId("comment-surface")).toBeTruthy();
   });
 
+  it("keeps a screenshot in the simulator's list", async () => {
+    const { onItems } = draw("select", [placed]);
+    fireEvent.click(await screen.findByRole("button", { name: "화면 캡처" }));
+    expect(await screen.findByRole("button", { name: /캡처\s*\d/ })).toBeTruthy();
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ captures: [expect.objectContaining({ kind: "image", path: frame.path, sent: false })] })]);
+  });
+
   it("is kept in the saved drawing and takes an arrow's end", () => {
     expect(sketchItemSchema.parse(placed)).toEqual(placed);
     expect(targetAt({ x: 20, y: 20 }, [placed], [])).toBe("s1");

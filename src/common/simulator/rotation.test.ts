@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { rawPoint, rotationOf } from "./rotation";
+import { homeEdge, rawDelta, rawPoint, rotationOf } from "./rotation";
 
 it("turns a screen the app shows sideways upright, and leaves one that already arrives sideways", () => {
   expect(rotationOf({ width: 1206, height: 2622, orientation: "portrait" })).toBe(0);
@@ -19,4 +19,21 @@ it("finds the place on the screen as it arrives under a point on the turned one"
   expect(rawPoint(180, { x: 1, y: 0 })).toEqual({ x: 0, y: 1 });
   expect(rawPoint(270, { x: 0, y: 1 })).toEqual({ x: 0, y: 0 });
   expect(rawPoint(270, { x: 0, y: 0 })).toEqual({ x: 1, y: 0 });
+});
+
+it.each([
+  [0, 3],
+  [90, 4],
+  [180, 2],
+  [270, 1],
+] as const)("takes a drag from the bottom of a screen turned by %i as coming in over the panel's side %i", (rotation, edge) => {
+  expect(homeEdge(rotation, 0.98)).toBe(edge);
+  expect(homeEdge(rotation, 0.8)).toBeUndefined();
+});
+
+it("scrolls a turned panel the way the wheel goes on the screen", () => {
+  expect(rawDelta(0, { dx: 0.1, dy: 0.2 })).toEqual({ dx: 0.1, dy: 0.2 });
+  expect(rawDelta(90, { dx: 0.1, dy: 0.2 })).toEqual({ dx: 0.2, dy: -0.1 });
+  expect(rawDelta(180, { dx: 0.1, dy: 0.2 })).toEqual({ dx: -0.1, dy: -0.2 });
+  expect(rawDelta(270, { dx: 0.1, dy: 0.2 })).toEqual({ dx: -0.2, dy: 0.1 });
 });

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import type { ScreenShape, Simulator, SimulatorBezel, SimulatorTouch } from "@/common/simulator/types";
+import type { ScreenShape, Simulator, SimulatorBezel, SimulatorPress, SimulatorScroll, SimulatorTouch } from "@/common/simulator/types";
 import type { ExecFileFn } from "@/server/shared/ports";
 
 /** A running screen helper for one simulator. */
@@ -9,6 +9,13 @@ export interface ScreenHelper {
   touch: (touches: readonly SimulatorTouch[]) => Promise<void>;
   shape: () => Promise<ScreenShape>;
   fold: (degrees: number) => Promise<void>;
+  press: (press: SimulatorPress) => Promise<void>;
+  scroll: (scroll: SimulatorScroll) => Promise<void>;
+  /** Turns the device a quarter clockwise. */
+  turn: () => Promise<void>;
+  startRecording: () => Promise<void>;
+  /** Writes the recording into the file and tells its length in seconds. */
+  stopRecording: (file: string) => Promise<number>;
   stop: () => void;
   /** Settles when the helper process is gone, stopped or crashed. */
   exited: Promise<void>;
@@ -24,6 +31,7 @@ export interface SimulatorHostOptions {
   launch: (udid: string, device: { folds: boolean }) => Promise<ScreenHelper>;
   repair: (udid: string) => Promise<void>;
   drawBezel: (deviceType: string, panel: Panel) => Promise<SimulatorBezel | null>;
+  takeScenes: (file: string, seconds: number) => Promise<{ path: string; at: number }[]>;
   /** How long a helper outlives its last viewer, so a reload does not restart it. */
   idleMs?: number;
 }
@@ -56,10 +64,17 @@ interface OpenScreen {
   idle: ReturnType<typeof setTimeout> | null;
 }
 
+const BOOT_TRIES = 3;
+const BOOT_WATCH_MS = 1000;
+const SHUTDOWN_WATCHES = 30;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Keeps one screen helper per simulator, alive only while someone looks at it. */
 export class SimulatorHost {
   private readonly screens = new Map<string, OpenScreen>();
   private readonly bezels = new Map<string, Promise<SimulatorBezel | null>>();
+  private readonly recordings = new Map<string, { since: number; close: () => void }>();
   private readonly booting = new Map<string, Promise<void>>();
 
   constructor(private readonly options: SimulatorHostOptions) {}
@@ -82,17 +97,52 @@ export class SimulatorHost {
     return started;
   }
 
-  private async start(udid: string): Promise<void> {
-    if ((await this.devices()).some((device) => device.udid === udid && device.state === "Booted")) return;
+  /** Quitting the Simulator app and Device Hub one after the other turns it off a second time, while it boots again. */
+  private async start(udid: string, tries = BOOT_TRIES): Promise<void> {
+    const state = await this.stateOf(udid);
+    if (state === "Booted") return;
+    if (tries === 0) throw new Error("켜는 동안 시뮬레이터가 자꾸 꺼져요");
+    if (state === "Shutting Down") await this.goesOff(udid, SHUTDOWN_WATCHES);
     await this.options.execFile("xcrun", ["simctl", "boot", udid], { timeout: 60_000 });
-    await this.options.execFile("xcrun", ["simctl", "bootstatus", udid], { timeout: 180_000 });
+    if (await this.finishesBooting(udid)) await this.takeTouchBack(udid);
+    return this.start(udid, tries - 1);
+  }
+
+  private async goesOff(udid: string, watches: number): Promise<void> {
+    await pause(BOOT_WATCH_MS);
+    if (watches > 1 && (await this.stateOf(udid)) === "Shutting Down") await this.goesOff(udid, watches - 1);
+  }
+
+  /** False when it went off instead; simctl would go on waiting for it. */
+  private async finishesBooting(udid: string): Promise<boolean> {
+    const waiting = new AbortController();
+    const wentOff = async (): Promise<boolean> => {
+      await pause(BOOT_WATCH_MS);
+      if (waiting.signal.aborted) return false;
+      return (await this.stateOf(udid)) === "Booted" ? wentOff() : true;
+    };
+    try {
+      return await Promise.race([
+        this.options.execFile("xcrun", ["simctl", "bootstatus", udid], { timeout: 180_000, signal: waiting.signal }).then(() => true),
+        wentOff().then((off) => !off),
+      ]);
+    } finally {
+      waiting.abort();
+    }
+  }
+
+  private async stateOf(udid: string): Promise<string | undefined> {
+    return (await this.devices()).find((device) => device.udid === udid)?.state;
+  }
+
+  private async takeTouchBack(udid: string): Promise<void> {
     // pgrep fails when nothing matches.
     const deviceHubOpen = await this.options.execFile("pgrep", ["-x", "DeviceHub"], { timeout: 5000 }).then(() => true, () => false);
     if (!deviceHubOpen) return;
     const taken = async (tries: number): Promise<boolean> => {
       if (await this.touchBlocked(udid, BOOT_ANSWER_MS)) return true;
       if (tries <= 1) return false;
-      await new Promise((resolve) => setTimeout(resolve, TOUCH_TAKEN_POLL_MS));
+      await pause(TOUCH_TAKEN_POLL_MS);
       return taken(tries - 1);
     };
     if (!(await taken(TOUCH_TAKEN_TRIES))) return;
@@ -138,7 +188,9 @@ export class SimulatorHost {
   async shape(udid: string): Promise<ScreenShape> {
     const view = await this.view(udid);
     try {
-      return await (await this.shown(udid)).shape();
+      const shape = await (await this.shown(udid)).shape();
+      const recording = this.recordings.get(udid);
+      return recording ? { ...shape, recordingSince: recording.since } : shape;
     } finally {
       view.close();
     }
@@ -157,6 +209,54 @@ export class SimulatorHost {
 
   async fold(udid: string, degrees: number): Promise<void> {
     await (await this.shown(udid)).fold(degrees);
+  }
+
+  async press(udid: string, press: SimulatorPress): Promise<void> {
+    await (await this.shown(udid)).press(press);
+  }
+
+  async scroll(udid: string, scroll: SimulatorScroll): Promise<void> {
+    await (await this.shown(udid)).scroll(scroll);
+  }
+
+  async turn(udid: string): Promise<void> {
+    await (await this.shown(udid)).turn();
+  }
+
+  /** Counts as looking until it is stopped, so leaving the canvas does not cut it. */
+  async startRecording(udid: string): Promise<void> {
+    if (this.recordings.has(udid)) throw new Error("이미 녹화하고 있어요");
+    const view = await this.view(udid);
+    const recording = { since: Date.now(), close: view.close };
+    this.recordings.set(udid, recording);
+    const forget = () => {
+      view.close();
+      if (this.recordings.get(udid) === recording) this.recordings.delete(udid);
+    };
+    try {
+      const helper = await this.shown(udid);
+      void helper.exited.then(forget);
+      await helper.startRecording();
+    } catch (error) {
+      forget();
+      throw error;
+    }
+  }
+
+  async stopRecording(udid: string, file: string): Promise<number> {
+    const recording = this.recordings.get(udid);
+    if (!recording) throw new Error("녹화하고 있지 않아요");
+    this.recordings.delete(udid);
+    try {
+      return await (await this.shown(udid)).stopRecording(file);
+    } finally {
+      recording.close();
+    }
+  }
+
+  /** Pictures out of a recording, for a session that cannot watch it. */
+  scenes(file: string, seconds: number): Promise<{ path: string; at: number }[]> {
+    return this.options.takeScenes(file, seconds);
   }
 
   /** Closes every app running in the simulator, so it runs only when a person asks. The helper must reconnect after it. */

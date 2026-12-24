@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SimulatorTouch } from "@/common/simulator/types";
 import { fakeExecFile } from "@/server/shared/fakes";
+import type { ExecFileFn } from "@/server/shared/ports";
 import { type ScreenHelper, SimulatorHost } from "./SimulatorHost";
 
 const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
@@ -19,6 +20,9 @@ const devices = {
   },
 };
 
+const listing = (state: string) =>
+  JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [{ udid: OFF, name: "iPhone 17", state }] } });
+
 function setup() {
   const helpers: { udid: string; touches: SimulatorTouch[]; folds: number[]; stopped: boolean; crash: () => void }[] = [];
   const launch = vi.fn<(udid: string, device: { folds: boolean }) => Promise<ScreenHelper>>(async (udid) => {
@@ -29,6 +33,11 @@ function setup() {
       streamUrl: `http://127.0.0.1:1/${udid}/${helpers.length}`,
       shape: async () => ({ rotation: 90, width: 2007, height: 2853, hinge: 180 }),
       fold: async (degrees) => void helper.folds.push(degrees),
+      press: async () => {},
+      scroll: async () => {},
+      turn: async () => {},
+      startRecording: async () => {},
+      stopRecording: async () => 12,
       touch: async (touches) => void helper.touches.push(...touches),
       stop: () => {
         helper.stopped = true;
@@ -43,7 +52,7 @@ function setup() {
     if (args.includes("list")) return JSON.stringify(devices);
     return `com.apple.coredevice.dtuhidd.active ${args.includes(DUO) ? 1 : 0}\n`;
   });
-  return { host: new SimulatorHost({ execFile, launch, repair, drawBezel, idleMs: IDLE_MS }), helpers, launch, repair, drawBezel };
+  return { host: new SimulatorHost({ execFile, launch, repair, drawBezel, takeScenes: vi.fn(), idleMs: IDLE_MS }), helpers, launch, repair, drawBezel };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -71,17 +80,43 @@ describe("SimulatorHost", () => {
     expect(drawBezel).toHaveBeenCalledTimes(3);
   });
 
+  it("goes on recording while nobody looks, and lets the helper go once it is stopped", async () => {
+    const { host, helpers } = setup();
+    const view = await host.view(PHONE);
+    await host.startRecording(PHONE);
+    expect((await host.shape(PHONE)).recordingSince).toBe(Date.now());
+    await expect(host.startRecording(PHONE)).rejects.toThrow("이미 녹화하고 있어요");
+    view.close();
+    await vi.advanceTimersByTimeAsync(IDLE_MS * 5);
+    expect(helpers[0]?.stopped).toBe(false);
+    expect(await host.stopRecording(PHONE, "/tmp/a.mp4")).toBe(12);
+    await vi.advanceTimersByTimeAsync(IDLE_MS + 1);
+    expect(helpers[0]?.stopped).toBe(true);
+  });
+
+  it("forgets a recording whose simulator went off", async () => {
+    const { host, helpers } = setup();
+    await host.view(PHONE);
+    await host.startRecording(PHONE);
+    helpers[0]?.crash();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await host.shape(PHONE)).recordingSince).toBeUndefined();
+    await expect(host.stopRecording(PHONE, "/tmp/a.mp4")).rejects.toThrow("녹화하고 있지 않아요");
+  });
+
   it("boots one that is off without a window and takes touch back once Device Hub took it", async () => {
     const steps: string[] = [];
     const taken = { asked: 0 };
+    const phone = { state: "Shutdown" };
     const execFile = fakeExecFile(({ file, args }) => {
       if (file === "pgrep") return "1\n";
-      if (args.includes("list")) return JSON.stringify(devices);
+      if (args.includes("list")) return listing(phone.state);
+      if (args.includes("boot")) phone.state = "Booted";
       if (args.includes("notifyutil")) return `com.apple.coredevice.dtuhidd.active ${(taken.asked += 1) > 2 ? 1 : 0}\n`;
       steps.push(args.slice(1).join(" "));
       return "";
     });
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair: async (udid) => void steps.push(`repair ${udid}`) });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: async (udid) => void steps.push(`repair ${udid}`) });
     const booted = host.boot(OFF);
     await vi.advanceTimersByTimeAsync(10_000);
     await booted;
@@ -102,42 +137,101 @@ describe("SimulatorHost", () => {
       order.push(args[1] ?? "");
       return "";
     });
-    const helper: ScreenHelper = { streamUrl: "screen", touch: async () => undefined, shape: async () => ({ rotation: 0, width: 1, height: 1 }), fold: async () => undefined, stop: () => undefined, exited: new Promise(() => undefined) };
+    const helper: ScreenHelper = {
+      streamUrl: "screen",
+      press: async () => undefined,
+      scroll: async () => undefined,
+      turn: async () => undefined,
+      startRecording: async () => undefined,
+      stopRecording: async () => 0,
+      touch: async () => undefined,
+      shape: async () => ({ rotation: 0, width: 1, height: 1 }),
+      fold: async () => undefined,
+      stop: () => undefined,
+      exited: new Promise(() => undefined),
+    };
     const launch = async () => {
       order.push("launch");
       return helper;
     };
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch, repair: async () => void order.push("repair") });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch, repair: async () => void order.push("repair") });
     const boots = [host.boot(OFF), host.boot(OFF)];
     await vi.advanceTimersByTimeAsync(0);
     await Promise.all([...boots, host.view(OFF)]);
     expect(order).toEqual(["boot", "bootstatus", "repair", "launch"]);
   });
 
+  it("boots again one that went off in the middle of booting, once it is all the way off", async () => {
+    const phone = { state: "Shutdown", boots: 0 };
+    const given: AbortSignal[] = [];
+    const execFile: ExecFileFn = async (file, args, options) => {
+      const answer = (stdout: string) => ({ stdout, stderr: "" });
+      if (file === "pgrep") throw new Error("exit 1");
+      if (args.includes("list")) return answer(listing(phone.state));
+      if (args.includes("boot")) {
+        if (phone.state !== "Shutdown") throw new Error(`Unable to boot device in current state: ${phone.state}`);
+        phone.state = "Booted";
+        phone.boots += 1;
+      }
+      if (args.includes("bootstatus") && phone.boots === 1) {
+        if (options?.signal) given.push(options.signal);
+        // simctl waits for a device that is off without an end.
+        return new Promise<never>(() => undefined);
+      }
+      return answer("");
+    };
+    const booted = vi.fn();
+    void new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }).boot(OFF).then(booted);
+    await vi.advanceTimersByTimeAsync(0);
+    phone.state = "Shutting Down";
+    await vi.advanceTimersByTimeAsync(3000);
+    phone.state = "Shutdown";
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(phone).toEqual({ state: "Booted", boots: 2 });
+    expect(booted).toHaveBeenCalled();
+    expect(given[0]?.aborted).toBe(true);
+  });
+
+  it("says so when it goes off each time it is booted", async () => {
+    const execFile: ExecFileFn = async (_file, args) => {
+      if (args.includes("list")) return { stdout: listing("Shutdown"), stderr: "" };
+      return args.includes("bootstatus") ? new Promise<never>(() => undefined) : { stdout: "", stderr: "" };
+    };
+    const failed = vi.fn();
+    void new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }).boot(OFF).catch(failed);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(failed).toHaveBeenCalledWith(new Error("켜는 동안 시뮬레이터가 자꾸 꺼져요"));
+  });
+
   it("does not wait for Device Hub to take touch while Device Hub is closed", async () => {
+    const phone = { state: "Shutdown" };
     const execFile = fakeExecFile(({ file, args }) => {
       if (file === "pgrep") return new Error("exit 1");
-      if (args.includes("list")) return JSON.stringify(devices);
+      if (args.includes("list")) return listing(phone.state);
+      if (args.includes("boot")) phone.state = "Booted";
       return "com.apple.coredevice.dtuhidd.active 0\n";
     });
     const repair = vi.fn();
     // Resolves with the timers never moved.
-    await new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair }).boot(OFF);
+    await new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair }).boot(OFF);
     expect(repair).not.toHaveBeenCalled();
   });
 
   it("tries again when a busy Mac is too slow to give touch back, and boots even if it never does", async () => {
+    const phone = { state: "Shutdown" };
     const execFile = fakeExecFile(({ file, args }) => {
       if (file === "pgrep") return "1\n";
-      if (args.includes("list")) return JSON.stringify(devices);
+      if (args.includes("list")) return listing(phone.state);
+      if (args.includes("boot")) phone.state = "Booted";
       return "com.apple.coredevice.dtuhidd.active 1\n";
     });
     const repair = vi.fn(async () => {});
     repair.mockRejectedValueOnce(new Error("timed out"));
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair });
     await host.boot(OFF);
     expect(repair).toHaveBeenCalledTimes(2);
     repair.mockRejectedValue(new Error("timed out"));
+    phone.state = "Shutdown";
     await expect(host.boot(OFF)).resolves.toBeUndefined();
   });
 
@@ -163,7 +257,7 @@ describe("SimulatorHost", () => {
       if (args.includes(DUO)) throw new Error("timed out");
       return "com.apple.coredevice.dtuhidd.active 0\n";
     });
-    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair: vi.fn() });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() });
     expect((await host.list()).map(({ udid, touchBlocked }) => [udid, touchBlocked])).toEqual([
       [PHONE, false],
       [DUO, false],

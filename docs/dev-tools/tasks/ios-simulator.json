@@ -259,13 +259,13 @@
     },
     "tasks": {
       "status": "now",
-      "summary": "구현 끝 · 실제 시뮬레이터와 설치한 앱에서 하는 확인만 남음",
+      "summary": "구현 끝 · 입체 접기와 반쯤 접기가 남음",
       "conclusion": [
-        "앱 서버가 시뮬레이터 화면과 터치를 중계한다 [[P1]].",
-        "캔버스에 시뮬레이터 화면을 놓고 누른다 [[P2]].",
+        "앱 서버가 화면과 터치를 중계하고 [[P1]], 캔버스에 놓은 시뮬레이터를 누른다 [[P2]].",
         "화면을 멈춰 코멘트를 달고 [[P3]], 이은 세션에 묶어 보낸다 [[P4]].",
-        "iPhone Duo와 설치한 앱에서 안정성을 확인한다 [[P5]].",
-        "[[P6]]에서 설치한 앱이 시뮬레이터의 원본 화면을 바로 그리고, 꺼진 시뮬레이터를 스스로 켠다."
+        "iPhone Duo와 설치한 앱에서 안정성을 확인하고 [[P5]], 설치한 앱은 원본 화면을 바로 그린다 [[P6]].",
+        "DeviceHub의 조작과 녹화를 캔버스로 옮긴다 [[P7]].",
+        "접기와 돌리기를 매끄럽게 하고 [[P8]], DeviceHub와 같은 입체로 맞춘다 [[P9]]."
       ],
       "blocks": [
         {
@@ -739,7 +739,7 @@
                 ],
                 [
                   "결정",
-                  "캔버스에 놓인 시뮬레이터가 꺼져 있으면 처음 볼 때 자동으로 켠다. 보는 중에 꺼진 것은 버튼으로 켠다."
+                  "캔버스에 놓인 시뮬레이터가 꺼져 있으면 처음 볼 때 자동으로 켠다. 보는 중에 꺼진 것은 [[P7-1]]을 따른다."
                 ],
                 [
                   "파일",
@@ -803,6 +803,240 @@
                   "설치한 앱에서 사람이 부드러움을 보고 확인하는 일이 남았다."
                 ]
               ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P7",
+          "title": "Phase 7 · DeviceHub 기능 옮기기와 녹화 목록",
+          "tests": {
+            "core": "시아에서 녹화한 영상을 파일로 옮기지 않고 이은 세션에 보낸다",
+            "items": [
+              "화면을 켤 때 시뮬레이터 창이 뜨지 않는다",
+              "보는 중에 꺼진 시뮬레이터를 스스로 다시 켠다",
+              "아래 가장자리에서 시작한 끌기는 홈 쓸기로 간다",
+              "녹화는 화면을 닫아도 멈출 때까지 이어진다"
+            ],
+            "file": "src/server/simulator/serveSim.test.ts"
+          },
+          "items": [
+            {
+              "id": "P7-1",
+              "title": "시뮬레이터 창 없이 켜기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "시아 캔버스만 켜 두고 쓴다. 대화 12/24"
+                ],
+                [
+                  "결정",
+                  "전송 도구는 켜질 때마다 Simulator 앱을 연다. 끄는 옵션이 없어 그 도구가 부르는 <code>open</code> 명령만 막는다."
+                ],
+                [
+                  "결정",
+                  "캔버스에 놓인 시뮬레이터가 꺼지면 시아가 다시 켠다. 켜기에 실패했을 때만 버튼을 보여 준다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/serveSim.ts</code> <code>src/client/entities/simulator/ui/SimulatorScreen.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-2",
+              "title": "홈 · 앱 전환 · 회전 · 옆 버튼 · 쓸기 · 스크롤",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "DeviceHub로 가지 않고 같은 조작을 한다."
+                ],
+                [
+                  "결정",
+                  "Mac 키보드로 입력하기는 옮기지 않는다. 이유는 plan 범위에 있다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/serveSim.ts</code> <code>src/common/simulator/rotation.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-3",
+              "title": "녹화와 캡처 목록에서 세션에 보내기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "바탕화면에서 파일을 찾아 옮기지 않는다. 대화 12/24"
+                ],
+                [
+                  "결정",
+                  "세션은 영상을 볼 수 없다. 영상 경로와 함께 고르게 뽑은 장면 이미지를 보낸다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/features/screen-feedback/ui/Captures.tsx</code> <code>src/server/simulator/recordings.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P7-V",
+              "title": "검증: vitest 전체 · tsc · eslint · 설치한 앱에서 확인",
+              "done": false,
+              "rows": [
+                [
+                  "blocker",
+                  "설치한 앱에서 캡처와 녹화를 세션에 실제로 보내 보는 일이 남았다. 나머지는 시험용 iPhone 18 Pro에서 확인했다. 12/24"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P8",
+          "title": "Phase 8 · 접기와 돌리기를 매끄럽게",
+          "tests": {
+            "core": "접고 펼칠 때 기기가 엉뚱하게 한 번 도는 일이 없다",
+            "items": [
+              "안쪽 화면은 기기를 돌린 방향에서 90도 더 돌려 보인다",
+              "돌리기는 가까운 쪽으로 부드럽게 돈다",
+              "반쯤 접은 화면에서도 누른 곳에 터치가 간다"
+            ],
+            "file": "src/server/simulator/deviceTurn.test.ts"
+          },
+          "items": [
+            {
+              "id": "P8-1",
+              "title": "기기를 돌린 방향으로 화면 방향 정하기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "접을 때 한 번 회전되고, 돌릴 때 틀과 화면이 따로 돈다. 화면 기록 12/24 11:03"
+                ],
+                [
+                  "원인",
+                  "serve-sim은 iPhone Duo의 화면 방향을 1초마다 조회한다. 접은 직후에는 이전 화면의 방향이 남아 있다."
+                ],
+                [
+                  "결정",
+                  "안쪽 화면은 돌린 방향 + 90도, 겉 화면은 돌린 방향 그대로다. 시험용 Duo에서 네 방향을 재어 확인했다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/deviceTurn.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P8-2",
+              "title": "힌지 각도대로 접히는 모양",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "접고 펼치는 동안 기기 모양이 끊기지 않게 한다."
+                ],
+                [
+                  "결정",
+                  "접는 쪽 절반을 같은 화면으로 한 번 더 그려 힌지 각도만큼 기울인다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/entities/simulator/model/fold.ts</code> <code>src/client/entities/simulator/ui/SimulatorScreen.tsx</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P8-3",
+              "title": "켜진 화면을 놓쳐도 따라잡기, 끌기가 밀리지 않기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "Mac이 바빠도 까만 화면이 남지 않고, 손을 떼면 바로 멈춘다."
+                ],
+                [
+                  "원인",
+                  "serve-sim은 어느 화면이 켜졌는지 시뮬레이터 로그로 안다. Mac이 바쁘면 놓치고 꺼진 화면을 계속 보낸다. 화면 기록 12/24 11:22"
+                ],
+                [
+                  "결정",
+                  "힌지가 0.6초 멈춰 있는데 화면이 맞지 않으면 시아가 맞는 화면을 요청한다."
+                ],
+                [
+                  "원인",
+                  "터치 하나를 받는 데 2–55ms가 걸려, 끌기에서 밀린 점이 손을 뗀 뒤에도 재생됐다."
+                ],
+                [
+                  "결정",
+                  "보내는 동안 쌓인 이동은 마지막 위치 하나로 합친다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/panelWatch.ts</code> <code>src/client/entities/simulator/model/touchSender.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P8-V",
+              "title": "검증: vitest 전체 · tsc · eslint · 시험용 iPhone Duo에서 확인",
+              "done": false,
+              "rows": [
+                [
+                  "blocker",
+                  "설치한 앱은 값만 확인했다. Mac 화면이 잠겨 있어 눈으로는 보지 못했다. 시험용 iPhone Duo에서는 네 동작이 모두 맞았다. 12/24"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P9",
+          "title": "Phase 9 · DeviceHub와 같은 입체 접기",
+          "tests": {
+            "core": "접고 펼치는 동안 기기가 DeviceHub처럼 두께가 있는 입체로 보인다",
+            "items": [
+              "반쯤 접은 모양과 놓인 각도가 DeviceHub와 같다"
+            ],
+            "file": "src/client/entities/simulator/model/fold.test.ts"
+          },
+          "items": [
+            {
+              "id": "P9-1",
+              "title": "접기 · 펼치기 · 반쯤 접기를 입체로 그리기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "지금은 납작한 그림 두 장이 기운다. DeviceHub는 두께가 있는 3D 기기가 움직인다. 대화 12/24"
+                ]
+              ]
+            },
+            {
+              "id": "P9-2",
+              "title": "반쯤 접기 동작을 DeviceHub와 맞추기",
+              "done": false,
+              "rows": [
+                [
+                  "의도",
+                  "반쯤 접은 상태의 동작이 DeviceHub와 다르다. 대화 12/24"
+                ]
+              ]
+            },
+            {
+              "id": "P9-V",
+              "title": "검증: DeviceHub와 나란히 비교 · vitest 전체 · tsc · eslint",
+              "done": false,
+              "rows": []
             }
           ]
         }
@@ -930,6 +1164,44 @@
                 "cmd": "bunx vitest run --project dom src/client/entities/simulator/ui/SimulatorScreen.test.tsx",
                 "files": [
                   "src/client/entities/simulator/ui/SimulatorScreen.test.tsx"
+                ]
+              }
+            },
+            "P7": {
+              "red": {
+                "at": "2026-12-24 11:00:58",
+                "ts": 1798077658.8787022,
+                "cmd": "bunx vitest run --project node src/server/simulator/SimulatorHost.test.ts",
+                "files": [
+                  "src/server/simulator/SimulatorHost.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-24 11:01:18",
+                "ts": 1798077678.0799081,
+                "cmd": "bunx vitest run --project node src/server/simulator/SimulatorHost.test.ts",
+                "files": [
+                  "src/server/simulator/SimulatorHost.test.ts"
+                ]
+              }
+            },
+            "P8": {
+              "red": {
+                "at": "2026-12-24 11:25:26",
+                "ts": 1798079126.4897,
+                "cmd": "bunx vitest run --project node --project dom src/server/simulator/panelWatch.test.ts src/server/simulator/deviceTurn.test.ts src/client/entities/simulator",
+                "files": [
+                  "src/server/simulator/panelWatch.test.ts",
+                  "src/server/simulator/deviceTurn.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-24 11:25:51",
+                "ts": 1798079151.9127538,
+                "cmd": "bunx vitest run --project node --project dom src/server/simulator/panelWatch.test.ts src/server/simulator/deviceTurn.test.ts src/client/entities/simulator",
+                "files": [
+                  "src/server/simulator/panelWatch.test.ts",
+                  "src/server/simulator/deviceTurn.test.ts"
                 ]
               }
             }

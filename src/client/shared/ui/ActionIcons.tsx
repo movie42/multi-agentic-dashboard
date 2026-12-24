@@ -120,16 +120,56 @@ export const ACTION_ICONS = {
       <path d="M8.5 7.5v5l4-2.5z" className="fill-current" />
     </Icon>
   ),
-  foldDevice: (
+  foldedDevice: (
     <Icon>
-      <rect x="6" y="3.5" width="8" height="13" rx="2" />
-      <path d="M8 3.5v13M1 10h3M2.7 8.3 4.4 10l-1.7 1.7M19 10h-3M17.3 8.3 15.6 10l1.7 1.7" />
+      <rect x="6" y="3" width="8" height="14" rx="2" />
+      <path d="M8 3v14" />
     </Icon>
   ),
-  unfoldDevice: (
+  halfFoldedDevice: (
     <Icon>
-      <rect x="4.5" y="4.5" width="11" height="11" rx="2" />
-      <path d="M10 4.5v11M3 10H.8M2 8.5.5 10 2 11.5M17 10h2.2M18 8.5l1.5 1.5-1.5 1.5" />
+      <path d="M10 5.5 3.5 3.5v11L10 16.5l6.5-2v-11zM10 5.5v11" />
+    </Icon>
+  ),
+  openDevice: (
+    <Icon>
+      <rect x="2.5" y="4" width="15" height="12" rx="2" />
+      <path d="M10 4v12" />
+    </Icon>
+  ),
+  home: (
+    <Icon>
+      <path d="M3.5 9.5 10 3.5l6.5 6M5 8.5V16h10V8.5" />
+    </Icon>
+  ),
+  appSwitcher: (
+    <Icon>
+      <rect x="7.5" y="3.5" width="9" height="13" rx="2" />
+      <path d="M5 5v10M2.8 6.5v7" />
+    </Icon>
+  ),
+  screenshot: (
+    <Icon>
+      <path d="M3 6.5V5a2 2 0 0 1 2-2h1.5M13.5 3H15a2 2 0 0 1 2 2v1.5M17 13.5V15a2 2 0 0 1-2 2h-1.5M6.5 17H5a2 2 0 0 1-2-2v-1.5" />
+      <circle cx="10" cy="10" r="2.8" />
+    </Icon>
+  ),
+  record: (
+    <Icon>
+      <circle cx="10" cy="10" r="7" />
+      <circle cx="10" cy="10" r="3" className="fill-current" />
+    </Icon>
+  ),
+  stopRecording: (
+    <Icon>
+      <circle cx="10" cy="10" r="7" className="stroke-accent" />
+      <rect x="7.3" y="7.3" width="5.4" height="5.4" rx="1" className="fill-accent stroke-accent" />
+    </Icon>
+  ),
+  turnDevice: (
+    <Icon>
+      <rect x="6" y="7" width="8" height="10" rx="1.6" />
+      <path d="M4 7.5A6.5 6.5 0 0 1 15.5 4.5M15.8 1.8v3h-3" />
     </Icon>
   ),
   deviceHub: (

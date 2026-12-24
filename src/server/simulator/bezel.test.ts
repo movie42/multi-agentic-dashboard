@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Chrome, layoutBezel } from "./bezel";
 
-const button = (anchor: "left" | "right" | "top" | "bottom", x: number, y: number) => ({ image: "Button", onTop: false, anchor, align: "leading", offsets: { rollover: { x, y } } });
+const button = (anchor: "left" | "right" | "top" | "bottom", x: number, y: number) => ({ accessibilityTitle: "Volume Up", usagePage: 12, usage: 233, image: "Button", onTop: false, anchor, align: "leading", offsets: { rollover: { x, y } } });
 const duo: Chrome = {
   images: { composite: "Body", sizing: { leftWidth: 26, rightWidth: 22, topHeight: 14, bottomHeight: 14 } },
   inputs: [button("top", 236, 2), button("right", -10, 202)],
@@ -21,6 +21,7 @@ describe("layoutBezel", () => {
       { image: "Button", x: 496, y: 208, width: 16, height: 16 },
       { image: "Body", x: 0, y: 6, width: 514, height: 706 },
     ]);
+    expect(layout.buttons[1]).toEqual({ name: "Volume Up", page: 12, usage: 233, x: 496, y: 208, width: 16, height: 16 });
   });
 
   it("lays a button along its edge when its picture is drawn across it", () => {

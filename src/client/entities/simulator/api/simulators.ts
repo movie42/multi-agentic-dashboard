@@ -1,5 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ScreenShape, Simulator, SimulatorActionResponse, SimulatorBezel, SimulatorBezelResponse, SimulatorShapeResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
+import type {
+  RecordingScenesResponse,
+  ScreenShape,
+  Simulator,
+  SimulatorActionResponse,
+  SimulatorBezel,
+  SimulatorBezelResponse,
+  SimulatorPress,
+  SimulatorRecording,
+  SimulatorRecordingResponse,
+  SimulatorScroll,
+  SimulatorShapeResponse,
+  SimulatorsResponse,
+  SimulatorTouch,
+} from "@/common/simulator/types";
 import { readJson } from "@/client/shared/api/json";
 
 const POLL_MS = 5000;
@@ -27,21 +41,23 @@ export function useSimulators() {
 
 /** Short, so a fold or a turn made on the simulator shows without a pause. */
 const SHAPE_POLL_MS = 300;
+/** While the device is being folded or turned from here. */
+const MOVING_POLL_MS = 40;
 
 async function requestShape(udid: string, signal: AbortSignal): Promise<ScreenShape> {
   const payload = await readJson<SimulatorShapeResponse>(await fetch(`/api/simulators/${udid}/shape`, { cache: "no-store", signal }));
   if (!payload.ok) throw new Error(payload.error);
-  const { rotation, width, height, hinge } = payload;
-  return { rotation, width, height, hinge };
+  const { rotation, width, height, hinge, recordingSince } = payload;
+  return { rotation, width, height, hinge, recordingSince };
 }
 
 /** The shown screen itself does not say when a person turns or folds the device. */
-export function useScreenShape(udid: string, enabled: boolean): ScreenShape | null {
+export function useScreenShape(udid: string, { enabled, moving }: { enabled: boolean; moving: boolean }): ScreenShape | null {
   const query = useQuery({
     queryKey: ["simulators", udid, "shape"],
     queryFn: ({ signal }) => requestShape(udid, signal),
     enabled,
-    refetchInterval: SHAPE_POLL_MS,
+    refetchInterval: moving ? MOVING_POLL_MS : SHAPE_POLL_MS,
     refetchOnWindowFocus: false,
     retry: false,
   });
@@ -70,15 +86,35 @@ export function useBezel(udid: string, panel: { width: number; height: number } 
   return query.data ?? null;
 }
 
+const request = (path: string, body: unknown = {}) =>
+  fetch(`/api/simulators/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
 async function post(path: string, body?: unknown): Promise<void> {
-  const response = await fetch(`/api/simulators/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  const payload = await readJson<SimulatorActionResponse>(response);
+  const payload = await readJson<SimulatorActionResponse>(await request(path, body));
   if (!payload.ok) throw new Error(payload.error);
 }
 
 export const screenUrl = (udid: string, attempt: number) => `/api/simulators/${udid}/stream?attempt=${attempt}`;
 export const sendTouches = (udid: string, touches: SimulatorTouch[]) => post(`${udid}/touch`, { touches });
 export const foldSimulator = (udid: string, degrees: number) => post(`${udid}/fold`, { degrees });
+export const pressButton = (udid: string, press: SimulatorPress) => post(`${udid}/press`, press);
+export const scrollScreen = (udid: string, scroll: SimulatorScroll) => post(`${udid}/scroll`, scroll);
+export const turnDevice = (udid: string) => post(`${udid}/turn`);
+export const startRecording = (udid: string) => post(`${udid}/recording`);
+
+export async function stopRecording(udid: string): Promise<SimulatorRecording> {
+  const payload = await readJson<SimulatorRecordingResponse>(await request(`${udid}/recording/stop`));
+  if (!payload.ok) throw new Error(payload.error);
+  return { path: payload.path, seconds: payload.seconds };
+}
+
+/** Pictures out of a recording, for a session that cannot watch it. */
+export async function recordingScenes(path: string, seconds: number): Promise<{ path: string; at: number }[]> {
+  const payload = await readJson<RecordingScenesResponse>(await request("recordings/scenes", { path, seconds }));
+  if (!payload.ok) throw new Error(payload.error);
+  return payload.scenes;
+}
+
 /** Boots a simulator with no window of its own. */
 export function useBootSimulator() {
   const client = useQueryClient();
