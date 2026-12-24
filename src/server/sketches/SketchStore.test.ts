@@ -83,7 +83,7 @@ describe("SketchStore", () => {
   });
 
   describe("with an item another version of the app drew", () => {
-    const unknown = { kind: "simulator", id: "s", x: 0, y: 0, w: 10, h: 10, color: "ink", device: null };
+    const unknown = { kind: "kind-of-a-newer-build", id: "s", x: 0, y: 0, w: 10, h: 10, color: "ink" };
     const saved = async (file: string) => JSON.parse(await readFile(file, "utf8")).boards;
 
     it("reads the rest of the canvas and leaves the file in place", async () => {
