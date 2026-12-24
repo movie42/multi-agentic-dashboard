@@ -44,7 +44,7 @@ import { CardFacts } from "./bots/cardFacts.ts";
 import { DispatchError, Dispatcher } from "./bots/dispatch.ts";
 import type { TodoAccess } from "./bots/todoClient.ts";
 import { DICTATION_HANDLE, type Dictation } from "./session/Dictation.ts";
-import { answerOf, permissionInputOf } from "./session/permissions.ts";
+import { canSendBack, hookOutput, RESEND_MESSAGE, answerOf, permissionInputOf } from "./session/permissions.ts";
 import { parseStatusLine } from "./session/statusLine.ts";
 import type { SessionRegistry } from "./session/SessionRegistry.ts";
 
@@ -277,6 +277,8 @@ export function createRunnerServer({
 }: RunnerServerOptions): RunnerServer {
   const sockets = new WebSocketServer({ noServer: true });
   const watchers = new Set<WebSocket>();
+  /** Sessions whose command already went back to the agent this turn, so it cannot loop. */
+  const sentBack = new Set<string>();
   const view = () => workerHandoff.decorate(orchestration.decorate(registry.list()));
   const terminals = new SessionTerminals({ registry, orchestration });
   const toolDeps: ConductorToolDeps = {
@@ -405,7 +407,14 @@ export function createRunnerServer({
       const hook = HOOK_PATH.exec(url.pathname);
       if (hook && request.method === "POST" && hook[2] === "PermissionRequest") {
         const id = decodeURIComponent(hook[1] ?? "");
-        const input = permissionInputOf(await readBody(request));
+        const body = await readBody(request);
+        const input = permissionInputOf(body);
+        if (input && !sentBack.has(id) && canSendBack(input, field(body, "permission_mode"))) {
+          sentBack.add(id);
+          console.log("[runner] permission sent back", id);
+          respond(response, undefined, 200, hookOutput({ behavior: "deny", message: RESEND_MESSAGE }));
+          return;
+        }
         // Workers run without permission prompts, so a request that still arrives waits on the person; its conductor hears so instead of waiting for a report.
         const parent = orchestration.parentOf(id);
         const worker = registry.get(id);
@@ -449,6 +458,7 @@ export function createRunnerServer({
         const body = await readBody(request);
         const [, rawId = "", event = ""] = hook;
         const id = decodeURIComponent(rawId);
+        if (event === "UserPromptSubmit" || event === "Stop") sentBack.delete(id);
         if (isHookEvent(event)) {
           const notificationType = field(body, "notification_type");
           const conversationId = field(body, "session_id");

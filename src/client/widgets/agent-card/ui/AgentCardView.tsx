@@ -510,6 +510,7 @@ export function AgentCardView({
             terminalHandle={terminalHandle}
             permission={agent.permission}
             sessionId={agent.session?.id ?? null}
+            permissionMode={agent.permissionMode}
           />
         </div>
       )}
