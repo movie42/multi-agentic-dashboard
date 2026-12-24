@@ -82,6 +82,7 @@ const BEFORE = [
   "GET /api/simulators",
   "GET /api/simulators/:id/stream",
   "GET /api/simulators/:id/shape",
+  "GET /api/simulators/:id/bezel",
   "POST /api/simulators/:id/touch",
   "POST /api/simulators/:id/boot",
   "POST /api/simulators/:id/fold",

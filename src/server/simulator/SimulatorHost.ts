@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import type { ScreenShape, Simulator, SimulatorTouch } from "@/common/simulator/types";
+import type { ScreenShape, Simulator, SimulatorBezel, SimulatorTouch } from "@/common/simulator/types";
 import type { ExecFileFn } from "@/server/shared/ports";
 
 /** A running screen helper for one simulator. */
@@ -14,10 +14,16 @@ export interface ScreenHelper {
   exited: Promise<void>;
 }
 
+interface Panel {
+  width: number;
+  height: number;
+}
+
 export interface SimulatorHostOptions {
   execFile: ExecFileFn;
   launch: (udid: string, device: { folds: boolean }) => Promise<ScreenHelper>;
   repair: (udid: string) => Promise<void>;
+  drawBezel: (deviceType: string, panel: Panel) => Promise<SimulatorBezel | null>;
   /** How long a helper outlives its last viewer, so a reload does not restart it. */
   idleMs?: number;
 }
@@ -53,6 +59,7 @@ interface OpenScreen {
 /** Keeps one screen helper per simulator, alive only while someone looks at it. */
 export class SimulatorHost {
   private readonly screens = new Map<string, OpenScreen>();
+  private readonly bezels = new Map<string, Promise<SimulatorBezel | null>>();
   private readonly booting = new Map<string, Promise<void>>();
 
   constructor(private readonly options: SimulatorHostOptions) {}
@@ -137,6 +144,17 @@ export class SimulatorHost {
     }
   }
 
+  /** The body around a panel. It never changes, so it is drawn once. */
+  async bezel(udid: string, panel: Panel): Promise<SimulatorBezel | null> {
+    const deviceType = (await this.devices()).find((device) => device.udid === udid)?.deviceType;
+    if (!deviceType) return null;
+    const key = `${deviceType} ${panel.width}x${panel.height}`;
+    const drawn = this.bezels.get(key) ?? this.options.drawBezel(deviceType, panel);
+    this.bezels.set(key, drawn);
+    drawn.catch(() => this.bezels.delete(key));
+    return drawn;
+  }
+
   async fold(udid: string, degrees: number): Promise<void> {
     await (await this.shown(udid)).fold(degrees);
   }
@@ -195,6 +213,7 @@ export class SimulatorHost {
         os: `iOS ${version[1]}.${version[2]}`,
         // One still booting is not ready to be shown, though simctl already calls it booted.
         booted: state === "Booted" && !this.booting.has(udid),
+        deviceType: deviceTypeIdentifier,
         folds: deviceTypeIdentifier?.endsWith(".iPhone-Duo") ?? false,
       }));
     });

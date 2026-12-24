@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ScreenShape, Simulator, SimulatorActionResponse, SimulatorShapeResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
+import type { ScreenShape, Simulator, SimulatorActionResponse, SimulatorBezel, SimulatorBezelResponse, SimulatorShapeResponse, SimulatorsResponse, SimulatorTouch } from "@/common/simulator/types";
 import { readJson } from "@/client/shared/api/json";
 
 const POLL_MS = 5000;
@@ -44,6 +44,28 @@ export function useScreenShape(udid: string, enabled: boolean): ScreenShape | nu
     refetchInterval: SHAPE_POLL_MS,
     refetchOnWindowFocus: false,
     retry: false,
+  });
+  return query.data ?? null;
+}
+
+/** The device's body around its panel; null until it is drawn and when Xcode has none. */
+export function useBezel(udid: string, panel: { width: number; height: number } | null): SimulatorBezel | null {
+  const query = useQuery({
+    queryKey: ["simulators", udid, "bezel", panel?.width, panel?.height],
+    queryFn: async ({ signal }) => {
+      try {
+        const payload = await readJson<SimulatorBezelResponse>(await fetch(`/api/simulators/${udid}/bezel?width=${panel?.width}&height=${panel?.height}`, { signal }));
+        if (!payload.ok) throw new Error(payload.error);
+        return payload.bezel ?? null;
+      } catch (error) {
+        if (!signal.aborted) console.warn("[simulators] bezel failed", error);
+        throw error;
+      }
+    },
+    enabled: panel !== null,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
   return query.data ?? null;
 }

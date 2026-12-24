@@ -54,6 +54,7 @@ import { TodoLinker } from "./todos/TodoLinker";
 import { TodoStore } from "./todos/TodoStore";
 import { UsageReader } from "./usage/UsageReader";
 import { DevPortReader } from "./devPorts/readDevPorts";
+import { drawBezel } from "./simulator/bezel";
 import { launchServeSim, repairTouchInput } from "./simulator/serveSim";
 import { SimulatorHost } from "./simulator/SimulatorHost";
 import { readCommit, readCommitDiff } from "./gitGraph/readCommit";
@@ -271,7 +272,7 @@ function createServices(): Services {
     usage: new UsageReader(),
     tokens: createTokenService({ ledger: new TokenLedger(TOKEN_LEDGER_FILE, warn), projectsDir: PROJECTS_DIR }),
     devPorts: new DevPortReader(nodeExecFile),
-    simulators: new SimulatorHost({ execFile: nodeExecFile, launch: launchServeSim, repair: repairTouchInput }),
+    simulators: new SimulatorHost({ execFile: nodeExecFile, launch: launchServeSim, repair: repairTouchInput, drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel) }),
     docs,
     files: new FileBrowser({
       worktreePaths: (options) => board.worktreePaths(options),

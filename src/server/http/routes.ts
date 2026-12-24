@@ -110,6 +110,7 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/simulators", handler: simulators.GET },
   { method: "GET", path: "/api/simulators/:id/stream", handler: simulators.STREAM },
   { method: "GET", path: "/api/simulators/:id/shape", handler: simulators.SHAPE },
+  { method: "GET", path: "/api/simulators/:id/bezel", handler: simulators.BEZEL },
   { method: "POST", path: "/api/simulators/:id/touch", handler: simulators.TOUCH },
   { method: "POST", path: "/api/simulators/:id/boot", handler: simulators.BOOT },
   { method: "POST", path: "/api/simulators/:id/fold", handler: simulators.FOLD },

@@ -2,6 +2,8 @@ import { markSent, saveComment } from "@/common/sketch/screenComments";
 import type { SketchSimulator } from "@/common/sketch/types";
 import { SimulatorScreen, useSimulators } from "@/client/entities/simulator";
 import { captureScreen, CommentPins, SendComments } from "@/client/features/screen-feedback";
+import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
+import { Toolbar, ToolButton } from "@/client/shared/ui/ToolButton";
 
 interface SimulatorItemProps {
   item: SketchSimulator;
@@ -12,7 +14,6 @@ interface SimulatorItemProps {
   onPatch: (change: (item: SketchSimulator) => SketchSimulator) => void;
 }
 
-const BUTTON = "shrink-0 rounded-[6px] px-2 py-1 text-[12px] font-semibold";
 const keep = (event: React.PointerEvent) => event.stopPropagation();
 
 function DevicePicker({ onPick }: { onPick: (device: { udid: string; name: string }) => void }) {
@@ -74,13 +75,13 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
       <div className="flex h-full w-full flex-col gap-2 rounded-[14px] border border-hair bg-bg p-2.5">
         <div className="flex cursor-grab items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg">{device?.name ?? "시뮬레이터 고르기"}</span>
-          {frame && (
-            <button type="button" data-sketch-ui onPointerDown={keep} onClick={() => onPatch((current) => ({ ...current, frame: undefined }))} className={`${BUTTON} bg-tint text-fg hover:bg-tint-2`}>
-              실시간 화면으로
-            </button>
-          )}
         </div>
         <div className="min-h-0 flex-1">{content}</div>
+        {frame && (
+          <Toolbar>
+            <ToolButton label="실시간 화면으로" icon={ACTION_ICONS.liveScreen} onClick={() => onPatch((current) => ({ ...current, frame: undefined }))} />
+          </Toolbar>
+        )}
         {!frame && comments.length > 0 && (
           <div data-sketch-ui className="flex flex-wrap gap-1">
             {comments.map((comment, index) => (

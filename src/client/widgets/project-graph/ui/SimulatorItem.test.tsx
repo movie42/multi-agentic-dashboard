@@ -21,7 +21,7 @@ function Canvas({ tool, initial, onItems }: { tool: SketchTool | "select"; initi
       onItems(next);
       return next;
     });
-  const ui = useSketchTools({ sketch: { items, change, undo: () => undefined, redo: () => undefined }, tool, zoom: 1, passive: false, toWorld: (x, y) => ({ x, y }), onDone: () => undefined, newId: () => "new" });
+  const ui = useSketchTools({ sketch: { items, now: () => items, change, follow: change, undo: () => undefined, redo: () => undefined }, tool, zoom: 1, passive: false, toWorld: (x, y) => ({ x, y }), onDone: () => undefined, newId: () => "new" });
   return (
     <svg>
       <SketchItems ui={ui} />

@@ -10,7 +10,7 @@ function Icon({ children }: IconProps) {
   );
 }
 
-/** One icon per worktree action; every surface offering the same action renders the same icon. */
+/** One icon per action; every surface offering the same action renders the same icon. */
 export const ACTION_ICONS = {
   menu: (
     <Icon>
@@ -106,6 +106,37 @@ export const ACTION_ICONS = {
     <Icon>
       <path d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5" />
       <path d="M5 5.5l.8 10.1a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L15 5.5M8.5 8.5v5M11.5 8.5v5" />
+    </Icon>
+  ),
+  freezeToComment: (
+    <Icon>
+      <path d="M3.5 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H9l-3.5 3v-3a2 2 0 0 1-2-2z" />
+      <path d="M8.3 6.2v4.2M11.7 6.2v4.2" />
+    </Icon>
+  ),
+  liveScreen: (
+    <Icon>
+      <rect x="5" y="2.5" width="10" height="15" rx="2" />
+      <path d="M8.5 7.5v5l4-2.5z" className="fill-current" />
+    </Icon>
+  ),
+  foldDevice: (
+    <Icon>
+      <rect x="6" y="3.5" width="8" height="13" rx="2" />
+      <path d="M8 3.5v13M1 10h3M2.7 8.3 4.4 10l-1.7 1.7M19 10h-3M17.3 8.3 15.6 10l1.7 1.7" />
+    </Icon>
+  ),
+  unfoldDevice: (
+    <Icon>
+      <rect x="4.5" y="4.5" width="11" height="11" rx="2" />
+      <path d="M10 4.5v11M3 10H.8M2 8.5.5 10 2 11.5M17 10h2.2M18 8.5l1.5 1.5-1.5 1.5" />
+    </Icon>
+  ),
+  deviceHub: (
+    <Icon>
+      <rect x="2" y="3.5" width="16" height="13" rx="2" />
+      <path d="M7 3.5v13" />
+      <rect x="10.5" y="6.5" width="4" height="7" rx="1" />
     </Icon>
   ),
 };

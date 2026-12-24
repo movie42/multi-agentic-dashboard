@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { rawPoint, type ScreenRotation } from "@/common/simulator/rotation";
 import type { SimulatorTouch } from "@/common/simulator/types";
 import { desktopBridge } from "@/client/shared/lib/desktopBridge";
-import { foldSimulator, openDeviceHub, repairTouch, screenUrl, sendTouches, useBootSimulator, useScreenShape, useSimulators } from "../api/simulators";
+import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
+import { Toolbar, ToolButton } from "@/client/shared/ui/ToolButton";
+import { foldSimulator, openDeviceHub, repairTouch, screenUrl, sendTouches, useBezel, useBootSimulator, useScreenShape, useSimulators } from "../api/simulators";
 import { createTouchSender } from "../model/touchSender";
 
 interface SimulatorScreenProps {
@@ -14,6 +16,10 @@ interface SimulatorScreenProps {
   onFreeze?: (image: HTMLImageElement | HTMLCanvasElement, rotation: ScreenRotation) => Promise<void>;
 }
 
+/** The room an iPhone's panel takes until the simulator tells its own. */
+const USUAL_PANEL = { width: 1206, height: 2622 };
+
+const share = (part: number, whole: number) => `${(part / whole) * 100}%`;
 const ratio = (at: number, start: number, length: number) => Math.min(1, Math.max(0, (at - start) / length));
 
 const BUTTON = "pointer-events-auto rounded-[6px] px-2 py-1 text-[12px] font-semibold disabled:opacity-50";
@@ -27,6 +33,7 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
   const booted = simulators?.find((entry) => entry.udid === udid)?.booted;
   const live = booted === true && !boot.isPending;
   const shape = useScreenShape(udid, live);
+  const bezel = useBezel(udid, shape);
   const rotation = shape?.rotation ?? 0;
   const native = desktopBridge()?.simulatorScreen;
   /** Only the state it is first seen in counts: one turned off later was turned off by a person. */
@@ -106,13 +113,24 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
     touch("end", event);
   };
 
+  const { width: deviceWidth, height: deviceHeight } = bezel ?? shape ?? USUAL_PANEL;
+  const opening = bezel?.screen ?? { x: 0, y: 0, width: deviceWidth, height: deviceHeight };
+  const aspect = deviceWidth / deviceHeight;
+  const outline = bezel?.mask ? `url("${bezel.mask}")` : undefined;
   const screen = {
     onPointerDown: onDown,
     onPointerMove: onMove,
     onPointerUp: onUp,
     onPointerCancel: onUp,
-    style: { transform: `translate(-50%, -50%) rotate(${rotation}deg)` },
-    className: `absolute top-1/2 left-1/2 rounded-[10px] select-none ${sideways ? "max-h-[100cqw] max-w-[100cqh]" : "max-h-full max-w-full"}`,
+    style: {
+      left: share(opening.x, deviceWidth),
+      top: share(opening.y, deviceHeight),
+      width: share(opening.width, deviceWidth),
+      height: share(opening.height, deviceHeight),
+      maskImage: outline,
+      maskSize: "100% 100%",
+    },
+    className: `absolute select-none ${bezel ? "" : "rounded-[10px]"}`,
   };
 
   const connectTouch = async () => {
@@ -132,11 +150,23 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5">
       <div className="relative min-h-0 flex-1 [container-type:size]">
-        {native ? (
-          <canvas key={attempt} ref={canvasRef} data-simulator={udid} role="img" aria-label={`${name} 화면`} {...screen} />
-        ) : (
-          <img key={attempt} ref={imageRef} src={screenUrl(udid, attempt)} alt={`${name} 화면`} draggable={false} onError={() => setError("화면을 불러오지 못했어요")} {...screen} />
-        )}
+        <div
+          data-testid="simulator-device"
+          className="absolute top-1/2 left-1/2"
+          style={{
+            aspectRatio: aspect,
+            // The largest that fits; a device on its side fits with its sides swapped.
+            width: sideways ? `min(100cqh, ${100 * aspect}cqw)` : `min(100cqw, ${100 * aspect}cqh)`,
+            transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+          }}
+        >
+          {bezel && <img src={bezel.image} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full max-w-none select-none" />}
+          {native ? (
+            <canvas key={attempt} ref={canvasRef} data-simulator={udid} role="img" aria-label={`${name} 화면`} {...screen} />
+          ) : (
+            <img key={attempt} ref={imageRef} src={screenUrl(udid, attempt)} alt={`${name} 화면`} draggable={false} onError={() => setError("화면을 불러오지 못했어요")} {...screen} />
+          )}
+        </div>
       </div>
       {simulator.touchBlocked && (
         <div data-sketch-ui className="flex flex-col items-start gap-1 text-[12px] text-muted">
@@ -147,35 +177,23 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze }: Simulator
         </div>
       )}
       {error && <p className="text-[12px] text-accent">{error}</p>}
-      <div data-sketch-ui className="flex gap-1">
+      <Toolbar>
         {onFreeze && (
-          <button
-            type="button"
-            onPointerDown={(event) => event.stopPropagation()}
+          <ToolButton
+            label="화면 멈추고 코멘트 달기"
+            icon={ACTION_ICONS.freezeToComment}
             onClick={() => {
               setError(null);
               const shown = canvasRef.current ?? imageRef.current;
               if (shown) onFreeze(shown, rotation).catch(fail);
             }}
-            className={`${BUTTON} bg-fg text-bg`}
-          >
-            화면 멈추고 코멘트 달기
-          </button>
+          />
         )}
         {shape?.hinge !== undefined && (
-          <button
-            type="button"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => void foldSimulator(udid, folded ? 180 : 0).catch(fail)}
-            className={`${BUTTON} text-muted hover:bg-tint`}
-          >
-            {folded ? "펼치기" : "접기"}
-          </button>
+          <ToolButton label={folded ? "펼치기" : "접기"} icon={folded ? ACTION_ICONS.unfoldDevice : ACTION_ICONS.foldDevice} onClick={() => void foldSimulator(udid, folded ? 180 : 0).catch(fail)} />
         )}
-        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => void openDeviceHub().catch(fail)} className={`${BUTTON} text-muted hover:bg-tint`}>
-          DeviceHub에서 열기
-        </button>
-      </div>
+        <ToolButton label="DeviceHub에서 열기" icon={ACTION_ICONS.deviceHub} onClick={() => void openDeviceHub().catch(fail)} />
+      </Toolbar>
     </div>
   );
 }

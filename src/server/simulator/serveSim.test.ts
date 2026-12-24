@@ -74,7 +74,7 @@ it("keeps a foldable open when a person opens it while touch is still being woke
 });
 
 it("leaves no helper process once the last viewer closed the screen", { timeout: 15_000 }, async () => {
-  const host = new SimulatorHost({ execFile: async () => ({ stdout: DEVICES, stderr: "" }), launch: launchServeSim, repair: async () => undefined, idleMs: 100 });
+  const host = new SimulatorHost({ execFile: async () => ({ stdout: DEVICES, stderr: "" }), launch: launchServeSim, repair: async () => undefined, drawBezel: async () => null, idleMs: 100 });
   const view = await host.view(UDID);
   const pid = await helperPid();
   expect(alive(pid)).toBe(true);

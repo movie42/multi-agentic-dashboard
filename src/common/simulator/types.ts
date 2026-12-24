@@ -31,6 +31,22 @@ export interface ScreenShape {
   hinge?: number;
 }
 
+/** The device's body around its screen, as Device Hub draws it, for the panel as it is built. */
+export interface SimulatorBezel {
+  /** Data URL. */
+  image: string;
+  /** Data URL of the screen's outline; null when its corners are square. */
+  mask: string | null;
+  width: number;
+  height: number;
+  /** Where the screen lies in the body, in the units of its width and height. */
+  screen: { x: number; y: number; width: number; height: number };
+}
+
+export const simulatorPanelSchema = z.object({ width: z.coerce.number().int().positive(), height: z.coerce.number().int().positive() });
+
+export type SimulatorBezelResponse = { ok: true; bezel: SimulatorBezel | null } | { ok: false; error: string };
+
 export const simulatorFoldSchema = z.object({ degrees: z.number().min(0).max(180) });
 
 export type SimulatorShapeResponse = ({ ok: true } & ScreenShape) | { ok: false; error: string };

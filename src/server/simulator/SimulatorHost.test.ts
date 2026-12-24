@@ -38,11 +38,12 @@ function setup() {
     };
   });
   const repair = vi.fn(async () => {});
+  const drawBezel = vi.fn(async () => null);
   const execFile = fakeExecFile(({ args }) => {
     if (args.includes("list")) return JSON.stringify(devices);
     return `com.apple.coredevice.dtuhidd.active ${args.includes(DUO) ? 1 : 0}\n`;
   });
-  return { host: new SimulatorHost({ execFile, launch, repair, idleMs: IDLE_MS }), helpers, launch, repair };
+  return { host: new SimulatorHost({ execFile, launch, repair, drawBezel, idleMs: IDLE_MS }), helpers, launch, repair, drawBezel };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -57,6 +58,19 @@ describe("SimulatorHost", () => {
     ]);
   });
 
+  it("draws a device's body once per panel, and again after drawing failed", async () => {
+    const { host, drawBezel } = setup();
+    const inner = { width: 2007, height: 2853 };
+    drawBezel.mockRejectedValueOnce(new Error("busy"));
+    await expect(host.bezel(DUO, inner)).rejects.toThrow("busy");
+    await host.bezel(DUO, inner);
+    await host.bezel(DUO, inner);
+    expect(drawBezel).toHaveBeenCalledTimes(2);
+    expect(drawBezel).toHaveBeenLastCalledWith("com.apple.CoreSimulator.SimDeviceType.iPhone-Duo", inner);
+    await host.bezel(DUO, { width: 1398, height: 2034 });
+    expect(drawBezel).toHaveBeenCalledTimes(3);
+  });
+
   it("boots one that is off without a window and takes touch back once Device Hub took it", async () => {
     const steps: string[] = [];
     const taken = { asked: 0 };
@@ -67,7 +81,7 @@ describe("SimulatorHost", () => {
       steps.push(args.slice(1).join(" "));
       return "";
     });
-    const host = new SimulatorHost({ execFile, launch: vi.fn(), repair: async (udid) => void steps.push(`repair ${udid}`) });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair: async (udid) => void steps.push(`repair ${udid}`) });
     const booted = host.boot(OFF);
     await vi.advanceTimersByTimeAsync(10_000);
     await booted;
@@ -93,7 +107,7 @@ describe("SimulatorHost", () => {
       order.push("launch");
       return helper;
     };
-    const host = new SimulatorHost({ execFile, launch, repair: async () => void order.push("repair") });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch, repair: async () => void order.push("repair") });
     const boots = [host.boot(OFF), host.boot(OFF)];
     await vi.advanceTimersByTimeAsync(0);
     await Promise.all([...boots, host.view(OFF)]);
@@ -108,7 +122,7 @@ describe("SimulatorHost", () => {
     });
     const repair = vi.fn();
     // Resolves with the timers never moved.
-    await new SimulatorHost({ execFile, launch: vi.fn(), repair }).boot(OFF);
+    await new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair }).boot(OFF);
     expect(repair).not.toHaveBeenCalled();
   });
 
@@ -120,7 +134,7 @@ describe("SimulatorHost", () => {
     });
     const repair = vi.fn(async () => {});
     repair.mockRejectedValueOnce(new Error("timed out"));
-    const host = new SimulatorHost({ execFile, launch: vi.fn(), repair });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair });
     await host.boot(OFF);
     expect(repair).toHaveBeenCalledTimes(2);
     repair.mockRejectedValue(new Error("timed out"));
@@ -149,7 +163,7 @@ describe("SimulatorHost", () => {
       if (args.includes(DUO)) throw new Error("timed out");
       return "com.apple.coredevice.dtuhidd.active 0\n";
     });
-    const host = new SimulatorHost({ execFile, launch: vi.fn(), repair: vi.fn() });
+    const host = new SimulatorHost({ execFile, drawBezel: vi.fn(), launch: vi.fn(), repair: vi.fn() });
     expect((await host.list()).map(({ udid, touchBlocked }) => [udid, touchBlocked])).toEqual([
       [PHONE, false],
       [DUO, false],

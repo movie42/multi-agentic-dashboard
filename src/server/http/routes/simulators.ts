@@ -1,4 +1,4 @@
-import { simulatorFoldSchema, simulatorIdSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorShapeResponse, type SimulatorsResponse } from "@/common/simulator/types";
+import { simulatorFoldSchema, simulatorIdSchema, simulatorPanelSchema, simulatorTouchesSchema, type SimulatorActionResponse, type SimulatorBezelResponse, type SimulatorShapeResponse, type SimulatorsResponse } from "@/common/simulator/types";
 import { services } from "@/server/container";
 
 const refused = (error: string, status: number) => Response.json({ ok: false, error } satisfies SimulatorActionResponse, { status });
@@ -58,6 +58,17 @@ export async function SHAPE(_request: Request, params: Record<string, string>): 
   if (!id.success) return refused("invalid simulator", 400);
   try {
     return Response.json({ ok: true, ...(await services().simulators.shape(id.data)) } satisfies SimulatorShapeResponse);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function BEZEL(request: Request, params: Record<string, string>): Promise<Response> {
+  const id = simulatorIdSchema.safeParse(params.id);
+  const panel = simulatorPanelSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+  if (!id.success || !panel.success) return refused("invalid panel", 400);
+  try {
+    return Response.json({ ok: true, bezel: await services().simulators.bezel(id.data, panel.data) } satisfies SimulatorBezelResponse);
   } catch (error) {
     return failure(error);
   }

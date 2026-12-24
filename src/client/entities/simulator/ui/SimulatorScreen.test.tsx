@@ -1,20 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScreenShape, Simulator } from "@/common/simulator/types";
+import type { ScreenShape, Simulator, SimulatorBezel } from "@/common/simulator/types";
 import { SimulatorScreen } from "./SimulatorScreen";
 
 const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
 const requests: { path: string; body: unknown }[] = [];
-const server = { simulators: [] as Simulator[], shape: { rotation: 0, width: 1206, height: 2622 } as ScreenShape };
+const server = { simulators: [] as Simulator[], shape: { rotation: 0, width: 1206, height: 2622 } as ScreenShape, bezel: null as SimulatorBezel | null };
 
 beforeEach(() => {
   requests.length = 0;
   server.shape = { rotation: 0, width: 1206, height: 2622 };
+  server.bezel = null;
   server.simulators = [{ udid: PHONE, name: "iPhone 18 Pro", os: "iOS 27.2", booted: true, touchBlocked: false }];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
     if (path.endsWith("/shape")) return Response.json({ ok: true, ...server.shape });
+    if (path.includes("/bezel?")) return Response.json({ ok: true, bezel: server.bezel });
     if (init?.method !== "POST") return Response.json({ ok: true, simulators: server.simulators });
     requests.push({ path, body: JSON.parse(String(init.body)) });
     if (path.endsWith("/boot")) server.simulators = server.simulators.map((entry) => ({ ...entry, booted: true }));
@@ -30,7 +32,7 @@ function show(interactive = true, onCanvas = vi.fn()) {
   render(
     <QueryClientProvider client={client}>
       <div onPointerDown={onCanvas}>
-        <SimulatorScreen udid={PHONE} name="iPhone 18 Pro" interactive={interactive} />
+        <SimulatorScreen udid={PHONE} name="iPhone 18 Pro" interactive={interactive} onFreeze={async () => undefined} />
       </div>
     </QueryClientProvider>,
   );
@@ -63,11 +65,34 @@ describe("SimulatorScreen", () => {
     server.shape = { rotation: 90, width: 2007, height: 2853 };
     show();
     const image = await phone();
-    await waitFor(() => expect(image.style.transform).toContain("rotate(90deg)"));
+    await waitFor(() => expect(screen.getByTestId("simulator-device").style.transform).toContain("rotate(90deg)"));
     image.getBoundingClientRect = () => new DOMRect(0, 0, 400, 200);
     fireEvent.pointerDown(image, { button: 0, clientX: 300, clientY: 20, pointerId: 1 });
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]?.body).toEqual({ touches: [{ type: "begin", x: 0.1, y: 0.25 }] });
+  });
+
+  it("draws the device's body and puts the screen, cut to its outline, in the opening", async () => {
+    server.shape = { rotation: 0, width: 1398, height: 2034 };
+    server.bezel = { image: "data:image/png;base64,Ym9keQ==", mask: "data:image/png;base64,bWFzaw==", width: 500, height: 800, screen: { x: 50, y: 40, width: 400, height: 720 } };
+    show();
+    await phone();
+    const device = screen.getByTestId("simulator-device");
+    await waitFor(() => expect(device.querySelector("img[alt='']")?.getAttribute("src")).toBe(server.bezel?.image));
+    const { style } = await phone();
+    expect([style.left, style.top, style.width, style.height]).toEqual(["10%", "5%", "80%", "90%"]);
+    expect(style.maskImage).toContain("bWFzaw==");
+    expect(requests).toEqual([]);
+  });
+
+  it("explains each icon tool in a tooltip", async () => {
+    show();
+    await phone();
+    for (const name of ["화면 멈추고 코멘트 달기", "DeviceHub에서 열기"]) {
+      const tool = screen.getByRole("button", { name });
+      expect(tool.querySelector("svg")).toBeTruthy();
+      expect(tool.parentElement?.querySelector("[role=tooltip]")?.textContent).toBe(name);
+    }
   });
 
   it("keeps a drag that leaves the screen on its edge", async () => {
