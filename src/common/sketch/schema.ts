@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_SESSION_INPUT } from "@/common/actions/limits";
 import { AGENT_EFFORTS, AGENT_MODELS, AGENT_SHAPES } from "@/common/roles/roles";
 import { simulatorIdSchema } from "@/common/simulator/types";
 
@@ -72,6 +73,8 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
     to: z.string().min(1).optional(),
     /** The branch name a judge agent picks this line by. */
     label: z.string().max(SKETCH_LABEL_LIMIT).optional(),
+    /** The work a simulator's line handed to its session. */
+    prompt: z.string().max(MAX_SESSION_INPUT).optional(),
   }),
   /** Key names only: the values live in the macOS keychain. */
   z.object({ kind: z.literal("secret"), ...box, keys: z.array(secretKeySchema).max(SKETCH_SECRET_LIMIT) }),

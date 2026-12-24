@@ -8,7 +8,7 @@ import type { TemplateRun } from "@/common/templates/types";
 import type { AgentCard, WorktreeSummary } from "@/common/board/types";
 import type { ItemColorTarget } from "@/client/features/customize-canvas-color";
 import { areaOf, type SessionArea } from "@/client/entities/session-area";
-import type { ProjectGraph } from "../model/graph";
+import { arrowIdOf, type ProjectGraph } from "../model/graph";
 import type { TidyUnit } from "../model/tidy";
 import type { MenuGroup, MenuItem, MenuRename } from "./CanvasMenu";
 import type { MenuTarget } from "./CanvasStage";
@@ -27,6 +27,8 @@ export interface MenuContext {
   onConnectFrom: (id: string) => void;
   /** Open one line in the side panel with its text editor showing. */
   onEditLink: (edgeId: string) => void;
+  /** Takes away a simulator's line to a session. */
+  onCutArrow?: (arrowId: string) => void;
   tidies: TidyUnit["kind"];
   onTidy: () => void;
   /**
@@ -496,6 +498,10 @@ function targetMenu(target: MenuTarget, context: MenuContext): MenuContent | nul
   }
 
   const edge = graph.edges.find((entry) => entry.id === target.id);
+  const arrowId = edge && arrowIdOf(edge);
+  if (arrowId) {
+    return { title: "연결", rename: null, groups: sectioned({ danger: [{ label: "끊기", danger: true, run: () => context.onCutArrow?.(arrowId) }] }) };
+  }
   const linkId = edge?.linkId;
   if (!edge || !linkId) return null;
   return {
