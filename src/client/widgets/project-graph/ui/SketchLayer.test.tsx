@@ -111,6 +111,15 @@ describe("SketchLayer", () => {
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ id: "n1", color: "blue" })]);
   });
 
+  it("draws a section in the colour picked for it", () => {
+    const section: SketchItem = { kind: "section", id: "s", x: 0, y: 0, w: 300, h: 200, color: "gray", title: "묶음" };
+    const { container } = render(<Harness tool="select" initial={[section]} />);
+    expect(container.querySelector(".fill-swatch-red\\/25")).toBeNull();
+    fireEvent.contextMenu(container.querySelector('[data-sketch="s"]')!);
+    fireEvent.click(screen.getByRole("button", { name: "빨강" }));
+    expect(container.querySelector(".fill-swatch-red\\/25")).not.toBeNull();
+  });
+
   it("moves a memo by dragging it", () => {
     const onItems = vi.fn();
     const { container } = render(<Harness tool="select" initial={[note]} onItems={onItems} />);

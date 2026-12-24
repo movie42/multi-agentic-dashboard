@@ -115,7 +115,4 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
 
 export const sketchItemsSchema = z.array(sketchItemSchema).max(SKETCH_ITEM_LIMIT);
 
-/** The file: every canvas's drawing, keyed by the canvas key (a repo path, or ":all"). */
-export const sketchFileSchema = z.object({ boards: z.record(z.string(), sketchItemsSchema) });
-
 export const sketchPutSchema = z.object({ key: z.string().min(1), items: sketchItemsSchema });

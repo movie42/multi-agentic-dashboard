@@ -1,10 +1,17 @@
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { sketchFileSchema } from "@/common/sketch/schema";
+import { z } from "zod";
+import { sketchItemSchema } from "@/common/sketch/schema";
 import type { SketchItem } from "@/common/sketch/types";
 import { isMissing, parseJson, type Report } from "../shared/fallback";
 
-type SketchFile = { boards: Record<string, SketchItem[]> };
+interface SketchFile {
+  boards: Record<string, SketchItem[]>;
+  /** By canvas: items this version cannot read, such as a kind a newer build added. They are saved back as they were. */
+  unread: Record<string, unknown[]>;
+}
+
+const storedFileSchema = z.object({ boards: z.record(z.string(), z.array(z.unknown())) });
 
 /** How long a lock may sit before it counts as left behind by a process that died holding it. */
 const STALE_LOCK_MS = 10_000;
@@ -56,18 +63,19 @@ export class SketchStore {
 
   write(key: string, items: SketchItem[]): Promise<void> {
     return this.locked(async () => {
-      const { boards } = await this.load();
+      const { boards, unread } = await this.load();
       const rest = Object.fromEntries(Object.entries(boards).filter(([name]) => name !== key));
       const kept = keepAnswers(boards[key] ?? [], items);
-      await this.save({ boards: kept.length > 0 ? { ...rest, [key]: kept } : rest });
+      await this.save({ boards: kept.length > 0 ? { ...rest, [key]: kept } : rest, unread });
     });
   }
 
   /** Edits every canvas at once; `edit` returns null when nothing changes, and the file is left alone. */
   update(edit: (boards: Record<string, SketchItem[]>) => Record<string, SketchItem[]> | null): Promise<void> {
     return this.locked(async () => {
-      const next = edit((await this.load()).boards);
-      if (next) await this.save({ boards: next });
+      const { boards, unread } = await this.load();
+      const next = edit(boards);
+      if (next) await this.save({ boards: next, unread });
     });
   }
 
@@ -120,16 +128,28 @@ export class SketchStore {
       if (isMissing(error)) return null;
       throw error;
     });
-    if (text === null) return { boards: {} };
-    const parsed = sketchFileSchema.safeParse(parseJson(text));
-    if (parsed.success) return parsed.data;
+    if (text === null) return { boards: {}, unread: {} };
+    const parsed = storedFileSchema.safeParse(parseJson(text));
+    if (parsed.success) {
+      const file: SketchFile = { boards: {}, unread: {} };
+      for (const [key, stored] of Object.entries(parsed.data.boards)) {
+        const items = stored.map((raw) => ({ raw, read: sketchItemSchema.safeParse(raw) }));
+        file.boards[key] = items.flatMap(({ read }) => (read.success ? [read.data] : []));
+        const unread = items.flatMap(({ raw, read }) => (read.success ? [] : [raw]));
+        if (unread.length > 0) file.unread[key] = unread;
+      }
+      return file;
+    }
     const backup = `${this.file}.${this.now()}.bak`;
     await rename(this.file, backup);
     this.warn("sketches", new Error("sketch file was unreadable; moved aside"), { backup });
-    return { boards: {} };
+    return { boards: {}, unread: {} };
   }
 
-  private async save(data: SketchFile): Promise<void> {
+  private async save({ boards, unread }: SketchFile): Promise<void> {
+    const keys = [...new Set([...Object.keys(boards), ...Object.keys(unread)])];
+    const all = keys.map((key) => [key, [...(boards[key] ?? []), ...(unread[key] ?? [])]] as const);
+    const data = { boards: Object.fromEntries(all.filter(([, items]) => items.length > 0)) };
     await mkdir(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
     await writeFile(tmp, `${JSON.stringify(data)}\n`);

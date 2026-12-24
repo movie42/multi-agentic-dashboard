@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sketchFileSchema, sketchItemSchema } from "./schema";
+import { sketchItemSchema, sketchItemsSchema } from "./schema";
 
 const box = { x: 0, y: 0, w: 160, h: 100, color: "ink" };
 
@@ -27,6 +27,6 @@ describe("sketch schema", () => {
 
   it("reads a file written before agents existed", () => {
     const old = { boards: { ":all": [{ kind: "arrow", id: "a", x1: 0, y1: 0, x2: 10, y2: 10, color: "ink" }, { kind: "rect", id: "r", ...box }] } };
-    expect(sketchFileSchema.parse(old)).toEqual(old);
+    for (const items of Object.values(old.boards)) expect(sketchItemsSchema.parse(items)).toEqual(items);
   });
 });

@@ -86,6 +86,7 @@ export function serverEnv(): Record<string, string> {
     PROJECTS_FILE: path.join(ROOT, "share", "projects.json"),
     WORKTREE_META_FILE: path.join(ROOT, "share", "worktrees.json"),
     TODO_FILE: path.join(ROOT, "share", "todos.json"),
+    SKETCH_FILE: path.join(ROOT, "share", "sketches.json"),
     CLAUDE_PROJECTS_DIR: path.join(ROOT, "projects"),
     SIA_ASK_FILE: path.join(ROOT, "share", "ask-threads.json"),
     SB_FILE: path.join(ROOT, "share", "bookmarks.jsonl"),

@@ -82,6 +82,29 @@ describe("SketchStore", () => {
     expect(await readdir(dir)).toEqual(["sketches.json.1000.bak"]);
   });
 
+  describe("with an item another version of the app drew", () => {
+    const unknown = { kind: "simulator", id: "s", x: 0, y: 0, w: 10, h: 10, color: "ink", device: null };
+    const saved = async (file: string) => JSON.parse(await readFile(file, "utf8")).boards;
+
+    it("reads the rest of the canvas and leaves the file in place", async () => {
+      const { store, dir } = await setup(JSON.stringify({ boards: { "/a": [note("a"), unknown] } }));
+      expect(await store().read("/a")).toEqual([note("a")]);
+      expect(await readdir(dir)).toEqual(["sketches.json"]);
+    });
+
+    it("keeps that item through saves of its canvas, of another one, and of every canvas", async () => {
+      const { store, file } = await setup(JSON.stringify({ boards: { "/a": [note("a"), unknown] } }));
+      const sketches = store();
+      await sketches.write("/a", [note("b")]);
+      expect(await saved(file)).toEqual({ "/a": [note("b"), unknown] });
+      await sketches.write("/a", []);
+      await sketches.write("/b", [note("c")]);
+      expect(await saved(file)).toEqual({ "/a": [unknown], "/b": [note("c")] });
+      await sketches.update(() => ({ "/b": [note("d")] }));
+      expect(await saved(file)).toEqual({ "/a": [unknown], "/b": [note("d")] });
+    });
+  });
+
   it("edits every canvas in one step and leaves the file alone when nothing changes", async () => {
     const { store, file } = await setup();
     const sketches = store();

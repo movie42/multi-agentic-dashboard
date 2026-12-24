@@ -907,6 +907,8 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
         <>
           {/* Like a FigJam section: a plain card with its name in a chip inside the top-left corner. */}
           <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={3} strokeWidth={1} className="fill-canvas-card-fill stroke-hair" />
+          {/* Gray is what a new section gets, so it stays the plain card; the tint is see-through and needs the card under it. */}
+          {item.color !== "gray" && <rect x={item.x} y={item.y} width={item.w} height={item.h} rx={3} strokeWidth={1.5} className={`${NOTE_FILL[item.color]} ${STROKE[item.color]} stroke-opacity-60`} />}
           <foreignObject x={item.x + 8} y={item.y + 8} width={Math.max(0, item.w - 16)} height={30} className="overflow-visible">
             <span className="inline-block max-w-full truncate rounded-[5px] border border-hair bg-tint px-2 py-0.5 text-[15px] font-semibold text-fg">{item.title || "섹션"}</span>
           </foreignObject>
