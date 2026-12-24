@@ -51,6 +51,21 @@ describe("SketchStore", () => {
     expect(Object.keys(JSON.parse(await readFile(file, "utf8")).boards)).toEqual(["/a"]);
   });
 
+  it("keeps a simulator a session just put on the canvas, and its arrow, when a board read before that is saved", async () => {
+    const { store } = await setup();
+    const box = { x: 0, y: 0, w: 320, h: 720, color: "ink" } as const;
+    const phone: SketchItem = { kind: "simulator", id: "sim", ...box, device: null, beside: "s1" };
+    const arrow: SketchItem = { kind: "arrow", id: "line", x1: 0, y1: 0, x2: 0, y2: 0, color: "ink", from: "sim", to: "s1" };
+    const sketches = store();
+    await sketches.write("/a", [phone, arrow]);
+    await sketches.write("/a", [note("a")]);
+    expect(await sketches.read("/a")).toEqual([note("a"), phone, arrow]);
+    // The canvas gave it its spot; from then on a person can take it away.
+    await sketches.write("/a", [{ kind: "simulator", id: "sim", ...box, device: null }]);
+    await sketches.write("/a", [note("a")]);
+    expect(await sketches.read("/a")).toEqual([note("a")]);
+  });
+
   it("drops a canvas's entry when its drawing is emptied", async () => {
     const { store, file } = await setup();
     const sketches = store();

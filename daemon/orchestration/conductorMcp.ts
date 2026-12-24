@@ -4,6 +4,7 @@ import type { RunnerLaunchRequest, RunnerSession } from "../../src/common/runner
 import { CARD_TOOLS, callCardTool, isCardTool } from "../bots/cardTools.ts";
 import type { TodoAccess } from "../bots/todoClient.ts";
 import type { BotWorker } from "../bots/BotDb.ts";
+import { callSimulatorTool, isSimulatorTool, SIMULATOR_RULE, SIMULATOR_TOOLS, type SimulatorAccess } from "../canvas/simulatorTools.ts";
 import { READONLY_TOOLS } from "../bots/readOnly.ts";
 import { openedText, TERMINAL_CLOSE_RULE, type SessionTerminals } from "../session/SessionTerminals.ts";
 import { isWithin, type Orchestration } from "./Orchestration.ts";
@@ -21,6 +22,7 @@ export interface ConductorToolDeps {
   todos?: TodoAccess;
   close?: (id: string) => boolean;
   terminals: Pick<SessionTerminals, "open" | "close">;
+  simulators?: SimulatorAccess;
   /** A session's recent terminal output as plain text, for a shell that has no last answer. */
   log?: (id: string, lines: number) => Promise<string | null>;
   /** How many sessions a bot keeps open at once; null while no limit is on. */
@@ -56,7 +58,15 @@ interface ToolDefinition {
 
 const str = (description: string) => ({ type: "string", description });
 
+/** The same tools, but a conductor can join the simulator to the session that does the work. */
+const CONDUCTOR_SIMULATOR_TOOLS: ToolDefinition[] = SIMULATOR_TOOLS.map((tool) =>
+  tool.name === "show_simulator"
+    ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, session_id: str("The session in your scope it goes beside, usually the worker building the app (optional; you when left out)") } } }
+    : tool,
+);
+
 export const CONDUCTOR_TOOLS: ToolDefinition[] = [
+  ...CONDUCTOR_SIMULATOR_TOOLS,
   {
     name: "list_projects",
     description:
@@ -268,6 +278,7 @@ export function conductorInstructions(forSia = false): string {
     "- start_session opens a worker in a worktree inside your scope. Workers run without asking for approval and report their last answer back to you whenever they finish a turn.",
     "- start_terminal opens a shell for a dev server, a test run or a log to watch; it shows under you on the dashboard, and read_result shows its recent lines.",
     `- ${TERMINAL_CLOSE_RULE}`,
+    `- ${SIMULATOR_RULE} When a worker does that work, give show_simulator its session_id, so what the person sends reaches it.`,
     "- Messages that start with [sia] come from the dashboard daemon (worker reports, notices that a worker waits on the person's answer, worktree and project results), not from the person.",
     "- After handing out work, end your turn and wait for the reports; decide the next step from each report. read_result shows a worker's status and last answer.",
     "- list_projects and list_worktrees show the projects and folders you may open sessions in. Worktrees a person adds later count too.",
@@ -351,6 +362,11 @@ export async function callConductorTool(conductorId: string, name: string, args:
     return (await deps.isDirectory(cwd)) ? null : `${cwd} does not exist.`;
   };
 
+  if (isSimulatorTool(name)) {
+    const beside = arg(args, "session_id");
+    if (beside && beside !== conductorId && !inScopeSession(beside)) return fail("No such session in your scope.");
+    return callSimulatorTool(beside || conductorId, name, args, deps.simulators);
+  }
   switch (name) {
     case "list_projects": {
       const projects = await orchestration.scopeProjects(conductorId);

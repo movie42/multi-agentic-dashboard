@@ -1,0 +1,11 @@
+{
+  "title": "클라이언트 개발 도구",
+  "kind": "screens",
+  "figma": "",
+  "nodes": [],
+  "paths": [
+    "src/server/simulator",
+    "src/client/features/screen-feedback"
+  ],
+  "links": []
+}

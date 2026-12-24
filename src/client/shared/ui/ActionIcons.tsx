@@ -10,7 +10,7 @@ function Icon({ children }: IconProps) {
   );
 }
 
-/** One icon per worktree action; every surface offering the same action renders the same icon. */
+/** One icon per action; every surface offering the same action renders the same icon. */
 export const ACTION_ICONS = {
   menu: (
     <Icon>
@@ -106,6 +106,83 @@ export const ACTION_ICONS = {
     <Icon>
       <path d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5" />
       <path d="M5 5.5l.8 10.1a1.5 1.5 0 0 0 1.5 1.4h5.4a1.5 1.5 0 0 0 1.5-1.4L15 5.5M8.5 8.5v5M11.5 8.5v5" />
+    </Icon>
+  ),
+  freezeToComment: (
+    <Icon>
+      <path d="M3.5 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H9l-3.5 3v-3a2 2 0 0 1-2-2z" />
+      <path d="M8.3 6.2v4.2M11.7 6.2v4.2" />
+    </Icon>
+  ),
+  liveScreen: (
+    <Icon>
+      <rect x="5" y="2.5" width="10" height="15" rx="2" />
+      <path d="M8.5 7.5v5l4-2.5z" className="fill-current" />
+    </Icon>
+  ),
+  foldedDevice: (
+    <Icon>
+      <rect x="6" y="3" width="8" height="14" rx="2" />
+      <path d="M8 3v14" />
+    </Icon>
+  ),
+  halfFoldedDevice: (
+    <Icon>
+      <path d="M10 5.5 3.5 3.5v11L10 16.5l6.5-2v-11zM10 5.5v11" />
+    </Icon>
+  ),
+  openDevice: (
+    <Icon>
+      <rect x="2.5" y="4" width="15" height="12" rx="2" />
+      <path d="M10 4v12" />
+    </Icon>
+  ),
+  home: (
+    <Icon>
+      <path d="M3.5 9.5 10 3.5l6.5 6M5 8.5V16h10V8.5" />
+    </Icon>
+  ),
+  appSwitcher: (
+    <Icon>
+      <rect x="7.5" y="3.5" width="9" height="13" rx="2" />
+      <path d="M5 5v10M2.8 6.5v7" />
+    </Icon>
+  ),
+  screenshot: (
+    <Icon>
+      <path d="M3 6.5V5a2 2 0 0 1 2-2h1.5M13.5 3H15a2 2 0 0 1 2 2v1.5M17 13.5V15a2 2 0 0 1-2 2h-1.5M6.5 17H5a2 2 0 0 1-2-2v-1.5" />
+      <circle cx="10" cy="10" r="2.8" />
+    </Icon>
+  ),
+  record: (
+    <Icon>
+      <circle cx="10" cy="10" r="7" />
+      <circle cx="10" cy="10" r="3" className="fill-current" />
+    </Icon>
+  ),
+  stopRecording: (
+    <Icon>
+      <circle cx="10" cy="10" r="7" className="stroke-accent" />
+      <rect x="7.3" y="7.3" width="5.4" height="5.4" rx="1" className="fill-accent stroke-accent" />
+    </Icon>
+  ),
+  turnDevice: (
+    <Icon>
+      <rect x="6" y="7" width="8" height="10" rx="1.6" />
+      <path d="M4 7.5A6.5 6.5 0 0 1 15.5 4.5M15.8 1.8v3h-3" />
+    </Icon>
+  ),
+  power: (
+    <Icon>
+      <path d="M10 2.5v7" />
+      <path d="M6 5a6.5 6.5 0 1 0 8 0" />
+    </Icon>
+  ),
+  deviceHub: (
+    <Icon>
+      <rect x="2" y="3.5" width="16" height="13" rx="2" />
+      <path d="M7 3.5v13" />
+      <rect x="10.5" y="6.5" width="4" height="7" rx="1" />
     </Icon>
   ),
 };

@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../app";
+import * as simulators from "./simulators";
+
+const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
+const host = vi.hoisted(() => ({ list: vi.fn(), view: vi.fn(), touch: vi.fn(), repairTouch: vi.fn(), openDeviceHub: vi.fn() }));
+vi.mock("@/server/container", () => ({ services: () => ({ simulators: host }) }));
+
+const app = createApp([
+  { method: "GET", path: "/api/simulators", handler: simulators.GET },
+  { method: "GET", path: "/api/simulators/:id/stream", handler: simulators.STREAM },
+  { method: "POST", path: "/api/simulators/:id/touch", handler: simulators.TOUCH },
+]);
+const call = (path: string, init?: RequestInit) => app.request(`http://127.0.0.1:3100${path}`, { ...init, headers: { host: "127.0.0.1:3100", ...init?.headers } });
+const touch = (body: unknown, id = PHONE) => call(`/api/simulators/${id}/touch`, { method: "POST", body: JSON.stringify(body) });
+
+beforeEach(() => {
+  host.list.mockResolvedValue([]);
+  host.touch.mockResolvedValue(undefined);
+});
+
+describe("simulator routes", () => {
+  it("passes the screen through and closes the view when the viewer leaves", async () => {
+    const close = vi.fn();
+    host.view.mockResolvedValue({ streamUrl: "http://127.0.0.1:9/stream.mjpeg", close });
+    const cancelled = vi.fn();
+    const upstream = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("--frame")), cancel: cancelled });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(upstream, { headers: { "Content-Type": "multipart/x-mixed-replace; boundary=frame" } }));
+
+    const response = await call(`/api/simulators/${PHONE}/stream`);
+    expect(response.headers.get("Content-Type")).toBe("multipart/x-mixed-replace; boundary=frame");
+    const reader = response.body?.getReader();
+    expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("--frame");
+    expect(close).not.toHaveBeenCalled();
+    await reader?.cancel();
+    expect(cancelled).toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the view when the screen cannot be read", async () => {
+    const close = vi.fn();
+    host.view.mockResolvedValue({ streamUrl: "http://127.0.0.1:9/stream.mjpeg", close });
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("refused"));
+    expect((await call(`/api/simulators/${PHONE}/stream`)).status).toBe(500);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a screen for another site's page", async () => {
+    host.view.mockClear();
+    const response = await call(`/api/simulators/${PHONE}/stream`, { headers: { "sec-fetch-site": "cross-site" } });
+    expect(response.status).toBe(403);
+    expect(host.view).not.toHaveBeenCalled();
+  });
+
+  it("sends touches on and refuses ones outside the screen or for a malformed id", async () => {
+    const touches = [{ type: "begin", x: 0.5, y: 0.5 }];
+    expect((await touch({ touches })).status).toBe(200);
+    expect(host.touch).toHaveBeenCalledWith(PHONE, touches);
+    expect((await touch({ touches: [{ type: "begin", x: 1.2, y: 0.5 }] })).status).toBe(400);
+    expect((await touch({ touches }, "--help")).status).toBe(400);
+    expect(host.touch).toHaveBeenCalledTimes(1);
+  });
+});

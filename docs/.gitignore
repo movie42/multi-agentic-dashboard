@@ -7,6 +7,13 @@
 !/agent-control/diagrams/
 !/agent-control/verify/
 /agent-control/diagrams/.receipts/
+/dev-tools/index.html
+/dev-tools/*/
+!/dev-tools/tasks/
+!/dev-tools/images/
+!/dev-tools/diagrams/
+!/dev-tools/verify/
+/dev-tools/diagrams/.receipts/
 /features/*/index.html
 *.md.html
 /flow-search.js

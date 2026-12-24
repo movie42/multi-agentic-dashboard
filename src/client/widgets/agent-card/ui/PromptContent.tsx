@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { attachmentUrl } from "@/client/shared/api/actions";
 import { splitAttachments, type AttachmentKind } from "@/common/attachments/inline";
 
 const KIND_LABEL: Record<AttachmentKind, string> = {
@@ -11,10 +12,6 @@ const KIND_LABEL: Record<AttachmentKind, string> = {
   file: "파일",
 };
 
-function rawUrl(path: string): string {
-  return `/api/attachments/raw?path=${encodeURIComponent(path)}`;
-}
-
 interface AttachmentPreviewProps {
   path: string;
   name: string;
@@ -24,7 +21,7 @@ interface AttachmentPreviewProps {
 /** One attached file drawn where its path stood: a picture, a player, a document frame, or a chip when it cannot be shown. */
 function AttachmentPreview({ path, name, type }: AttachmentPreviewProps) {
   const [failed, setFailed] = useState(false);
-  const src = rawUrl(path);
+  const src = attachmentUrl(path);
   const onError = () => setFailed(true);
 
   if (failed || type === "file") {

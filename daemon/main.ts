@@ -38,6 +38,8 @@ import { Keychain } from "../src/server/secrets/Keychain.ts";
 import { SKETCH_FILE } from "../src/server/sketches/paths.ts";
 import { SketchStore } from "../src/server/sketches/SketchStore.ts";
 import { canvasText, writeAnswer } from "./canvas/canvasBoard.ts";
+import { SimulatorClient } from "./canvas/simulatorClient.ts";
+import { showOnCanvas, type Shown } from "./canvas/simulatorTools.ts";
 import { CanvasFlow } from "./canvas/canvasFlow.ts";
 import { RoleStore, ROLES_FILE } from "../src/server/roles/RoleStore.ts";
 
@@ -53,11 +55,11 @@ const shell = process.env.SHELL ?? "/bin/zsh";
 const dataDir = appEnv("DATA_DIR") ?? path.join(homedir(), ".local", "share", "agent-control");
 const usageFile = process.env.RUNNER_USAGE_FILE ?? path.join(dataDir, RUNNER_USAGE_FILE);
 const statusLine = { node: process.execPath, script: path.join(import.meta.dirname, "statusline.mjs") };
-// Must match ATTACHMENT_DIR in src/server/http/routes/attachments.ts; both run as the same user, so tmpdir() agrees.
+// Must match ATTACHMENT_DIR in src/server/attachments/files.ts; both run as the same user, so tmpdir() agrees.
 const attachmentDir = path.join(tmpdir(), "agent-control", "attachments");
 mkdir(attachmentDir, { recursive: true }).catch((error: unknown) => console.warn("[daemon] attachment folder", error));
 // macOS tmpdir() is /var/folders/..., a symlink into /private/var; Claude may report either spelling.
-const attachmentDirs = [...new Set([attachmentDir, path.join(realpathSync(tmpdir()), "agent-control", "attachments")])];
+const attachmentDirs = [...new Set([attachmentDir, path.join(realpathSync(tmpdir()), "agent-control", "attachments"), path.join(dataDir, "attachments")])];
 
 const sessionsFile = process.env.RUNNER_SESSIONS_FILE ?? path.join(dataDir, SESSIONS_FILE);
 const orchestrationFile = process.env.RUNNER_ORCHESTRATION_FILE ?? path.join(dataDir, ORCHESTRATION_FILE);
@@ -269,6 +271,8 @@ const daemonCommit = await new Promise<string | null>((resolve) => {
     resolve(error ? null : stdout.trim() || null);
   });
 });
+const origins = appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS;
+const simulators = new SimulatorClient({ origins, fetch: (input, init) => fetch(input, init) });
 const runner = createRunnerServer({
   registry,
   projects: async () => projectFoldersOf(await readSaved(projectsFile, "projects")),
@@ -284,9 +288,26 @@ const runner = createRunnerServer({
   threads: new BotThreads({ openDb: () => BotDb.open(botsDbFile), botsFolder }),
   askRun: claudeAskRun(command, sessionEnv()),
   trustFolder: trustForSessions,
-  todos: new TodoClient({ origins: appEnv("APP_ORIGINS")?.split(",").map((origin) => origin.trim()) ?? APP_ORIGINS, fetch: (input, init) => fetch(input, init) }),
+  todos: new TodoClient({ origins, fetch: (input, init) => fetch(input, init) }),
   info: () => ({ commit: daemonCommit, pid: process.pid, startedAt }),
   workerHandoff,
+  simulators: {
+    list: () => simulators.list(),
+    boot: (udid) => simulators.boot(udid),
+    show: async (sessionId, device) => {
+      const alive = (id: string) => {
+        const session = registry.get(id);
+        return session !== null && session.status !== "exited";
+      };
+      const { promise, resolve } = Promise.withResolvers<Shown>();
+      await sketches.update((boards) => {
+        const result = showOnCanvas(boards, sessionId, device, alive, () => crypto.randomUUID());
+        resolve(result.shown);
+        return result.boards;
+      });
+      return promise;
+    },
+  },
   canvas: {
     afterTurn: async (id, answer, picked) => {
       await sketches.update((boards) => writeAnswer(boards, id, answer, Date.now()));

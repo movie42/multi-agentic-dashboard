@@ -52,6 +52,7 @@
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
+    "serve-sim": "0.1.50",
     "ws": "^8.23.0",
     "zod": "^4.6.7",
     "zustand": "^5.0.16"

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { AgentCard, AgentState } from "@/common/board/types";
 import { parseMessage } from "@/client/shared/lib/message";
-import { desktopBridge } from "./desktopBridge";
+import { desktopBridge } from "@/client/shared/lib/desktopBridge";
 
 const APP_TITLE = "sia";
 

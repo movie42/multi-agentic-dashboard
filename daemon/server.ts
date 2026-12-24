@@ -14,6 +14,7 @@ import {
   type TerminalServerMessage,
 } from "../src/common/runner/types.ts";
 import { callerOf } from "./guard.ts";
+import type { SimulatorAccess } from "./canvas/simulatorTools.ts";
 import { handoffText } from "./canvas/canvasFlow.ts";
 import { handleMcpMessage, type ConductorToolDeps } from "./orchestration/conductorMcp.ts";
 import { lastAnswerOf } from "./orchestration/lastAnswer.ts";
@@ -75,6 +76,8 @@ export interface RunnerServerOptions {
   projects?: () => Promise<string[]>;
   /** Records a folder as trusted in Claude Code's config; sias' sessions open in folders made for them. */
   trustFolder?: (folder: string) => Promise<unknown>;
+  /** The iOS simulators sessions and sias show on the canvas. */
+  simulators?: SimulatorAccess;
   /** The canvas file: a canvas agent's answer goes into its notes, and read_canvas reads its links. */
   canvas?: {
     /** `picked` is the branch a judge chose this turn, or null. */
@@ -265,6 +268,7 @@ export function createRunnerServer({
   worktreesOf = projectWorktreeLister(),
   projects,
   canvas,
+  simulators,
   workerHandoff = new WorkerHandoff({
     orchestration,
     get: (id) => registry.get(id),
@@ -288,6 +292,7 @@ export function createRunnerServer({
     launch: (request) => registry.launch(request),
     isDirectory,
     ...(todos ? { todos } : {}),
+    ...(simulators ? { simulators } : {}),
     close: (id) => registry.close(id),
     terminals,
     log: (id, lines) => registry.log(id, lines),
@@ -306,6 +311,7 @@ export function createRunnerServer({
     log: (id, lines) => registry.log(id, lines),
     worktreesOf,
     ...(projects ? { projects } : {}),
+    ...(simulators ? { simulators } : {}),
     isDirectory,
     ...(canvas
       ? {

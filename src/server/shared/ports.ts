@@ -7,6 +7,8 @@ export interface ExecFileOptions {
   timeout?: number;
   maxBuffer?: number;
   env?: NodeJS.ProcessEnv;
+  /** Ends the command. */
+  signal?: AbortSignal;
 }
 
 export interface ExecFileResult {

@@ -1,10 +1,12 @@
-import { execFile } from "node:child_process";
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, shell, utilityProcess } from "electron";
+import { execFile, execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, sharedTexture, shell, utilityProcess } from "electron";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { isOurApp } from "./appId.mjs";
 import { pageShortcutOf } from "./pageShortcut.mjs";
+import { SimulatorScreens } from "./simulatorScreens.mjs";
 
 const PORT = Number(process.env.SIA_PORT ?? process.env.AGENT_CONTROL_PORT ?? 3199);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -268,6 +270,50 @@ ipcMain.on("agent-control:notify", (event, payload) => {
   if (event.sender !== mainWindow?.webContents) return;
   showAgentNotification(payload);
 });
+
+/** Hands the page the simulator's own surface. Settles once the page and the GPU are done with it. */
+function paintSimulator(contents, udid, { handle, width, height }) {
+  return new Promise((resolve, reject) => {
+    const texture = sharedTexture.importSharedTexture({
+      textureInfo: { codedSize: { width, height }, pixelFormat: "bgra", handle: { ioSurface: handle } },
+      allReferencesReleased: resolve,
+    });
+    sharedTexture
+      .sendSharedTexture({ frame: contents.mainFrame, importedSharedTexture: texture }, udid)
+      .catch(reject)
+      .finally(() => texture.release());
+  });
+}
+
+let simulatorScreens = null;
+function openSimulatorScreens() {
+  if (simulatorScreens) return simulatorScreens;
+  const native = createRequire(import.meta.url)("./simulatorSurface.node");
+  const developerDir = execFileSync("xcode-select", ["-p"], { encoding: "utf8" }).trim();
+  simulatorScreens = new SimulatorScreens({ native: { ...native, start: (udid, onFrame) => native.start(udid, developerDir, onFrame) }, paint: paintSimulator });
+  return simulatorScreens;
+}
+
+const watchingContents = new WeakSet();
+
+ipcMain.on("sia:watch-simulator", (event, udid, size) => {
+  if (!isInternal(event.senderFrame?.url ?? "") || typeof udid !== "string" || !Number.isInteger(size?.width) || !Number.isInteger(size?.height)) return;
+  const contents = event.sender;
+  if (!watchingContents.has(contents)) {
+    watchingContents.add(contents);
+    const drop = () => simulatorScreens?.drop(contents);
+    contents.on("did-navigate", drop);
+    contents.on("render-process-gone", drop);
+    contents.once("destroyed", drop);
+  }
+  try {
+    openSimulatorScreens().watch(contents, udid, { width: size.width, height: size.height });
+  } catch (error) {
+    console.error("[sia] simulator screen", error);
+  }
+});
+
+ipcMain.on("sia:unwatch-simulator", (event, udid) => simulatorScreens?.unwatch(event.sender, udid));
 
 function toggleWindow() {
   if (!mainWindow) {

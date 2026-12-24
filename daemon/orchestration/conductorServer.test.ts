@@ -578,7 +578,7 @@ describe("conductor over the runner server", () => {
     await listen(runner);
     const plain = registry.launch({ cwd: folder });
     const listed = await (await post(`/mcp/${plain.id}`, { jsonrpc: "2.0", id: 1, method: "tools/list" })).json();
-    expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui", "start_session", "start_terminal", "read_result", "close_terminal"]);
+    expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui", "start_session", "start_terminal", "read_result", "close_terminal", "list_simulators", "show_simulator"]);
     expect((await call(plain.id, "start_terminal", { cwd: folder, command: "bun run build" })).isError).toBe(false);
     const shell = (await sessions()).find((session) => session.kind === "shell");
     expect(shell?.orchestration?.parentId).toBe(plain.id);

@@ -40,6 +40,7 @@ import * as projectCommands from "./routes/project-commands";
 import * as projectOverlaps from "./routes/project-overlaps";
 import * as sessions from "./routes/sessions";
 import * as settings from "./routes/settings";
+import * as simulators from "./routes/simulators";
 import * as sketches from "./routes/sketches";
 import * as canvasAgents from "./routes/canvasAgents";
 import * as roles from "./routes/roles";
@@ -106,6 +107,23 @@ export const routes: Route[] = [
   { method: "GET", path: "/api/secrets", handler: secrets.GET },
   { method: "PUT", path: "/api/secrets", handler: secrets.PUT },
   { method: "DELETE", path: "/api/secrets", handler: secrets.DELETE },
+  { method: "GET", path: "/api/simulators", handler: simulators.GET },
+  { method: "GET", path: "/api/simulators/:id/stream", handler: simulators.STREAM },
+  { method: "GET", path: "/api/simulators/:id/body", handler: simulators.BODY },
+  { method: "GET", path: "/api/simulators/:id/shape", handler: simulators.SHAPE },
+  { method: "GET", path: "/api/simulators/:id/bezel", handler: simulators.BEZEL },
+  { method: "POST", path: "/api/simulators/:id/touch", handler: simulators.TOUCH },
+  { method: "POST", path: "/api/simulators/:id/boot", handler: simulators.BOOT },
+  { method: "POST", path: "/api/simulators/:id/shutdown", handler: simulators.SHUTDOWN },
+  { method: "POST", path: "/api/simulators/:id/fold", handler: simulators.FOLD },
+  { method: "POST", path: "/api/simulators/:id/repair", handler: simulators.REPAIR },
+  { method: "POST", path: "/api/simulators/:id/press", handler: simulators.PRESS },
+  { method: "POST", path: "/api/simulators/:id/scroll", handler: simulators.SCROLL },
+  { method: "POST", path: "/api/simulators/:id/turn", handler: simulators.TURN },
+  { method: "POST", path: "/api/simulators/:id/recording", handler: simulators.RECORD },
+  { method: "POST", path: "/api/simulators/:id/recording/stop", handler: simulators.STOP_RECORDING },
+  { method: "POST", path: "/api/simulators/recordings/scenes", handler: simulators.SCENES },
+  { method: "POST", path: "/api/simulators/device-hub", handler: simulators.DEVICE_HUB },
   { method: "GET", path: "/api/sketches", handler: sketches.GET },
   { method: "PUT", path: "/api/sketches", handler: sketches.PUT },
   { method: "POST", path: "/api/template-draft", handler: templateDraft.POST },
