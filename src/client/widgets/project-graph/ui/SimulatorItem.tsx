@@ -14,13 +14,15 @@ interface SimulatorItemProps {
   interactive: boolean;
   /** The session its comments go to; null while no arrow joins one. */
   receiver: string | null;
+  /** The work written on that arrow. */
+  task: string | null;
   onPatch: (change: (item: SketchSimulator) => SketchSimulator) => void;
 }
 
 const keep = (event: React.PointerEvent) => event.stopPropagation();
 
 /** A live simulator on the canvas: its header moves it, its screen takes touches, and a frozen screen takes comments. */
-export function SimulatorItem({ item, interactive, receiver, onPatch }: SimulatorItemProps) {
+export function SimulatorItem({ item, interactive, receiver, task, onPatch }: SimulatorItemProps) {
   const { device, frame, comments = [], captures = [] } = item;
   const keepCapture = (capture: Pick<ScreenCapture, "kind" | "path" | "seconds">) =>
     onPatch((current) => ({
@@ -91,6 +93,7 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
             device={device.name}
             captures={captures}
             receiver={receiver}
+            task={task}
             onSent={(id) => onPatch((current) => ({ ...current, captures: current.captures?.map((capture) => (capture.id === id ? { ...capture, sent: true } : capture)) }))}
             onRemove={(id) => onPatch((current) => ({ ...current, captures: current.captures?.filter((capture) => capture.id !== id) }))}
           />
@@ -100,6 +103,7 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
             device={device.name}
             comments={comments}
             receiver={receiver}
+            task={task}
             onSent={(sent) => onPatch((current) => ({ ...current, comments: markSent(current.comments ?? [], sent) }))}
           />
         )}

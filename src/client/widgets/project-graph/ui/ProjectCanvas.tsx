@@ -11,6 +11,8 @@ import { fileOverlapsQueryOptions } from "../api/fileOverlapsQuery";
 import { addArea, areaOf, assignArea, removeArea, renameArea, toggleArea, useWorktreeAreas } from "@/client/entities/session-area";
 import { boundsOf } from "@/common/sketch/ops";
 import { homeFrameOf, resolveTree } from "@/common/sketch/tree";
+import { flowLinesOf } from "@/common/sketch/wiring";
+import { joinScreen, screenLinesOf, screenTaskText } from "@/common/sketch/screenComments";
 import type { SketchItem } from "@/common/sketch/types";
 import { groupsToAreas, inheritHandedOver, movePositions, pruneCanvas, releaseEnds, resetSize, resizeBox, resolveLayout, setEdgeEnd, tidyViewport, type CanvasState } from "../model/canvasState";
 import { minus, rebaseDrawings, replayDrawings } from "../model/drawings";
@@ -18,7 +20,7 @@ import { boxSizeOf, drawingReachOf, frameRects, shownRects, sketchFramesOf } fro
 import { missingPins, settleLayout, type SettleFocus } from "../model/settle";
 import { tidyLayout, type TidyUnit } from "../model/tidy";
 import { CLAIM_TTL, claimedSpots, type SpotClaim } from "../model/spotClaims";
-import { buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
+import { arrowIdOf, buildGraph, clusterId, projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
 import { cardLabel, cardsOfAgent, todoBoardQueryOptions } from "@/client/entities/todo";
 import type { NodeExtras } from "./NodeBox";
 import { PanelOrigin } from "./PanelOrigin";
@@ -49,7 +51,7 @@ import { ConductorPopover, ConnectPicker, TemplatePopover } from "./CanvasOverla
 import { SiaButton, ViewMenu } from "./GraphToolbar";
 import type { AgentSetupTarget } from "./AgentSetup";
 import { AGENT_SIZE, type PutDown } from "./SketchLayer";
-import { withoutCanvasAgents } from "../model/canvasGraph";
+import { takesPrompt, withoutCanvasAgents, withArrowLines } from "../model/canvasGraph";
 import { handoffCanvasAgent, startCanvasAgent } from "../model/canvasAgents";
 import { useRoles } from "@/client/entities/role";
 import { boardKeys } from "@/client/entities/board";
@@ -203,6 +205,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const sketch = useSketch(canvasKey(scope));
   /** What the canvas lays out and draws: a session a canvas shape holds shows as that shape instead. */
   const drawn = withoutCanvasAgents(graph, sketch.items);
+  /** What the canvas draws, with the simulators' lines; layout and tidying go by `drawn`, which has none. */
+  const staged = withArrowLines(drawn, sketch.items);
+  const lined = withArrowLines(graph, sketch.items);
   const roles = useRoles();
   const [agentError, setAgentError] = useState<string | null>(null);
   const worktreeAreas = useWorktreeAreas(worktrees.map((worktree) => worktree.worktreeId));
@@ -374,11 +379,19 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const save = (change: (current: typeof canvas) => typeof canvas) => updateCanvas((current) => pruneCanvas(change(current), liveIds, handOffs));
   const liveSelected = selected.filter((id) => graph.nodes.has(id) || graph.reserved.has(id));
   const selectedSessions = liveSelected.filter((id) => graph.nodes.has(id));
-  const selectedEdge = graph.edges.find((edge) => edge.id === edgeId) ?? null;
+  const selectedEdge = lined.edges.find((edge) => edge.id === edgeId) ?? null;
   const sessionTabs = storedTabs.filter((id) => graph.nodes.has(id));
   const openSessionTab = (id: string) => {
     if (!sessionTabs.includes(id)) writeTabs([...sessionTabs, id]);
     setFocus(id);
+  };
+
+  const pickEdge = (id: string) => {
+    showLead();
+    setFocus(SELECTION_TAB);
+    setSelected([]);
+    setShowAllLinks(false);
+    setEdgeId(id);
   };
 
   const select = (ids: string[], additive: boolean) => {
@@ -717,16 +730,99 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const isDrawing = (id: string) => sketch.items.some((item) => item.id === id);
+  /** The box a session is known by: its shape's session for an agent shape, itself for a session box, null for any other drawing. */
+  const sessionAt = (id: string): string | null => {
+    const item = sketch.items.find((entry) => entry.id === id);
+    if (!item) return id;
+    const held = item.kind === "agent" ? item.sessionId : null;
+    return held && ([...graph.nodes.values()].find((node) => node.id === held || node.agent.terminalHandle === held)?.id ?? null);
+  };
+  /** The line is picked at once, so the panel says what it does. */
+  const joinScreenLine = (a: string, b: string, arrowId: string): boolean => {
+    if (joinScreen(sketch.now(), a, b, arrowId) === sketch.now()) return false;
+    sketch.change((items) => joinScreen(items, a, b, arrowId));
+    pickEdge(`arrow:${arrowId}`);
+    return true;
+  };
+  /** Two agent shapes are joined by one arrow each way; an arrow already there moves its end and keeps its name. */
+  const joinFlow = (from: string, to: string, arrowId: string): boolean => {
+    const isAgent = (id: string) => sketch.now().some((item) => item.id === id && item.kind === "agent");
+    if (from === to || !isAgent(from) || !isAgent(to)) return false;
+    const there = flowLinesOf(sketch.now()).find((line) => line.from.id === from && line.to.id === to);
+    if (!there) {
+      sketch.change((items) => {
+        const before = items.find((item) => item.id === arrowId);
+        const arrow: SketchItem = before?.kind === "arrow" ? { ...before, from, to } : { kind: "arrow", id: arrowId, color: "ink", x1: 0, y1: 0, x2: 0, y2: 0, from, to };
+        return [...items.filter((item) => item.id !== arrowId), arrow];
+      });
+    }
+    pickEdge(`arrow:${there?.arrow.id ?? arrowId}`);
+    return true;
+  };
+  /**
+   * The one way two boxes are joined, by the arrow tool or 잇기: a simulator hands its screen to the session, two agent
+   * shapes hand the answer on, and with a session box at either end the person picks what the line does. False for any
+   * other pair, whose arrow is a drawing or feeds a memo in.
+   */
+  const joinBoxes = (from: string, to: string, arrowId: string, at: Point): boolean => {
+    if (joinScreenLine(from, to, arrowId) || joinFlow(from, to, arrowId)) return true;
+    const [start, end] = [sessionAt(from), sessionAt(to)];
+    // An arrow that is already drawn stays what it is.
+    if (!start || !end || start === end || graph.reserved.has(start) || graph.reserved.has(end) || isDrawing(arrowId)) return false;
+    setPending({ from: start, to: end, at });
+    return true;
+  };
+  const cutArrow = (arrowId: string) => {
+    const lines = screenLinesOf(sketch.now());
+    const simulatorId = lines.find((line) => line.arrowId === arrowId)?.simulatorId;
+    // Older lines of the same simulator are not drawn; they must not take over once this one is cut.
+    const cut = new Set([arrowId, ...lines.flatMap((line) => (line.simulatorId === simulatorId ? [line.arrowId] : []))]);
+    sketch.change((items) => items.filter((item) => !cut.has(item.id)));
+    setEdgeId(null);
+  };
+  /** Two boxes can share one drawn line for several links; the one left is picked next, so another press cuts it too. */
+  const cutLine = async (edge: GraphEdge) => {
+    const arrowId = arrowIdOf(edge);
+    if (arrowId) cutArrow(arrowId);
+    if (!edge.linkId) return;
+    const cut = await onAction({ type: "unlink-sessions", linkId: edge.linkId });
+    if (cut === false) return;
+    const rest = lined.edges.find((other) => other.linkId && other.id !== edge.id && [other.from, other.to].every((id) => id === edge.from || id === edge.to));
+    setEdgeId((current) => (current === edge.id ? (rest?.id ?? null) : current));
+  };
+  const nameArrow = (arrowId: string, name: string) =>
+    sketch.change((items) => items.map((item) => (item.id === arrowId && item.kind === "arrow" ? { ...item, label: name || undefined } : item)));
+
+  /** Sends the work to the joined session, then keeps it on the line for the comments and captures that follow. */
+  const sendScreenTask = async (arrowId: string, task: string): Promise<boolean> => {
+    const line = screenLinesOf(sketch.now()).find((entry) => entry.arrowId === arrowId);
+    if (!line || !takesPrompt(graph, line.receiver)) return false;
+    const sent = await onAction({ type: "send-prompt", terminalHandle: line.receiver, text: screenTaskText(line, task) });
+    if (sent === false) return false;
+    sketch.change((items) => items.map((item) => (item.id === arrowId && item.kind === "arrow" ? { ...item, prompt: task } : item)));
+    return true;
+  };
+
   /** Same box: pin the end to the side it was dropped on. Another box: the line now runs there instead. */
   const moveEnd = async (edge: GraphEdge, end: "from" | "to", nodeId: string, side: Side) => {
-    const linkId = edge.linkId;
+    const arrowId = arrowIdOf(edge);
+    const linkId = edge.linkId ?? arrowId;
     if (!linkId || edge.kind === "fork" || edge.kind === "overlap") return;
-    if (nodeId === edge[end]) {
+    // A line between sessions ends on a session, so one dropped on an agent shape goes to the session in it.
+    const landed = arrowId ? nodeId : sessionAt(nodeId);
+    if (!landed) return;
+    if (landed === edge[end]) {
       save((current) => setEdgeEnd(current, linkId, end, side));
       return;
     }
-    const from = end === "from" ? nodeId : edge.from;
-    const to = end === "to" ? nodeId : edge.to;
+    const from = end === "from" ? landed : edge.from;
+    const to = end === "to" ? landed : edge.to;
+    if (from === to) return;
+    if (arrowId) {
+      if (edge.screen ? joinScreenLine(from, to, arrowId) : joinFlow(from, to, arrowId)) save((current) => releaseEnds(current, new Set([arrowId])));
+      return;
+    }
     // A delegate prompt is not resent: moving the line should not hand the same work out twice.
     const moved = await onAction({ type: "connect-sessions", from, to, kind: edge.kind, prompt: edge.kind === "next" ? edge.prompt : null });
     if (moved === false) return;
@@ -735,8 +831,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
 
   const connect = (from: string, to: string, at: Point) => {
-    if (graph.reserved.has(from) || graph.reserved.has(to)) return;
-    setPending({ from, to, at });
+    joinBoxes(from, to, crypto.randomUUID(), at);
   };
   const pick = async (kind: LinkKind, prompt: string | null) => {
     if (!pending) return;
@@ -756,7 +851,8 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
 
   const menuContent = menu
     ? menuFor(menu.target, {
-        graph,
+        graph: lined,
+        onCutArrow: cutArrow,
         selected: selectedSessions,
         select: (ids) => select(ids, false),
         onAction: (action) => {
@@ -849,7 +945,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   };
   const sidePanel = (view: PanelView) => (
     <SidePanel
-      graph={graph}
+      graph={lined}
+      onCutArrow={cutArrow}
+      onNameArrow={nameArrow}
+      onSendScreenTask={sendScreenTask}
       view={view}
       renderCard={renderCard}
       onAction={onAction}
@@ -1007,15 +1106,12 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       <div className="relative min-w-0 flex-1">
         <CanvasStage
           key={stageKey}
-          graph={drawn}
+          graph={staged}
           sketch={sketch}
           agents={{
             roles: roles.roles,
             sessionOf: (id) => graph.nodes.get(id),
-            takesPrompt: (id) => {
-              const node = graph.nodes.get(id);
-              return node ? node.kind !== "shell" : graph.sia?.id === id && graph.sia.agent !== null;
-            },
+            takesPrompt: (id) => takesPrompt(graph, id),
             folders: worktrees.map((worktree) => ({ path: worktree.path, name: `${worktree.repo} · ${worktree.name}` })),
             onStart: (itemId, items) => {
               setAgentError(null);
@@ -1161,13 +1257,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
           onSelect={select}
           onDelete={askDelete}
           onOpenNode={openNode}
-          onSelectEdge={(edge: GraphEdge) => {
-            showLead();
-            setFocus(SELECTION_TAB);
-            setSelected([]);
-            setShowAllLinks(false);
-            setEdgeId(edge.id);
-          }}
+          onSelectEdge={(edge: GraphEdge) => pickEdge(edge.id)}
+          onJoin={joinBoxes}
+          onCutLine={(edge) => void cutLine(edge)}
           onDrawingsPutDown={putDown}
           onMove={moveBoxes}
           onResize={(id, size, at) => save((current) => rearrange(current, resizeBox(current, id, size, at), { lead: [id] }))}

@@ -5,7 +5,7 @@ import type { WorktreeSummary } from "@/common/board/types";
 import type { WorkflowStep } from "@/common/workflow/types";
 import type { SessionArea } from "@/client/entities/session-area";
 import { clampZoom, type Viewport } from "../model/canvasState";
-import { projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
+import { arrowIdOf, projectKey, type GraphEdge, type GraphNode, type ProjectGraph } from "../model/graph";
 import {
   areaKey,
   CLUSTER_HEAD,
@@ -30,6 +30,7 @@ import {
 } from "../model/layout";
 import { minus, rebaseDrawings } from "../model/drawings";
 import { boxSizeOf, drawingReachOf, frameRects, keepingCorners, sketchFramesOf } from "../model/frames";
+import { layLines } from "./layLines";
 import { EdgeMarkers, GraphEdges } from "./GraphEdges";
 import { AreaFrame, ClusterFrame, ProjectFrame, ResizeCorner } from "./Frames";
 import { NodeBox, type NodeExtras } from "./NodeBox";
@@ -184,6 +185,10 @@ interface CanvasStageProps {
   onResetSize: (id: string) => void;
   onOpenProject?: (repo: string) => void;
   onConnect: (from: string, to: string, at: Point) => void;
+  /** Joins two boxes with a line that does something; false when an arrow between them is only a drawing. */
+  onJoin?: (from: string, to: string, arrowId: string, at: Point) => boolean;
+  /** Cuts the picked line, as 끊기 does. */
+  onCutLine?: (edge: GraphEdge) => void;
   /** A line end dropped on a box: the same box moves it to another side, another box reconnects it. */
   onMoveEnd: (
     edge: GraphEdge,
@@ -307,7 +312,7 @@ export function CanvasStage(props: CanvasStageProps) {
   const areaKeysOf = (clusterId: string) => areas.filter((entry) => entry.clusterId === clusterId).map((entry) => areaKey(entry.area.id));
   const rectOf = (id: string): Rect | null => {
     const point = shown.get(id);
-    return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? projectRects.find((entry) => projectKey(entry.repo) === id)?.rect ?? heldRects.get(id) ?? null);
+    return point ? nodeRect(point, sizeOf(id)) : (clusterRects.get(id) ?? projectRects.find((entry) => projectKey(entry.repo) === id)?.rect ?? heldRects.get(id) ?? drawnRects.get(id) ?? null);
   };
   const portRects = placePorts(graph.ports, shown, sizes);
   const toWorld = (clientX: number, clientY: number): Point => {
@@ -438,7 +443,8 @@ export function CanvasStage(props: CanvasStageProps) {
     sketch,
     tool,
     zoom: view.zoom,
-    passive: spaceHeld,
+    // While joining, a press on a simulator starts a line from it.
+    passive: spaceHeld || connecting,
     toWorld,
     frames: sketchFrames,
     onDone: () => setTool("select"),
@@ -446,6 +452,7 @@ export function CanvasStage(props: CanvasStageProps) {
     nodeAt,
     onConnect: props.onConnect,
     onPlaceAgent: props.onAgentSetup && ((box) => props.onAgentSetup?.({ kind: "new", box })),
+    onJoin: props.onJoin,
     onPutDown: props.onDrawingsPutDown,
     cornerIn: (id) => {
       const corner = clusterRects.get(id) ?? projectRects.find((entry) => projectKey(entry.repo) === id)?.rect;
@@ -498,6 +505,17 @@ export function CanvasStage(props: CanvasStageProps) {
   const setup = setupOf && { ...setupOf, spot: setupSpot(setupOf.rect, view, canvasWidth) };
   /** A session a canvas shape holds is drawn as that shape, so its lines end there. */
   const heldRects = new Map(sketchUi.items.flatMap((item): Array<[string, Rect]> => (item.kind === "agent" && item.sessionId ? [[item.sessionId, boundsOf(item)]] : [])));
+
+  /** What an arrow drawn by hand can end at. */
+  const drawnRects = new Map(sketchUi.items.flatMap((item): Array<[string, Rect]> => (item.kind === "arrow" || item.kind === "pen" || item.kind === "section" ? [] : [[item.id, boundsOf(item)]])));
+  /** Drawings a line goes around, as it does around a session box; a plain shape can stand around other boxes, so it is no wall. */
+  const drawnWalls = sketchUi.items.flatMap((item) => (item.kind === "agent" || item.kind === "simulator" || item.kind === "note" || item.kind === "secret" ? [boundsOf(item)] : []));
+  const joinable = new Set(sketchUi.items.flatMap((item) => (item.kind === "agent" || item.kind === "simulator" ? [item.id] : [])));
+  /** The box a line can start or end at under an element: a session's, an agent shape's or a simulator's. */
+  const boxOf = (element: Element | null | undefined): string | null => {
+    const drawnId = element?.closest("[data-sketch]")?.getAttribute("data-sketch");
+    return element?.closest("[data-node]")?.getAttribute("data-node") ?? (drawnId && joinable.has(drawnId) ? drawnId : null);
+  };
 
   const fit = () => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -625,6 +643,12 @@ export function CanvasStage(props: CanvasStageProps) {
       if (isTyping(event.target) || (event.target instanceof Element && event.target.closest("aside, [role=dialog]"))) return;
       // A picked memo or drawing is the sketch layer's to delete.
       if (sketchUi.selected.size > 0) return;
+      const picked = graph.edges.find((edge) => edge.id === selectedEdgeId);
+      if (picked && (picked.linkId || arrowIdOf(picked))) {
+        event.preventDefault();
+        props.onCutLine?.(picked);
+        return;
+      }
       const ids = [...selectedIds].filter((id) => graph.nodes.has(id));
       if (ids.length === 0 && !pickedFrame) return;
       event.preventDefault();
@@ -695,8 +719,7 @@ export function CanvasStage(props: CanvasStageProps) {
     if (!startPan && (event.button !== 0 || target?.closest(INTERACTIVE)))
       return;
     const world = toWorld(event.clientX, event.clientY);
-    const nodeId =
-      target?.closest("[data-node]")?.getAttribute("data-node") ?? null;
+    const nodeId = connecting ? boxOf(target) : (target?.closest("[data-node]")?.getAttribute("data-node") ?? null);
     const handle = target?.closest("[data-drag]");
     // The empty inside of a worktree or project frame counts as that frame, not the canvas.
     const insideProject = target?.closest("[data-project]")?.getAttribute("data-project");
@@ -896,10 +919,7 @@ export function CanvasStage(props: CanvasStageProps) {
       setMarquee(null);
     } else if (current.kind === "end") {
       setEndDrag(null);
-      const hit = document
-        .elementFromPoint(event.clientX, event.clientY)
-        ?.closest("[data-node]")
-        ?.getAttribute("data-node");
+      const hit = boxOf(document.elementFromPoint(event.clientX, event.clientY));
       const other =
         current.end === "from" ? current.edge.to : current.edge.from;
       const rect = hit ? rectOf(hit) : null;
@@ -911,10 +931,7 @@ export function CanvasStage(props: CanvasStageProps) {
           nearestSide(rect, toWorld(event.clientX, event.clientY)),
         );
     } else {
-      const hit = document
-        .elementFromPoint(event.clientX, event.clientY)
-        ?.closest("[data-node]")
-        ?.getAttribute("data-node");
+      const hit = boxOf(document.elementFromPoint(event.clientX, event.clientY));
       if (hit && hit !== current.from)
         props.onConnect(
           current.from,
@@ -924,6 +941,22 @@ export function CanvasStage(props: CanvasStageProps) {
       setConnectLine(null);
     }
   };
+
+  const kept = new Set(graph.edges.map(arrowIdOf));
+  const { lanes, arrowCables } = layLines({
+    edges: graph.edges,
+    arrows: sketchUi.items.flatMap((item) => (item.kind === "arrow" && item.from && item.to && !kept.has(item.id) ? [{ id: item.id, from: item.from, to: item.to, label: item.label ?? null }] : [])),
+    rectOf,
+    obstacles: [...[...shown].map(([id, point]) => nodeRect(point, sizeOf(id))), ...drawnFrames.clusters.values(), ...drawnFrames.projects.map((entry) => entry.rect), ...portRects.values(), ...drawnWalls],
+    titles: [
+      ...[...drawnFrames.clusters.values()].map((rect) => ({ ...rect, h: CLUSTER_HEAD })),
+      ...drawnFrames.projects.filter(({ repo }) => repo !== "").map(({ rect }) => ({ ...rect, h: PROJECT_HEAD })),
+    ],
+    ends,
+    endDrag,
+    selectedId: selectedEdgeId,
+    focusClusters: new Set(graph.clusters.filter((cluster) => cluster.nodeIds.some((id) => selectedIds.has(id))).map((cluster) => cluster.id)),
+  });
 
   const onContextMenu = (event: React.MouseEvent<SVGSVGElement>) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -1057,30 +1090,8 @@ export function CanvasStage(props: CanvasStageProps) {
               className="pointer-events-none fill-none stroke-focus"
             />
           )}
-          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} layer="items" />
-          <GraphEdges
-            edges={graph.edges}
-            rectOf={rectOf}
-            obstacles={[
-              ...[...shown].map(([id, point]) => nodeRect(point, sizeOf(id))),
-              ...drawnFrames.clusters.values(),
-              ...drawnFrames.projects.map((entry) => entry.rect),
-              ...portRects.values(),
-            ]}
-            ends={ends}
-            endDrag={endDrag}
-            selectedId={selectedEdgeId}
-            focusClusters={
-              new Set(
-                graph.clusters
-                  .filter((cluster) =>
-                    cluster.nodeIds.some((id) => selectedIds.has(id)),
-                  )
-                  .map((cluster) => cluster.id),
-              )
-            }
-            onSelect={props.onSelectEdge}
-          />
+          <SketchItems ui={sketchUi} agents={agentContext} nodeRectOf={nodeRectOf} layer="items" cables={arrowCables} />
+          <GraphEdges lanes={lanes} selectedId={selectedEdgeId} onSelect={props.onSelectEdge} />
           <SeaRoutes ports={graph.ports} portRects={portRects} rectOf={rectOf} onOpen={props.onOpenElsewhere} />
           {[...graph.nodes.values()].map((node) => {
             const point = shown.get(node.id);

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WorktreeSummary } from "@/common/board/types";
 import type { SketchItem } from "@/common/sketch/types";
@@ -87,6 +87,7 @@ const boxed = (id: string, box: Box, more: Partial<Extract<SketchItem, { kind: "
 const server: { items: SketchItem[] } = { items: [] };
 const board: { sias: ReturnType<typeof agentCard>[] } = { sias: [] };
 const onMoveSia = vi.fn();
+const onAction = vi.fn(async () => {});
 const siaIn = (repo: string, bot: string) =>
   agentCard({
     id: bot,
@@ -121,10 +122,10 @@ const open = async () => {
         now={0}
         header={null}
         renderCard={() => null}
-        onAction={vi.fn(async () => {})}
+        onAction={onAction}
         onOpenWorktree={() => {}}
         onMoveSia={onMoveSia}
-        renderPanel={() => null}
+        renderPanel={({ tabs, activeId }) => tabs.find((tab) => tab.id === activeId)?.content}
       />
     </QueryClientProvider>,
   );
@@ -163,6 +164,122 @@ describe("a simulator a session put on the canvas", () => {
     if (placed?.kind !== "simulator") throw new Error("no simulator");
     expect(memo).toEqual(blocker);
     [project("shop"), project("web")].forEach((frame) => expect(apart(placed, frame)).toBe(true));
+  });
+});
+
+describe("a simulator's line on the canvas", () => {
+  const phone: SketchItem = { kind: "simulator", id: "sim", x: -4000, y: 0, w: 320, h: 720, color: "ink", device: { udid: "u", name: "iPhone Duo" } };
+  const line = (to: string): SketchItem => ({ kind: "arrow", id: "r", x1: 0, y1: 0, x2: 0, y2: 0, color: "ink", from: "sim", to });
+  const joinedTo = () => server.items.flatMap((item) => (item.kind === "arrow" ? [item.to] : []));
+  const middle = (selector: string) => {
+    const box = rectOf(selector);
+    return client({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+  };
+  const under = (selector: string) => Object.assign(document, { elementFromPoint: () => document.querySelector(selector) });
+
+  beforeAll(() => {
+    Element.prototype.setPointerCapture = () => {};
+  });
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem(KEY);
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
+
+  it("goes to another session when its end is dropped there", async () => {
+    server.items = [phone, line("a")];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "맡김 · 화면 코멘트" }));
+    under('[data-node="b"]');
+    fireEvent.pointerDown(document.querySelector('[data-end="to"]')!, { button: 0, pointerId: 5 });
+    fireEvent.pointerUp(document.querySelector("svg.touch-none")!, { button: 0, pointerId: 5, ...middle('[data-node="b"]') });
+    await vi.waitFor(() => expect(joinedTo()).toEqual(["b"]), { timeout: 2000 });
+  });
+
+  it("is made by the arrow tool in place of the line before, and is picked right away", async () => {
+    server.items = [phone, line("a")];
+    await open();
+    fireEvent.keyDown(window, { code: "KeyA", key: "a" });
+    const capture = document.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, pointerId: 6, ...client({ x: -3900, y: 100 }) });
+    fireEvent.pointerMove(capture, { pointerId: 6, ...middle('[data-node="w"]') });
+    fireEvent.pointerUp(capture, { pointerId: 6, ...middle('[data-node="w"]') });
+    expect(document.querySelectorAll("[data-end]")).toHaveLength(2);
+    await vi.waitFor(() => expect(joinedTo()).toEqual(["w"]), { timeout: 2000 });
+  });
+
+  it("hands the work written on it to the session, and keeps it on the line", async () => {
+    server.items = [phone, line("a")];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "맡김 · 화면 코멘트" }));
+    fireEvent.change(screen.getByPlaceholderText("무엇을 맡길까요?"), { target: { value: "로그인 화면 고치기" } });
+    fireEvent.click(screen.getByRole("button", { name: "맡기기" }));
+    await vi.waitFor(() => expect(server.items).toContainEqual(expect.objectContaining({ id: "r", prompt: "로그인 화면 고치기" })), { timeout: 2000 });
+    expect(onAction).toHaveBeenCalledWith({ type: "send-prompt", terminalHandle: "a", text: expect.stringContaining("로그인 화면 고치기") });
+  });
+
+  it("is cut with Delete once picked", async () => {
+    server.items = [phone, line("a")];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "맡김 · 화면 코멘트" }));
+    fireEvent.keyDown(window, { key: "Delete" });
+    await vi.waitFor(() => expect(joinedTo()).toEqual([]), { timeout: 2000 });
+  });
+});
+
+describe("a line between two sessions", () => {
+  const link = (id: string, kind: "delegate" | "next") => ({ id, kind, from: "from", to: "b", prompt: null, trips: 0, paused: false, createdAt: 0 });
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem(KEY);
+    board.sias = [];
+    onAction.mockClear();
+  });
+
+  it.each(["Delete", "Backspace"])("is cut with %s once picked, and the other line of the same two boxes is picked next", async (key) => {
+    server.items = [];
+    board.sias = [agentCard({ id: "from", repo: "shop", worktreeId: "/p/shop-a", title: "From", orchestration: { conductor: null, parentId: null, links: [link("l1", "delegate"), link("l2", "next")] } })];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "맡김" }));
+    await act(async () => void fireEvent.keyDown(document.body, { key }));
+    expect(onAction).toHaveBeenLastCalledWith({ type: "unlink-sessions", linkId: "l1" });
+    await act(async () => void fireEvent.keyDown(document.body, { key }));
+    expect(onAction).toHaveBeenLastCalledWith({ type: "unlink-sessions", linkId: "l2" });
+  });
+});
+
+describe("arrows drawn between agents", () => {
+  const shape = (id: string, x: number, sessionId: string | null): SketchItem => ({ kind: "agent", id, x, y: 0, w: 200, h: 140, color: "ink", shape: "rect", role: null, persona: null, prompt: "", model: null, effort: null, sessionId });
+  const draw = (from: { x: number; y: number }, to: { clientX: number; clientY: number }) => {
+    fireEvent.keyDown(window, { code: "KeyA", key: "a" });
+    const capture = document.querySelector("[data-sketch-capture]")!;
+    fireEvent.pointerDown(capture, { button: 0, pointerId: 6, ...client(from) });
+    fireEvent.pointerMove(capture, { pointerId: 6, ...to });
+    fireEvent.pointerUp(capture, { pointerId: 6, ...to });
+  };
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem(KEY);
+  });
+
+  it("make a 끝나면 line between two agent shapes, picked right away", async () => {
+    server.items = [shape("one", -4000, null), shape("two", -3000, null)];
+    await open();
+    draw({ x: -3900, y: 70 }, client({ x: -2900, y: 70 }));
+    expect(screen.getByRole("button", { name: "끝나면" })).toBeTruthy();
+    expect(screen.getByText(/마지막 답을 뒤 에이전트에게 넘겨요/)).toBeTruthy();
+    await vi.waitFor(() => expect(server.items.at(-1)).toMatchObject({ kind: "arrow", from: "one", to: "two" }), { timeout: 2000 });
+  });
+
+  it("ask which kind of line to make when one end is a session box, as between two session boxes", async () => {
+    server.items = [shape("one", -4000, "a")];
+    await open();
+    const b = rectOf('[data-node="b"]');
+    draw({ x: -3900, y: 70 }, client({ x: b.x + b.w / 2, y: b.y + b.h / 2 }));
+    fireEvent.click(screen.getByRole("button", { name: /끝나면 보고/ }));
+    fireEvent.click(screen.getByRole("button", { name: "잇기" }));
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "connect-sessions", from: "a", to: "b", kind: "report" }));
+    expect(server.items).toHaveLength(1);
   });
 });
 
