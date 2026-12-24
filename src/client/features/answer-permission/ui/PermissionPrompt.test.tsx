@@ -115,6 +115,47 @@ describe("PermissionPrompt", () => {
   });
 });
 
+describe("what a tool request tells the person", () => {
+  const reading: RunnerPermission = { ...tool, toolInput: { command: "for x in ${(f)f}; do cat $x; done", description: "내비게이션 코드 확인" } };
+
+  it("leads with the agent's description and opens the command on request", async () => {
+    render(<PermissionPrompt terminalHandle="s1" permission={reading} permissionMode="bypassPermissions" />);
+    expect(screen.getByText("내비게이션 코드 확인")).toBeTruthy();
+    expect(screen.getByText("Bash · 에이전트가 적은 설명이에요")).toBeTruthy();
+    expect(screen.getByText(/명령의 일부를 해석하지 못해서 물어본 것 같아요/)).toBeTruthy();
+    expect(screen.getByText("되돌리기 어려운 명령: 자동으로 찾지 못했어요. 원문을 확인하세요")).toBeTruthy();
+    expect(screen.queryByText(/for x in/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "명령 원문 보기" }));
+    expect(screen.getByText(/for x in/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "명령 원문 접기" }));
+    expect(screen.queryByText(/for x in/)).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("shows the command at once when it holds a hard-to-undo word", () => {
+    render(<PermissionPrompt terminalHandle="s1" permission={{ ...tool, toolInput: { command: "rm -rf dist", description: "빌드 폴더 정리" } }} permissionMode="bypassPermissions" />);
+    expect(screen.getByText("rm -rf dist")).toBeTruthy();
+    expect(screen.getByText(/되돌리기 어려운 명령: rm/)).toBeTruthy();
+    expect(screen.getByText(/이유를 알 수 없어요/)).toBeTruthy();
+  });
+
+  it("keeps a half-typed deny reason when the command is opened", async () => {
+    post.mockResolvedValue();
+    render(<PermissionPrompt terminalHandle="s1" permission={reading} />);
+    await userEvent.click(screen.getByRole("button", { name: "거부" }));
+    await userEvent.type(screen.getByPlaceholderText("거부 사유 (Claude에게 전달돼요)"), "다른 파일을 봐");
+    await userEvent.click(screen.getByRole("button", { name: "명령 원문 보기" }));
+    expect(screen.getByText(/for x in/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "거부" }));
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ answer: { behavior: "deny", message: "다른 파일을 봐" } }));
+  });
+
+  it("gives no reason outside bypass, where asking is the normal course", () => {
+    render(<PermissionPrompt terminalHandle="s1" permission={reading} permissionMode="default" />);
+    expect(screen.queryByText(/왜 묻나요/)).toBeNull();
+  });
+});
+
 describe("PermissionPrompt drawn with A2UI", () => {
   it("sends a deny with the typed reason", async () => {
     post.mockResolvedValue();

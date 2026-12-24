@@ -7,7 +7,7 @@ import type { RunnerPermission, RunnerPermissionAnswer } from "@/common/runner/t
 import { postAction } from "@/client/shared/api/actions";
 import { toastError } from "@/client/shared/model/toastStore";
 import { A2uiView } from "@/client/shared/ui/a2ui";
-import { permissionSurface } from "../model/permissionSurface";
+import { commandOpensFirst, permissionSurface } from "../model/permissionSurface";
 import { asksAboutPr } from "../model/prDraft";
 import { answersFrom, questionSurface } from "../model/questionSurface";
 import { PrDraftPreview } from "./PrDraftPreview";
@@ -54,21 +54,30 @@ interface PromptBodyProps {
   permission: RunnerPermission;
 }
 
-function ToolPrompt({ terminalHandle, permission }: PromptBodyProps) {
+interface ToolPromptProps extends PromptBodyProps {
+  permissionMode: string | null;
+}
+
+function ToolPrompt({ terminalHandle, permission, permissionMode }: ToolPromptProps) {
   const { status, send, locked } = useSend(terminalHandle, permission.id);
   const [denying, setDenying] = useState(false);
+  const [reason, setReason] = useState("");
+  const [commandOpen, setCommandOpen] = useState(commandOpensFirst(permission));
 
   const onAction = (action: UiAction) => {
     if (action.name === "allow") send({ behavior: "allow", suggestionIndex: null });
     else if (action.name === "allowSuggestion" && typeof action.context.index === "number") send({ behavior: "allow", suggestionIndex: action.context.index });
-    else if (action.name === "openDeny") setDenying(true);
+    else if (action.name === "toggleCommand") {
+      if (typeof action.context.reason === "string") setReason(action.context.reason);
+      setCommandOpen((open) => !open);
+    } else if (action.name === "openDeny") setDenying(true);
     else if (action.name === "cancelDeny") setDenying(false);
     else if (action.name === "deny") send({ behavior: "deny", message: typeof action.context.reason === "string" ? action.context.reason.trim() : "" });
   };
 
   return (
     <>
-      <A2uiView messages={permissionSurface(permission, { denying })} onAction={onAction} locked={locked} />
+      <A2uiView messages={permissionSurface(permission, { denying, reason, commandOpen, permissionMode })} onAction={onAction} locked={locked} />
       <StatusLine status={status} />
     </>
   );
@@ -106,9 +115,11 @@ interface PermissionPromptProps {
   permission: RunnerPermission;
   /** Claude session id, used to find the PR body draft a "create this PR?" question refers to. */
   sessionId?: string | null;
+  /** The session's mode: in bypass a request is unusual, so the card says why it came. */
+  permissionMode?: string | null;
 }
 
-export function PermissionPrompt({ terminalHandle, permission, sessionId = null }: PermissionPromptProps) {
+export function PermissionPrompt({ terminalHandle, permission, sessionId = null, permissionMode = null }: PermissionPromptProps) {
   const questions = questionsOf(permission);
   return (
     <div data-permission-prompt className="flex scroll-my-24 flex-col gap-2.5 rounded-[10px] bg-ask/10 p-3 shadow-[inset_0_0_0_1.5px_var(--st-ask)]">
@@ -119,7 +130,7 @@ export function PermissionPrompt({ terminalHandle, permission, sessionId = null 
       {questions.length > 0 ? (
         <QuestionPrompt terminalHandle={terminalHandle} permission={permission} questions={questions} sessionId={sessionId} />
       ) : (
-        <ToolPrompt terminalHandle={terminalHandle} permission={permission} />
+        <ToolPrompt terminalHandle={terminalHandle} permission={permission} permissionMode={permissionMode} />
       )}
     </div>
   );

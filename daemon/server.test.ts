@@ -184,6 +184,31 @@ describe("runner server", () => {
     expect(await response.json()).toEqual({});
   });
 
+  describe("a bypass session's command Claude Code could not read", () => {
+    const zsh = "for x in ${(f)f}; do cat $x; done";
+    const hook = (event: string, body: unknown) => fetch(`${BASE}/hooks/s1/${event}`, { method: "POST", body: JSON.stringify(body) });
+    const ask = async (command: string, mode = "bypassPermissions") =>
+      (await hook("PermissionRequest", { permission_mode: mode, tool_name: "Bash", tool_input: { command } })).json();
+    const sentBack = { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "deny", message: expect.stringContaining("bash and zsh") } } };
+
+    it("goes back to the agent once a turn, and the next one waits for the person", async () => {
+      const { runner } = setup();
+      await listen(runner);
+      expect(await ask(zsh)).toEqual(sentBack);
+      expect(await ask(zsh)).toEqual({});
+      await hook("UserPromptSubmit", { prompt: "계속해 줘" });
+      expect(await ask(zsh)).toEqual(sentBack);
+    });
+
+    it("waits for the person when it may delete, when the syntax is plain, or outside bypass", async () => {
+      const { runner } = setup();
+      await listen(runner);
+      expect(await ask(`${zsh}; rm -rf dist`)).toEqual({});
+      expect(await ask("ls")).toEqual({});
+      expect(await ask(zsh, "default")).toEqual({});
+    });
+  });
+
   it("takes the status line report for a session", async () => {
     const { runner, registry } = setup();
     await listen(runner);

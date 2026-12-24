@@ -1,8 +1,11 @@
 import { ASK_USER_QUESTION, questionsOf } from "../../src/common/runner/questions.ts";
+import { hardToUndoIn, usesZshOnlySyntax } from "../../src/common/runner/commandCheck.ts";
 import type { RunnerPermission, RunnerPermissionAnswer, RunnerPermissionSuggestion } from "../../src/common/runner/types.ts";
 
 export const PERMISSION_HOLD_MS = 590_000;
 export const DENIED_MESSAGE = "The user denied this from the sia dashboard.";
+export const RESEND_MESSAGE =
+  "sia sent this back without asking the user: Claude Code cannot read its zsh-only syntax, such as ${(f)x}, ${${x}...} or ${=x}. It did not run. Send the same work again in plain syntax that bash and zsh both read, for example `while IFS= read -r line`, and keep to that syntax for the rest of the session. If any part deletes or overwrites something, do not send that part again: ask the user.";
 
 export type PermissionDecision =
   | { behavior: "allow"; updatedPermissions?: RunnerPermissionSuggestion[]; updatedInput?: Record<string, unknown> }
@@ -35,6 +38,12 @@ export function permissionInputOf(body: unknown): PermissionRequestInput | null 
       })
     : [];
   return { toolName, toolInput, suggestions };
+}
+
+/** In bypass mode Claude Code still asks about a command it cannot read. The agent can rewrite that one; a person cannot judge it. */
+export function canSendBack({ toolName, toolInput }: PermissionRequestInput, permissionMode: unknown): boolean {
+  const command = toolInput.command;
+  return permissionMode === "bypassPermissions" && toolName === "Bash" && typeof command === "string" && usesZshOnlySyntax(command) && hardToUndoIn(command).length === 0;
 }
 
 export function decisionFor(permission: RunnerPermission, answer: RunnerPermissionAnswer): PermissionDecision | null {
