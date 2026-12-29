@@ -36,7 +36,8 @@ export async function GET(): Promise<Response> {
   const found = emulators.status === "fulfilled" ? emulators.value : [];
   if (phones.status === "rejected" && found.length === 0) return failure(phones.reason);
   if (phones.status === "rejected") console.warn("[simulators] iOS simulators not listed", phones.reason);
-  const all = [...(phones.status === "fulfilled" ? phones.value : []), ...found];
+  // Xcode brings dozens of simulators; the few emulators would be out of sight below them.
+  const all = [...found, ...(phones.status === "fulfilled" ? phones.value : [])];
   return Response.json({ ok: true, simulators: all.toSorted((a, b) => Number(b.booted) - Number(a.booted)) } satisfies SimulatorsResponse);
 }
 

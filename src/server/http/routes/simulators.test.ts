@@ -78,6 +78,16 @@ describe("simulator routes", () => {
     expect((await call("/api/simulators")).status).toBe(500);
   });
 
+  it("lists the few Android emulators ahead of the many iOS simulators that are off", async () => {
+    host.list.mockResolvedValue([
+      { udid: "off", booted: false },
+      { udid: PHONE, booted: true },
+    ]);
+    androids.list.mockResolvedValue([{ udid: EMULATOR, booted: false }]);
+    const { simulators: listed } = (await (await call("/api/simulators")).json()) as { simulators: { udid: string }[] };
+    expect(listed.map(({ udid }) => udid)).toEqual([PHONE, EMULATOR, "off"]);
+  });
+
   it("offers the touch repair of iOS to iOS alone", async () => {
     expect((await call(`/api/simulators/${EMULATOR}/repair`, { method: "POST" })).status).toBe(400);
   });
