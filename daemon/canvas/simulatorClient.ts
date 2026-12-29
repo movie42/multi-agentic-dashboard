@@ -7,7 +7,7 @@ const BOOT_MS = 240_000;
 
 const listSchema = z.object({
   ok: z.literal(true),
-  simulators: z.array(z.object({ udid: z.string(), name: z.string(), os: z.string(), booted: z.boolean(), touchBlocked: z.boolean(), keptOff: z.boolean() })),
+  simulators: z.array(z.object({ udid: z.string(), name: z.string(), os: z.string(), booted: z.boolean(), touchBlocked: z.boolean(), keptOff: z.boolean(), serial: z.string().optional() })),
 });
 const doneSchema = z.object({ ok: z.literal(true) });
 const refusedSchema = z.object({ error: z.string() });

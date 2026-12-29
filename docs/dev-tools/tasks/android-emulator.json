@@ -1,0 +1,850 @@
+{
+  "id": "android-emulator",
+  "title": "안드로이드 에뮬레이터를 iOS 시뮬레이터와 같게 캔버스에 옮기기",
+  "type": "기능 개발",
+  "branch": "feat/android-emulator",
+  "links": [
+    {
+      "label": "iOS 시뮬레이터 PR #57",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/57"
+    }
+  ],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "실험 뒤 방식 확정",
+      "conclusion": [
+        "켜져 있는 안드로이드 에뮬레이터를 캔버스 카드에 띄우고 거기서 조작한다. 화면 코멘트와 캡처는 iOS 카드의 기능을 다시 쓴다.",
+        "화면과 입력은 안드로이드 화면 전송 도구 scrcpy로 주고받는다. Electron 실험에서 초당 약 58장, 터치 뒤 화면이 바뀌기까지 중앙값 53ms였다.",
+        "카드는 켤 때마다 바뀔 수 있는 adb 번호 대신 에뮬레이터 이름을 저장한다.",
+        "iOS 카드에 있는 녹화, 접기, 기기 테두리, 켜고 끄기, 돌리기도 이번에 옮긴다. 접고 펼 때 기기가 입체로 움직인다.",
+        "실기기만 다음 작업으로 남긴다."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "시아 캔버스에 아이폰 에뮬레이터 넣었잖아? 갤럭시도 넣을수 있어?",
+              "source": "대화 12/29"
+            },
+            {
+              "text": "일단 에뮬레이터로 먼저 보고 개발하고 나중에 실기기가 생기면 실기기 테스트를 해보고 싶어서. 일단 1차만 진행해보고 2차는 후속으로 하자. 진행해줘",
+              "source": "대화 12/29"
+            },
+            {
+              "text": "안드로이드 에뮬레이터 ios 시뮬레이터 이식한것과 동일하게 이식하기 시뮬레이터 접고 펼치기 애니메이션도 구현되어야함.",
+              "source": "대화 12/29"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "켜진 에뮬레이터를 캔버스에 띄우기",
+              "함",
+              "[[P1]] [[P2]] [[P3]]"
+            ],
+            [
+              "터치 · 스크롤 · 뒤로 · 홈",
+              "함",
+              "[[P2-2]] [[P3-1]]"
+            ],
+            [
+              "화면 코멘트와 캡처를 이은 세션에 보내기",
+              "함",
+              "iOS 카드의 기능을 다시 쓴다. [[P3-2]]"
+            ],
+            [
+              "세션과 시아가 에뮬레이터를 띄우는 도구",
+              "함",
+              "[[P4-1]]"
+            ],
+            [
+              "꺼진 에뮬레이터를 목록에 보이고 켜고 끄기",
+              "함",
+              "[[P1-1]] [[P2-4]]"
+            ],
+            [
+              "녹화와 장면 사진",
+              "함",
+              "[[P2-5]]"
+            ],
+            [
+              "접기 · 반쯤 접기 · 펼치기와 움직임",
+              "함",
+              "[[P2-3]] [[P3-3]]"
+            ],
+            [
+              "돌리기와 움직임",
+              "함",
+              "[[P2-2]] [[P3-3]]"
+            ],
+            [
+              "기기 테두리와 볼륨 · 잠금 버튼",
+              "함",
+              "[[P3-3]]"
+            ],
+            [
+              "DeviceHub 열기 · 터치 되찾기",
+              "안 함",
+              "Xcode에만 있는 기능이다."
+            ],
+            [
+              "실기기",
+              "안 함",
+              "다음 작업이다.<br>서버가 목록에서 실기기를 거른다."
+            ],
+            [
+              "키보드 입력",
+              "안 함",
+              "1차 요청에 없다."
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "화면 전송",
+              "iOS 전송 도구는 Xcode 시뮬레이터만 다룬다.",
+              "앱 서버가 scrcpy 서버를 에뮬레이터에 넣고 H.264 영상을 받는다.",
+              "iOS 전송 도구 연결 <code>src/server/simulator/serveSim.ts</code>"
+            ],
+            [
+              "화면 그리기",
+              "데스크톱 앱은 Xcode 화면을 직접 그린다.<br>브라우저는 JPEG 스트림을 받는다.",
+              "화면이 브라우저 내장 디코더 <code>VideoDecoder</code>로 영상을 풀어 그린다.<br>데스크톱 앱과 브라우저가 같은 코드를 쓴다.",
+              "iOS 화면 <code>src/client/entities/simulator/ui/SimulatorScreen.tsx</code>"
+            ],
+            [
+              "영상 실험",
+              "원본 크기 2448×1848에서 초당 약 58장이 나왔다.<br>한 장을 푸는 데 중앙값 1.4ms가 걸렸다.",
+              "크기를 줄이지 않고 원본으로 받는다.",
+              "12/29 실험, Electron 44.4.0"
+            ],
+            [
+              "반응 실험",
+              "끌기 뒤 화면이 바뀌기까지 중앙값 53ms가 걸렸다.<br>가장 느린 값은 112ms였다.",
+              "이 방식을 그대로 쓴다.",
+              "12/29 실험, 15회"
+            ],
+            [
+              "접기 실험",
+              "폴드8과 같은 크기의 접이식 에뮬레이터를 만들었다.<br>닫으면 화면이 2448×1848에서 1248×1972로 바뀐다.<br>영상은 끊기지 않았다.",
+              "서버가 힌지 각도를 단계로 보낸다.<br>카드가 두 쪽을 입체로 돌린다.",
+              "12/29 실험, 안드로이드 16"
+            ],
+            [
+              "지금 있는 갤럭시 에뮬레이터",
+              "힌지가 없어 접히지 않는다.",
+              "접이식 에뮬레이터를 따로 만들어 둔다.",
+              "에뮬레이터 설정 <code>hw.sensor.hinge=no</code>"
+            ],
+            [
+              "카드에 저장하는 기기 번호",
+              "iOS 기기 번호 형식만 받는다.",
+              "안드로이드 기기 번호 형식을 더한다.",
+              "공용 형식 <code>src/common/simulator/types.ts:16</code><br>캔버스 저장 형식 <code>src/common/sketch/schema.ts:105</code>"
+            ],
+            [
+              "세션 도구",
+              "iOS 시뮬레이터만 목록에 준다.",
+              "같은 도구가 안드로이드도 준다.",
+              "데몬 도구 <code>daemon/canvas/simulatorTools.ts</code>"
+            ],
+            [
+              "겹치는 작업",
+              "브랜치 <code>feat/simulator-line</code>이 캔버스 파일을 고치고 있다.",
+              "캔버스 파일은 카드와 형식 두 곳만 작게 고친다.",
+              "캔버스 카드 <code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code>"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "이 작업은 제품 영역 지도가 아니다. 사용 지표로 그릴 여정이 없다."
+          }
+        }
+      }
+    },
+    "tasks": {
+      "status": "done",
+      "summary": "구현 끝, 리뷰 9건 반영",
+      "conclusion": [
+        "앱 서버가 켜진 에뮬레이터를 찾고, 카드가 기기를 기억한다 [[P1]].",
+        "앱 서버가 영상을 중계하고 터치를 기기에 보낸다 [[P2]].",
+        "캔버스 카드가 화면을 그리고 조작과 코멘트를 받는다. 폴더블은 입체로 접힌다 [[P3]].",
+        "세션과 시아가 같은 도구로 에뮬레이터를 띄운다 [[P4]].",
+        "테스트 2,633개와 타입 검사가 통과한다."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 기기 찾기",
+          "tests": {
+            "core": "에뮬레이터를 껐다 켜서 adb 번호가 바뀌어도 카드가 같은 기기를 찾는다",
+            "items": [
+              "켜진 에뮬레이터가 이름과 안드로이드 버전으로 목록에 나온다",
+              "꺼진 에뮬레이터는 꺼짐으로 나온다",
+              "연결된 실기기는 목록에 나오지 않는다",
+              "부팅 중인 에뮬레이터는 목록에 나오지 않는다",
+              "adb가 없어도 iOS 목록은 나온다",
+              "안드로이드 카드가 캔버스에 저장되고 다시 읽힌다"
+            ],
+            "file": "src/server/simulator/AndroidDevices.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "안드로이드 기기 번호와 목록",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 iOS와 안드로이드를 한 목록에서 고르게 한다."
+                ],
+                [
+                  "결정",
+                  "저장하는 값의 모양은 <code>android:에뮬레이터 이름</code>이다."
+                ],
+                [
+                  "결정",
+                  "실기기는 나중에 기기 고유 번호를 같은 자리에 저장한다."
+                ],
+                [
+                  "결정",
+                  "모든 adb 명령은 <code>-s</code>로 기기를 지정한다. 실기기에는 읽기 명령만 보낸다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/AndroidDevices.ts</code> <code>src/common/simulator/types.ts</code> <code>src/server/http/routes/simulators.ts</code> <code>src/server/simulator/AndroidDevices.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "캔버스 저장 형식",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "안드로이드 카드가 앱을 다시 열어도 남게 한다."
+                ],
+                [
+                  "결정",
+                  "iOS 기기 번호를 받는 주소는 그대로 iOS 형식만 받는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/common/sketch/schema.ts</code> <code>src/common/sketch/screenComments.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: vitest AndroidDevices · schema · routes, tsc",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 영상과 입력 중계",
+          "tests": {
+            "core": "화면을 보는 사람이 없으면 기기와 맥에 전송 프로세스가 남지 않는다",
+            "items": [
+              "영상 조각이 나뉘어 와도 한 장씩 온전히 나뉜다",
+              "화면 비율 위치가 영상 크기의 픽셀 위치로 바뀐다",
+              "회전 뒤 터치는 새 영상 크기를 쓴다",
+              "두 번째로 보는 사람도 첫 장면부터 받는다",
+              "마지막 화면을 닫으면 전송이 끝난다",
+              "접기는 각도를 단계로 보내고 마지막 각도에서 멈춘다",
+              "사람이 끈 에뮬레이터는 저절로 켜지지 않는다",
+              "녹화 중에 접어도 파일 하나로 저장된다",
+              "받지 못하는 화면이 쌓이면 다음 첫 장면까지 건너뛴다",
+              "다른 사이트의 요청은 거절한다"
+            ],
+            "file": "src/server/simulator/AndroidHost.test.ts"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "scrcpy 통신 형식",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "영상과 입력을 scrcpy 서버가 읽는 모양으로 바꾼다."
+                ],
+                [
+                  "결정",
+                  "scrcpy 서버 5.0.1 파일(734KB)을 저장소에 넣는다. scrcpy는 서버와 상대의 판이 다르면 연결을 거절한다. Homebrew 갱신이 기능을 깨뜨리지 않게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/scrcpyProtocol.ts</code> <code>vendor/scrcpy</code> <code>src/common/simulator/scrcpyStream.ts</code> <code>src/common/simulator/scrcpyStream.test.ts</code> <code>src/server/simulator/scrcpyProtocol.test.ts</code> <code>src/server/simulator/videoFeed.ts</code> <code>src/server/simulator/videoFeed.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "파일의 SHA-256이 공식 배포본과 같다. 기록은 <code>vendor/scrcpy/SOURCE.md</code>에 있다."
+                ]
+              ]
+            },
+            {
+              "id": "P2-2",
+              "title": "전송 프로세스와 주소",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 터미널 명령 없이 화면을 열고 조작하게 한다."
+                ],
+                [
+                  "결정",
+                  "주소는 iOS와 함께 쓴다. 기기 번호의 모양으로 플랫폼을 나눈다. iOS 코드의 동작은 바뀌지 않는다."
+                ],
+                [
+                  "결정",
+                  "adb 포트를 따로 열지 않는다. adb 서버에 바로 연결한다. 앱이 강제로 꺼져도 남는 포트가 없다."
+                ],
+                [
+                  "결정",
+                  "영상은 HTTP로 흘려보내고 입력은 POST로 받는다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/AndroidHost.ts</code> <code>src/server/simulator/launchScrcpy.ts</code> <code>src/server/http/routes/simulators.ts</code> <code>src/server/container.ts</code> <code>src/server/simulator/AndroidHost.test.ts</code> <code>src/server/http/routes/simulators.test.ts</code>"
+                ],
+                [
+                  "재사용",
+                  "맥 프로세스 종료 처리 <code>src/server/simulator/spawnTied.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-3",
+              "title": "접기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 접은 화면과 펼친 화면을 캔버스에서 바꿔 본다."
+                ],
+                [
+                  "결정",
+                  "힌지가 있는 에뮬레이터에만 접기를 보인다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/AndroidHost.ts</code> <code>src/server/simulator/androidControls.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-4",
+              "title": "켜고 끄기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "에뮬레이터 창 없이 켜고 끈다."
+                ],
+                [
+                  "결정",
+                  "창 없이 켠다. sia가 꺼져도 에뮬레이터는 남는다. iOS와 같다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/AndroidDevices.ts</code> <code>src/server/simulator/AndroidHost.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-5",
+              "title": "녹화",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "움직임이 있는 문제를 세션에 영상으로 보낸다."
+                ],
+                [
+                  "결정",
+                  "받은 영상을 그대로 모아 ffmpeg로 mp4를 만든다. 접어서 화면 크기가 바뀌면 첫 화면 크기에 맞춘다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/androidRecording.ts</code> <code>src/server/simulator/androidRecording.test.ts</code>"
+                ],
+                [
+                  "결정",
+                  "초당 30장으로 고르게 저장한다. 멈춘 화면은 그림을 보내지 않아 장면 뽑기가 실패했다."
+                ]
+              ]
+            },
+            {
+              "id": "P2-6",
+              "title": "데스크톱 앱에 scrcpy 서버 넣기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "설치한 앱에서도 같은 화면이 나오게 한다."
+                ],
+                [
+                  "파일",
+                  "<code>scripts/build-desktop.mjs</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: vitest scrcpyProtocol · AndroidHost · routes, 에뮬레이터에서 스크롤 · 뒤로 · 홈 · 회전",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P3",
+          "title": "Phase 3 · 캔버스 카드",
+          "tests": {
+            "core": "카드의 화면을 누르면 에뮬레이터의 같은 자리가 눌린다",
+            "items": [
+              "목록에서 고르면 안드로이드 화면이 열린다",
+              "iOS 카드는 지금과 같은 화면을 연다",
+              "뒤로와 홈 버튼이 기기에 전해진다",
+              "캡처와 코멘트가 지금 보이는 장면을 쓴다",
+              "에뮬레이터가 꺼지면 카드가 알린다",
+              "다시 켜지면 화면이 저절로 돌아온다",
+              "접기를 누르면 바깥 화면이 달린 쪽이 180도 돈다",
+              "접은 화면을 누르면 바깥 화면이 눌린다"
+            ],
+            "file": "src/client/entities/simulator/ui/AndroidScreen.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P3-1",
+              "title": "안드로이드 화면",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 에뮬레이터 창을 찾지 않고 캔버스에서 조작한다."
+                ],
+                [
+                  "결정",
+                  "버튼은 iOS 카드와 같고 “뒤로”가 더 있다."
+                ],
+                [
+                  "결정",
+                  "새 문구는 네 개다: “뒤로”, “화면을 여는 중이에요”, “화면이 끊겼어요”, “다시 연결”. 켜고 끄는 문구는 iOS 카드의 문장에서 시뮬레이터를 에뮬레이터로 바꾼다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/entities/simulator/ui/AndroidScreen.tsx</code> <code>src/client/entities/simulator/model/androidVideo.ts</code> <code>src/client/entities/simulator/model/androidBody.ts</code> <code>src/client/entities/simulator/api/simulators.ts</code> <code>src/client/entities/simulator/index.ts</code> <code>src/client/entities/simulator/model/androidPainter.ts</code> <code>src/client/entities/simulator/model/androidPainter.test.tsx</code> <code>src/client/entities/simulator/model/androidVideo.test.ts</code> <code>src/client/entities/simulator/model/useDeviceMoves.ts</code> <code>src/client/entities/simulator/model/useDevicePower.ts</code> <code>src/client/entities/simulator/ui/AndroidScreen.test.tsx</code> <code>src/client/entities/simulator/ui/BodyButton.tsx</code> <code>src/client/entities/simulator/ui/DeviceOff.tsx</code> <code>src/client/entities/simulator/ui/DeviceToolbar.tsx</code> <code>src/client/entities/simulator/ui/SimulatorScreen.tsx</code> <code>src/client/shared/ui/ActionIcons.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "입력 묶음 전송 <code>touchSender.ts</code> <code>scrollSender.ts</code><br>버튼 부품 <code>ToolButton.tsx</code>"
+                ],
+                [
+                  "결정",
+                  "켜기·끄기 상태와 도구 버튼은 iOS 카드와 같은 부품을 쓴다: <code>useDevicePower.ts</code>, <code>DeviceToolbar.tsx</code>."
+                ]
+              ]
+            },
+            {
+              "id": "P3-3",
+              "title": "입체로 접고 돌리기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 지금 기기가 어떤 모양인지 눈으로 안다."
+                ],
+                [
+                  "결정",
+                  "접히는 쪽의 앞은 안쪽 화면이고 뒤는 바깥 화면이다. 실제 폴드와 같다."
+                ],
+                [
+                  "결정",
+                  "테두리는 직접 그린다. Android Studio의 그림에는 갤럭시가 없다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/entities/simulator/ui/AndroidBody.tsx</code> <code>src/client/entities/simulator/model/androidBody.ts</code> <code>src/client/entities/simulator/model/androidBody.test.ts</code> <code>src/client/app/globals.css</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-2",
+              "title": "카드에 연결",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "iOS와 안드로이드가 한 카드에서 같은 방식으로 움직인다."
+                ],
+                [
+                  "결정",
+                  "도구 설명을 “누른 자리에 iOS 시뮬레이터나 안드로이드 에뮬레이터 화면을 띄워요”로 바꾼다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code> <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> <code>src/client/widgets/project-graph/ui/SimulatorItem.test.tsx</code>"
+                ],
+                [
+                  "재사용",
+                  "화면 코멘트와 캡처 <code>src/client/features/screen-feedback</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P3-V",
+              "title": "검증: vitest AndroidScreen · SimulatorItem, 개발 서버 화면에서 누르기와 코멘트",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P4",
+          "title": "Phase 4 · 세션 도구",
+          "tests": {
+            "core": "세션이 에뮬레이터 이름만으로 카드를 자기 옆에 띄운다",
+            "items": [
+              "목록에 플랫폼과 adb 번호가 함께 나온다",
+              "이름으로 띄우면 카드와 화살표가 생긴다",
+              "꺼진 에뮬레이터를 켜고 adb 번호를 알려 준다",
+              "iOS 띄우기는 지금과 같다"
+            ],
+            "file": "daemon/canvas/simulatorTools.test.ts"
+          },
+          "items": [
+            {
+              "id": "P4-1",
+              "title": "기존 두 도구를 안드로이드로 넓히기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "세션이 앱을 고친 뒤 결과를 사람의 캔버스에 바로 보인다."
+                ],
+                [
+                  "결정",
+                  "도구는 새로 만들지 않는다. <code>list_simulators</code>와 <code>show_simulator</code>가 두 플랫폼을 다룬다. 세션이 도구를 잘못 고를 일이 없다."
+                ],
+                [
+                  "파일",
+                  "<code>daemon/canvas/simulatorTools.ts</code> <code>daemon/canvas/simulatorClient.ts</code> <code>daemon/canvas/simulatorTools.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-2",
+              "title": "결정과 용어 기록",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "다음 세션이 같은 규칙을 따른다."
+                ],
+                [
+                  "파일",
+                  "<code>CLAUDE.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P4-V",
+              "title": "검증: vitest daemon/canvas, 전체 테스트 · tsc · eslint",
+              "done": true
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-29 10:22:37",
+                "ts": 1798507357.419667,
+                "cmd": "npx vitest run src/server/simulator/AndroidDevices.test.ts src/common/sketch/screenComments.test.ts",
+                "files": [
+                  "src/server/simulator/AndroidDevices.test.ts",
+                  "src/common/sketch/screenComments.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-29 10:22:54",
+                "ts": 1798507374.494805,
+                "cmd": "npx vitest run src/server/simulator/AndroidDevices.test.ts src/common/sketch/screenComments.test.ts",
+                "files": [
+                  "src/server/simulator/AndroidDevices.test.ts",
+                  "src/common/sketch/screenComments.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-29 10:57:54",
+                "ts": 1798509474.5638359,
+                "cmd": "npx vitest run src/server/simulator/AndroidDevices.test.ts src/server/simulator/AndroidHost.test.ts src/server/http/routes/simulators.test.ts src/client/entities/simulator/model/androidPainter.test.tsx",
+                "files": [
+                  "src/server/simulator/AndroidDevices.test.ts",
+                  "src/server/simulator/AndroidHost.test.ts",
+                  "src/server/http/routes/simulators.test.ts",
+                  "src/client/entities/simulator/model/androidPainter.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-29 12:19:21",
+                "ts": 1798514361.285423,
+                "cmd": "npx vitest run src/server/simulator/AndroidDevices.test.ts src/server/simulator/AndroidHost.test.ts src/server/http/routes/simulators.test.ts src/client/entities/simulator/model/androidPainter.test.tsx",
+                "files": [
+                  "src/server/simulator/AndroidDevices.test.ts",
+                  "src/server/simulator/AndroidHost.test.ts",
+                  "src/server/http/routes/simulators.test.ts",
+                  "src/client/entities/simulator/model/androidPainter.test.tsx"
+                ]
+              }
+            },
+            "P3": {
+              "red": {
+                "at": "2026-12-29 10:56:38",
+                "ts": 1798509398.437283,
+                "cmd": "npx vitest run src/client/entities/simulator/model/androidPainter.test.tsx",
+                "files": [
+                  "src/client/entities/simulator/model/androidPainter.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-29 10:56:40",
+                "ts": 1798509400.943232,
+                "cmd": "npx vitest run src/client/entities/simulator",
+                "files": []
+              }
+            },
+            "P4": {
+              "red": {
+                "at": "2026-12-29 10:49:41",
+                "ts": 1798508981.431715,
+                "cmd": "npx vitest run daemon/canvas/simulatorTools.test.ts",
+                "files": [
+                  "daemon/canvas/simulatorTools.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-29 10:49:42",
+                "ts": 1798508982.026096,
+                "cmd": "npx vitest run daemon/canvas/simulatorTools.test.ts",
+                "files": [
+                  "daemon/canvas/simulatorTools.test.ts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "status": "ask",
+      "summary": "두 항목 남음",
+      "conclusion": [
+        "에뮬레이터에서 여덟 항목을 확인했다.",
+        "두 항목이 남았다: 세션에 코멘트가 도착하는지, 설치한 앱에서 화면이 나오는지."
+      ],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "items": [
+            {
+              "id": "V1",
+              "title": "누르기 · 끌기 · 스크롤 · 뒤로 · 홈이 에뮬레이터에 전해진다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "잠금 해제 끌기, 설정 스크롤, 뒤로, 홈, 앱 전환, 잠금 버튼을 Electron 창에서 눌렀다."
+                ]
+              ]
+            },
+            {
+              "id": "V2",
+              "title": "가로와 세로로 돌려도 누른 자리가 맞는다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "0도, 180도, 270도에서 누른 자리가 기기의 표시와 같다."
+                ]
+              ]
+            },
+            {
+              "id": "V3",
+              "title": "코멘트와 캡처가 이은 세션에 도착한다",
+              "done": false,
+              "rows": [
+                [
+                  "재현",
+                  "코멘트와 캡처가 카드에 저장된다.<br>실제 세션에 도착하는지는 보지 않았다. 보내는 코드는 iOS와 같다."
+                ]
+              ]
+            },
+            {
+              "id": "V4",
+              "title": "에뮬레이터를 껐다 켜면 카드가 다시 연결된다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "끄고 켠 뒤 카드가 스스로 화면을 연다."
+                ]
+              ]
+            },
+            {
+              "id": "V5",
+              "title": "접고 펼 때 기기가 입체로 움직인다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "접기, 반쯤 접기, 펼치기, 돌린 채 접기를 장면으로 찍었다."
+                ]
+              ]
+            },
+            {
+              "id": "V6",
+              "title": "녹화가 파일로 저장되고 재생된다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "접었다 편 7초 녹화가 mp4로 저장된다. 장면 7장이 뽑힌다."
+                ]
+              ]
+            },
+            {
+              "id": "V7",
+              "title": "캔버스에서 켜고 끈다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "끄기와 켜기가 카드에서 된다. 켜기는 4–16초 걸렸다."
+                ]
+              ]
+            },
+            {
+              "id": "V8",
+              "title": "카드를 닫으면 기기와 맥에 전송 프로세스가 남지 않는다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "카드를 닫고 11초 뒤 기기와 맥에 scrcpy가 없다."
+                ]
+              ]
+            },
+            {
+              "id": "V9",
+              "title": "iOS 카드의 화면과 터치가 전과 같다",
+              "done": true,
+              "rows": [
+                [
+                  "재현",
+                  "iPhone Duo(iOS 27.2)에서 화면, 접기, 펼치기, 끄기를 봤다. 터치는 테스트로만 확인했다."
+                ]
+              ]
+            },
+            {
+              "id": "V10",
+              "title": "설치한 데스크톱 앱에서 화면이 나온다",
+              "done": false,
+              "rows": [
+                [
+                  "재현",
+                  "포장한 앱의 서버가 화면을 보낸다.<br>앱을 설치해서 보지는 않았다."
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "slot": "bugs",
+          "type": "checklist",
+          "items": [
+            {
+              "id": "B1",
+              "title": "펼친 기기의 오른쪽 절반이 터치를 받지 않는다",
+              "done": true,
+              "rows": [
+                [
+                  "원인",
+                  "투명한 상자가 오른쪽 절반보다 앞에 있었다."
+                ],
+                [
+                  "결정",
+                  "<code>src/client/entities/simulator/ui/AndroidBody.tsx</code>의 상자가 입력을 받지 않는다."
+                ]
+              ]
+            },
+            {
+              "id": "B2",
+              "title": "작은 카드에서 얇은 선과 글자가 사라진다",
+              "done": true,
+              "rows": [
+                [
+                  "원인",
+                  "브라우저가 큰 그림을 한 번에 줄였다."
+                ],
+                [
+                  "결정",
+                  "<code>src/client/entities/simulator/model/androidPainter.ts</code>가 보이는 크기에 가깝게 먼저 줄인다."
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "base": "dc887505",
+  "intent": [
+    {
+      "text": "사람이 sia 캔버스에서 안드로이드 앱 화면을 보며 바로 조작하고, 고칠 곳을 세션에 보낸다.",
+      "state": "confirmed",
+      "basis": "대화 12/29"
+    },
+    {
+      "text": "먼저 에뮬레이터로 쓰고, 나중에 실기기를 같은 방식으로 붙인다.",
+      "state": "confirmed",
+      "basis": "대화 12/29"
+    }
+  ],
+  "skipped": [
+    {
+      "stage": "tasks",
+      "stop": "넓어진 계획 승인",
+      "why": "사용자가 목표를 정하고 묻지 말고 이어서 하라고 함"
+    }
+  ]
+}

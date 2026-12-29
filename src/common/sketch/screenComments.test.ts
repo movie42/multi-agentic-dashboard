@@ -38,6 +38,11 @@ it("keeps the frozen screen and its comments in the saved drawing", () => {
   expect(sketchItemSchema.parse(item)).toEqual(item);
 });
 
+it("keeps an Android emulator's card in the saved drawing", () => {
+  const item = { kind: "simulator", id: "s1", x: 0, y: 0, w: 320, h: 700, color: "ink", device: { udid: "android:Galaxy_Z_Fold8_API_36", name: "Galaxy Z Fold8 API 36" } };
+  expect(sketchItemSchema.safeParse(item).data).toEqual(item);
+});
+
 describe("receiverOf", () => {
   const box = { x: 0, y: 0, w: 10, h: 10, color: "ink" as const };
   const phone: SketchItem = { kind: "simulator", id: "s1", ...box, device: null };

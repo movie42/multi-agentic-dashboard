@@ -21,6 +21,9 @@
   --tint: #f5f7fa;
   --tint-2: #edf1f6;
   --prompt: #800020;
+  /* The body an Android device is drawn with, the same in both themes. */
+  --device: #1b1c1f;
+  --device-edge: #63666d;
   --prompt-ink: #ffffff;
   /* Canvas swatches: one hue each; the canvas mixes background and text from it with --bg / --fg. */
   --swatch-red: #e03131;
@@ -117,6 +120,8 @@
   --color-pr-closed: var(--st-pr-closed);
   --color-focus: var(--focus);
   --color-muted: var(--muted);
+  --color-device: var(--device);
+  --color-device-edge: var(--device-edge);
   --color-faint: var(--faint);
   --color-hair: var(--hair);
   --color-tint: var(--tint);

@@ -64,6 +64,17 @@ describe("a simulator on the canvas", () => {
     expect(await screen.findByRole("img", { name: "iPhone 18 Pro 화면" })).toBeTruthy();
   });
 
+  it("lists Android emulators too and shows the one a person picks", async () => {
+    const emulator = { udid: "android:Galaxy_Fold", name: "Galaxy Fold", os: "Android 16", booted: true, touchBlocked: false, keptOff: false, serial: "emulator-5554" };
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) =>
+      String(input).endsWith("/shape") ? Response.json({ ok: true, rotation: 0, width: 1080, height: 2400, turned: 0 }) : Response.json({ ok: true, simulators: [emulator] }),
+    );
+    const { onItems } = draw("select", [{ ...placed, device: null }]);
+    fireEvent.click(await screen.findByRole("button", { name: "Galaxy Fold Android 16" }));
+    expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ device: { udid: "android:Galaxy_Fold", name: "Galaxy Fold" } })]);
+    expect(await screen.findByRole("button", { name: "뒤로" })).toBeTruthy();
+  });
+
   it("moves by its header, while a drag on the screen stays in the simulator", async () => {
     const { onItems } = draw("select", [placed]);
     drag(await screen.findByRole("img"), 50);

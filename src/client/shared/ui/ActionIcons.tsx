@@ -137,6 +137,11 @@ export const ACTION_ICONS = {
       <path d="M10 4v12" />
     </Icon>
   ),
+  back: (
+    <Icon>
+      <path d="M7.5 5 3.5 9l4 4M3.5 9H12a4 4 0 0 1 0 8H9" />
+    </Icon>
+  ),
   home: (
     <Icon>
       <path d="M3.5 9.5 10 3.5l6.5 6M5 8.5V16h10V8.5" />

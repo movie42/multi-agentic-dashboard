@@ -3,13 +3,16 @@ import { createApp } from "../app";
 import * as simulators from "./simulators";
 
 const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
+const EMULATOR = "android:Galaxy_Z_Fold8_API_36";
 const host = vi.hoisted(() => ({ list: vi.fn(), view: vi.fn(), touch: vi.fn(), repairTouch: vi.fn(), openDeviceHub: vi.fn() }));
-vi.mock("@/server/container", () => ({ services: () => ({ simulators: host }) }));
+const androids = vi.hoisted(() => ({ list: vi.fn(), stream: vi.fn(), touch: vi.fn() }));
+vi.mock("@/server/container", () => ({ services: () => ({ simulators: host, androids }) }));
 
 const app = createApp([
   { method: "GET", path: "/api/simulators", handler: simulators.GET },
   { method: "GET", path: "/api/simulators/:id/stream", handler: simulators.STREAM },
   { method: "POST", path: "/api/simulators/:id/touch", handler: simulators.TOUCH },
+  { method: "POST", path: "/api/simulators/:id/repair", handler: simulators.REPAIR },
 ]);
 const call = (path: string, init?: RequestInit) => app.request(`http://127.0.0.1:3100${path}`, { ...init, headers: { host: "127.0.0.1:3100", ...init?.headers } });
 const touch = (body: unknown, id = PHONE) => call(`/api/simulators/${id}/touch`, { method: "POST", body: JSON.stringify(body) });
@@ -17,6 +20,8 @@ const touch = (body: unknown, id = PHONE) => call(`/api/simulators/${id}/touch`,
 beforeEach(() => {
   host.list.mockResolvedValue([]);
   host.touch.mockResolvedValue(undefined);
+  androids.list.mockResolvedValue([]);
+  androids.touch.mockResolvedValue(undefined);
 });
 
 describe("simulator routes", () => {
@@ -59,5 +64,33 @@ describe("simulator routes", () => {
     expect((await touch({ touches: [{ type: "begin", x: 1.2, y: 0.5 }] })).status).toBe(400);
     expect((await touch({ touches }, "--help")).status).toBe(400);
     expect(host.touch).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists iOS and Android together, the running ones first, and iOS alone when Android cannot be read", async () => {
+    host.list.mockResolvedValue([{ udid: PHONE, booted: false }]);
+    androids.list.mockResolvedValue([{ udid: EMULATOR, booted: true }]);
+    expect(await (await call("/api/simulators")).json()).toEqual({ ok: true, simulators: [{ udid: EMULATOR, booted: true }, { udid: PHONE, booted: false }] });
+    androids.list.mockRejectedValueOnce(new Error("no adb"));
+    expect(await (await call("/api/simulators")).json()).toEqual({ ok: true, simulators: [{ udid: PHONE, booted: false }] });
+    host.list.mockRejectedValue(new Error("no Xcode"));
+    expect(await (await call("/api/simulators")).json()).toEqual({ ok: true, simulators: [{ udid: EMULATOR, booted: true }] });
+    androids.list.mockResolvedValue([]);
+    expect((await call("/api/simulators")).status).toBe(500);
+  });
+
+  it("offers the touch repair of iOS to iOS alone", async () => {
+    expect((await call(`/api/simulators/${EMULATOR}/repair`, { method: "POST" })).status).toBe(400);
+  });
+
+  it("sends an Android emulator's screen and touches through its own host", async () => {
+    host.touch.mockClear();
+    androids.stream.mockResolvedValue(new ReadableStream({ start: (controller) => (controller.enqueue(Uint8Array.of(7)), controller.close()) }));
+    const response = await call(`/api/simulators/${EMULATOR}/stream`);
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([7]);
+    const touches = [{ type: "begin", x: 0.5, y: 0.5 }];
+    expect((await touch({ touches }, EMULATOR)).status).toBe(200);
+    expect(androids.touch).toHaveBeenCalledWith(EMULATOR, touches);
+    expect(host.touch).not.toHaveBeenCalled();
+    expect((await call(`/api/simulators/${EMULATOR}/stream`, { headers: { "sec-fetch-site": "cross-site" } })).status).toBe(403);
   });
 });

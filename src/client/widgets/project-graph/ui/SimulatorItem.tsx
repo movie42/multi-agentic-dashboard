@@ -1,7 +1,8 @@
 import { markSent, saveComment } from "@/common/sketch/screenComments";
 import { SKETCH_CAPTURE_LIMIT } from "@/common/sketch/schema";
 import type { ScreenCapture, SketchSimulator } from "@/common/sketch/types";
-import { SimulatorScreen, useSimulators } from "@/client/entities/simulator";
+import { isAndroidId } from "@/common/simulator/types";
+import { AndroidScreen, SimulatorScreen, useSimulators } from "@/client/entities/simulator";
 import { Captures, captureScreen, CommentPins, SendComments } from "@/client/features/screen-feedback";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { Toolbar, ToolButton } from "@/client/shared/ui/ToolButton";
@@ -62,8 +63,9 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
           onRemove={(id) => onPatch((current) => ({ ...current, comments: (current.comments ?? []).filter((comment) => comment.id !== id) }))}
         />
       );
+    const LiveScreen = isAndroidId(device.udid) ? AndroidScreen : SimulatorScreen;
     return (
-      <SimulatorScreen
+      <LiveScreen
         key={device.udid}
         udid={device.udid}
         name={device.name}

@@ -63,7 +63,7 @@ export const SKETCH_TOOLS: ReadonlyArray<{ tool: SketchTool; label: string; key:
     label: "시뮬레이터",
     key: "M",
     code: "KeyM",
-    hint: "누른 자리에 켜져 있는 iOS 시뮬레이터 화면을 띄워요",
+    hint: "누른 자리에 iOS 시뮬레이터나 안드로이드 에뮬레이터 화면을 띄워요",
     icon: <path d="M5 2h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M7 12h2" />,
   },
 ];

@@ -60,6 +60,8 @@ for (const entry of ["package.json", "lib"]) {
 }
 // Run as a program of its own to show a simulator, so it is not in the bundle either.
 copyPackage(root, path.join(stage, "server"), "serve-sim");
+// Put on an Android emulator to show its screen.
+cpSync(path.join(root, "vendor", "scrcpy"), path.join(stage, "server", "vendor", "scrcpy"), { recursive: true });
 cpSync(path.join(root, "desktop", "main.mjs"), path.join(stage, "main.mjs"));
 cpSync(path.join(root, "desktop", "pageShortcut.mjs"), path.join(stage, "pageShortcut.mjs"));
 cpSync(path.join(root, "desktop", "appId.mjs"), path.join(stage, "appId.mjs"));

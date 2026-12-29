@@ -47,8 +47,8 @@ const MOVING_POLL_MS = 40;
 async function requestShape(udid: string, signal: AbortSignal): Promise<ScreenShape> {
   const payload = await readJson<SimulatorShapeResponse>(await fetch(`/api/simulators/${udid}/shape`, { cache: "no-store", signal }));
   if (!payload.ok) throw new Error(payload.error);
-  const { rotation, width, height, hinge, body, recordingSince } = payload;
-  return { rotation, width, height, hinge, body, recordingSince };
+  const { rotation, width, height, hinge, body, recordingSince, turned, panels } = payload;
+  return { rotation, width, height, hinge, body, recordingSince, turned, panels };
 }
 
 /** The shown screen itself does not say when a person turns or folds the device. */

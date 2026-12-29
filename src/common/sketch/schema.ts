@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AGENT_EFFORTS, AGENT_MODELS, AGENT_SHAPES } from "@/common/roles/roles";
-import { simulatorIdSchema } from "@/common/simulator/types";
+import { deviceIdSchema } from "@/common/simulator/types";
 
 export const SKETCH_TEXT_LIMIT = 5000;
 export const SKETCH_ITEM_LIMIT = 2000;
@@ -102,7 +102,7 @@ export const sketchItemSchema = z.discriminatedUnion("kind", [
     kind: z.literal("simulator"),
     ...box,
     /** The simulator shown; null until a person picks one. The name still reads when that simulator is off. */
-    device: z.object({ udid: simulatorIdSchema, name: z.string().max(SKETCH_LABEL_LIMIT) }).nullable(),
+    device: z.object({ udid: deviceIdSchema, name: z.string().max(SKETCH_LABEL_LIMIT) }).nullable(),
     /** The frozen screen shown to comment on; the live screen shows without one. */
     frame: screenFrameSchema.optional(),
     comments: z.array(screenCommentSchema).max(SKETCH_COMMENT_LIMIT).optional(),
