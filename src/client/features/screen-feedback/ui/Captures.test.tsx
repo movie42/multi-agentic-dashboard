@@ -12,7 +12,7 @@ const picture: ScreenCapture = { id: "p1", kind: "image", path: "/kept/b/screen.
 function show(receiver: string | null = "session-1") {
   const onSent = vi.fn();
   const onRemove = vi.fn();
-  render(<Captures device="iPhone Duo" captures={[movie, picture]} receiver={receiver} onSent={onSent} onRemove={onRemove} />);
+  render(<Captures device="iPhone Duo" captures={[movie, picture]} receiver={receiver} task="로그인 화면 고치기" onSent={onSent} onRemove={onRemove} />);
   return { onSent, onRemove };
 }
 
@@ -39,6 +39,7 @@ it("sends a recording with its scenes and a note to the joined session", async (
   expect(action).toMatchObject({ type: "send-prompt", terminalHandle: "session-1" });
   expect(action.text).toContain("버튼이 깜빡여요");
   expect(action.text).toContain("/kept/a/scene-1.png");
+  expect(action.text).toContain("로그인 화면 고치기");
 });
 
 it("keeps it unsent and the words written when sending fails", async () => {

@@ -1,5 +1,5 @@
 import { boundsOf } from "./ops";
-import type { SketchArrow, SketchItem, SketchPoint, SketchRect } from "./types";
+import type { SketchAgent, SketchArrow, SketchItem, SketchPoint, SketchRect } from "./types";
 
 const center = (rect: SketchRect): SketchPoint => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
 
@@ -76,6 +76,22 @@ export function inputsOf(agentId: string, items: SketchItem[]): AgentInputs {
     }),
     secrets: sources.flatMap((item) => (item.kind === "secret" && item.keys.length > 0 ? [{ id: item.id, keys: item.keys }] : [])),
   };
+}
+
+/** An arrow between two agents, the first's answer going to the second when its turn ends. */
+export interface FlowLine {
+  arrow: SketchArrow;
+  from: SketchAgent;
+  to: SketchAgent;
+}
+
+export function flowLinesOf(items: readonly SketchItem[]): FlowLine[] {
+  const agents = new Map(items.flatMap((item) => (item.kind === "agent" ? [[item.id, item] as const] : [])));
+  return items.flatMap((arrow): FlowLine[] => {
+    if (arrow.kind !== "arrow" || !arrow.from || !arrow.to) return [];
+    const [from, to] = [agents.get(arrow.from), agents.get(arrow.to)];
+    return from && to ? [{ arrow, from, to }] : [];
+  });
 }
 
 /** The notes an agent writes its last answer into. */

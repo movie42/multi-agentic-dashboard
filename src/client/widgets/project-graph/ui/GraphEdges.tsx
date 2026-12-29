@@ -1,8 +1,8 @@
 "use client";
 
-import type { EdgeKind, GraphEdge } from "../model/graph";
-import { routeCables } from "../model/cables";
-import { edgeGeometry, sharedLanes, type EdgeEnds, type EdgeGeometry, type Point, type Rect } from "../model/layout";
+import { arrowIdOf, type EdgeKind, type GraphEdge } from "../model/graph";
+import type { Point } from "../model/layout";
+import type { Lane } from "./layLines";
 
 export const EDGE_STYLE: Record<EdgeKind, { label: string; stroke: string; dash?: string; marker: boolean; pill: string }> = {
   delegate: { label: "맡김", stroke: "stroke-fg", marker: true, pill: "text-fg" },
@@ -17,6 +17,9 @@ export const EDGE_STYLE: Record<EdgeKind, { label: string; stroke: string; dash?
 export const SIA_EDGE = { stroke: "stroke-accent", pill: "text-accent" };
 /** A line to a terminal is dotted, whoever drew it. */
 export const SHELL_DASH = "5 4";
+
+/** A simulator hands its comments and captures over, so its line reads as 맡김 and says what goes along it. */
+export const SCREEN_LINE_LABEL = `${EDGE_STYLE.delegate.label} · 화면 코멘트`;
 
 const MARKER_KINDS = ["delegate", "report", "next", "watch", "paused", "sia"] as const;
 const MARKER_FILL: Record<(typeof MARKER_KINDS)[number], string> = {
@@ -40,37 +43,21 @@ export function EdgeMarkers() {
   );
 }
 
-function edgeLabel(edge: GraphEdge): string {
+export function edgeLabel(edge: GraphEdge): string {
   if (edge.paused) return `${EDGE_STYLE[edge.kind].label} · 멈춤`;
+  if (edge.screen) return SCREEN_LINE_LABEL;
   if (edge.toShell && edge.kind === "delegate") return "터미널";
   if (edge.kind === "overlap") return `같은 파일 ${edge.files.length}`;
+  if (edge.flow?.name) return `${EDGE_STYLE[edge.kind].label} · ${edge.flow.name}`;
   if (edge.route?.label) return `${EDGE_STYLE[edge.kind].label} · ${edge.route.label}`;
   return EDGE_STYLE[edge.kind].label;
 }
 
 interface GraphEdgesProps {
-  edges: GraphEdge[];
-  rectOf: (id: string) => Rect | null;
-  /** Every box and frame on the canvas; lines run in the gaps between them. */
-  obstacles: Rect[];
-  /** Sides a person pinned, by link id. */
-  ends: Record<string, EdgeEnds>;
-  /** The line end being dragged, drawn to the pointer until it lands. */
-  endDrag: { edgeId: string; end: "from" | "to"; point: Point } | null;
+  /** Every line where `layLines` put it. */
+  lanes: Lane[];
   selectedId: string | null;
-  /** Clusters of the selected boxes; same-file lines touching them are drawn in full, the rest faint and unlabeled. */
-  focusClusters: ReadonlySet<string>;
   onSelect: (edge: GraphEdge) => void;
-}
-
-const LABEL_STEP = 24;
-
-interface Lane {
-  edges: GraphEdge[];
-  /** The line whose direction, style and pinned sides the shared curve follows. */
-  lead: GraphEdge;
-  geometry: EdgeGeometry;
-  faint: boolean;
 }
 
 /** Start and end of the lane curve as seen from this line, which may run against the lead. */
@@ -80,58 +67,18 @@ function endsOf(lane: Lane, edge: GraphEdge): { start: Point; end: Point } {
 }
 
 /**
- * Lines joining the same two boxes share one curve with their labels stacked on it; the arrow
- * of a line running against the lead sits at the curve's start. Lines first, then their
- * labels, so a label is never covered by another line.
+ * Lines joining the same two boxes are one line in the color of its first kind, with an arrow head at each end a line
+ * points at and a tag for each side by side. Lines first, then their tags, so a tag is never covered by another line.
  */
-export function GraphEdges({ edges, rectOf, obstacles, ends, endDrag, selectedId, focusClusters, onSelect }: GraphEdgesProps) {
-  const isFaint = (edge: GraphEdge) => edge.kind === "overlap" && !focusClusters.has(edge.from) && !focusClusters.has(edge.to);
-  const pinsOf = (edge: GraphEdge): EdgeEnds => (edge.linkId && ends[edge.linkId]) || {};
-  const dragged = endDrag ? edges.find((edge) => edge.id === endDrag.edgeId) : undefined;
-  const groups = sharedLanes(edges.filter((edge) => edge !== dragged));
-  const routed = groups.flatMap((group) => {
-    const lead = group.find((edge) => !isFaint(edge)) ?? group[0];
-    if (!lead) return [];
-    const from = rectOf(lead.from);
-    const to = rectOf(lead.to);
-    if (!from || !to) return [];
-    const inLeadDirection = (edge: GraphEdge): EdgeEnds => {
-      const pins = pinsOf(edge);
-      return edge.from === lead.from ? pins : { from: pins.to, to: pins.from };
-    };
-    const selected = group.find((edge) => edge.id === selectedId);
-    const pinned = [selected, lead, ...group].reduceRight<EdgeEnds>((acc, edge) => (edge ? { ...acc, ...stripUnset(inLeadDirection(edge)) } : acc), {});
-    return [{ group, lead, request: { id: lead.id, group: lead.from, from, to, ends: pinned } }];
-  });
-  const cables = routeCables(
-    routed.map((entry) => entry.request),
-    obstacles,
-  );
-  const lanes: Lane[] = routed.flatMap(({ group, lead }) => {
-    const geometry = cables.get(lead.id);
-    return geometry ? [{ edges: group, lead, geometry, faint: group.every(isFaint) }] : [];
-  });
-  if (dragged && endDrag) {
-    const from = rectOf(dragged.from);
-    const to = rectOf(dragged.to);
-    const pinned = pinsOf(dragged);
-    const geometry =
-      endDrag.end === "from" && to
-        ? edgeGeometry(endDrag.point, to, { to: pinned.to })
-        : endDrag.end === "to" && from
-          ? edgeGeometry(from, endDrag.point, { from: pinned.from })
-          : null;
-    if (geometry) lanes.push({ edges: [dragged], lead: dragged, geometry, faint: false });
-  }
-  const clickable = (edge: GraphEdge) => Boolean(edge.linkId || edge.route);
+export function GraphEdges({ lanes, selectedId, onSelect }: GraphEdgesProps) {
+  const clickable = (edge: GraphEdge) => Boolean(edge.linkId || edge.route || arrowIdOf(edge));
   return (
     <g>
       {lanes.map((lane) => {
         const { lead, geometry } = lane;
         const style = EDGE_STYLE[lead.kind];
-        const markerOf = (edge: GraphEdge) => (edge.paused ? "paused" : edge.fromSia ? "sia" : EDGE_STYLE[edge.kind].marker ? edge.kind : null);
-        const endMarker = lane.edges.map((edge) => (edge.from === lead.from ? markerOf(edge) : null)).find(Boolean);
-        const startMarker = lane.edges.map((edge) => (edge.from !== lead.from ? markerOf(edge) : null)).find(Boolean);
+        const marker = lead.paused ? "paused" : lead.fromSia ? "sia" : lead.kind;
+        const pointsAt = (box: string) => lane.edges.some((edge) => edge.to === box && EDGE_STYLE[edge.kind].marker);
         const target = lane.edges.find(clickable);
         return (
           <g key={lead.id}>
@@ -141,8 +88,8 @@ export function GraphEdges({ edges, rectOf, obstacles, ends, endDrag, selectedId
               strokeWidth={lane.edges.some((edge) => edge.id === selectedId) ? 2.6 : 1.6}
               strokeDasharray={lead.toShell ? SHELL_DASH : style.dash}
               className={`${lead.paused ? "stroke-accent" : lead.fromSia ? SIA_EDGE.stroke : style.stroke} ${lane.faint ? "opacity-20" : ""}`}
-              markerEnd={endMarker ? `url(#edge-arrow-${endMarker})` : undefined}
-              markerStart={startMarker ? `url(#edge-arrow-${startMarker})` : undefined}
+              markerEnd={pointsAt(lead.to) ? `url(#edge-arrow-${marker})` : undefined}
+              markerStart={pointsAt(lead.from) ? `url(#edge-arrow-${marker})` : undefined}
             />
             {target && (
               <path
@@ -158,32 +105,31 @@ export function GraphEdges({ edges, rectOf, obstacles, ends, endDrag, selectedId
           </g>
         );
       })}
-      {lanes.flatMap((lane) => {
-        const labeled = lane.edges.filter((edge) => !isFaint(edge));
-        return labeled.map((edge, index) => {
-          const y = lane.geometry.mid.y + (index - (labeled.length - 1) / 2) * LABEL_STEP;
-          return (
-            <foreignObject key={`label-${edge.id}`} x={lane.geometry.mid.x - 60} y={y - 11} width={120} height={22} className="overflow-visible">
-              <div className="flex h-full items-center justify-center">
+      {lanes.map(({ lead, tagged, geometry }) =>
+        tagged.length === 0 ? null : (
+          <foreignObject key={`label-${lead.id}`} x={geometry.mid.x - 60} y={geometry.mid.y - 11} width={120} height={22} className="overflow-visible">
+            <div className="flex h-full items-center justify-center gap-1">
+              {tagged.map((edge) => (
                 <button
+                  key={edge.id}
                   type="button"
                   data-edge={edge.id}
                   title={edge.kind === "overlap" ? edge.files.join("\n") : undefined}
                   onClick={() => clickable(edge) && onSelect(edge)}
-                  className={`rounded-full bg-bg px-2 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-[inset_0_0_0_1px_var(--hair)] ${
+                  className={`shrink-0 rounded-full bg-bg px-2 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-[inset_0_0_0_1px_var(--hair)] ${
                     edge.paused ? "text-accent" : edge.fromSia ? SIA_EDGE.pill : EDGE_STYLE[edge.kind].pill
                   } ${edge.id === selectedId ? "shadow-[inset_0_0_0_1.5px_currentColor]" : ""} ${clickable(edge) ? "cursor-pointer hover:bg-tint" : "cursor-default"}`}
                 >
                   {edgeLabel(edge)}
                 </button>
-              </div>
-            </foreignObject>
-          );
-        });
-      })}
+              ))}
+            </div>
+          </foreignObject>
+        ),
+      )}
       {lanes.flatMap((lane) =>
         lane.edges
-          .filter((edge) => edge.id === selectedId && edge.linkId)
+          .filter((edge) => edge.id === selectedId && (edge.linkId || arrowIdOf(edge)))
           .flatMap((edge) => {
             const at = endsOf(lane, edge);
             return (["from", "to"] as const).map((end) => {
@@ -207,8 +153,4 @@ export function GraphEdges({ edges, rectOf, obstacles, ends, endDrag, selectedId
       )}
     </g>
   );
-}
-
-function stripUnset(ends: EdgeEnds): EdgeEnds {
-  return { ...(ends.from && { from: ends.from }), ...(ends.to && { to: ends.to }) };
 }

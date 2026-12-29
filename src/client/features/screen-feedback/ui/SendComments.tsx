@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { commentMessage } from "@/common/sketch/screenComments";
+import { commentMessage, withScreenTask } from "@/common/sketch/screenComments";
 import type { ScreenComment } from "@/common/sketch/types";
 import { postAction } from "@/client/shared/api/actions";
 import { cropComment } from "../model/cropComment";
@@ -9,11 +9,13 @@ interface SendCommentsProps {
   comments: readonly ScreenComment[];
   /** The session the arrow joins; null without one that can take a message. */
   receiver: string | null;
+  /** The work the arrow handed over, sent along; null without any. */
+  task: string | null;
   onSent: (sent: readonly ScreenComment[]) => void;
 }
 
 /** Sends every unsent comment of a screen to the joined session as one message. */
-export function SendComments({ device, comments, receiver, onSent }: SendCommentsProps) {
+export function SendComments({ device, comments, receiver, task, onSent }: SendCommentsProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const unsent = comments.filter((comment) => !comment.sent);
@@ -24,7 +26,7 @@ export function SendComments({ device, comments, receiver, onSent }: SendComment
     setError(null);
     try {
       const entries = await Promise.all(unsent.map(async (comment) => ({ comment, crop: await cropComment(comment) })));
-      await postAction({ type: "send-prompt", terminalHandle, text: commentMessage(device, entries) });
+      await postAction({ type: "send-prompt", terminalHandle, text: withScreenTask(task, commentMessage(device, entries)) });
       onSent(unsent);
     } catch (failure) {
       console.warn("[screen-feedback] send failed", terminalHandle, failure);

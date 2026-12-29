@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import type { SketchAgent, SketchItem, SketchPoint } from "@/common/sketch/types
 import type { CanvasAgentContext } from "./AgentShape";
 import type { Sketch } from "../model/useSketch";
 import type { TreeFrames } from "@/common/sketch/tree";
+import type { Cable } from "../model/cables";
 import { SketchCapture, SketchItems, useSketchTools, type SketchTool } from "./SketchLayer";
 
 interface HarnessProps {
@@ -19,9 +21,10 @@ interface HarnessProps {
   onDone?: () => void;
   onItems?: (items: SketchItem[]) => void;
   frames?: TreeFrames;
+  cables?: ReadonlyMap<string, Cable>;
 }
 
-function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames, agents, nodeAt, onConnect, nodeRectOf, onPlaceAgent }: HarnessProps) {
+function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames, agents, nodeAt, onConnect, nodeRectOf, onPlaceAgent, cables }: HarnessProps) {
   const [items, setItems] = useState(initial);
   const sketch: Sketch = {
     items,
@@ -44,7 +47,7 @@ function Harness({ tool, initial = [], onDone = () => undefined, onItems, frames
           놓기
         </button>
       </foreignObject>
-      <SketchItems ui={ui} agents={agents} nodeRectOf={nodeRectOf} />
+      <SketchItems ui={ui} agents={agents} nodeRectOf={nodeRectOf} cables={cables} />
       {tool !== "select" && <SketchCapture ui={ui} />}
     </svg>
   );
@@ -406,10 +409,62 @@ describe("SketchLayer", () => {
     expect(onItems.mock.lastCall?.[0].find((item: SketchItem) => item.id === "r")).toMatchObject({ from: "n1", to: "n2" });
   });
 
+  it("runs an arrow between a memo and an agent along the cable laid for it", () => {
+    const point = { x: 210, y: 300 };
+    const cable = { points: [{ x: 200, y: 80 }, point], d: "M 200 80 L 210 300", mid: point, start: { x: 200, y: 80 }, end: point };
+    const { container } = render(<Harness tool="select" initial={[note, running, { kind: "arrow", id: "r", x1: 0, y1: 0, x2: 0, y2: 0, color: "ink", from: "n1", to: "g" }]} agents={agents()} cables={new Map([["r", cable]])} />);
+    expect(container.querySelector('[data-sketch="r"] path')?.getAttribute("d")).toBe(cable.d);
+  });
+
   it("offers 넘기기 on an arrow from a running agent to a session box, and hands over once pressed", () => {
     const context = agents();
     render(<Harness tool="select" initial={[running, { kind: "arrow", id: "h", x1: 0, y1: 0, x2: 900, y2: 60, color: "ink", from: "g", to: "old" }]} agents={context} nodeRectOf={(id) => (id === "old" ? { x: 800, y: 0, w: 200, h: 120 } : null)} />);
     fireEvent.click(screen.getByRole("button", { name: "넘기기" }));
     expect(context.onHandoff).toHaveBeenCalledWith("s1", "old");
+  });
+});
+
+describe("an arrow's selection", () => {
+  const session = { x: 800, y: 0, w: 200, h: 120 };
+  const joined: SketchItem = { kind: "arrow", id: "h", x1: 5000, y1: 5000, x2: 6000, y2: 6000, color: "ink", from: "n1", to: "old" };
+  const pick = (id: string, shiftKey = false) => {
+    const item = document.querySelector(`[data-sketch='${id}']`)!;
+    fireEvent.pointerDown(item, { button: 0, clientX: 1, clientY: 1, pointerId: 1, shiftKey });
+    fireEvent.pointerUp(item, { clientX: 1, clientY: 1, pointerId: 1, shiftKey });
+  };
+  const outline = () => document.querySelector("rect.stroke-focus.pointer-events-none");
+
+  it("shows its two ends and no box around it", () => {
+    render(<Harness tool="select" initial={[note, joined]} nodeRectOf={(id) => (id === "old" ? session : null)} />);
+    pick("h");
+    expect(document.querySelectorAll("circle[data-sketch-ui]")).toHaveLength(2);
+    expect(outline()).toBeNull();
+  });
+
+  it("is boxed where it is drawn, not where it was first put, when picked with another item", () => {
+    render(<Harness tool="select" initial={[note, joined]} nodeRectOf={(id) => (id === "old" ? session : null)} />);
+    pick("n1");
+    pick("h", true);
+    expect(Number(outline()?.getAttribute("width"))).toBeLessThan(1100);
+  });
+});
+
+describe("a simulator's line in the drawings", () => {
+  const phone: SketchItem = { kind: "simulator", id: "sim", x: 0, y: 0, w: 320, h: 720, color: "ink", device: null };
+  const line: SketchItem = { kind: "arrow", id: "r", x1: 0, y1: 0, x2: 0, y2: 0, color: "ink", from: "sim", to: "old" };
+
+  it("is left to the session lines to draw, and goes when its simulator is deleted", () => {
+    const onItems = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Harness tool="select" initial={[phone, line]} onItems={onItems} />
+      </QueryClientProvider>,
+    );
+    expect(document.querySelector("[data-sketch='r']")).toBeNull();
+    const item = document.querySelector("[data-sketch='sim']")!;
+    fireEvent.pointerDown(item, { button: 0, clientX: 1, clientY: 1, pointerId: 1 });
+    fireEvent.pointerUp(item, { clientX: 1, clientY: 1, pointerId: 1 });
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(onItems).toHaveBeenLastCalledWith([]);
   });
 });

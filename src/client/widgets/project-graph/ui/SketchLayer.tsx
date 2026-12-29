@@ -5,14 +5,15 @@ import { clusterId, projectKey } from "../model/graph";
 import { boundsOf, capPoints, dragBox, moveItems, penPath, resizeItem, simplify } from "@/common/sketch/ops";
 import { type CommitOptions, commitTree, homeFrameOf, resolveTree, sectionHolds, type TreeFrames } from "@/common/sketch/tree";
 import { SKETCH_ITEM_LIMIT, SKETCH_POINT_LIMIT, SKETCH_TEXT_LIMIT } from "@/common/sketch/schema";
-import { receiverOf } from "@/common/sketch/screenComments";
+import { screenLineOf, screenLinesOf } from "@/common/sketch/screenComments";
 import { textSegments } from "@/common/sketch/links";
 import { fillEditable, linkPastedSelection, readEditable } from "./linkEditing";
 import { SKETCH_COLORS, SKETCH_LABEL_LIMIT, secretKeySchema } from "@/common/sketch/schema";
 import type { SketchAgent, SketchArrow, SketchColor, SketchItem, SketchPoint, SketchRect, SketchSecret } from "@/common/sketch/types";
-import { arrowEnds, outlineOf, targetAt, type AttachRect } from "@/common/sketch/wiring";
+import { arrowEnds, flowLinesOf, outlineOf, targetAt, type AttachRect } from "@/common/sketch/wiring";
 import type { SecretsResponse } from "@/common/canvas/api";
 import { readJson } from "@/client/shared/api/json";
+import type { Cable } from "../model/cables";
 import type { Sketch } from "../model/useSketch";
 import { AgentShape, type CanvasAgentContext } from "./AgentShape";
 import { SimulatorItem } from "./SimulatorItem";
@@ -247,6 +248,8 @@ interface SketchToolsOptions {
   onConnect?: (from: string, to: string, at: SketchPoint) => void;
   /** The agent tool's press: the box a new agent would take, before its setup places it. */
   onPlaceAgent?: (box: SketchRect) => void;
+  /** Joins two boxes with a line that does something, as the canvas joins any two; false when an arrow between them is only a drawing or feeds a memo in. */
+  onJoin?: (from: string, to: string, arrowId: string, at: SketchPoint) => boolean;
   onPutDown?: (put: PutDown) => void;
   cornerIn?: (frame: string) => SketchPoint | null;
   /** What a dragged section carries besides drawings: the canvas's frames and boxes inside it. */
@@ -317,7 +320,7 @@ export type SketchUi = ReturnType<typeof useSketchTools>;
  * (or project) frame belongs to it and moves when the frame moves; dropped outside, it is free.
  * Presses on items are kept from the canvas, so a memo drags without moving the view.
  */
-export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, onPutDown, cornerIn, carry }: SketchToolsOptions) {
+export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, frames = NO_FRAMES, newId = () => crypto.randomUUID(), agents, nodeAt, onConnect, onPlaceAgent, onJoin, onPutDown, cornerIn, carry }: SketchToolsOptions) {
   const gesture = useRef<Gesture | null>(null);
   const [preview, setPreview] = useState<Gesture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -386,9 +389,15 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
     items.forEach((item) => {
       if (item.kind === "secret" && ids.has(item.id)) forgetSecrets(item);
     });
+    // A simulator's lines, and those between agents, mean nothing without the box they join.
+    const gone = new Set([
+      ...ids,
+      ...screenLinesOf(items).flatMap((line) => (ids.has(line.simulatorId) ? [line.arrowId] : [])),
+      ...flowLinesOf(items).flatMap(({ arrow, from, to }) => (ids.has(from.id) || ids.has(to.id) ? [arrow.id] : [])),
+    ]);
     // What sat in a deleted section stays where it is shown and goes to whatever holds it there.
-    const orphans = new Set(items.filter((item) => !ids.has(item.id) && item.parent && ids.has(item.parent.id)).map((item) => item.id));
-    edit((current) => current.filter((item) => !ids.has(item.id)), orphans);
+    const orphans = new Set(items.filter((item) => !gone.has(item.id) && item.parent && ids.has(item.parent.id)).map((item) => item.id));
+    edit((current) => current.filter((item) => !gone.has(item.id)), orphans);
     setSelected(new Set());
   };
 
@@ -554,6 +563,10 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       }
       const item: SketchItem =
         shape.kind === "arrow" ? { ...shape, ...(from ? { from } : {}), ...(to && to !== from ? { to } : {}) } : shape;
+      if (item.kind === "arrow" && item.from && item.to && onJoin?.(item.from, item.to, item.id, at)) {
+        onDone();
+        return;
+      }
       place(item, current.start);
       if (item.kind === "arrow" && item.from && item.to) {
         const target = items.find((entry) => entry.id === item.to);
@@ -570,6 +583,9 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       else if (current.open) agents?.onStart(current.open.id);
     } else if (current.kind === "end") {
       const target = attachAt(at);
+      const arrow = items.find((item) => item.id === current.id);
+      const kept = arrow?.kind === "arrow" ? arrow[current.which === "from" ? "to" : "from"] : undefined;
+      if (target && kept && (current.which === "from" ? onJoin?.(target, kept, current.id, at) : onJoin?.(kept, target, current.id, at))) return;
       edit((all) => all.map((item) => (item.id === current.id && item.kind === "arrow" ? withEnd(item, current.which, at, target === item.id ? null : target) : item)));
     } else {
       const corner = { x: at.x + current.offset.x, y: at.y + current.offset.y };
@@ -648,29 +664,43 @@ interface ArrowProps {
   items: SketchItem[];
   agents: CanvasAgentContext | undefined;
   nodeRectOf: NodeRectOf | undefined;
+  cable: Cable | undefined;
 }
 
 /**
- * An arrow; an attached end follows its shape. A memo pointing at a running agent can be sent again,
+ * An arrow drawn by hand: from box to box it runs along the cable laid for it, as every line does; a loose one is straight. An attached end follows its shape. A memo pointing at a running agent can be sent again,
  * and a running agent pointing at a session box hands its last answer over when a person says so.
  */
-function Arrow({ item, items, agents, nodeRectOf }: ArrowProps) {
+/** What the button on an arrow does: sends a memo's words again, or an agent's answer to a session once. */
+function arrowButtons(item: SketchArrow, byId: ReadonlyMap<string, SketchItem>, nodeRectOf: NodeRectOf | undefined) {
+  const target = item.to === undefined ? undefined : byId.get(item.to);
+  const source = item.from === undefined ? undefined : byId.get(item.from);
+  const words = wordsOf(source);
+  const resendTo = words && target?.kind === "agent" && target.sessionId ? target.sessionId : null;
+  const handoffTo = item.to !== undefined && !target && nodeRectOf?.(item.to) ? item.to : null;
+  const handoffFrom = handoffTo && source?.kind === "agent" && source.sessionId ? source.sessionId : null;
+  return { words, resendTo, handoffTo, handoffFrom };
+}
+
+/** The words an arrow shows, so its tag gets the room it takes. */
+export function arrowTags(item: SketchArrow, byId: ReadonlyMap<string, SketchItem>, nodeRectOf: NodeRectOf): string[] {
+  const { resendTo, handoffFrom } = arrowButtons(item, byId, nodeRectOf);
+  return [item.label, resendTo && "다시 보내기", handoffFrom && "넘기기"].filter((tag): tag is string => Boolean(tag));
+}
+
+function Arrow({ item, items, agents, nodeRectOf, cable }: ArrowProps) {
   const byId = new Map(items.map((entry) => [entry.id, entry]));
-  const line = arrowEnds(item, attachRect(byId, nodeRectOf));
+  const line = cable ? { x1: cable.points.at(-2)!.x, y1: cable.points.at(-2)!.y, x2: cable.end.x, y2: cable.end.y } : arrowEnds(item, attachRect(byId, nodeRectOf));
+  const path = cable?.d ?? `M ${line.x1} ${line.y1} L ${line.x2} ${line.y2}`;
   const angle = Math.atan2(line.y2 - line.y1, line.y2 === line.y1 && line.x2 === line.x1 ? 1 : line.x2 - line.x1);
   const head = 12;
   const wing = (offset: number) => `${line.x2 - head * Math.cos(angle + offset)} ${line.y2 - head * Math.sin(angle + offset)}`;
-  const mid = { x: (line.x1 + line.x2) / 2, y: (line.y1 + line.y2) / 2 };
-  const target = item.to === undefined ? undefined : byId.get(item.to);
-  const words = item.from === undefined ? null : wordsOf(byId.get(item.from));
-  const resendTo = words && target?.kind === "agent" && target.sessionId ? target.sessionId : null;
-  const source = item.from === undefined ? undefined : byId.get(item.from);
-  const handoffTo = item.to !== undefined && !target && nodeRectOf?.(item.to) ? item.to : null;
-  const handoffFrom = handoffTo && source?.kind === "agent" && source.sessionId ? source.sessionId : null;
+  const mid = cable?.mid ?? { x: (line.x1 + line.x2) / 2, y: (line.y1 + line.y2) / 2 };
+  const { words, resendTo, handoffTo, handoffFrom } = arrowButtons(item, byId, nodeRectOf);
   return (
     <>
-      <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeWidth={14} className="stroke-transparent" />
-      <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} strokeWidth={STROKE_WIDTH} strokeLinecap="round" className={STROKE[item.color]} />
+      <path d={path} strokeWidth={14} className="fill-none stroke-transparent" />
+      <path d={path} strokeWidth={STROKE_WIDTH} strokeLinecap="round" className={`fill-none ${STROKE[item.color]}`} />
       <path d={`M ${line.x2} ${line.y2} L ${wing(0.45)} L ${wing(-0.45)} Z`} className={FILL[item.color]} />
       {(item.label || resendTo || handoffFrom) && (
         <foreignObject x={mid.x - 90} y={mid.y - 14} width={180} height={28} className="overflow-visible">
@@ -869,9 +899,10 @@ interface ItemShapeProps {
   ui: SketchUi;
   agents: CanvasAgentContext | undefined;
   nodeRectOf: NodeRectOf | undefined;
+  cable: Cable | undefined;
 }
 
-function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
+function ItemShape({ item, ui, agents, nodeRectOf, cable }: ItemShapeProps) {
   switch (item.kind) {
     case "agent":
       return agents ? (
@@ -892,12 +923,13 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
         </>
       );
     case "simulator": {
-      const joined = receiverOf(item.id, ui.items);
+      const line = screenLineOf(item.id, ui.items);
       return (
         <SimulatorItem
           item={item}
           interactive={ui.interactive}
-          receiver={joined !== null && agents?.takesPrompt?.(joined) ? joined : null}
+          receiver={line && agents?.takesPrompt?.(line.receiver) ? line.receiver : null}
+          task={line?.task ?? null}
           onPatch={(change) => ui.patch(item.id, (current) => (current.kind === "simulator" ? change(current) : current))}
         />
       );
@@ -935,7 +967,7 @@ function ItemShape({ item, ui, agents, nodeRectOf }: ItemShapeProps) {
         <ellipse cx={item.x + item.w / 2} cy={item.y + item.h / 2} rx={item.w / 2} ry={item.h / 2} strokeWidth={STROKE_WIDTH} className={`fill-transparent ${STROKE[item.color]}`} />
       );
     case "arrow":
-      return <Arrow item={item} items={ui.items} agents={agents} nodeRectOf={nodeRectOf} />;
+      return <Arrow item={item} items={ui.items} agents={agents} nodeRectOf={nodeRectOf} cable={cable} />;
     case "pen":
       return (
         <>
@@ -980,16 +1012,26 @@ interface SketchItemsProps {
   layer?: SectionLayer | "items";
   agents?: CanvasAgentContext;
   nodeRectOf?: NodeRectOf;
+  /** Where the arrows from box to box run, by arrow id. */
+  cables?: ReadonlyMap<string, Cable>;
 }
 
 /** The drawn items, under the session boxes, with the selection outline, its color bar and an arrow's end handles. */
-export function SketchItems({ ui, agents, nodeRectOf, layer }: SketchItemsProps) {
+export function SketchItems({ ui, agents, nodeRectOf, layer, cables }: SketchItemsProps) {
   const pickedItems = ui.items.filter((item) => ui.selected.has(item.id));
   const byId = new Map(ui.items.map((item) => [item.id, item]));
   const sectionsOnly = layer !== undefined && layer !== "items";
-  const frame = sectionsOnly ? null : union(pickedItems.map(boundsOf));
+  const rectOfEnd = attachRect(byId, nodeRectOf);
+  const drawnBounds = (item: SketchItem): SketchRect => {
+    if (item.kind !== "arrow") return boundsOf(item);
+    const line = arrowEnds(item, rectOfEnd);
+    return dragBox({ x: line.x1, y: line.y1 }, { x: line.x2, y: line.y2 });
+  };
+  const frame = sectionsOnly ? null : union(pickedItems.map(drawnBounds));
   const pad = 4 / ui.zoom;
   const single = !sectionsOnly && pickedItems.length === 1 ? pickedItems[0] : null;
+  /** `GraphEdges` draws these with the lines between sessions. */
+  const lines = new Set([...screenLinesOf(ui.items).map((line) => line.arrowId), ...flowLinesOf(ui.items).map(({ arrow }) => arrow.id)]);
   const sections = ui.items
     .filter((item) => item.kind === "section" && item.id !== DRAFT_ID)
     .map((item) => ({ item, ...sectionLayerOf(item, byId) }))
@@ -999,7 +1041,7 @@ export function SketchItems({ ui, agents, nodeRectOf, layer }: SketchItemsProps)
   return (
     <g onPointerMove={ui.onMove} onPointerUp={ui.onUp} onPointerCancel={ui.onUp}>
       {/* Sections sit under everything drawn in them. */}
-      {[...(layer === "items" ? [] : sections), ...(sectionsOnly ? [] : ui.items.filter((item) => item.kind !== "section" || item.id === DRAFT_ID))].map((item) => (
+      {[...(layer === "items" ? [] : sections), ...(sectionsOnly ? [] : ui.items.filter((item) => (item.kind !== "section" || item.id === DRAFT_ID) && !lines.has(item.id)))].map((item) => (
         <g
           key={item.id}
           data-sketch={item.id}
@@ -1008,10 +1050,11 @@ export function SketchItems({ ui, agents, nodeRectOf, layer }: SketchItemsProps)
           onContextMenu={(event) => ui.onItemMenu(item.id, event)}
           onDoubleClick={() => (item.kind === "note" || item.kind === "text" || item.kind === "secret") && ui.onEdit(item.id)}
         >
-          <ItemShape item={item} ui={ui} agents={agents} nodeRectOf={nodeRectOf} />
+          <ItemShape item={item} ui={ui} agents={agents} nodeRectOf={nodeRectOf} cable={cables?.get(item.id)} />
         </g>
       ))}
-      {frame && (
+      {/* A lone arrow shows its two ends instead; a box around a line reads as an area. */}
+      {frame && single?.kind !== "arrow" && (
         <rect
           x={frame.x - pad}
           y={frame.y - pad}
@@ -1022,7 +1065,7 @@ export function SketchItems({ ui, agents, nodeRectOf, layer }: SketchItemsProps)
           className="pointer-events-none fill-none stroke-focus"
         />
       )}
-      {single?.kind === "arrow" && (!ui.dragging || ui.movingEnd) && <ArrowHandles arrow={single} ui={ui} rectOf={attachRect(byId, nodeRectOf)} />}
+      {single?.kind === "arrow" && (!ui.dragging || ui.movingEnd) && <ArrowHandles arrow={single} ui={ui} rectOf={rectOfEnd} cable={cables?.get(single.id)} />}
       {single && single.kind !== "arrow" && single.kind !== "pen" && (!ui.dragging || ui.resizing) && (
         <rect
           data-sketch-ui
@@ -1081,8 +1124,8 @@ export function SketchItems({ ui, agents, nodeRectOf, layer }: SketchItemsProps)
 }
 
 /** The two end handles of a selected arrow; dragging one moves that end and attaches it where it lands. */
-function ArrowHandles({ arrow, ui, rectOf }: { arrow: SketchArrow; ui: SketchUi; rectOf: (id: string) => AttachRect | undefined }) {
-  const line = arrowEnds(arrow, rectOf);
+function ArrowHandles({ arrow, ui, rectOf, cable }: { arrow: SketchArrow; ui: SketchUi; rectOf: (id: string) => AttachRect | undefined; cable: Cable | undefined }) {
+  const line = cable ? { x1: cable.start.x, y1: cable.start.y, x2: cable.end.x, y2: cable.end.y } : arrowEnds(arrow, rectOf);
   const ends: Array<{ which: "from" | "to"; x: number; y: number; label: string }> = [
     { which: "from", x: line.x1, y: line.y1, label: "화살표 시작 옮기기" },
     { which: "to", x: line.x2, y: line.y2, label: "화살표 끝 옮기기" },
