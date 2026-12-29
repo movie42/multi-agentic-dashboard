@@ -4,33 +4,20 @@ import { homeEdge, rawDelta, rawPoint, type ScreenRotation, turnedPoint } from "
 import type { SimulatorRecording, SimulatorTouch } from "@/common/simulator/types";
 import { desktopBridge } from "@/client/shared/lib/desktopBridge";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
-import { Toolbar, ToolButton } from "@/client/shared/ui/ToolButton";
-import {
-  bodyUrl,
-  foldSimulator,
-  openDeviceHub,
-  pressButton,
-  repairTouch,
-  screenUrl,
-  scrollScreen,
-  sendTouches,
-  startRecording,
-  stopRecording,
-  turnDevice,
-  useBezel,
-  useBootSimulator,
-  useScreenShape,
-  useShutDownSimulator,
-  useSimulators,
-} from "../api/simulators";
+import { ToolButton } from "@/client/shared/ui/ToolButton";
+import { bodyUrl, openDeviceHub, pressButton, repairTouch, screenUrl, scrollScreen, sendTouches, useBezel, useScreenShape } from "../api/simulators";
 import { BODY_ASPECT, type DevicePose, flatScreen, nextPose, panelPlace } from "../model/fold";
 import { createScrollSender } from "../model/scrollSender";
 import { createTouchSender } from "../model/touchSender";
-import { RecordingTime } from "./RecordingTime";
+import { useDeviceMoves } from "../model/useDeviceMoves";
+import { useDevicePower } from "../model/useDevicePower";
+import { BodyButton } from "./BodyButton";
+import { BUTTON, DeviceOff } from "./DeviceOff";
+import { DeviceToolbar } from "./DeviceToolbar";
 
 type ScreenElement = HTMLElement | SVGElement;
 
-interface SimulatorScreenProps {
+export interface SimulatorScreenProps {
   udid: string;
   name: string;
   /** False while another canvas tool is on or the canvas is panned: presses then go to the canvas. */
@@ -45,20 +32,9 @@ interface SimulatorScreenProps {
 /** The room an iPhone's panel takes until the simulator tells its own. */
 const USUAL_PANEL = { width: 1206, height: 2622 };
 
-const nearestFold = (hinge: number) => FOLDS.toSorted((a, b) => Math.abs(a.degrees - hinge) - Math.abs(b.degrees - hinge))[0]?.degrees;
 const share = (part: number, whole: number) => `${(part / whole) * 100}%`;
 const ratio = (at: number, start: number, length: number) => Math.min(1, Math.max(0, (at - start) / length));
 
-/** The body's buttons by the names Xcode gives them. */
-const BODY_BUTTONS: Readonly<Record<string, string>> = { "Volume Up": "볼륨 올리기", "Volume Down": "볼륨 내리기", "Sleep/Wake": "잠금" };
-const FOLDS = [
-  { degrees: 0, label: "접기", icon: ACTION_ICONS.foldedDevice },
-  { degrees: 130, label: "반쯤 접기", icon: ACTION_ICONS.halfFoldedDevice },
-  { degrees: 180, label: "펼치기", icon: ACTION_ICONS.openDevice },
-];
-
-/** A fold or a turn is over by then, the app's own turning included. */
-const MOVE_MS = 3000;
 /** About as long as iOS turns the app inside. */
 const TURN_TRANSITION = ["transform", "width"].map((property) => `${property} 350ms ease-in-out`).join(", ");
 /** The share of the body's picture the open device takes, upright and on its side; a folded one takes no more. */
@@ -68,45 +44,16 @@ const BODY_BUTTON_ORDER = ["Volume Down", "Volume Up", "Sleep/Wake"];
 /** Longer than the body's first picture takes. */
 const BODY_RETRY_MS = 12_000;
 
-const BUTTON = "pointer-events-auto rounded-[6px] px-2 py-1 text-[12px] font-semibold disabled:opacity-50";
-
 const BODY_PLACE = "absolute top-1/2 left-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 select-none";
-
-function BodyButton({ name, style, disabled, onPress }: { name: string; style: React.CSSProperties; disabled: boolean; onPress: () => void }) {
-  if (disabled) return null;
-  const label = BODY_BUTTONS[name] ?? name;
-  return (
-    <button
-      type="button"
-      data-sketch-ui
-      aria-label={label}
-      title={label}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={onPress}
-      className="pointer-events-auto absolute rounded-[4px] hover:bg-focus/40 active:bg-focus"
-      style={style}
-    />
-  );
-}
 
 /** A booted simulator's live screen; a press on it is a touch in the simulator. */
 export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreenshot, onRecorded }: SimulatorScreenProps) {
-  const { data: simulators, refetch } = useSimulators();
-  const boot = useBootSimulator();
-  const shutDown = useShutDownSimulator();
+  const power = useDevicePower(udid);
+  const { simulator, live, refetch, shutDown } = power;
   /** Opens the screen anew: the browser does not reopen a stream that ended, nor the app a surface that went away. */
   const [attempt, setAttempt] = useState(0);
-  const listed = simulators?.find((entry) => entry.udid === udid);
-  const booted = listed?.booted;
-  const goesOffUnasked = booted === false && !listed?.keptOff;
-  const live = booted === true && !boot.isPending && !shutDown.isPending;
-  /** Which fold or turn made from here is under way, counted. */
-  const [moves, setMoves] = useState({ made: 0, over: 0 });
-  useEffect(() => {
-    const timer = setTimeout(() => setMoves((current) => ({ ...current, over: moves.made })), MOVE_MS);
-    return () => clearTimeout(timer);
-  }, [moves.made]);
-  const shape = useScreenShape(udid, { enabled: live, moving: moves.made > moves.over });
+  const moves = useDeviceMoves();
+  const shape = useScreenShape(udid, { enabled: live, moving: moves.moving });
   const folds = shape?.hinge !== undefined;
   const bezel = useBezel(udid, shape);
   const body = shape?.body;
@@ -130,11 +77,6 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
   }
   const rotation = shape?.rotation ?? 0;
   const native = desktopBridge()?.simulatorScreen;
-  const { mutate: startBoot } = boot;
-  // Runs only when it goes off or is first seen off, so a boot that failed is not tried over and over.
-  useEffect(() => {
-    if (goesOffUnasked) startBoot(udid);
-  }, [goesOffUnasked, udid, startBoot]);
   const width = shape?.width;
   const height = shape?.height;
   useEffect(() => {
@@ -149,7 +91,6 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hitRef = useRef<SVGSVGElement>(null);
   const [repairing, setRepairing] = useState(false);
-  const [savingRecording, setSavingRecording] = useState(false);
   /** The panel's side the drag under way came in over. */
   const edgeRef = useRef<number | undefined>(undefined);
   const fail = (failure: unknown) => {
@@ -167,22 +108,7 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
   );
   const [scroll] = useState(() => createScrollSender((step) => scrollScreen(udid, step), fail));
 
-  if (!simulators) return <p className="p-3 text-[13px] text-muted">시뮬레이터를 찾고 있어요</p>;
-  const simulator = simulators.find((entry) => entry.udid === udid);
-  if (!simulator) return <p className="p-3 text-[13px] text-muted">시뮬레이터가 꺼져 있어요</p>;
-  // Touch is taken back at the end of a boot, which would cut a screen opened before that.
-  if (boot.isPending) return <p className="p-3 text-[13px] text-muted">시뮬레이터를 켜고 있어요</p>;
-  if (shutDown.isPending) return <p className="p-3 text-[13px] text-muted">시뮬레이터를 끄고 있어요</p>;
-  if (!simulator.booted)
-    return (
-      <div data-sketch-ui className="flex flex-col items-start gap-2 p-3 text-[13px] text-muted">
-        <p>시뮬레이터가 꺼져 있어요</p>
-        <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => boot.mutate(udid)} className={`${BUTTON} bg-fg text-bg`}>
-          켜기
-        </button>
-        {boot.error && <p className="text-[12px] text-accent">{boot.error.message}</p>}
-      </div>
-    );
+  if (!simulator || !live) return <DeviceOff kind="시뮬레이터" udid={udid} power={power} />;
 
   const sideways = rotation === 90 || rotation === 270;
   /** The place on the panel as built in, under the pointer. */
@@ -234,7 +160,7 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
   const bodyBox = { aspectRatio: BODY_ASPECT, width: bodyWidth };
   const flat = body ? flatScreen(body.pieces) : null;
   // The body's picture is softer and later than the screen itself, which lies over it whenever it can.
-  const still = moves.made === moves.over && (inner ? Math.min(hinge, body?.hinge ?? 0) > 179 : Math.max(hinge, body?.hinge ?? 180) < 1);
+  const still = !moves.moving && (inner ? Math.min(hinge, body?.hinge ?? 0) > 179 : Math.max(hinge, body?.hinge ?? 180) < 1);
   const outline = bezel?.mask ? `url("${bezel.mask}")` : undefined;
   const boxOf = (box: { x: number; y: number; width: number; height: number }) => ({
     left: share(box.x, deviceWidth),
@@ -255,7 +181,7 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
   };
 
   const move = (work: Promise<void>) => {
-    setMoves((current) => ({ ...current, made: current.made + 1 }));
+    moves.start();
     run(work);
   };
   const run = (work: Promise<void>) => {
@@ -266,15 +192,6 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
     const shown = canvasRef.current ?? imageRef.current;
     if (shown) run(take(shown, rotation));
   };
-  const finishRecording = async () => {
-    setSavingRecording(true);
-    try {
-      onRecorded(await stopRecording(udid));
-    } finally {
-      setSavingRecording(false);
-    }
-  };
-
   const connectTouch = async () => {
     setRepairing(true);
     setError(null);
@@ -366,31 +283,18 @@ export function SimulatorScreen({ udid, name, interactive, onFreeze, onScreensho
         </div>
       )}
       {error && <p className="text-[12px] text-accent">{error}</p>}
-      <div className="relative z-10 flex shrink-0 flex-wrap justify-center gap-1.5">
-        <Toolbar>
-          <ToolButton label="홈 화면" icon={ACTION_ICONS.home} onClick={() => run(pressButton(udid, { key: "home" }))} />
-          <ToolButton label="앱 전환" icon={ACTION_ICONS.appSwitcher} onClick={() => run(pressButton(udid, { key: "app_switcher" }))} />
-          <ToolButton label="화면 캡처" icon={ACTION_ICONS.screenshot} onClick={() => withPicture(onScreenshot)} />
-          {shape?.recordingSince === undefined ? (
-            <ToolButton label="녹화" icon={ACTION_ICONS.record} disabled={savingRecording} onClick={() => run(startRecording(udid))} />
-          ) : (
-            <>
-              <ToolButton label="녹화 끝내기" icon={ACTION_ICONS.stopRecording} disabled={savingRecording} onClick={() => run(finishRecording())} />
-              <RecordingTime since={shape.recordingSince} />
-            </>
-          )}
-          <ToolButton label="화면 멈추고 코멘트 달기" icon={ACTION_ICONS.freezeToComment} onClick={() => withPicture(onFreeze)} />
-        </Toolbar>
-        <Toolbar>
-          <ToolButton label="돌리기" icon={ACTION_ICONS.turnDevice} onClick={() => move(turnDevice(udid))} />
-          {shape?.hinge !== undefined &&
-            FOLDS.map(({ degrees, label, icon }) => (
-              <ToolButton key={degrees} label={label} icon={icon} pressed={nearestFold(shape.hinge ?? 0) === degrees} onClick={() => move(foldSimulator(udid, degrees))} />
-            ))}
-          <ToolButton label="DeviceHub에서 열기" icon={ACTION_ICONS.deviceHub} onClick={() => run(openDeviceHub())} />
-          <ToolButton label="시뮬레이터 끄기" icon={ACTION_ICONS.power} disabled={shape?.recordingSince !== undefined || savingRecording} onClick={() => run(shutDown.mutateAsync(udid))} />
-        </Toolbar>
-      </div>
+      <DeviceToolbar
+        udid={udid}
+        shape={shape}
+        more={<ToolButton label="DeviceHub에서 열기" icon={ACTION_ICONS.deviceHub} onClick={() => run(openDeviceHub())} />}
+        powerLabel="시뮬레이터 끄기"
+        run={run}
+        move={move}
+        onScreenshot={() => withPicture(onScreenshot)}
+        onFreeze={() => withPicture(onFreeze)}
+        onRecorded={onRecorded}
+        onPowerOff={() => shutDown.mutateAsync(udid)}
+      />
     </div>
   );
 }

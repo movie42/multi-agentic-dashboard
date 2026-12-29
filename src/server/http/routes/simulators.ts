@@ -1,5 +1,7 @@
 import type { z } from "zod";
 import {
+  deviceIdSchema,
+  isAndroidId,
   recordingScenesSchema,
   simulatorFoldSchema,
   simulatorIdSchema,
@@ -27,12 +29,19 @@ const failure = (error: unknown) => {
 const act = (work: () => Promise<void>): Promise<Response> => work().then(() => Response.json({ ok: true } satisfies SimulatorActionResponse), failure);
 
 export async function GET(): Promise<Response> {
-  try {
-    return Response.json({ ok: true, simulators: await services().simulators.list() } satisfies SimulatorsResponse);
-  } catch (error) {
-    return failure(error);
-  }
+  const { simulators, androids } = services();
+  // A Mac set up for one of the two still shows that one.
+  const [phones, emulators] = await Promise.allSettled([simulators.list(), androids.list()]);
+  if (emulators.status === "rejected") console.warn("[android] emulators not listed", emulators.reason);
+  const found = emulators.status === "fulfilled" ? emulators.value : [];
+  if (phones.status === "rejected" && found.length === 0) return failure(phones.reason);
+  if (phones.status === "rejected") console.warn("[simulators] iOS simulators not listed", phones.reason);
+  // Xcode brings dozens of simulators; the few emulators would be out of sight below them.
+  const all = [...found, ...(phones.status === "fulfilled" ? phones.value : [])];
+  return Response.json({ ok: true, simulators: all.toSorted((a, b) => Number(b.booted) - Number(a.booted)) } satisfies SimulatorsResponse);
 }
+
+const hostOf = (id: string) => (isAndroidId(id) ? services().androids : services().simulators);
 
 /** The simulator's screen as an endless JPEG stream; the screen helper stops a while after the last viewer leaves. */
 async function relay(request: Request, params: Record<string, string>, urlOf: (view: { streamUrl: string; bodyUrl: string }) => string): Promise<Response> {
@@ -68,14 +77,23 @@ async function relay(request: Request, params: Record<string, string>, urlOf: (v
   }
 }
 
-export const STREAM = (request: Request, params: Record<string, string>) => relay(request, params, (view) => view.streamUrl);
+/** An Android emulator's screen comes as scrcpy's packets: src/common/simulator/scrcpyStream.ts. */
+export async function STREAM(request: Request, params: Record<string, string>): Promise<Response> {
+  const id = deviceIdSchema.safeParse(params.id);
+  if (!id.success || !isAndroidId(id.data)) return relay(request, params, (view) => view.streamUrl);
+  try {
+    return new Response(await services().androids.stream(id.data), { headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
+  } catch (error) {
+    return failure(error);
+  }
+}
 export const BODY = (request: Request, params: Record<string, string>) => relay(request, params, (view) => view.bodyUrl);
 
 export async function SHAPE(_request: Request, params: Record<string, string>): Promise<Response> {
-  const id = simulatorIdSchema.safeParse(params.id);
+  const id = deviceIdSchema.safeParse(params.id);
   if (!id.success) return refused("invalid simulator", 400);
   try {
-    return Response.json({ ok: true, ...(await services().simulators.shape(id.data)) } satisfies SimulatorShapeResponse);
+    return Response.json({ ok: true, ...(await hostOf(id.data).shape(id.data)) } satisfies SimulatorShapeResponse);
   } catch (error) {
     return failure(error);
   }
@@ -96,7 +114,7 @@ export async function BEZEL(request: Request, params: Record<string, string>): P
 const input =
   <Schema extends z.ZodType>(schema: Schema, work: (id: string, body: z.infer<Schema>) => Promise<void>) =>
   async (request: Request, params: Record<string, string>): Promise<Response> => {
-    const id = simulatorIdSchema.safeParse(params.id);
+    const id = deviceIdSchema.safeParse(params.id);
     const body = schema.safeParse(await request.json().catch(() => null));
     if (!id.success || !body.success) return refused("invalid input", 400);
     return act(() => work(id.data, body.data));
@@ -104,30 +122,30 @@ const input =
 
 /** An action on one simulator that needs nothing else. */
 const command =
-  (work: (id: string) => Promise<void>) =>
+  (work: (id: string) => Promise<void>, ids: typeof deviceIdSchema | typeof simulatorIdSchema = deviceIdSchema) =>
   async (_request: Request, params: Record<string, string>): Promise<Response> => {
-    const id = simulatorIdSchema.safeParse(params.id);
+    const id = ids.safeParse(params.id);
     if (!id.success) return refused("invalid simulator", 400);
     return act(() => work(id.data));
   };
 
-export const TOUCH = input(simulatorTouchesSchema, (id, { touches }) => services().simulators.touch(id, touches));
-export const FOLD = input(simulatorFoldSchema, (id, { degrees }) => services().simulators.fold(id, degrees));
-export const PRESS = input(simulatorPressSchema, (id, press) => services().simulators.press(id, press));
-export const SCROLL = input(simulatorScrollSchema, (id, scroll) => services().simulators.scroll(id, scroll));
-export const TURN = command((id) => services().simulators.turn(id));
-export const BOOT = command((id) => services().simulators.boot(id));
-export const SHUTDOWN = command((id) => services().simulators.shutDown(id));
+export const TOUCH = input(simulatorTouchesSchema, (id, { touches }) => hostOf(id).touch(id, touches));
+export const FOLD = input(simulatorFoldSchema, (id, { degrees }) => hostOf(id).fold(id, degrees));
+export const PRESS = input(simulatorPressSchema, (id, press) => hostOf(id).press(id, press));
+export const SCROLL = input(simulatorScrollSchema, (id, scroll) => hostOf(id).scroll(id, scroll));
+export const TURN = command((id) => hostOf(id).turn(id));
+export const BOOT = command((id) => hostOf(id).boot(id));
+export const SHUTDOWN = command((id) => hostOf(id).shutDown(id));
 /** Gives touch input back to the simulator. It closes every app running there. */
-export const REPAIR = command((id) => services().simulators.repairTouch(id));
-export const RECORD = command((id) => services().simulators.startRecording(id));
+export const REPAIR = command((id) => services().simulators.repairTouch(id), simulatorIdSchema);
+export const RECORD = command((id) => hostOf(id).startRecording(id));
 
 export async function STOP_RECORDING(_request: Request, params: Record<string, string>): Promise<Response> {
-  const id = simulatorIdSchema.safeParse(params.id);
+  const id = deviceIdSchema.safeParse(params.id);
   if (!id.success) return refused("invalid simulator", 400);
   try {
     const file = await services().attachments.newAttachment("recording.mp4", { keep: true });
-    const seconds = await services().simulators.stopRecording(id.data, file);
+    const seconds = await hostOf(id.data).stopRecording(id.data, file);
     return Response.json({ ok: true, path: file, seconds } satisfies SimulatorRecordingResponse);
   } catch (error) {
     return failure(error);

@@ -1,5 +1,5 @@
 import { readRunningSubagents } from "@/server/sessions/subagents";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { z } from "zod";
 import type { AskRunner } from "./intentDiff/AskRunner";
@@ -57,7 +57,12 @@ import { TodoStore } from "./todos/TodoStore";
 import { UsageReader } from "./usage/UsageReader";
 import { DevPortReader } from "./devPorts/readDevPorts";
 import { attachedFile, newAttachment } from "./attachments/files";
+import { androidControls, sdkFolder } from "./simulator/androidControls";
+import { AndroidDevices } from "./simulator/AndroidDevices";
+import { AndroidHost } from "./simulator/AndroidHost";
+import { startAndroidRecording } from "./simulator/androidRecording";
 import { drawBezel } from "./simulator/bezel";
+import { launchScrcpy } from "./simulator/launchScrcpy";
 import { recordingScenes } from "./simulator/recordings";
 import { launchServeSim, repairTouchInput } from "./simulator/serveSim";
 import { SimulatorHost } from "./simulator/SimulatorHost";
@@ -132,6 +137,7 @@ export interface Services {
   tokens: TokenService;
   devPorts: DevPortReader;
   simulators: SimulatorHost;
+  androids: AndroidHost;
   attachments: { newAttachment: typeof newAttachment; attachedFile: typeof attachedFile };
   docs: DocServer;
   files: FileBrowser;
@@ -229,6 +235,10 @@ function createServices(): Services {
     warn,
   });
   const roles = new RoleStore(ROLES_FILE, warn);
+  const sdk = sdkFolder();
+  const androidDevices = new AndroidDevices({ execFile: nodeExecFile, adb: sdk.adb, avdFolder: sdk.avds, readDir: readdir, readFile: (file) => readFile(file, "utf8") });
+  // One file for both: neither knows the other's ids.
+  const keptOff = new JsonFile({ file: SIMULATORS_OFF_FILE, schema: z.array(z.string()), empty: () => [], warn, scope: "simulators-off" });
   const docs = new DocServer({ worktreePaths: (options) => board.worktreePaths(options), home: homedir() });
   return {
     conductors: new ConductorActions({
@@ -280,10 +290,17 @@ function createServices(): Services {
     simulators: new SimulatorHost({
       execFile: nodeExecFile,
       launch: launchServeSim,
-      keptOff: new JsonFile({ file: SIMULATORS_OFF_FILE, schema: z.array(z.string()), empty: () => [], warn, scope: "simulators-off" }),
+      keptOff,
       repair: repairTouchInput,
       drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel),
       takeScenes: (file, seconds) => recordingScenes(nodeExecFile, file, seconds),
+    }),
+    androids: new AndroidHost({
+      list: () => androidDevices.list(),
+      launch: (serial) => launchScrcpy(nodeExecFile, sdk.adb, serial),
+      controls: androidControls(nodeExecFile, sdk),
+      record: () => startAndroidRecording(nodeExecFile),
+      keptOff,
     }),
     attachments: { newAttachment, attachedFile },
     docs,

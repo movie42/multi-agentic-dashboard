@@ -1,10 +1,12 @@
 import { markSent, saveComment } from "@/common/sketch/screenComments";
 import { SKETCH_CAPTURE_LIMIT } from "@/common/sketch/schema";
 import type { ScreenCapture, SketchSimulator } from "@/common/sketch/types";
-import { SimulatorScreen, useSimulators } from "@/client/entities/simulator";
+import { isAndroidId } from "@/common/simulator/types";
+import { AndroidScreen, SimulatorScreen } from "@/client/entities/simulator";
 import { Captures, captureScreen, CommentPins, SendComments } from "@/client/features/screen-feedback";
 import { ACTION_ICONS } from "@/client/shared/ui/ActionIcons";
 import { Toolbar, ToolButton } from "@/client/shared/ui/ToolButton";
+import { DevicePicker } from "./DevicePicker";
 
 interface SimulatorItemProps {
   item: SketchSimulator;
@@ -16,30 +18,6 @@ interface SimulatorItemProps {
 }
 
 const keep = (event: React.PointerEvent) => event.stopPropagation();
-
-function DevicePicker({ onPick }: { onPick: (device: { udid: string; name: string }) => void }) {
-  const { data: simulators, error } = useSimulators();
-  if (error) return <p className="p-1 text-[13px] text-accent">시뮬레이터 목록을 불러오지 못했어요</p>;
-  if (!simulators) return <p className="p-1 text-[13px] text-muted">시뮬레이터를 찾고 있어요</p>;
-  if (simulators.length === 0) return <p className="p-1 text-[13px] text-muted">시뮬레이터가 없어요</p>;
-  return (
-    <div className="flex h-full flex-col gap-1 overflow-y-auto">
-      {simulators.map(({ udid, name, os, booted }) => (
-        <button
-          key={udid}
-          type="button"
-          data-sketch-ui
-          onPointerDown={keep}
-          onClick={() => onPick({ udid, name })}
-          className={`flex shrink-0 items-baseline gap-2 rounded-[8px] bg-tint px-3 py-2 text-left text-[13px] font-semibold hover:bg-tint-2 ${booted ? "text-fg" : "text-muted"}`}
-        >
-          <span className="min-w-0 truncate">{name}</span>{" "}
-          <span className="shrink-0 text-[12px] font-normal text-muted">{booted ? os : `${os} · 꺼짐`}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** A live simulator on the canvas: its header moves it, its screen takes touches, and a frozen screen takes comments. */
 export function SimulatorItem({ item, interactive, receiver, onPatch }: SimulatorItemProps) {
@@ -62,8 +40,9 @@ export function SimulatorItem({ item, interactive, receiver, onPatch }: Simulato
           onRemove={(id) => onPatch((current) => ({ ...current, comments: (current.comments ?? []).filter((comment) => comment.id !== id) }))}
         />
       );
+    const LiveScreen = isAndroidId(device.udid) ? AndroidScreen : SimulatorScreen;
     return (
-      <SimulatorScreen
+      <LiveScreen
         key={device.udid}
         udid={device.udid}
         name={device.name}

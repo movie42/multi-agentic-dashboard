@@ -4,16 +4,25 @@ import type { ScreenRotation } from "./rotation";
 export interface Simulator {
   udid: string;
   name: string;
-  /** Such as "iOS 27.2"; simulators of different versions share names. */
+  /** Such as "iOS 27.2" or "Android 16"; simulators of different versions share names. */
   os: string;
   booted: boolean;
   /** Device Hub took the touch input over: the screen shows, but a touch does nothing until it is repaired. */
   touchBlocked: boolean;
   /** A person turned it off here, so it stays off until a person turns it on. */
   keptOff: boolean;
+  /** What adb calls an Android emulator that runs; it can change each time it is turned on. */
+  serial?: string;
 }
 
 export const simulatorIdSchema = z.string().regex(/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/);
+
+const ANDROID_PREFIX = "android:";
+export const isAndroidId = (id: string): boolean => id.startsWith(ANDROID_PREFIX);
+/** An Android emulator by the name of its virtual device, which stays the same however often it is turned on. */
+export const androidId = (avd: string): string => `${ANDROID_PREFIX}${avd}`;
+/** An iOS simulator or an Android emulator. */
+export const deviceIdSchema = z.union([simulatorIdSchema, z.string().regex(/^android:[\w.-]+$/)]);
 
 const ratio = z.number().min(0).max(1);
 /** One finger event, placed as a ratio of the screen's width and height. */
@@ -51,10 +60,19 @@ export interface ScreenShape {
   body?: FoldingBody;
   /** Since when it records, in milliseconds; unset while it does not. */
   recordingSince?: number;
+  /** Only of an Android emulator, whose picture comes upright: how far the app inside turned, counterclockwise. */
+  turned?: ScreenRotation;
+  /** A folding Android emulator's two panels in pixels, as built in. */
+  panels?: { inner: PanelSize; cover: PanelSize };
+}
+
+export interface PanelSize {
+  width: number;
+  height: number;
 }
 
 /** A key by its name in the simulator, or a button of the body by its HID codes. */
-export const simulatorPressSchema = z.union([z.object({ key: z.enum(["home", "app_switcher"]) }), z.object({ page: z.number().int().positive(), usage: z.number().int().positive() })]);
+export const simulatorPressSchema = z.union([z.object({ key: z.enum(["home", "app_switcher", "back"]) }), z.object({ page: z.number().int().positive(), usage: z.number().int().positive() })]);
 export type SimulatorPress = z.infer<typeof simulatorPressSchema>;
 
 /** How far the wheel went, in shares of the panel, and over which point. */

@@ -90,6 +90,17 @@ describe("the simulator tools", () => {
     expect(text).toContain("부팅 실패");
   });
 
+  it("shows an Android emulator by the name of its virtual device, and tells the adb serial it has once it is on", async () => {
+    const emulator = simulator({ udid: "android:Galaxy_Z_Fold8_API_36", name: "Galaxy Z Fold8 API 36", os: "Android 16" });
+    const to = access([simulator(), emulator]);
+    to.boot.mockImplementation(async () => void (to.list = async () => [{ ...emulator, booted: true, serial: "emulator-5556" }]));
+    const { text, failed } = await textOf("show_simulator", { device: "Galaxy_Z_Fold8_API_36" }, to);
+    expect(failed).toBe(false);
+    expect(to.boot).toHaveBeenCalledWith(emulator.udid);
+    expect(text).toContain("adb -s emulator-5556");
+    expect((await textOf("list_simulators", {}, to)).text).toContain('"serial": "emulator-5556"');
+  });
+
   it("are known to sessions, conductors and sias, tools and instructions both", () => {
     [SESSION_TOOLS, toolsFor(false), toolsFor(true)].forEach((tools) => expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["list_simulators", "show_simulator"])));
     [sessionInstructions(), conductorInstructions(), conductorInstructions(true)].forEach((text) => expect(text).toContain("show_simulator"));
