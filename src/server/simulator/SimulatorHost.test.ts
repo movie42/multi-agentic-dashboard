@@ -193,6 +193,58 @@ describe("SimulatorHost", () => {
     });
   });
 
+  describe("one that does not go off when asked", () => {
+    function stubborn({ state = "Booted", afterForce = "Shutdown" } = {}) {
+      const phone = { state, boots: 0 };
+      const forced: string[][] = [];
+      let kept: string[] = [];
+      const execFile: ExecFileFn = async (file, args) => {
+        if (file === "/usr/bin/pkill") {
+          forced.push(args);
+          phone.state = afterForce;
+        }
+        if (args.includes("list")) return { stdout: listing(phone.state), stderr: "" };
+        if (args.includes("shutdown")) throw new Error("timed out");
+        if (args.includes("boot")) {
+          phone.state = "Booted";
+          phone.boots += 1;
+        }
+        if (args.includes("bootstatus")) return new Promise<never>(() => undefined);
+        return { stdout: "", stderr: "" };
+      };
+      const keptOff = { read: async () => kept, update: async (work: (udids: string[]) => string[]) => (kept = work(kept)) };
+      return { phone, forced, host: new SimulatorHost({ execFile, keptOff, drawBezel: vi.fn(), takeScenes: vi.fn(), launch: vi.fn(), repair: vi.fn() }) };
+    }
+
+    it("is ended by force, that one alone", async () => {
+      const { host, forced } = stubborn();
+      const off = host.shutDown(OFF);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await off;
+      expect(forced).toEqual([["-KILL", "-f", `^launchd_sim .*/${OFF}/`]]);
+      expect(await host.list()).toMatchObject([{ booted: false, keptOff: true }]);
+    });
+
+    it("says so when even that does not help, and is not marked as off", async () => {
+      const { host } = stubborn({ afterForce: "Booted" });
+      const failed = expect(host.shutDown(OFF)).rejects.toThrow("시뮬레이터를 끄지 못했어요");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await failed;
+      expect(await host.list()).toMatchObject([{ booted: true, keptOff: false }]);
+    });
+
+    it("is turned off while it is stuck booting, and does not boot again", async () => {
+      const { host, phone } = stubborn({ state: "Shutdown" });
+      const failed = expect(host.boot(OFF)).rejects.toThrow("켜는 동안 껐어요");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await host.list()).toMatchObject([{ booted: false, busy: true }]);
+      const off = host.shutDown(OFF);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await Promise.all([off, failed]);
+      expect(phone).toEqual({ state: "Shutdown", boots: 1 });
+    });
+  });
+
   it("boots one that is off without a window and takes touch back once Device Hub took it", async () => {
     const steps: string[] = [];
     const taken = { asked: 0 };

@@ -6,8 +6,9 @@ const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
 const EMULATOR = "android:Galaxy_Z_Fold8_API_36";
 const host = vi.hoisted(() => ({ list: vi.fn(), view: vi.fn(), touch: vi.fn(), repairTouch: vi.fn(), openDeviceHub: vi.fn() }));
 const androids = vi.hoisted(() => ({ list: vi.fn(), stream: vi.fn(), touch: vi.fn() }));
+const sketches = vi.hoisted(() => ({ all: vi.fn() }));
 const personAtDevice = vi.hoisted(() => ({ note: vi.fn() }));
-vi.mock("@/server/container", () => ({ services: () => ({ simulators: host, androids, personAtDevice }) }));
+vi.mock("@/server/container", () => ({ services: () => ({ simulators: host, androids, personAtDevice, sketches }) }));
 
 const app = createApp([
   { method: "GET", path: "/api/simulators", handler: simulators.GET },
@@ -19,6 +20,7 @@ const call = (path: string, init?: RequestInit) => app.request(`http://127.0.0.1
 const touch = (body: unknown, id = PHONE) => call(`/api/simulators/${id}/touch`, { method: "POST", body: JSON.stringify(body) });
 
 beforeEach(() => {
+  sketches.all.mockResolvedValue({});
   host.list.mockResolvedValue([]);
   host.touch.mockResolvedValue(undefined);
   androids.list.mockResolvedValue([]);
@@ -92,6 +94,16 @@ describe("simulator routes", () => {
     androids.list.mockResolvedValue([{ udid: EMULATOR, booted: false }]);
     const { simulators: listed } = (await (await call("/api/simulators")).json()) as { simulators: { udid: string }[] };
     expect(listed.map(({ udid }) => udid)).toEqual([PHONE, EMULATOR, "off"]);
+  });
+
+  it("tells which ones a card shows, on whichever canvas", async () => {
+    host.list.mockResolvedValue([{ udid: PHONE, booted: true }]);
+    androids.list.mockResolvedValue([{ udid: EMULATOR, booted: true }]);
+    sketches.all.mockResolvedValue({ shop: [{ kind: "note" }], other: [{ kind: "simulator", device: { udid: PHONE, name: "iPhone" } }, { kind: "simulator" }] });
+    const shown = async () => ((await (await call("/api/simulators")).json()) as { simulators: { udid: string; onCanvas?: true }[] }).simulators.map(({ udid, onCanvas }) => [udid, onCanvas]);
+    expect(await shown()).toEqual([[EMULATOR, undefined], [PHONE, true]]);
+    sketches.all.mockRejectedValue(new Error("unreadable"));
+    expect(await shown()).toHaveLength(2);
   });
 
   it("offers the touch repair of iOS to iOS alone", async () => {
