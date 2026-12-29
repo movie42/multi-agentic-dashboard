@@ -187,7 +187,7 @@
         "앱 서버가 영상을 중계하고 터치를 기기에 보낸다 [[P2]].",
         "캔버스 카드가 화면을 그리고 조작과 코멘트를 받는다. 폴더블은 입체로 접힌다 [[P3]].",
         "세션과 시아가 같은 도구로 에뮬레이터를 띄운다 [[P4]].",
-        "테스트 2,633개와 타입 검사가 통과한다."
+        "테스트 2,639개와 타입 검사가 통과한다."
       ],
       "blocks": [
         {
@@ -509,11 +509,15 @@
                 ],
                 [
                   "파일",
-                  "<code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code> <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> <code>src/client/widgets/project-graph/ui/SimulatorItem.test.tsx</code>"
+                  "<code>src/client/widgets/project-graph/ui/SimulatorItem.tsx</code> <code>src/client/widgets/project-graph/ui/SketchLayer.tsx</code> <code>src/client/widgets/project-graph/ui/SimulatorItem.test.tsx</code> <code>src/client/widgets/project-graph/ui/DevicePicker.tsx</code> <code>src/client/widgets/project-graph/ui/DevicePicker.test.tsx</code>"
                 ],
                 [
                   "재사용",
                   "화면 코멘트와 캡처 <code>src/client/features/screen-feedback</code>"
+                ],
+                [
+                  "결정",
+                  "기기 목록은 Android와 iOS 구역으로 나눈다. 이름과 버전으로 찾고 종류로 거른다."
                 ]
               ]
             },
@@ -630,18 +634,21 @@
             },
             "P3": {
               "red": {
-                "at": "2026-12-29 10:56:38",
-                "ts": 1798509398.437283,
-                "cmd": "npx vitest run src/client/entities/simulator/model/androidPainter.test.tsx",
+                "at": "2026-12-29 12:32:48",
+                "ts": 1798515168.338505,
+                "cmd": "npx vitest run src/client/widgets/project-graph/ui/DevicePicker.test.tsx",
                 "files": [
-                  "src/client/entities/simulator/model/androidPainter.test.tsx"
+                  "src/client/widgets/project-graph/ui/DevicePicker.test.tsx"
                 ]
               },
               "green": {
-                "at": "2026-12-29 10:56:40",
-                "ts": 1798509400.943232,
-                "cmd": "npx vitest run src/client/entities/simulator",
-                "files": []
+                "at": "2026-12-29 12:32:50",
+                "ts": 1798515170.4533288,
+                "cmd": "npx vitest run src/client/widgets/project-graph/ui/DevicePicker.test.tsx src/client/widgets/project-graph/ui/SimulatorItem.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/DevicePicker.test.tsx",
+                  "src/client/widgets/project-graph/ui/SimulatorItem.test.tsx"
+                ]
               }
             },
             "P4": {
