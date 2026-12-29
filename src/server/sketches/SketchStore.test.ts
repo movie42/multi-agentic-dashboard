@@ -51,6 +51,22 @@ describe("SketchStore", () => {
     expect(Object.keys(JSON.parse(await readFile(file, "utf8")).boards)).toEqual(["/a"]);
   });
 
+  it("keeps the capture an agent just took when a board read before that is saved, but not one a person removed", async () => {
+    const { store } = await setup();
+    const sketches = store();
+    const shot = (id: string, at: number, byAgent: boolean) => ({ id, kind: "image" as const, path: `/${id}.jpg`, at, sent: false, byAgent });
+    const phone: SketchItem = { kind: "simulator", id: "sim", x: 0, y: 0, w: 100, h: 100, color: "ink", device: null };
+    // The store's clock stands at 1000.
+    await sketches.update(() => ({ "/a": [{ ...phone, captures: [shot("new", 900, true), shot("old", 0, true), shot("mine", 900, false)] }] }));
+    await sketches.write("/a", [{ ...phone, captures: [] }]);
+    const [kept] = await sketches.read("/a");
+    expect(kept?.kind === "simulator" && kept.captures?.map(({ id }) => id)).toEqual(["new", "old"]);
+    const later = await setup(JSON.stringify({ boards: { "/a": [{ ...phone, captures: [shot("old", 0, true)] }] } }));
+    const clock = new SketchStore(later.file, () => undefined, () => 60_000);
+    await clock.write("/a", [phone]);
+    expect((await clock.read("/a"))[0]).toEqual(phone);
+  });
+
   it("keeps a simulator a session just put on the canvas, and its arrow, when a board read before that is saved", async () => {
     const { store } = await setup();
     const box = { x: 0, y: 0, w: 320, h: 720, color: "ink" } as const;

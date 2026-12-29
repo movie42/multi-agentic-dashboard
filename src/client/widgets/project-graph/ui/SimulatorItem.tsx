@@ -16,13 +16,15 @@ interface SimulatorItemProps {
   receiver: string | null;
   /** The work written on that arrow. */
   task: string | null;
+  /** Opens the agent that works on this device. */
+  onAgent?: (udid: string) => void;
   onPatch: (change: (item: SketchSimulator) => SketchSimulator) => void;
 }
 
 const keep = (event: React.PointerEvent) => event.stopPropagation();
 
 /** A live simulator on the canvas: its header moves it, its screen takes touches, and a frozen screen takes comments. */
-export function SimulatorItem({ item, interactive, receiver, task, onPatch }: SimulatorItemProps) {
+export function SimulatorItem({ item, interactive, receiver, task, onAgent, onPatch }: SimulatorItemProps) {
   const { device, frame, comments = [], captures = [] } = item;
   const keepCapture = (capture: Pick<ScreenCapture, "kind" | "path" | "seconds">) =>
     onPatch((current) => ({
@@ -64,6 +66,18 @@ export function SimulatorItem({ item, interactive, receiver, task, onPatch }: Si
       <div className="flex h-full w-full flex-col gap-2 rounded-[14px] border border-hair bg-bg p-2.5">
         <div className="flex cursor-grab items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg">{device?.name ?? "시뮬레이터 고르기"}</span>
+          {device && onAgent && (
+            <button
+              type="button"
+              data-sketch-ui
+              title="이 기기를 조작하는 에이전트에게 시키기"
+              onPointerDown={keep}
+              onClick={() => onAgent(device.udid)}
+              className="shrink-0 cursor-pointer rounded-full border border-hair px-2.5 py-0.5 text-[12px] text-muted hover:bg-tint hover:text-fg"
+            >
+              에이전트
+            </button>
+          )}
         </div>
         <div className="min-h-0 flex-1">{content}</div>
         {frame && (

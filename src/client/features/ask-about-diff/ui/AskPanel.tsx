@@ -10,7 +10,7 @@ import { appendDictation, DictationButton } from "@/client/shared/ui/DictationBu
 import type { AgentCard } from "@/common/board/types";
 import { visibleAnswer } from "@/common/intentDiff/fixMark";
 import type { AskAnchor, AskAttachment, AskFix, AskThread } from "@/common/intentDiff/types";
-import { askPayload, attachmentKey, attachmentLabel, sessionMessage, type PanelAttachment } from "../model/panelAttachment";
+import { askPayload, attachmentKey, attachmentLabel, questionParts, sessionMessage, type PanelAttachment } from "../model/panelAttachment";
 import { claimLaunches, clearAttachments, closeTab, detach, openTab, setTabTarget, setTarget, type PanelTab, type PanelTabs, type PanelTarget } from "../model/panelTabs";
 import { AskBoardContext, type AskBoard } from "../model/useAskBoard";
 import { AnswerMarkdown } from "./AnswerMarkdown";
@@ -31,8 +31,9 @@ export interface ScreenContent {
 }
 
 interface AskPanelProps {
-  worktreePath: string;
-  /** Sessions in this worktree that still have a terminal to type into. */
+  /** Null for an agent that works on something other than a folder: no new session, review or terminal there. */
+  worktreePath: string | null;
+  /** Sessions it can send to, each with a terminal to type into. */
   sessions: AgentCard[];
   tabs: PanelTabs;
   onTabs: (update: (tabs: PanelTabs) => PanelTabs) => void;
@@ -52,7 +53,8 @@ function rangeText(anchor: AskAnchor): string {
 }
 
 function titleOf(thread: AskThread): string {
-  return thread.turns[0]?.question ?? thread.label;
+  const [first] = thread.turns;
+  return first ? questionParts(first.question).text : thread.label;
 }
 
 /** Turns saved before attachments carry no anchors; the first one was always about the thread's lines. */
@@ -148,7 +150,7 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
       onTabs(clearAttachments);
       return;
     }
-    if (target.kind === "new-session") {
+    if (target.kind === "new-session" && worktreePath !== null) {
       const baseline = sessions.map((item) => item.id);
       const prompt = sessionMessage(question, attachments);
       await postAction({ type: "launch-agent", worktreePath, prompt });
@@ -288,7 +290,7 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
         ) : target.kind === "session" ? (
           <p className="m-auto text-center text-[12px] text-muted">이 세션은 끝났어요. 아래에서 보낼 곳을 다시 골라 주세요.</p>
         ) : thread ? (
-          <Conversation thread={thread} board={board} onCarry={(fixes) => void carry(thread, fixes)} />
+          <Conversation thread={thread} board={board} aboutCode={worktreePath !== null} onCarry={(fixes) => void carry(thread, fixes)} />
         ) : (
           <p className="m-auto text-center text-[12px] text-muted">
             {target.kind === "new-session" ? "첫 요청을 보내면 이 워크트리에서 새 세션이 떠요." : "무엇이든 물어보세요. 지금 보는 화면이 저절로 붙어요."}
@@ -327,18 +329,19 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
               }}
               className="max-w-44 min-w-28 truncate rounded-md bg-tint px-1.5 py-0.5 text-[12px] outline-none"
             >
-              <option value={ASK}>질문</option>
+              <option value={ASK}>{worktreePath === null ? "에이전트" : "질문"}</option>
               {sessions.map((item) => (
                 <option key={item.id} value={item.id}>
                   세션 · {sessionTitle(item)}
                 </option>
               ))}
               {target.kind === "session" && !agent && <option value={target.agentId}>끝난 세션</option>}
-              <option value={NEW_SESSION}>새 세션 시작</option>
+              {worktreePath !== null && <option value={NEW_SESSION}>새 세션 시작</option>}
             </select>
             {agent && <StateBadge agent={agent} />}
           </span>
         }
+        reviewable={worktreePath !== null}
         onSend={send}
       />
     </div>
@@ -348,11 +351,12 @@ export function AskPanel({ worktreePath, sessions, tabs: storedTabs, onTabs: wri
 interface ConversationProps {
   thread: AskThread;
   board: AskBoard;
+  aboutCode: boolean;
   /** Opens a new conversation that picks up these fixes. */
   onCarry: (fixes: AskFix[]) => void;
 }
 
-function Conversation({ thread, board, onCarry }: ConversationProps) {
+function Conversation({ thread, board, aboutCode, onCarry }: ConversationProps) {
   const live = board.live[thread.id];
   const last = thread.turns.at(-1);
   const waiting = last?.answer === null && last.error === null;
@@ -368,20 +372,24 @@ function Conversation({ thread, board, onCarry }: ConversationProps) {
   return (
     <div className="flex flex-col gap-4">
       {thread.turns.map((turn, index) => {
-        const attached = anchorsOf(thread, index);
+        const { text, screens } = questionParts(turn.question);
+        const attached = [
+          ...anchorsOf(thread, index).map((anchor) => ({ key: `${anchor.file}:${anchor.startLine}`, label: rangeText(anchor) })),
+          ...screens.map((label) => ({ key: label, label })),
+        ];
         return (
           <div key={turn.askedAt} className="flex flex-col gap-1.5">
             <div className="flex max-w-[90%] flex-col items-end gap-1 self-end">
               {attached.length > 0 && (
                 <div className="flex flex-wrap justify-end gap-1">
-                  {attached.map((anchor) => (
-                    <span key={`${anchor.file}:${anchor.startLine}`} className="rounded bg-tint px-1.5 py-0.5 font-mono text-[11px] text-muted">
-                      {rangeText(anchor)}
+                  {attached.map(({ key, label }) => (
+                    <span key={key} className="rounded bg-tint px-1.5 py-0.5 font-mono text-[11px] text-muted">
+                      {label}
                     </span>
                   ))}
                 </div>
               )}
-              <p className="rounded-xl bg-tint-2 px-3 py-1.5 text-[13px] whitespace-pre-wrap">{turn.question}</p>
+              <p className="rounded-xl bg-tint-2 px-3 py-1.5 text-[13px] whitespace-pre-wrap">{text}</p>
             </div>
             {turn.answer !== null ? (
               <>
@@ -406,7 +414,7 @@ function Conversation({ thread, board, onCarry }: ConversationProps) {
             ) : index === thread.turns.length - 1 && live ? (
               <div className="text-[13px] leading-[1.6]">
                 {live.tools.length > 0 && <p className="mb-1 font-mono text-[11px] text-muted">{live.tools.at(-1)}</p>}
-                {live.text ? <AnswerMarkdown text={visibleAnswer(live.text)} live /> : <p className="text-[12px] text-muted">세션 기록을 읽는 중…</p>}
+                {live.text ? <AnswerMarkdown text={visibleAnswer(live.text)} live /> : <p className="text-[12px] text-muted">{aboutCode ? "세션 기록을 읽는 중…" : "화면을 보는 중…"}</p>}
               </div>
             ) : (
               <p className="text-[12px] text-muted">
@@ -426,9 +434,11 @@ function Conversation({ thread, board, onCarry }: ConversationProps) {
               표시 들고 새 대화
             </button>
           )}
-          <button type="button" onClick={continueInTerminal} className="text-muted underline decoration-faint underline-offset-[3px] hover:text-fg">
-            터미널에서 이어 가기
-          </button>
+          {aboutCode && (
+            <button type="button" onClick={continueInTerminal} className="text-muted underline decoration-faint underline-offset-[3px] hover:text-fg">
+              터미널에서 이어 가기
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -453,6 +463,8 @@ interface ComposerProps {
   disabled: boolean;
   placeholder: string;
   targetPicker: React.ReactNode;
+  /** Whether what is attached can be code to review. */
+  reviewable: boolean;
   onSend: (question: string) => Promise<void>;
 }
 
@@ -461,7 +473,7 @@ interface Submission {
   typed: boolean;
 }
 
-function Composer({ text, onText, chips, focusKey, disabled, placeholder, targetPicker, onSend }: ComposerProps) {
+function Composer({ text, onText, chips, focusKey, disabled, placeholder, targetPicker, reviewable, onSend }: ComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [failure, dispatch, pending] = useActionState(async (_previous: string | null, { question, typed }: Submission): Promise<string | null> => {
     try {
@@ -524,14 +536,16 @@ function Composer({ text, onText, chips, focusKey, disabled, placeholder, target
       {failure && !pending && <p className="px-1 text-[12px] text-accent">{failure}</p>}
       <div className="flex items-center gap-2 text-[12px]">
         {targetPicker}
-        <button
-          type="button"
-          disabled={chips.length === 0 || pending || disabled}
-          onClick={() => submit(REVIEW_QUESTION)}
-          className="shrink-0 rounded-full border border-hair px-2.5 py-0.5 text-muted hover:text-fg disabled:opacity-40"
-        >
-          리뷰해 줘
-        </button>
+        {reviewable && (
+          <button
+            type="button"
+            disabled={chips.length === 0 || pending || disabled}
+            onClick={() => submit(REVIEW_QUESTION)}
+            className="shrink-0 rounded-full border border-hair px-2.5 py-0.5 text-muted hover:text-fg disabled:opacity-40"
+          >
+            리뷰해 줘
+          </button>
+        )}
         <span className="flex-1" />
         <DictationButton onText={(spoken) => onText((current) => appendDictation(current, spoken))} />
         <button

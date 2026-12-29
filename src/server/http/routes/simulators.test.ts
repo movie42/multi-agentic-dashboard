@@ -6,7 +6,8 @@ const PHONE = "D9BEC55E-CFFD-437C-86D9-1474AA7074DD";
 const EMULATOR = "android:Galaxy_Z_Fold8_API_36";
 const host = vi.hoisted(() => ({ list: vi.fn(), view: vi.fn(), touch: vi.fn(), repairTouch: vi.fn(), openDeviceHub: vi.fn() }));
 const androids = vi.hoisted(() => ({ list: vi.fn(), stream: vi.fn(), touch: vi.fn() }));
-vi.mock("@/server/container", () => ({ services: () => ({ simulators: host, androids }) }));
+const personAtDevice = vi.hoisted(() => ({ note: vi.fn() }));
+vi.mock("@/server/container", () => ({ services: () => ({ simulators: host, androids, personAtDevice }) }));
 
 const app = createApp([
   { method: "GET", path: "/api/simulators", handler: simulators.GET },
@@ -25,6 +26,11 @@ beforeEach(() => {
 });
 
 describe("simulator routes", () => {
+  it("notes that a person's hand is on the device they touch", async () => {
+    await touch({ touches: [{ type: "begin", x: 0.5, y: 0.5 }] }, EMULATOR);
+    expect(personAtDevice.note).toHaveBeenCalledWith(EMULATOR);
+  });
+
   it("passes the screen through and closes the view when the viewer leaves", async () => {
     const close = vi.fn();
     host.view.mockResolvedValue({ streamUrl: "http://127.0.0.1:9/stream.mjpeg", close });

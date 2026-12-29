@@ -390,9 +390,10 @@ export function useSketchTools({ sketch, tool, zoom, passive, toWorld, onDone, f
       if (item.kind === "secret" && ids.has(item.id)) forgetSecrets(item);
     });
     // A simulator's lines, and those between agents, mean nothing without the box they join.
+    const screens = new Set(items.flatMap((item) => (item.kind === "simulator" && ids.has(item.id) ? [item.id] : [])));
     const gone = new Set([
       ...ids,
-      ...screenLinesOf(items).flatMap((line) => (ids.has(line.simulatorId) ? [line.arrowId] : [])),
+      ...items.flatMap((item) => (item.kind === "arrow" && [item.from, item.to].some((end) => end !== undefined && screens.has(end)) ? [item.id] : [])),
       ...flowLinesOf(items).flatMap(({ arrow, from, to }) => (ids.has(from.id) || ids.has(to.id) ? [arrow.id] : [])),
     ]);
     // What sat in a deleted section stays where it is shown and goes to whatever holds it there.
@@ -930,6 +931,7 @@ function ItemShape({ item, ui, agents, nodeRectOf, cable }: ItemShapeProps) {
           interactive={ui.interactive}
           receiver={line && agents?.takesPrompt?.(line.receiver) ? line.receiver : null}
           task={line?.task ?? null}
+            onAgent={agents?.onDevice}
           onPatch={(change) => ui.patch(item.id, (current) => (current.kind === "simulator" ? change(current) : current))}
         />
       );

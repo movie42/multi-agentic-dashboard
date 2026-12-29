@@ -61,6 +61,7 @@ import { MyTurnJump } from "./MyTurnJump";
 import { StateChips } from "./StateChips";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
+import { deviceOfTab, devicesOn, deviceTab, SimulatorAgentPanel } from "./SimulatorAgentPanel";
 
 
 /** Between a simulator a session put on the canvas and what stands there already. */
@@ -382,7 +383,10 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   const liveSelected = selected.filter((id) => graph.nodes.has(id) || graph.reserved.has(id));
   const selectedSessions = liveSelected.filter((id) => graph.nodes.has(id));
   const selectedEdge = lined.edges.find((edge) => edge.id === edgeId) ?? null;
-  const sessionTabs = storedTabs.filter((id) => graph.nodes.has(id));
+  /** The simulators on the canvas; each can have its agent open in a tab beside the sessions. */
+  const devices = devicesOn(sketch.items);
+  const deviceOf = (tabId: string) => devices.find((device) => device.udid === deviceOfTab(tabId));
+  const sessionTabs = storedTabs.filter((id) => graph.nodes.has(id) || deviceOf(id) !== undefined);
   const openSessionTab = (id: string) => {
     if (!sessionTabs.includes(id)) writeTabs([...sessionTabs, id]);
     setFocus(id);
@@ -979,6 +983,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
   );
   const leadTabs: CanvasPanelTab[] = [
     ...sessionTabs.flatMap((id): CanvasPanelTab[] => {
+      const device = deviceOf(id);
+      if (device) {
+        const sessions = device.joined.flatMap((sessionId) => graph.nodes.get(sessionId)?.agent ?? []).filter((agent) => agent.terminalHandle);
+        return [{ id, label: device.name, content: <SimulatorAgentPanel key={device.udid} udid={device.udid} name={device.name} sessions={sessions} onClose={() => closeTab(id)} />, closable: true }];
+      }
       const agent = graph.nodes.get(id)?.agent;
       if (!agent) return [];
       const onDetach = (at: ScreenPoint) => {
@@ -995,6 +1004,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
       return;
     }
     setFocus(id);
+    if (deviceOf(id)) return;
     setSelected([id]);
     markSeen([id]);
     setEdgeId(null);
@@ -1034,7 +1044,7 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
     showLead();
     setSelected([agent.id]);
     setFocus(agent.id);
-    if (!storedTabs.includes(agent.id)) writeTabs([...storedTabs.filter((id) => everyAgent.some((other) => other.id === id)), agent.id]);
+    if (!storedTabs.includes(agent.id)) writeTabs([...storedTabs.filter((id) => deviceOf(id) || everyAgent.some((other) => other.id === id)), agent.id]);
     if (panelCollapsed) writePanelPref([]);
     unseenTurns.markSeen([agent]);
     requestAim(canvasKey(scope), { kind: "session", id: agent.id }, { comeBack: true });
@@ -1147,6 +1157,11 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             onFolder: (itemId, cwd) => sketch.change((items) => items.map((item) => (item.id === itemId && item.kind === "agent" ? { ...item, cwd } : item))),
             onOpen: (id) => {
               openSessionTab(id);
+              if (panelCollapsed) writePanelPref([]);
+            },
+            onDevice: (udid) => {
+              showLead();
+              openSessionTab(deviceTab(udid));
               if (panelCollapsed) writePanelPref([]);
             },
             onResend: (sessionId, text) => void onAction({ type: "send-prompt", terminalHandle: sessionId, text }),

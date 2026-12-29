@@ -109,4 +109,5 @@ export type SimulatorBezelResponse = { ok: true; bezel: SimulatorBezel | null } 
 export const simulatorFoldSchema = z.object({ degrees: z.number().min(0).max(180) });
 
 export type SimulatorShapeResponse = ({ ok: true } & ScreenShape) | { ok: false; error: string };
+export type SimulatorCaptureResponse = { ok: true; path: string } | { ok: false; error: string };
 export type SimulatorActionResponse = { ok: true } | { ok: false; error: string };

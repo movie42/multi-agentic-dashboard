@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { sketchItemSchema } from "@/common/sketch/schema";
+import { SKETCH_CAPTURE_LIMIT, sketchItemSchema } from "@/common/sketch/schema";
 import type { SketchItem } from "@/common/sketch/types";
 import { isMissing, parseJson, type Report } from "../shared/fallback";
 
@@ -16,6 +16,8 @@ const storedFileSchema = z.object({ boards: z.record(z.string(), z.array(z.unkno
 /** How long a lock may sit before it counts as left behind by a process that died holding it. */
 const STALE_LOCK_MS = 10_000;
 const LOCK_RETRY_MS = 20;
+/** A canvas reads the file every 4 seconds, so an older capture that a board lacks was removed by the person. */
+const FRESH_CAPTURE_MS = 6000;
 
 const isTaken = (error: unknown) => error instanceof Error && "code" in error && error.code === "EEXIST";
 
@@ -24,11 +26,13 @@ const isTaken = (error: unknown) => error instanceof Error && "code" in error &&
  * A board saved from the client wins, except over an answer the daemon wrote after that board was read:
  * a note whose stored answer is newer than the saved one keeps the stored text, and an agent the
  * daemon started keeps its session. A simulator a session just put here, and its arrow, stay until a canvas has
- * given it a spot: a board without it was read before it came.
+ * given it a spot: a board without it was read before it came. An agent's capture stays while a canvas may not have
+ * read it yet.
  */
-function keepAnswers(stored: SketchItem[], incoming: SketchItem[]): SketchItem[] {
+function keepAnswers(stored: SketchItem[], incoming: SketchItem[], now: number): SketchItem[] {
   const answers = new Map(stored.flatMap((item) => (item.kind === "note" && item.answeredAt !== undefined ? [[item.id, item] as const] : [])));
   const sessions = new Map(stored.flatMap((item) => (item.kind === "agent" && item.sessionId !== null ? [[item.id, item.sessionId] as const] : [])));
+  const shots = new Map(stored.flatMap((item) => (item.kind === "simulator" ? [[item.id, item.captures?.filter(({ byAgent }) => byAgent) ?? []] as const] : [])));
   const known = new Set(incoming.map((item) => item.id));
   const waiting = new Set(stored.flatMap((item) => (item.kind === "simulator" && item.beside !== undefined && !known.has(item.id) ? [item.id] : [])));
   const added = stored.filter((item) => waiting.has(item.id) || (item.kind === "arrow" && item.from !== undefined && waiting.has(item.from) && !known.has(item.id)));
@@ -37,6 +41,10 @@ function keepAnswers(stored: SketchItem[], incoming: SketchItem[]): SketchItem[]
       // The daemon starts an agent when its turn comes; a board saved before that has no session yet.
       const started = sessions.get(item.id);
       return item.sessionId === null && started !== undefined ? { ...item, sessionId: started } : item;
+    }
+    if (item.kind === "simulator") {
+      const had = shots.get(item.id)?.filter((shot) => now - shot.at < FRESH_CAPTURE_MS && !item.captures?.some(({ id }) => id === shot.id)) ?? [];
+      return had.length > 0 ? { ...item, captures: [...(item.captures ?? []), ...had].slice(-SKETCH_CAPTURE_LIMIT) } : item;
     }
     const answer = item.kind === "note" ? answers.get(item.id) : undefined;
     return item.kind === "note" && answer?.answeredAt !== undefined && answer.answeredAt > (item.answeredAt ?? 0) ? { ...item, text: answer.text, answeredAt: answer.answeredAt } : item;
@@ -65,7 +73,7 @@ export class SketchStore {
     return this.locked(async () => {
       const { boards, unread } = await this.load();
       const rest = Object.fromEntries(Object.entries(boards).filter(([name]) => name !== key));
-      const kept = keepAnswers(boards[key] ?? [], items);
+      const kept = keepAnswers(boards[key] ?? [], items, this.now());
       await this.save({ boards: kept.length > 0 ? { ...rest, [key]: kept } : rest, unread });
     });
   }

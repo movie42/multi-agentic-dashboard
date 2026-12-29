@@ -129,11 +129,19 @@ const command =
     return act(() => work(id.data));
   };
 
-export const TOUCH = input(simulatorTouchesSchema, (id, { touches }) => hostOf(id).touch(id, touches));
-export const FOLD = input(simulatorFoldSchema, (id, { degrees }) => hostOf(id).fold(id, degrees));
-export const PRESS = input(simulatorPressSchema, (id, press) => hostOf(id).press(id, press));
-export const SCROLL = input(simulatorScrollSchema, (id, scroll) => hostOf(id).scroll(id, scroll));
-export const TURN = command((id) => hostOf(id).turn(id));
+/** An input that comes from a person's hand on the card; an agent waits for it to end. */
+const byHand =
+  <Body>(work: (id: string, body: Body) => Promise<void>) =>
+  (id: string, body: Body): Promise<void> => {
+    services().personAtDevice.note(id);
+    return work(id, body);
+  };
+
+export const TOUCH = input(simulatorTouchesSchema, byHand((id, { touches }) => hostOf(id).touch(id, touches)));
+export const FOLD = input(simulatorFoldSchema, byHand((id, { degrees }) => hostOf(id).fold(id, degrees)));
+export const PRESS = input(simulatorPressSchema, byHand((id, press) => hostOf(id).press(id, press)));
+export const SCROLL = input(simulatorScrollSchema, byHand((id, scroll) => hostOf(id).scroll(id, scroll)));
+export const TURN = command((id) => byHand(() => hostOf(id).turn(id))(id, undefined));
 export const BOOT = command((id) => hostOf(id).boot(id));
 export const SHUTDOWN = command((id) => hostOf(id).shutDown(id));
 /** Gives touch input back to the simulator. It closes every app running there. */

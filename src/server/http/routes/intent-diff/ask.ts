@@ -1,6 +1,7 @@
 import { tooLongMessage } from "@/common/actions/limits";
 import { services } from "@/server/container";
-import type { AskAnchor, AskAttachment, AskContext, AskEvent, AskThreadsResponse } from "@/common/intentDiff/types";
+import type { AskAnchor, AskAttachment, AskContext, AskThreadsResponse } from "@/common/intentDiff/types";
+import { answerStream } from "../../answerStream";
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -75,7 +76,6 @@ async function prepare(body: Record<string, unknown>, worktreePath: string, ques
   });
 }
 
-/** Streams the answer as NDJSON `AskEvent` lines. */
 export async function POST(request: Request) {
   const body: unknown = await request.json().catch(() => null);
   const worktreePath = isRecord(body) && typeof body.worktreePath === "string" ? body.worktreePath : null;
@@ -87,33 +87,5 @@ export async function POST(request: Request) {
   const prepared = await prepare(body, worktreePath, question);
   if (prepared instanceof Response) return prepared;
 
-  const encoder = new TextEncoder();
-  // eslint-disable-next-line no-restricted-syntax -- flips once the client disconnects mid-stream
-  let open = true;
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      const emit = (event: AskEvent) => {
-        if (!open) return;
-        try {
-          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-        } catch {
-          open = false;
-        }
-      };
-      services().askRunner.run(prepared, emit)
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : String(error);
-          console.error("[intent-diff/ask]", message);
-          emit({ type: "error", error: message, thread: null });
-        })
-        .finally(() => {
-          if (open) controller.close();
-          open = false;
-        });
-    },
-    cancel() {
-      open = false;
-    },
-  });
-  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
+  return answerStream(services().askRunner, prepared);
 }

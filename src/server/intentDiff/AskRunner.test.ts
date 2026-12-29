@@ -186,4 +186,20 @@ describe("AskRunner", () => {
     expect(prompt).not.toContain("위치:");
     expect(prompt).toContain("질문: 이 브랜치에서 뭐가 남았어?");
   });
+
+  it("gives a conversation about something else only its own tools, on every question", async () => {
+    const { runner } = await setup(vi.fn<SpawnAsk>());
+    const device = { args: ["--tools", "Read", "--mcp-config", "{}"], opening: (_code: unknown, question: string) => question, label: "Galaxy", toolLabel: () => "누르는 중" };
+    const first = await runner.prepareNewThread({ ...input, anchor: null, context: null }, device);
+    expect(first.prompt).toBe("왜?");
+    expect(first.thread.label).toBe("Galaxy");
+    const next = runner.prepareFollowUp(first.thread, "또?", [], device);
+    [first.args, next.args].forEach((args) => {
+      expect(args.join(" ")).not.toMatch(/Edit|Write|acceptEdits/);
+      expect(args[args.indexOf("--tools") + 1]).toBe("Read");
+      expect(args).toContain("--strict-mcp-config");
+    });
+    const used = { type: "assistant", message: { content: [{ type: "tool_use", name: "mcp__device__tap", input: {} }] } };
+    expect(readStreamMessage(used, "/w", device.toolLabel)).toEqual({ kind: "events", events: [{ type: "tool", label: "누르는 중" }] });
+  });
 });

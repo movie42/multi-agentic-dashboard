@@ -23,6 +23,8 @@ export interface CanvasAgentContext {
   onFolder: (itemId: string, cwd: string) => void;
   /** Open the started session in the side panel. */
   onOpen: (sessionId: string) => void;
+  /** Open the agent that works on a simulator in the side panel. */
+  onDevice?: (udid: string) => void;
   /** Send a memo's words to a running session as a message. */
   onResend: (sessionId: string, text: string) => void;
   /** Puts the agent's last answer into a session box once: a person hands the work over. */

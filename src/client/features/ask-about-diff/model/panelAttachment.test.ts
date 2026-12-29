@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askPayload, attachmentLabel, sessionMessage, type PanelAttachment } from "./panelAttachment";
+import { askPayload, attachmentLabel, questionParts, sessionMessage, type PanelAttachment } from "./panelAttachment";
 
 const lines: PanelAttachment = {
   kind: "lines",
@@ -27,6 +27,19 @@ describe("askPayload", () => {
   it("puts a search before the question as its query and the files it found", () => {
     const { question } = askPayload("어디서 써?", [search]);
     expect(question).toContain('- 검색 "useDraft": src/a.ts, src/b.ts');
+  });
+
+  it("puts a device's screen before the question as its name and where the picture is", () => {
+    const { question, code } = askPayload("뭐가 이상해?", [{ kind: "screen", device: "Galaxy", path: "/data/a.jpg" }]);
+    expect(code).toEqual([]);
+    expect(question).toContain("- Galaxy 화면 캡처: /data/a.jpg");
+    expect(questionParts(question)).toEqual({ text: "뭐가 이상해?", screens: ["Galaxy 화면"] });
+  });
+
+  it("shows a question with anything else in front of it as it was sent", () => {
+    const { question } = askPayload("첫째\n\n둘째", [commit, { kind: "screen", device: "Galaxy", path: "/data/a.jpg" }]);
+    expect(questionParts(question)).toEqual({ text: question, screens: [] });
+    expect(questionParts("첫째\n\n둘째")).toEqual({ text: "첫째\n\n둘째", screens: [] });
   });
 
   it("puts a changes item before the question with its title and changed lines", () => {

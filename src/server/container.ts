@@ -1,6 +1,9 @@
 import { readRunningSubagents } from "@/server/sessions/subagents";
+import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import path from "node:path";
+import { isAndroidId } from "@/common/simulator/types";
 import { z } from "zod";
 import type { AskRunner } from "./intentDiff/AskRunner";
 import type { AskStore } from "./intentDiff/AskStore";
@@ -10,7 +13,7 @@ type IntentDiffServices = ReturnType<typeof createIntentDiffServices>;
 import { BoardService } from "./board/BoardService";
 import { listWorktrees } from "./projects/gitWorktrees";
 import { OrcaImport } from "./projects/importFromOrca";
-import { ORCA_BIN, PROJECTS_FILE, SETTINGS_FILE, SIMULATORS_OFF_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTREE_META_FILE } from "./projects/paths";
+import { DATA_DIR, ORCA_BIN, PROJECTS_FILE, SETTINGS_FILE, SIMULATORS_OFF_FILE, TERMINAL_ALIAS_FILE, TOKEN_LEDGER_FILE, WORKTREE_META_FILE } from "./projects/paths";
 import { AppSettings } from "./settings/AppSettings";
 import { TokenLedger } from "./tokens/TokenLedger";
 import { createTokenService, type TokenService } from "./tokens/recordCloses";
@@ -61,6 +64,12 @@ import { androidControls, sdkFolder } from "./simulator/androidControls";
 import { AndroidDevices } from "./simulator/AndroidDevices";
 import { AndroidHost } from "./simulator/AndroidHost";
 import { startAndroidRecording } from "./simulator/androidRecording";
+import { createEmulator } from "./simulator/createEmulator";
+import { createDeviceAgent } from "./simulator/deviceAgent";
+import { androidHands, iosHands } from "./simulator/deviceHands";
+import { PersonAtDevice } from "./simulator/deviceTools";
+import { keepCapture } from "./simulator/keepCapture";
+import { uprightPicture } from "./simulator/uprightPicture";
 import { drawBezel } from "./simulator/bezel";
 import { launchScrcpy } from "./simulator/launchScrcpy";
 import { recordingScenes } from "./simulator/recordings";
@@ -138,6 +147,8 @@ export interface Services {
   devPorts: DevPortReader;
   simulators: SimulatorHost;
   androids: AndroidHost;
+  personAtDevice: PersonAtDevice;
+  deviceAgent: ReturnType<typeof createDeviceAgent>;
   attachments: { newAttachment: typeof newAttachment; attachedFile: typeof attachedFile };
   docs: DocServer;
   files: FileBrowser;
@@ -239,6 +250,25 @@ function createServices(): Services {
   const androidDevices = new AndroidDevices({ execFile: nodeExecFile, adb: sdk.adb, avdFolder: sdk.avds, readDir: readdir, readFile: (file) => readFile(file, "utf8") });
   // One file for both: neither knows the other's ids.
   const keptOff = new JsonFile({ file: SIMULATORS_OFF_FILE, schema: z.array(z.string()), empty: () => [], warn, scope: "simulators-off" });
+  const simulators = new SimulatorHost({
+    execFile: nodeExecFile,
+    launch: launchServeSim,
+    keptOff,
+    repair: repairTouchInput,
+    drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel),
+    takeScenes: (file, seconds) => recordingScenes(nodeExecFile, file, seconds),
+  });
+  const androids = new AndroidHost({
+    list: () => androidDevices.list(),
+    launch: (serial) => launchScrcpy(nodeExecFile, sdk.adb, serial),
+    controls: androidControls(nodeExecFile, sdk),
+    record: () => startAndroidRecording(nodeExecFile),
+    keptOff,
+  });
+  const sketches = new SketchStore(SKETCH_FILE, warn);
+  const personAtDevice = new PersonAtDevice();
+  const iphoneHands = iosHands(nodeExecFile, (id, key) => simulators.press(id, key));
+  const androidDeviceHands = androidHands({ execFile: nodeExecFile, adb: sdk.adb, serialOf: (id) => androids.serialOf(id), paste: (id, text) => androids.paste(id, text) });
   const docs = new DocServer({ worktreePaths: (options) => board.worktreePaths(options), home: homedir() });
   return {
     conductors: new ConductorActions({
@@ -272,7 +302,7 @@ function createServices(): Services {
     appStatus: createAppStatusService(runner),
     commandAgent: { propose: proposeCommands, revise: reviseCommands },
     todos,
-    sketches: new SketchStore(SKETCH_FILE, warn),
+    sketches,
     roles,
     keychain: new Keychain(),
     canvasAgents: new CanvasAgents({ roles: () => roles.read(), worktrees: async () => (await board.load()).worktrees, runner }),
@@ -287,21 +317,30 @@ function createServices(): Services {
     usage: new UsageReader(),
     tokens: createTokenService({ ledger: new TokenLedger(TOKEN_LEDGER_FILE, warn), projectsDir: PROJECTS_DIR }),
     devPorts: new DevPortReader(nodeExecFile),
-    simulators: new SimulatorHost({
-      execFile: nodeExecFile,
-      launch: launchServeSim,
-      keptOff,
-      repair: repairTouchInput,
-      drawBezel: (deviceType, panel) => drawBezel({ execFile: nodeExecFile, readFile: (file) => readFile(file, "utf8") }, deviceType, panel),
-      takeScenes: (file, seconds) => recordingScenes(nodeExecFile, file, seconds),
-    }),
-    androids: new AndroidHost({
-      list: () => androidDevices.list(),
-      launch: (serial) => launchScrcpy(nodeExecFile, sdk.adb, serial),
-      controls: androidControls(nodeExecFile, sdk),
-      record: () => startAndroidRecording(nodeExecFile),
-      keptOff,
-    }),
+    simulators,
+    androids,
+    personAtDevice,
+    deviceAgent: createDeviceAgent(
+      {
+        input: (id) => (isAndroidId(id) ? androids : simulators),
+        hands: (id) => (isAndroidId(id) ? androidDeviceHands : iphoneHands),
+        person: personAtDevice,
+        createEmulator: (wanted) => createEmulator(wanted, { sdk: sdk.root, avds: sdk.avds }),
+        upright: (file, rotation) => uprightPicture(nodeExecFile, file, rotation),
+        newPicture: (options) => newAttachment("screen.jpg", options),
+        keepOnCard: async (id, file) => {
+          const kept = { yes: false };
+          await sketches.update((boards) => {
+            const next = keepCapture(boards, id, { id: randomUUID(), kind: "image", path: file, at: Date.now(), sent: false, byAgent: true });
+            kept.yes = next !== null;
+            return next;
+          });
+          return kept.yes;
+        },
+        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      },
+      DATA_DIR,
+    ),
     attachments: { newAttachment, attachedFile },
     docs,
     files: new FileBrowser({
