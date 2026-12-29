@@ -60,6 +60,18 @@ function keyMessage(code: number): Buffer {
   return message;
 }
 
+const SET_CLIPBOARD = 9;
+/** Puts the text on the device's clipboard and pastes it into the field that has the cursor. */
+export function pasteMessage(text: string): Buffer {
+  const bytes = Buffer.from(text, "utf8");
+  const head = Buffer.alloc(14);
+  head[0] = SET_CLIPBOARD;
+  // Bytes 1 to 8 number the message for an answer, and 0 asks for none.
+  head[9] = 1;
+  head.writeUInt32BE(bytes.length, 10);
+  return Buffer.concat([head, bytes]);
+}
+
 export const WAKE_UP = keyMessage(WAKE_KEY);
 
 export function pressMessage(press: SimulatorPress): Buffer {

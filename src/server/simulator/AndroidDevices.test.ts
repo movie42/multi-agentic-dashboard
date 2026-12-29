@@ -5,11 +5,11 @@ import { AndroidDevices } from "./AndroidDevices";
 const FOLDER = "/home/avd";
 const INI: Record<string, string> = { Galaxy_Z_Fold8_API_36: "path=/x\ntarget=android-36\n", Old_Phone: "target=android-30\n" };
 
-function setup({ attached, props = {}, names = {}, adbFails = false }: { attached: string; props?: Record<string, string>; names?: Record<string, string>; adbFails?: boolean }) {
+function setup({ attached, props = {}, names = {}, adbFails = false, isDown = () => false }: { attached: string; props?: Record<string, string>; names?: Record<string, string>; adbFails?: boolean; isDown?: () => boolean }) {
   const calls: string[][] = [];
   const execFile: ExecFileFn = async (_file, args) => {
     calls.push(args);
-    if (adbFails) throw new Error("spawn adb ENOENT");
+    if (adbFails || isDown()) throw new Error("spawn adb ENOENT");
     if (args[0] === "devices") return { stdout: `List of devices attached\n${attached}\n`, stderr: "" };
     const serial = args[1] ?? "";
     if (args[2] === "emu") return { stdout: `${names[serial] ?? ""}\r\nOK\r\n`, stderr: "" };
@@ -53,6 +53,15 @@ describe("AndroidDevices", () => {
     const { devices } = setup({ attached: "emulator-5554\tdevice", props, names: { "emulator-5554": "Galaxy_Z_Fold8_API_36" } });
     await devices.list();
     props["emulator-5554"] = "busy";
+    expect(await devices.list()).toContainEqual(expect.objectContaining({ avd: "Galaxy_Z_Fold8_API_36", serial: "emulator-5554" }));
+  });
+
+  it("keeps what was running when adb itself fails once", async () => {
+    const options = { attached: "emulator-5554\tdevice", props: { "emulator-5554": "1\nGalaxy_Z_Fold8_API_36\n16\n" } };
+    const adb = { down: false };
+    const { devices } = setup({ ...options, isDown: () => adb.down });
+    await devices.list();
+    adb.down = true;
     expect(await devices.list()).toContainEqual(expect.objectContaining({ avd: "Galaxy_Z_Fold8_API_36", serial: "emulator-5554" }));
   });
 

@@ -40,6 +40,8 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 30 | How lines are laid (`routeCables`): each line has its own place on a box's side, in the order the lines part. A line runs down the middle of the gap between boxes and never into one. Lines sharing a run lie side by side. A tag covers no other tag, box or frame title. 맡김 and 보고 between the same two boxes are one line in one color with both tags. | 12/24 |
 | 31 | An Android emulator on the canvas does everything the iOS simulator card does: live screen, touch, comments, captures, recordings, turning on and off, turning, and folding with an animation. Sessions show it with the same `show_simulator`. A real phone is not shown or touched yet. | 12/29 |
 | 32 | The device list of a simulator card keeps Android and iOS in sections of their own, with a search box and a filter by kind above them. | 12/29 |
+| 33 | Each simulator card opens an agent of its own with its 에이전트 button. It works like the agent in the file window and talks in the right-hand panel. It sees and works that one device, makes emulators, never touches a real phone, never deletes a device, and waits while the person touches the screen. | 12/29 |
+| 34 | Deleting a simulator card deletes the arrows joined to it. | 12/29 |
 
 ## Applying a change to the running app
 

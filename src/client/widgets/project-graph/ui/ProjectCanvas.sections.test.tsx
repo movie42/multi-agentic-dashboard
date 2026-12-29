@@ -125,7 +125,15 @@ const open = async () => {
         onAction={onAction}
         onOpenWorktree={() => {}}
         onMoveSia={onMoveSia}
-        renderPanel={({ tabs, activeId }) => tabs.find((tab) => tab.id === activeId)?.content}
+        renderPanel={({ tabs, activeId }) => {
+          const tab = tabs.find(({ id }) => id === activeId);
+          return (
+            <>
+              <p data-panel>{tab?.label}</p>
+              {tab?.content}
+            </>
+          );
+        }}
       />
     </QueryClientProvider>,
   );
@@ -316,6 +324,21 @@ describe("arrows drawn between agents", () => {
     fireEvent.click(screen.getByRole("button", { name: "맡김 · 화면 코멘트" }));
     await dropEnd('[data-sketch="one"]');
     await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(KEY) ?? "{}").ends).toMatchObject({ r: { to: expect.any(String) } }), { timeout: 2000 });
+  });
+});
+
+describe("the agent of a simulator", () => {
+  it("opens in the side panel from the card, and its tab goes with the card", async () => {
+    const phone: SketchItem = { kind: "simulator", id: "sim", x: -900, y: 0, w: 320, h: 720, color: "ink", device: { udid: "android:Galaxy", name: "Galaxy" } };
+    server.items = [phone];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "에이전트" }));
+    const panel = () => document.querySelector("[data-panel]")?.textContent;
+    expect(panel()).toBe("Galaxy");
+    cleanup();
+    server.items = [];
+    await open();
+    expect(panel()).not.toBe("Galaxy");
   });
 });
 

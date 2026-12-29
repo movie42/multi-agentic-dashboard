@@ -20,26 +20,25 @@ export const DEFAULT_ASK_TIMEOUT_MS = 10 * 60_000;
 
 const ASK_MODEL = process.env.ASK_MODEL ?? "sonnet";
 
-const COMMON_ARGS = [
-  "--model",
-  ASK_MODEL,
-  "--tools",
-  "Read,Grep,Glob,Edit,Write",
-  "--permission-mode",
-  "acceptEdits",
-  "--strict-mcp-config",
-  "--mcp-config",
-  '{"mcpServers":{}}',
-  "--output-format",
-  "stream-json",
-  "--verbose",
-  "--include-partial-messages",
-];
+const COMMON_ARGS = ["--model", ASK_MODEL, "--strict-mcp-config", "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
 
-/** COMMON_ARGS plus the rules every ask session runs under. */
-function askArgs(): string[] {
-  return [...COMMON_ARGS, "--append-system-prompt", ASK_RULES];
+/** What a conversation is about, and what its agent may do. */
+export interface AskSetup {
+  /** The tools and rules, on top of what every ask session gets. */
+  args: string[];
+  /** The first message, around the question. */
+  opening: (attachments: AskAttachment[], question: string) => string;
+  /** The conversation's name when no code gives it one. */
+  label: string;
+  /** How a tool reads while it runs; null keeps the tool's own name. */
+  toolLabel?: (name: string) => string | null;
 }
+
+const codeSetup = (): AskSetup => ({
+  args: ["--tools", "Read,Grep,Glob,Edit,Write", "--permission-mode", "acceptEdits", "--mcp-config", '{"mcpServers":{}}', "--append-system-prompt", ASK_RULES],
+  opening: firstPrompt,
+  label: "대화",
+});
 
 export function resolveClaudeBin(exists: (file: string) => boolean = existsSync): string {
   return (
@@ -68,6 +67,7 @@ export interface PreparedAsk {
   thread: AskThread;
   prompt: string;
   args: string[];
+  toolLabel?: AskSetup["toolLabel"];
 }
 
 export interface AskOutcome {
@@ -169,15 +169,17 @@ export function cwdFromHead(head: string): string | null {
   return decoded.ok && typeof decoded.value === "string" ? decoded.value : null;
 }
 
-function toolLabel(block: Record<string, unknown>, cwd: string): string | null {
+function toolLabel(block: Record<string, unknown>, cwd: string, own: AskSetup["toolLabel"]): string | null {
   if (block.type !== "tool_use" || typeof block.name !== "string") return null;
+  const named = own?.(block.name);
+  if (named) return named;
   const input = isRecord(block.input) ? block.input : {};
   const target = [input.file_path, input.pattern, input.path].find((value): value is string => typeof value === "string");
   const shown = target && path.isAbsolute(target) ? path.relative(cwd, target) || "." : target;
   return shown ? `${block.name} ${shown}` : block.name;
 }
 
-export function readStreamMessage(message: unknown, cwd: string): StreamItem {
+export function readStreamMessage(message: unknown, cwd: string, own?: AskSetup["toolLabel"]): StreamItem {
   if (!isRecord(message)) return { kind: "none" };
   if (message.type === "stream_event" && isRecord(message.event)) {
     const delta = message.event.delta;
@@ -187,7 +189,7 @@ export function readStreamMessage(message: unknown, cwd: string): StreamItem {
   }
   if (message.type === "assistant" && isRecord(message.message) && Array.isArray(message.message.content)) {
     const events = message.message.content
-      .map((block: unknown) => (isRecord(block) ? toolLabel(block, cwd) : null))
+      .map((block: unknown) => (isRecord(block) ? toolLabel(block, cwd, own) : null))
       .filter((label): label is string => label !== null)
       .map((label): AskEvent => ({ type: "tool", label }));
     return { kind: "events", events };
@@ -240,7 +242,7 @@ export class AskRunner {
     return null;
   }
 
-  async prepareNewThread(input: NewThreadInput): Promise<PreparedAsk> {
+  async prepareNewThread(input: NewThreadInput, setup: AskSetup = codeSetup()): Promise<PreparedAsk> {
     const writerCwd = input.writerSessionId ? await this.sessionCwd(input.writerSessionId) : null;
     const writer = input.writerSessionId && writerCwd ? input.writerSessionId : null;
     const now = this.now();
@@ -250,7 +252,7 @@ export class AskRunner {
       id: this.newId(),
       worktreePath: input.worktreePath,
       anchor: first?.anchor ?? null,
-      label: first?.context.label ?? "대화",
+      label: first?.context.label ?? setup.label,
       target: writer
         ? { kind: "writer", sessionId: writer }
         : { kind: "fresh", reason: input.chosenFresh ? "chosen" : input.writerSessionId ? "writer-gone" : "no-writer" },
@@ -260,19 +262,20 @@ export class AskRunner {
       createdAt: now,
       updatedAt: now,
     };
-    const prompt = firstPrompt(attachments, input.question);
+    const prompt = setup.opening(attachments, input.question);
     const resume = writer ? ["--resume", writer, "--fork-session"] : [];
-    return { thread, prompt, args: ["-p", ...resume, "--session-id", thread.sessionId, ...askArgs()] };
+    return { thread, prompt, args: ["-p", ...resume, "--session-id", thread.sessionId, ...COMMON_ARGS, ...setup.args], toolLabel: setup.toolLabel };
   }
 
-  prepareFollowUp(thread: AskThread, question: string, attachments: AskAttachment[] = []): PreparedAsk {
+  prepareFollowUp(thread: AskThread, question: string, attachments: AskAttachment[] = [], setup: AskSetup = codeSetup()): PreparedAsk {
     const now = this.now();
     const turn: AskTurn = { question, anchors: attachments.map((item) => item.anchor), answer: null, error: null, askedAt: now, answeredAt: null };
     const prompt = attachments.length > 0 ? attachedPrompt(attachments, question) : question;
     return {
       thread: { ...thread, turns: [...thread.turns, turn], updatedAt: now },
       prompt,
-      args: ["-p", "--resume", thread.sessionId, ...askArgs()],
+      args: ["-p", "--resume", thread.sessionId, ...COMMON_ARGS, ...setup.args],
+      toolLabel: setup.toolLabel,
     };
   }
 
@@ -311,7 +314,7 @@ export class AskRunner {
     }
   }
 
-  private runClaude({ args, prompt }: PreparedAsk, cwd: string, emit: (event: AskEvent) => void): Promise<AskOutcome> {
+  private runClaude({ args, prompt, toolLabel: own }: PreparedAsk, cwd: string, emit: (event: AskEvent) => void): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
       const child = this.deps.spawn(this.deps.claudeBin, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
       child.stdin.on("error", (error: Error) => this.deps.warn("ask", error, { cwd }));
@@ -329,7 +332,7 @@ export class AskRunner {
           this.deps.warn("ask", parsed.error, { line: line.slice(0, 200) });
           return;
         }
-        const item = readStreamMessage(parsed.value, cwd);
+        const item = readStreamMessage(parsed.value, cwd, own);
         if (item.kind === "event") emit(item.event);
         else if (item.kind === "events") item.events.forEach(emit);
         else if (item.kind === "result") result = item.outcome;

@@ -2,7 +2,7 @@ import type { ScrcpyPacket } from "@/common/simulator/scrcpyStream";
 import { androidId, type PanelSize, type ScreenShape, type Simulator, type SimulatorPress, type SimulatorScroll, type SimulatorTouch } from "@/common/simulator/types";
 import type { JsonFile } from "@/server/shared/JsonFile";
 import type { AndroidDevice } from "./AndroidDevices";
-import { pressMessage, RESET_VIDEO, scrollMessage, touchMessage, WAKE_UP } from "./scrcpyProtocol";
+import { pasteMessage, pressMessage, RESET_VIDEO, scrollMessage, touchMessage, WAKE_UP } from "./scrcpyProtocol";
 import { createVideoFeed, type VideoFeed } from "./videoFeed";
 
 /** A running scrcpy server on one emulator. */
@@ -212,6 +212,16 @@ export class AndroidHost {
 
   async press(id: string, press: SimulatorPress): Promise<void> {
     (await this.shown(id)).link.write(pressMessage(press));
+  }
+
+  async paste(id: string, text: string): Promise<void> {
+    (await this.shown(id)).link.write(pasteMessage(text));
+  }
+
+  async serialOf(id: string): Promise<string> {
+    const { serial } = await this.deviceOf(id);
+    if (!serial) throw new Error("켜져 있지 않은 에뮬레이터예요");
+    return serial;
   }
 
   async turn(id: string): Promise<void> {

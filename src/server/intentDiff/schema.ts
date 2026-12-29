@@ -25,7 +25,7 @@ const askTurnSchema = z.object({
 export const askThreadSchema = z.object({
   id: z.string(),
   worktreePath: z.string(),
-  anchor: askAnchorSchema,
+  anchor: askAnchorSchema.nullable(),
   label: z.string(),
   target: askTargetSchema,
   sessionId: z.string(),

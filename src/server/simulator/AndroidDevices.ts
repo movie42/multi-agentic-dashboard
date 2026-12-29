@@ -64,8 +64,10 @@ export class AndroidDevices {
     const { execFile, adb } = this.options;
     const attached = await execFile(adb, ["devices"], { timeout: 10_000 }).catch((error: unknown) => {
       console.warn("[android] devices not read", messageOf(error));
-      return { stdout: "" };
+      return null;
     });
+    // adb did not answer once: what ran still runs.
+    if (!attached) return [...this.known.values()];
     // One that is starting or stopping is offline.
     const serials = [...attached.stdout.matchAll(/^(emulator-\d+)\t(?:device|offline)$/gm)].flatMap(([, serial]) => serial ?? []);
     [...this.known.keys()].filter((serial) => !serials.includes(serial)).forEach((serial) => this.known.delete(serial));

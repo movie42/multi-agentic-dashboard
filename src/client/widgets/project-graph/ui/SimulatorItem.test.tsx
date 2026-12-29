@@ -83,6 +83,15 @@ describe("a simulator on the canvas", () => {
     expect(onItems).toHaveBeenLastCalledWith([expect.objectContaining({ x: 50 })]);
   });
 
+  it("takes the arrows joined to it along when it is deleted, and leaves the others", async () => {
+    const arrow = (id: string, from: string, to: string): SketchItem => ({ kind: "arrow", id, x1: 0, y1: 0, x2: 10, y2: 10, color: "ink", from, to });
+    const other = arrow("other", "session", "memo");
+    const { onItems } = draw("select", [placed, arrow("out", "s1", "session"), arrow("in", "session", "s1"), other]);
+    drag(await screen.findByText("iPhone 18 Pro"), 0);
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(onItems).toHaveBeenLastCalledWith([other]);
+  });
+
   it("stops on the shown screen to comment, and keeps the comments when the live screen is back", async () => {
     const { onItems } = draw("select", [placed]);
     fireEvent.click(await screen.findByRole("button", { name: "화면 멈추고 코멘트 달기" }));

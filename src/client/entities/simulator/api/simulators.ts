@@ -6,6 +6,7 @@ import type {
   SimulatorActionResponse,
   SimulatorBezel,
   SimulatorBezelResponse,
+  SimulatorCaptureResponse,
   SimulatorPress,
   SimulatorRecording,
   SimulatorRecordingResponse,
@@ -108,6 +109,16 @@ export async function stopRecording(udid: string): Promise<SimulatorRecording> {
   if (!payload.ok) throw new Error(payload.error);
   return { path: payload.path, seconds: payload.seconds };
 }
+
+/** Saves the screen as it is now and tells where, for an agent to open. */
+export async function saveScreen(udid: string): Promise<string> {
+  const payload = await readJson<SimulatorCaptureResponse>(await request(`${udid}/capture`));
+  if (!payload.ok) throw new Error(payload.error);
+  return payload.path;
+}
+
+/** Where the agent that works on this device answers. */
+export const deviceAgentUrl = (udid: string) => `/api/simulators/${udid}/agent`;
 
 /** Pictures out of a recording, for a session that cannot watch it. */
 export async function recordingScenes(path: string, seconds: number): Promise<{ path: string; at: number }[]> {

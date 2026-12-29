@@ -6,6 +6,7 @@ import type { ExecFileFn } from "@/server/shared/ports";
 import type { AndroidControls } from "./AndroidHost";
 
 export interface AndroidSdk {
+  root: string;
   adb: string;
   emulator: string;
   /** Where the virtual devices are kept. */
@@ -17,6 +18,7 @@ export function sdkFolder(env: NodeJS.ProcessEnv = process.env): AndroidSdk {
   const sdk = env.ANDROID_HOME ?? env.ANDROID_SDK_ROOT ?? path.join(os.homedir(), "Library", "Android", "sdk");
   const adb = path.join(sdk, "platform-tools", "adb");
   return {
+    root: sdk,
     adb: existsSync(adb) ? adb : "adb",
     emulator: path.join(sdk, "emulator", "emulator"),
     avds: env.ANDROID_AVD_HOME ?? path.join(env.ANDROID_USER_HOME ?? path.join(os.homedir(), ".android"), "avd"),

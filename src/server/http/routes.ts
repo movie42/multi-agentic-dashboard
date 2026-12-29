@@ -40,6 +40,7 @@ import * as projectCommands from "./routes/project-commands";
 import * as projectOverlaps from "./routes/project-overlaps";
 import * as sessions from "./routes/sessions";
 import * as settings from "./routes/settings";
+import * as simulatorAgent from "./routes/simulatorAgent";
 import * as simulators from "./routes/simulators";
 import * as sketches from "./routes/sketches";
 import * as canvasAgents from "./routes/canvasAgents";
@@ -122,6 +123,11 @@ export const routes: Route[] = [
   { method: "POST", path: "/api/simulators/:id/turn", handler: simulators.TURN },
   { method: "POST", path: "/api/simulators/:id/recording", handler: simulators.RECORD },
   { method: "POST", path: "/api/simulators/:id/recording/stop", handler: simulators.STOP_RECORDING },
+  { method: "GET", path: "/api/simulators/:id/agent", handler: simulatorAgent.GET },
+  { method: "POST", path: "/api/simulators/:id/agent", handler: simulatorAgent.POST },
+  { method: "GET", path: "/api/simulators/:id/agent/tools", handler: simulatorAgent.NO_STREAM },
+  { method: "POST", path: "/api/simulators/:id/agent/tools", handler: simulatorAgent.TOOLS },
+  { method: "POST", path: "/api/simulators/:id/capture", handler: simulatorAgent.CAPTURE },
   { method: "POST", path: "/api/simulators/recordings/scenes", handler: simulators.SCENES },
   { method: "POST", path: "/api/simulators/device-hub", handler: simulators.DEVICE_HUB },
   { method: "GET", path: "/api/sketches", handler: sketches.GET },

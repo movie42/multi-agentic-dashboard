@@ -4,7 +4,7 @@ import { RUNNER_USAGE_FILE } from "@/common/runner/types";
 import { SESSION_LINEAGE_FILE } from "@/common/handoff/lineage";
 import { appEnv } from "@/common/app/env";
 
-const DATA_DIR = appEnv("DATA_DIR") ?? path.join(homedir(), ".local", "share", "agent-control");
+export const DATA_DIR = appEnv("DATA_DIR") ?? path.join(homedir(), ".local", "share", "agent-control");
 
 export const PROJECTS_FILE = process.env.PROJECTS_FILE ?? path.join(DATA_DIR, "projects.json");
 export const SETTINGS_FILE = appEnv("SETTINGS_FILE") ?? path.join(DATA_DIR, "settings.json");

@@ -46,6 +46,8 @@ export const screenCaptureSchema = z.object({
   /** A recording's length. */
   seconds: z.number().nonnegative().optional(),
   sent: z.boolean(),
+  /** The device's agent took it, not a person. */
+  byAgent: z.boolean().optional(),
 });
 
 export const sketchItemSchema = z.discriminatedUnion("kind", [

@@ -55,8 +55,10 @@ function upsert(threads: AskThread[], thread: AskThread): AskThread[] {
   return index >= 0 ? threads.map((item, at) => (at === index ? thread : item)) : [...threads, thread];
 }
 
-/** `result` is null while the diff is still loading; questions can be read before it arrives. */
-export function useAskBoard(worktreePath: string, result: IntentDiffResult | null): AskBoard {
+const CODE_QUESTIONS = "/api/intent-diff/ask";
+
+/** `result` is null while the diff is still loading; questions can be read before it arrives. `endpoint` is another agent that answers the same way. */
+export function useAskBoard(worktreePath: string, result: IntentDiffResult | null, endpoint = CODE_QUESTIONS): AskBoard {
   const [threads, setThreads] = useState<AskThread[]>([]);
   const [live, setLive] = useState<Record<string, LiveAnswer>>({});
   const [reloadKey, setReloadKey] = useState(0);
@@ -64,7 +66,7 @@ export function useAskBoard(worktreePath: string, result: IntentDiffResult | nul
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/intent-diff/ask?${new URLSearchParams({ path: worktreePath }).toString()}`, { signal: controller.signal, cache: "no-store" })
+    fetch(`${endpoint}?${new URLSearchParams({ path: worktreePath }).toString()}`, { signal: controller.signal, cache: "no-store" })
       .then((response) => readJson<AskThreadsResponse>(response))
       .then((body) => {
         if (body.ok) setThreads(body.threads);
@@ -74,7 +76,7 @@ export function useAskBoard(worktreePath: string, result: IntentDiffResult | nul
         if (!controller.signal.aborted) console.warn("[ask] threads unreadable", error);
       });
     return () => controller.abort();
-  }, [worktreePath, reloadKey]);
+  }, [endpoint, worktreePath, reloadKey]);
 
   const patchLive = (id: string, update: (answer: LiveAnswer) => LiveAnswer | null) =>
     setLive((previous) => {
@@ -86,7 +88,7 @@ export function useAskBoard(worktreePath: string, result: IntentDiffResult | nul
     });
 
   const ask: AskBoard["ask"] = async (input, onThread) => {
-    const response = await fetch("/api/intent-diff/ask", {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...input, worktreePath } satisfies AskRequest),

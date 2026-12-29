@@ -67,6 +67,13 @@ describe("AskStore", () => {
     expect(await store.sessionIds()).toEqual(new Set(["session-a", "session-b"]));
   });
 
+  it("keeps a conversation that has no code attached", async () => {
+    const file = await tempFile();
+    const store = new AskStore(file, vi.fn());
+    await store.save(thread("a", { anchor: null }));
+    expect((await new AskStore(file, vi.fn()).get("a"))?.anchor).toBeNull();
+  });
+
   it("rewrites only the named threads in one write and keeps each turn's attached code and fix marks", async () => {
     const file = await tempFile();
     const store = new AskStore(file, vi.fn());

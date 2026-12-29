@@ -6,7 +6,9 @@ export type PanelAttachment =
   | { kind: "lines"; pick: AskPick }
   | { kind: "commit"; sha: string; subject: string; refs: string[] }
   | { kind: "search"; query: string; files: string[] }
-  | { kind: "item"; title: string; body: string };
+  | { kind: "item"; title: string; body: string }
+  /** A picture of a simulator's screen, saved where the agent can open it. */
+  | { kind: "screen"; device: string; path: string };
 
 const MAX_BODY = 4000;
 
@@ -25,6 +27,8 @@ export function attachmentKey(attachment: PanelAttachment): string {
       return "search";
     case "item":
       return `item:${attachment.title}`;
+    case "screen":
+      return `screen:${attachment.device}`;
   }
 }
 
@@ -40,6 +44,8 @@ export function attachmentLabel(attachment: PanelAttachment): string {
       return `검색 "${attachment.query}" · 파일 ${attachment.files.length}개`;
     case "item":
       return attachment.title;
+    case "screen":
+      return `${attachment.device} 화면`;
   }
 }
 
@@ -55,6 +61,8 @@ function textLines(attachment: PanelAttachment): string[] {
     }
     case "search":
       return [`- 검색 "${attachment.query}": ${attachment.files.join(", ")}`];
+    case "screen":
+      return [`- ${attachment.device} 화면 캡처: ${attachment.path}`];
     case "item": {
       if (!attachment.body) return [`- 변경 항목 ${attachment.title}`];
       const body = attachment.body.length > MAX_BODY ? `${attachment.body.slice(0, MAX_BODY)}\n… (잘림)` : attachment.body;
@@ -63,10 +71,22 @@ function textLines(attachment: PanelAttachment): string[] {
   }
 }
 
+const PREFACE = "지금 보던 화면에서 붙인 것:";
+const SCREEN_LINE = /^- (.+ 화면) 캡처: \S.*$/;
+
+/** A saved question as the person wrote it, with the names of the screens that rode along apart from it. */
+export function questionParts(question: string): { text: string; screens: string[] } {
+  const [head = "", ...rest] = question.split("\n\n");
+  const [first, ...lines] = head.split("\n");
+  const screens = lines.flatMap((line) => SCREEN_LINE.exec(line)?.[1] ?? []);
+  const onlyScreens = first === PREFACE && screens.length > 0 && screens.length === lines.length;
+  return onlyScreens ? { text: rest.join("\n\n"), screens } : { text: question, screens: [] };
+}
+
 function withPreface(question: string, attachments: PanelAttachment[]): string {
   const text = question.trim();
   if (attachments.length === 0) return text;
-  return ["지금 보던 화면에서 붙인 것:", ...attachments.flatMap(textLines), "", text].join("\n");
+  return [PREFACE, ...attachments.flatMap(textLines), "", text].join("\n");
 }
 
 /** Picked lines go to the ask thread as code; everything else is written in front of the question. */
