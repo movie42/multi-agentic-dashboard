@@ -61,6 +61,7 @@ import { MyTurnJump } from "./MyTurnJump";
 import { StateChips } from "./StateChips";
 import { nodeTitle } from "./NodeBox";
 import { SidePanel, type PanelView } from "./SidePanel";
+import { DevicesOn } from "./DevicesOn";
 import { deviceOfTab, devicesOn, deviceTab, SimulatorAgentPanel } from "./SimulatorAgentPanel";
 
 
@@ -1318,8 +1319,9 @@ export function ProjectCanvas({ scope, worktrees, agents, everyAgent, modeOf, no
             <div className="pointer-events-auto">
               <StateChips sessions={agents.length - chipCounts.terminal} counts={chipCounts} on={chipsOn} onToggle={toggleChip} onClear={() => writeChips([])} />
             </div>
-            <div className="pointer-events-auto self-start">
+            <div className="pointer-events-auto flex gap-1.5 self-start">
               <MyTurnJump count={waitingTurns.length} onJump={goToNextTurn} />
+              <DevicesOn />
             </div>
             {connecting && <p className="text-[12px] font-semibold text-fg">잇기 모드 · 상자에서 상자로 끌어요 (Esc로 끄기)</p>}
             {agentError && (

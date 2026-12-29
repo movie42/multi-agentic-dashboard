@@ -77,6 +77,7 @@ interface OpenScreen {
 const BOOT_TRIES = 3;
 const BOOT_WATCH_MS = 1000;
 const SHUTDOWN_WATCHES = 30;
+const FORCED_WATCHES = 10;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -97,7 +98,17 @@ export class SimulatorHost {
     // Turned on elsewhere, such as from Xcode.
     const backOn = devices.filter(({ udid, state }) => state === "Booted" && marked.includes(udid) && !this.turningOff.has(udid)).map(({ udid }) => udid);
     if (backOn.length > 0) await this.unmark(backOn);
-    const listed = await Promise.all(devices.map(async ({ udid, name, os, booted }) => ({ udid, name, os, booted, touchBlocked: booted && (await this.touchBlocked(udid)), keptOff: marked.includes(udid) && !backOn.includes(udid) })));
+    const listed = await Promise.all(
+      devices.map(async ({ udid, name, os, booted, state }) => ({
+        udid,
+        name,
+        os,
+        booted,
+        touchBlocked: booted && (await this.touchBlocked(udid)),
+        keptOff: marked.includes(udid) && !backOn.includes(udid),
+        ...(!booted && state !== "Shutdown" ? { busy: true as const } : {}),
+      })),
+    );
     return listed.sort((a, b) => Number(b.booted) - Number(a.booted));
   }
 
@@ -113,21 +124,33 @@ export class SimulatorHost {
     return started;
   }
 
-  /** Turns it off with every app in it, and keeps it off until someone turns it on. */
+  /** Turns it off with every app in it, by force when it does not go by itself, and keeps it off until someone turns it on. */
   async shutDown(udid: string): Promise<void> {
-    await this.booting.get(udid)?.catch(() => undefined);
     this.turningOff.add(udid);
     try {
       // Marked first, or a card that sees it go off would boot it again.
       await this.options.keptOff.update((udids) => [...new Set([...udids, udid])]);
-      await this.options.execFile("xcrun", ["simctl", "shutdown", udid], { timeout: 60_000 });
+      await this.options.execFile("xcrun", ["simctl", "shutdown", udid], { timeout: 60_000 }).catch((error: unknown) => {
+        console.warn("[simulator] did not take the order to turn off", udid, error instanceof Error ? error.message : error);
+      });
+      if (await this.isOff(udid, SHUTDOWN_WATCHES)) return;
+      console.warn("[simulator] does not go off, ending it by force", udid);
+      // Everything in a simulator runs under this one process. pkill fails when nothing matches.
+      await this.options.execFile("/usr/bin/pkill", ["-KILL", "-f", `^launchd_sim .*/${udid}/`], { timeout: 5000 }).catch(() => undefined);
+      if (!(await this.isOff(udid, FORCED_WATCHES))) throw new Error("시뮬레이터를 끄지 못했어요");
     } catch (error) {
-      if ((await this.stateOf(udid)) === "Shutdown") return;
       await this.unmark([udid]);
       throw error;
     } finally {
       this.turningOff.delete(udid);
     }
+  }
+
+  private async isOff(udid: string, watches: number): Promise<boolean> {
+    if ((await this.stateOf(udid)) === "Shutdown") return true;
+    if (watches === 0) return false;
+    await pause(BOOT_WATCH_MS);
+    return this.isOff(udid, watches - 1);
   }
 
   private async unmark(udids: readonly string[]): Promise<void> {
@@ -139,6 +162,7 @@ export class SimulatorHost {
   private async start(udid: string, tries = BOOT_TRIES): Promise<void> {
     const state = await this.stateOf(udid);
     if (state === "Booted") return;
+    if (tries < BOOT_TRIES && (await this.options.keptOff.read()).includes(udid)) throw new Error("켜는 동안 껐어요");
     if (tries === 0) throw new Error("켜는 동안 시뮬레이터가 자꾸 꺼져요");
     if (state === "Shutting Down") await this.goesOff(udid, SHUTDOWN_WATCHES);
     await this.options.execFile("xcrun", ["simctl", "boot", udid], { timeout: 60_000 });

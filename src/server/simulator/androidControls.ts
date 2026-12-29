@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ExecFileFn } from "@/server/shared/ports";
 import type { AndroidControls } from "./AndroidHost";
+import { endEmulator } from "./emulatorProcesses";
 
 export interface AndroidSdk {
   root: string;
@@ -68,5 +69,6 @@ export function androidControls(execFile: ExecFileFn, sdk: AndroidSdk): AndroidC
       return { exited };
     },
     kill: async (serial) => void (await adb(serial, "emu", "kill")),
+    end: (avd, force) => endEmulator(execFile, avd, force),
   };
 }

@@ -10,7 +10,8 @@ const cover = { width: 1248, height: 1972 };
 const session = (size: { width: number; height: number }): ScrcpyPacket => ({ kind: "session", ...size, bytes: Uint8Array.of(1) });
 
 function setup({ on = true, folds = true, keptOff = [] as string[] } = {}) {
-  const state = { device: { avd: "Galaxy_Fold", name: "Galaxy Fold", os: "Android 16", serial: on ? "emulator-5554" : null } as AndroidDevice, keptOff, pose: { turned: 0 as 0 | 90 | 180, panel: inner as { width: number; height: number } }, diesAtStart: false, silent: false };
+  const state = { device: { avd: "Galaxy_Fold", name: "Galaxy Fold", os: "Android 16", serial: on ? "emulator-5554" : null } as AndroidDevice, keptOff, pose: { turned: 0 as 0 | 90 | 180, panel: inner as { width: number; height: number } }, diesAtStart: false, silent: false, deaf: false, stuck: false };
+  const ends: boolean[] = [];
   const links: { serial: string; written: Uint8Array[]; push: (packet: ScrcpyPacket) => void; stop: Mock<() => void> }[] = [];
   const hinges: number[] = [];
   const recorder = { push: vi.fn(), finish: vi.fn(async () => 3.5), discard: vi.fn(async () => undefined) };
@@ -36,15 +37,23 @@ function setup({ on = true, folds = true, keptOff = [] as string[] } = {}) {
       pose: async () => state.pose,
       turn: async () => void (state.pose = { ...state.pose, turned: 90 }),
       start,
-      kill: async () => void (state.device = { ...state.device, serial: null }),
+      kill: async () => {
+        if (state.deaf) throw new Error("timed out");
+        state.device = { ...state.device, serial: null };
+      },
+      end: async (_avd, force) => {
+        ends.push(force);
+        if (force || !state.stuck) state.device = { ...state.device, serial: null, starting: false };
+      },
     },
     record: async () => recorder,
     keptOff: { read: async () => state.keptOff, update: async (work) => (state.keptOff = work(state.keptOff)) },
     idleMs: 10,
     firstPictureMs: 50,
+    shutDownMs: 20,
     wait: () => new Promise((resolve) => setTimeout(resolve, 0)),
   });
-  return { host, state, links, launch, hinges, start, recorder };
+  return { host, state, links, launch, hinges, start, recorder, ends };
 }
 
 const same = (a: Uint8Array | undefined, b: Uint8Array) => expect([...(a ?? [])]).toEqual([...b]);
@@ -175,6 +184,40 @@ describe("AndroidHost", () => {
     state.device = { ...state.device, serial: "emulator-5554" };
     expect(await host.list()).toEqual([expect.objectContaining({ booted: true, keptOff: false })]);
     expect(state.keptOff).toEqual([]);
+  });
+
+  it("ends one by force that does not go off when asked", async () => {
+    const { host, state, ends } = setup();
+    state.deaf = true;
+    await host.shutDown(FOLD);
+    expect(ends).toEqual([true]);
+    expect(await host.list()).toEqual([expect.objectContaining({ booted: false, keptOff: true })]);
+  });
+
+  it("uses no force on one that goes off by itself", async () => {
+    const { host, ends } = setup();
+    await host.shutDown(FOLD);
+    expect(ends).toEqual([]);
+  });
+
+  it("shows one that is stuck on its way up as busy, and turns it off", async () => {
+    const { host, state, ends } = setup({ on: false });
+    Object.assign(state, { stuck: true, device: { ...state.device, starting: true } });
+    expect(await host.list()).toEqual([expect.objectContaining({ booted: false, busy: true })]);
+    await host.shutDown(FOLD);
+    expect(ends).toEqual([false, true]);
+    expect((await host.list())[0]).not.toHaveProperty("busy");
+  });
+
+  it("does not start one again that a person turned off while it was waited for", async () => {
+    const { host, state, start } = setup({ on: false });
+    state.device = { ...state.device, starting: true };
+    const booted = host.boot(FOLD);
+    const failed = expect(booted).rejects.toThrow("켜는 동안 껐어요");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await host.shutDown(FOLD);
+    await failed;
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("starts one recording however often it is asked", async () => {

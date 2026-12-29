@@ -42,6 +42,7 @@ The owner made each decision below, most of them more than once. Follow them wit
 | 32 | The device list of a simulator card keeps Android and iOS in sections of their own, with a search box and a filter by kind above them. | 12/29 |
 | 33 | Each simulator card opens an agent of its own with its 에이전트 button. It works like the agent in the file window and talks in the right-hand panel. It sees and works that one device, makes emulators, never touches a real phone, never deletes a device, and waits while the person touches the screen. | 12/29 |
 | 34 | Deleting a simulator card deletes the arrows joined to it. | 12/29 |
+| 35 | The canvas button "켜진 기기 N" lists every simulator and emulator that runs, also ones no card shows, and turns off one at a time, by force when it does not go by itself. There is no button for all at once: another session may use one. | 12/29 |
 
 ## Applying a change to the running app
 

@@ -32,6 +32,8 @@ export interface AndroidControls {
   /** Starts it without a window. `exited` settles when it went away again. */
   start: (avd: string) => { exited: Promise<void> };
   kill: (serial: string) => Promise<void>;
+  /** Ends the emulator from outside, when it takes no commands. */
+  end: (avd: string, force: boolean) => Promise<void>;
 }
 
 export interface AndroidRecorder {
@@ -49,6 +51,7 @@ export interface AndroidHostOptions {
   keptOff: Pick<JsonFile<string[]>, "read" | "update">;
   idleMs?: number;
   firstPictureMs?: number;
+  shutDownMs?: number;
   wait?: (ms: number) => Promise<void>;
 }
 
@@ -89,7 +92,9 @@ interface OpenScreen {
 
 const IDLE_MS = 10_000;
 const BOOT_MS = 180_000;
-const SHUTDOWN_MS = 30_000;
+/** It saves its state on the way, so force waits this long. */
+const SHUTDOWN_MS = 60_000;
+const FORCED_MS = 10_000;
 const WATCH_MS = 1000;
 const POSE_READ_MS = 1000;
 const POSE_RETRY_MS = 100;
@@ -127,13 +132,14 @@ export class AndroidHost {
     const devices = (await this.options.list()).map((device) => ({ ...device, id: androidId(device.avd) }));
     const backOn = devices.filter(({ id, serial }) => serial && marked.includes(id) && !this.turningOff.has(id)).map(({ id }) => id);
     if (backOn.length > 0) await this.unmark(backOn);
-    return devices.map(({ id, name, os, serial }) => ({
+    return devices.map(({ id, name, os, serial, starting }) => ({
       udid: id,
       name,
       os,
       booted: serial !== null && !this.booting.has(id),
       touchBlocked: false,
       keptOff: marked.includes(id) && !backOn.includes(id),
+      ...(starting || (serial && this.booting.has(id)) ? { busy: true as const } : {}),
       ...(serial ? { serial } : {}),
     }));
   }
@@ -148,17 +154,24 @@ export class AndroidHost {
     return started;
   }
 
-  /** Turns it off with every app in it, and keeps it off until someone turns it on. */
+  /** Turns it off with every app in it, by force when it does not go by itself, and keeps it off until someone turns it on. */
   async shutDown(id: string): Promise<void> {
-    await this.booting.get(id)?.catch(() => undefined);
     this.turningOff.add(id);
     try {
       // Marked first, or a card that sees it go off would boot it again.
       await this.options.keptOff.update((ids) => [...new Set([...ids, id])]);
-      const serial = (await this.deviceOf(id)).serial;
-      if (!serial) return;
-      await this.options.controls.kill(serial);
-      if (!(await this.until(async () => (await this.deviceOf(id)).serial === null, SHUTDOWN_MS))) throw new Error("에뮬레이터를 끄지 못했어요");
+      const { avd, serial, starting } = await this.deviceOf(id);
+      if (!serial && !starting) return;
+      const { controls, shutDownMs = SHUTDOWN_MS } = this.options;
+      const isOff = async () => {
+        const device = await this.deviceOf(id);
+        return !device.serial && !device.starting;
+      };
+      await (serial ? controls.kill(serial) : controls.end(avd, false)).catch((error: unknown) => console.warn("[android] did not take the order to turn off", avd, error));
+      if (await this.until(isOff, shutDownMs)) return;
+      console.warn("[android] does not go off, ending it by force", avd);
+      await controls.end(avd, true);
+      if (!(await this.until(isOff, FORCED_MS))) throw new Error("에뮬레이터를 끄지 못했어요");
     } catch (error) {
       await this.unmark([id]);
       throw error;
@@ -296,6 +309,8 @@ export class AndroidHost {
     await this.until(async () => !(await this.deviceOf(id)).starting, BOOT_MS);
     const device = await this.deviceOf(id);
     if (device.serial) return;
+    // Turned off here while this waited.
+    if ((await this.options.keptOff.read()).includes(id)) throw new Error("켜는 동안 껐어요");
     const gone = { yes: false };
     void this.options.controls.start(device.avd).exited.then(() => {
       gone.yes = true;

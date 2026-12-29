@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { ExecFileFn } from "@/server/shared/ports";
+import { runningEmulators } from "./emulatorProcesses";
 
 export interface AndroidDevice {
   avd: string;
@@ -7,7 +8,7 @@ export interface AndroidDevice {
   os: string;
   /** Null while it is off or still starting. */
   serial: string | null;
-  /** On its way, whoever started it. */
+  /** It runs but takes no commands: on its way up or down, whoever started it, or stuck there. */
   starting?: boolean;
 }
 
@@ -42,10 +43,21 @@ export class AndroidDevices {
   constructor(private readonly options: AndroidDevicesOptions) {}
 
   async list(): Promise<AndroidDevice[]> {
-    const [installed, running] = await Promise.all([this.installed(), this.running()]);
-    const off = installed.filter(({ avd }) => !running.some((device) => device.avd === avd));
+    const [installed, running, processes] = await Promise.all([this.installed(), this.running(), this.processes()]);
+    const rest = installed
+      .filter(({ avd }) => !running.some((device) => device.avd === avd))
+      .map((device) => (processes.includes(device.avd) ? { ...device, starting: true } : device));
     const versions = new Map(installed.map(({ avd, os }) => [avd, os]));
-    return [...running.map((device) => (device.starting ? { ...device, os: versions.get(device.avd) ?? device.os } : device)), ...off];
+    return [...running.map((device) => (device.starting ? { ...device, os: versions.get(device.avd) ?? device.os } : device)), ...rest];
+  }
+
+  /** adb does not see one that has just started, is closing or hangs. */
+  private async processes(): Promise<string[]> {
+    const found = await runningEmulators(this.options.execFile).catch((error: unknown) => {
+      console.warn("[android] processes not read", messageOf(error));
+      return [];
+    });
+    return found.map(({ avd }) => avd);
   }
 
   private async installed(): Promise<AndroidDevice[]> {

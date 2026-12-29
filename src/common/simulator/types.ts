@@ -11,6 +11,10 @@ export interface Simulator {
   touchBlocked: boolean;
   /** A person turned it off here, so it stays off until a person turns it on. */
   keptOff: boolean;
+  /** It runs without being ready: on its way up or down, or stuck there. */
+  busy?: true;
+  /** A card on one of the canvases shows it. */
+  onCanvas?: true;
   /** What adb calls an Android emulator that runs; it can change each time it is turned on. */
   serial?: string;
 }

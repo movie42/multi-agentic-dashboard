@@ -26,7 +26,7 @@ async function requestSimulators(signal: AbortSignal): Promise<Simulator[]> {
 }
 
 /** The simulators of this Mac, booted ones first, polled while something shows one. */
-export function useSimulators() {
+export function useSimulators(pollMs = POLL_MS) {
   return useQuery({
     queryKey: ["simulators"],
     queryFn: ({ signal }) =>
@@ -34,7 +34,7 @@ export function useSimulators() {
         if (!signal.aborted) console.warn("[simulators] poll failed", error);
         throw error;
       }),
-    refetchInterval: POLL_MS,
+    refetchInterval: pollMs,
     refetchOnWindowFocus: false,
     retry: false,
   });

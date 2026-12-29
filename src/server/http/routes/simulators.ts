@@ -28,17 +28,26 @@ const failure = (error: unknown) => {
 
 const act = (work: () => Promise<void>): Promise<Response> => work().then(() => Response.json({ ok: true } satisfies SimulatorActionResponse), failure);
 
+/** The devices the cards of all canvases show. */
+async function devicesOnCanvases(): Promise<Set<string>> {
+  const boards = await services().sketches.all().catch((error: unknown) => {
+    console.warn("[simulators] canvases not read", error);
+    return {};
+  });
+  return new Set(Object.values(boards).flat().flatMap((item) => (item.kind === "simulator" && item.device ? [item.device.udid] : [])));
+}
+
 export async function GET(): Promise<Response> {
   const { simulators, androids } = services();
   // A Mac set up for one of the two still shows that one.
-  const [phones, emulators] = await Promise.allSettled([simulators.list(), androids.list()]);
+  const [[phones, emulators], shown] = await Promise.all([Promise.allSettled([simulators.list(), androids.list()]), devicesOnCanvases()]);
   if (emulators.status === "rejected") console.warn("[android] emulators not listed", emulators.reason);
   const found = emulators.status === "fulfilled" ? emulators.value : [];
   if (phones.status === "rejected" && found.length === 0) return failure(phones.reason);
   if (phones.status === "rejected") console.warn("[simulators] iOS simulators not listed", phones.reason);
   // Xcode brings dozens of simulators; the few emulators would be out of sight below them.
   const all = [...found, ...(phones.status === "fulfilled" ? phones.value : [])];
-  return Response.json({ ok: true, simulators: all.toSorted((a, b) => Number(b.booted) - Number(a.booted)) } satisfies SimulatorsResponse);
+  return Response.json({ ok: true, simulators: all.map((device) => (shown.has(device.udid) ? { ...device, onCanvas: true as const } : device)).toSorted((a, b) => Number(b.booted) - Number(a.booted)) } satisfies SimulatorsResponse);
 }
 
 const hostOf = (id: string) => (isAndroidId(id) ? services().androids : services().simulators);

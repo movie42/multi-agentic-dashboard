@@ -1,0 +1,364 @@
+{
+  "id": "devices-on",
+  "title": "켜진 시뮬레이터와 에뮬레이터를 모아 보고 끄기",
+  "type": "기능 개발",
+  "branch": "feat/devices-on",
+  "links": [
+    {
+      "label": "앞선 작업 PR #66",
+      "url": "https://github.com/movie42/multi-agentic-dashboard/pull/66"
+    }
+  ],
+  "stages": {
+    "plan": {
+      "status": "done",
+      "summary": "캔버스에 켜진 기기 목록을 둔다",
+      "conclusion": [
+        "캔버스 왼쪽 위에 켜진 기기 버튼을 둔다. 버튼은 켜져 있는 iOS 시뮬레이터와 안드로이드 에뮬레이터를 모아 보여 준다.",
+        "목록의 끄기 버튼은 기기 하나를 끈다. 보통 방법으로 꺼지지 않으면 sia가 강제로 끈다.",
+        "모두 끄기는 만들지 않는다. 다른 세션이 쓰는 기기까지 꺼지기 때문이다."
+      ],
+      "blocks": [
+        {
+          "slot": "sources",
+          "type": "quote",
+          "items": [
+            {
+              "text": "ios, android 시뮬,에뮬 활성 상태도 볼수 있나? 종료로 안꺼지거나 캔버스 UI만 닫은 경우 필요 없는건 종료할수 있도록 하면 좋겠는데",
+              "source": "대화 12/29"
+            }
+          ]
+        },
+        {
+          "slot": "scope",
+          "type": "table",
+          "rows": [
+            [
+              "켜진 기기 목록과 개수",
+              "함",
+              "[[P2-1]]"
+            ],
+            [
+              "캔버스에 카드가 있는지 표시",
+              "함",
+              "[[P1-3]] [[P2-1]]"
+            ],
+            [
+              "켜지는 중이거나 꺼지는 중인 기기 표시",
+              "함",
+              "[[P1-1]] [[P1-2]]"
+            ],
+            [
+              "꺼지지 않는 기기를 강제로 끄기",
+              "함",
+              "[[P1-1]] [[P1-2]]"
+            ],
+            [
+              "모두 끄기",
+              "안 함",
+              "다른 세션이 쓰는 기기까지 꺼진다."
+            ],
+            [
+              "실기기",
+              "안 함",
+              "목록에 나오지 않는다."
+            ]
+          ]
+        },
+        {
+          "slot": "now",
+          "type": "table",
+          "rows": [
+            [
+              "켜진 기기 보기",
+              "새 카드의 기기 목록에서만 보인다.",
+              "캔버스에서 바로 본다.",
+              "기기 목록 <code>src/client/widgets/project-graph/ui/DevicePicker.tsx</code>"
+            ],
+            [
+              "안드로이드 끄기",
+              "켜지는 중이면 아무 일도 하지 않는다.<br>끄기 명령이 듣지 않으면 실패로 끝난다.",
+              "프로세스를 직접 끝낸다.",
+              "앱 서버의 안드로이드 관리 <code>src/server/simulator/AndroidHost.ts:152</code>"
+            ],
+            [
+              "iOS 끄기",
+              "켜는 작업이 끝날 때까지 기다린다.<br>끄기 명령이 듣지 않으면 실패로 끝난다.",
+              "시뮬레이터의 뿌리 프로세스를 끝낸다.",
+              "앱 서버의 iOS 관리 <code>src/server/simulator/SimulatorHost.ts:116</code>"
+            ],
+            [
+              "강제로 끈 뒤",
+              "실험에서 iPhone 17은 강제로 끈 뒤 다시 켜졌다.<br>에뮬레이터는 켜지는 중에 4초 만에 꺼졌다.",
+              "두 방법을 그대로 쓴다.",
+              "12/29 실험"
+            ]
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "여정 그림",
+          "unknown": {
+            "journeys": "이 작업은 제품 영역 지도가 아니다. 사용 지표로 그릴 여정이 없다."
+          }
+        }
+      }
+    },
+    "tasks": {
+      "status": "now",
+      "summary": "구현 중",
+      "conclusion": [
+        "앱 서버가 켜진 기기를 빠짐없이 찾고 반드시 끈다 [[P1]].",
+        "캔버스의 버튼이 켜진 기기를 보여 주고 끈다 [[P2]]."
+      ],
+      "blocks": [
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P1",
+          "title": "Phase 1 · 찾기와 끄기",
+          "tests": {
+            "core": "보통 방법으로 꺼지지 않는 기기를 강제로 끈다",
+            "items": [
+              "adb에 보이지 않는 에뮬레이터도 프로세스로 찾는다",
+              "켜지는 중인 기기도 끌 수 있다",
+              "켜는 도중에 끈 기기는 다시 켜지지 않는다",
+              "보통 방법으로 꺼지면 강제로 끄지 않는다",
+              "카드가 있는 기기와 없는 기기를 구분한다"
+            ],
+            "file": "src/server/simulator/AndroidHost.test.ts"
+          },
+          "items": [
+            {
+              "id": "P1-1",
+              "title": "안드로이드 에뮬레이터 찾기와 강제로 끄기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "adb가 놓친 에뮬레이터도 사람이 보고 끈다."
+                ],
+                [
+                  "결정",
+                  "먼저 보통 방법으로 끄고 60초를 기다린다. 화면 상태를 저장하는 시간이다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/emulatorProcesses.ts</code> <code>src/server/simulator/AndroidDevices.ts</code> <code>src/server/simulator/AndroidDevices.test.ts</code> <code>src/server/simulator/AndroidHost.ts</code> <code>src/server/simulator/AndroidHost.test.ts</code> <code>src/server/simulator/androidControls.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-2",
+              "title": "iOS 시뮬레이터 강제로 끄기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "켜는 작업이 멈춘 시뮬레이터도 끈다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/simulator/SimulatorHost.ts</code> <code>src/server/simulator/SimulatorHost.test.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-3",
+              "title": "카드가 있는지 알려 주기",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "카드를 닫고 잊은 기기를 사람이 알아본다."
+                ],
+                [
+                  "결정",
+                  "모든 캔버스의 카드를 센다. 캔버스는 프로젝트마다 따로 있다."
+                ],
+                [
+                  "파일",
+                  "<code>src/server/http/routes/simulators.ts</code> <code>src/server/http/routes/simulators.test.ts</code> <code>src/common/simulator/types.ts</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P1-V",
+              "title": "검증: vitest src/server/simulator · simulators 라우트",
+              "done": true
+            }
+          ]
+        },
+        {
+          "slot": "phase",
+          "type": "checklist",
+          "id": "P2",
+          "title": "Phase 2 · 켜진 기기 목록",
+          "tests": {
+            "core": "카드가 없는 기기를 목록에서 끈다",
+            "items": [
+              "켜진 기기 수가 버튼에 나온다",
+              "캔버스에 없는 기기가 먼저 나온다",
+              "켜진 기기가 없으면 버튼을 누를 수 없다",
+              "끄지 못하면 이유가 나온다"
+            ],
+            "file": "src/client/widgets/project-graph/ui/DevicesOn.test.tsx"
+          },
+          "items": [
+            {
+              "id": "P2-1",
+              "title": "켜진 기기 버튼과 목록",
+              "done": true,
+              "rows": [
+                [
+                  "의도",
+                  "사람이 새 카드를 만들지 않고 기기를 끈다."
+                ],
+                [
+                  "결정",
+                  "목록을 닫은 동안에는 30초마다 확인한다. 맥의 부담을 줄인다."
+                ],
+                [
+                  "파일",
+                  "<code>src/client/widgets/project-graph/ui/DevicesOn.tsx</code> <code>src/client/widgets/project-graph/ui/DevicesOn.test.tsx</code> <code>src/client/widgets/project-graph/ui/ProjectCanvas.tsx</code> <code>src/client/entities/simulator/api/simulators.ts</code> <code>CLAUDE.md</code>"
+                ]
+              ]
+            },
+            {
+              "id": "P2-V",
+              "title": "검증: vitest 전체 · tsc · eslint · 앱 빌드",
+              "done": true
+            }
+          ]
+        }
+      ],
+      "ext": {
+        "hyunsu": {
+          "title": "TDD 기록",
+          "runs": {
+            "P1": {
+              "red": {
+                "at": "2026-12-29 15:08:23",
+                "ts": 1798524503.845247,
+                "cmd": "npx vitest run src/server/simulator/emulatorProcesses.test.ts src/server/simulator/AndroidDevices.test.ts src/server/simulator/AndroidHost.test.ts src/server/simulator/SimulatorHost.test.ts src/server/http/routes/simulators.test.ts",
+                "files": [
+                  "src/server/simulator/emulatorProcesses.test.ts",
+                  "src/server/simulator/AndroidDevices.test.ts",
+                  "src/server/simulator/AndroidHost.test.ts",
+                  "src/server/simulator/SimulatorHost.test.ts",
+                  "src/server/http/routes/simulators.test.ts"
+                ]
+              },
+              "green": {
+                "at": "2026-12-29 15:08:52",
+                "ts": 1798524532.716073,
+                "cmd": "npx vitest run src/server/simulator/emulatorProcesses.test.ts src/server/simulator/AndroidDevices.test.ts src/server/simulator/AndroidHost.test.ts src/server/simulator/SimulatorHost.test.ts src/server/http/routes/simulators.test.ts",
+                "files": [
+                  "src/server/simulator/emulatorProcesses.test.ts",
+                  "src/server/simulator/AndroidDevices.test.ts",
+                  "src/server/simulator/AndroidHost.test.ts",
+                  "src/server/simulator/SimulatorHost.test.ts",
+                  "src/server/http/routes/simulators.test.ts"
+                ]
+              }
+            },
+            "P2": {
+              "red": {
+                "at": "2026-12-29 15:09:31",
+                "ts": 1798524571.5966,
+                "cmd": "npx vitest run src/client/widgets/project-graph/ui/DevicesOn.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/DevicesOn.test.tsx"
+                ]
+              },
+              "green": {
+                "at": "2026-12-29 15:09:32",
+                "ts": 1798524572.4981,
+                "cmd": "npx vitest run src/client/widgets/project-graph/ui/DevicesOn.test.tsx",
+                "files": [
+                  "src/client/widgets/project-graph/ui/DevicesOn.test.tsx"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "verify": {
+      "status": "wait",
+      "summary": "검증 전",
+      "conclusion": [
+        "켜지는 중이거나 멈춘 기기도 목록에서 꺼졌다. 다른 켜진 기기는 그대로였다.",
+        "설치한 앱에서는 아직 보지 않았다."
+      ],
+      "blocks": [
+        {
+          "slot": "states",
+          "type": "checklist",
+          "items": [
+            {
+              "id": "V1",
+              "title": "카드가 없는 기기가 목록에 나오고 끄기로 꺼진다",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "시험용 iPhone 17의 끄기를 화면에서 눌렀다. 목록에서 사라지고 실제로 꺼졌다.<br>에뮬레이터는 같은 주소에 요청을 보내 껐다."
+                ]
+              ]
+            },
+            {
+              "id": "V2",
+              "title": "켜지는 중인 에뮬레이터를 끌 수 있다",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "켜기 시작한 지 2초 뒤에 껐다. 2.7초 걸렸다.<br>프로세스를 멈춰 둔 에뮬레이터는 66초 뒤에 강제로 꺼졌다."
+                ]
+              ]
+            },
+            {
+              "id": "V3",
+              "title": "켜지는 중인 iOS 시뮬레이터를 끌 수 있다",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "켜기 시작한 지 1.5초 뒤에 껐다. 다시 켜지지 않았다.<br>강제 종료 명령도 따로 실행해 꺼지는 것을 봤다."
+                ]
+              ]
+            },
+            {
+              "id": "V4",
+              "title": "다른 켜진 기기는 그대로 켜져 있다",
+              "done": true,
+              "rows": [
+                [
+                  "결정",
+                  "켜져 있던 에뮬레이터가 시험 내내 켜져 있었다."
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "base": "8858f0e7",
+  "intent": [
+    {
+      "text": "사람이 켜져 있는 기기를 한곳에서 보고 필요 없는 기기를 끈다.",
+      "state": "confirmed",
+      "basis": "대화 12/29"
+    }
+  ],
+  "skipped": [
+    {
+      "stage": "tasks",
+      "stop": "계획 승인",
+      "why": "사용자가 문서를 쓰고 바로 구현하라고 함"
+    }
+  ]
+}

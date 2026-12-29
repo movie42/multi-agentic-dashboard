@@ -5,9 +5,10 @@ import { AndroidDevices } from "./AndroidDevices";
 const FOLDER = "/home/avd";
 const INI: Record<string, string> = { Galaxy_Z_Fold8_API_36: "path=/x\ntarget=android-36\n", Old_Phone: "target=android-30\n" };
 
-function setup({ attached, props = {}, names = {}, adbFails = false, isDown = () => false }: { attached: string; props?: Record<string, string>; names?: Record<string, string>; adbFails?: boolean; isDown?: () => boolean }) {
+function setup({ attached, props = {}, names = {}, adbFails = false, isDown = () => false, processes = "" }: { processes?: string; attached: string; props?: Record<string, string>; names?: Record<string, string>; adbFails?: boolean; isDown?: () => boolean }) {
   const calls: string[][] = [];
-  const execFile: ExecFileFn = async (_file, args) => {
+  const execFile: ExecFileFn = async (file, args) => {
+    if (file === "/bin/ps") return { stdout: processes, stderr: "" };
     calls.push(args);
     if (adbFails || isDown()) throw new Error("spawn adb ENOENT");
     if (args[0] === "devices") return { stdout: `List of devices attached\n${attached}\n`, stderr: "" };
@@ -44,6 +45,14 @@ describe("AndroidDevices", () => {
     const { devices } = setup({ attached: "emulator-5554\tdevice\nemulator-5556\toffline", props: { "emulator-5554": "\nGalaxy_Z_Fold8_API_36\n16\n" }, names: { "emulator-5556": "Old_Phone" } });
     expect((await devices.list()).map(({ avd, serial, starting }) => [avd, serial, starting])).toEqual([
       ["Galaxy_Z_Fold8_API_36", null, true],
+      ["Old_Phone", null, true],
+    ]);
+  });
+
+  it("tells one that runs without adb seeing it from one that is off", async () => {
+    const { devices } = setup({ attached: "", processes: "  77 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64 -avd Old_Phone\n" });
+    expect((await devices.list()).map(({ avd, serial, starting }) => [avd, serial, starting])).toEqual([
+      ["Galaxy_Z_Fold8_API_36", null, undefined],
       ["Old_Phone", null, true],
     ]);
   });
