@@ -34,10 +34,21 @@ describe("ChatSteps", () => {
     expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((box) => box.checked)).toEqual([true, false]);
   });
 
-  it("keeps a sent log exactly as typed", () => {
-    const log = "error at 2*3*4\n    at snake_case (a.ts:1)";
-    render(<ChatSteps steps={[prompt("p", log)]} working={false} />);
-    expect(document.querySelector("[data-prompt-bubble]")?.textContent).toBe(log);
+  it.each([
+    ["log", "error at 2*3*4\n    at snake_case (a.ts:1)"],
+    ["indented script", "# 설치\nif true; then\n    echo a\nfi"],
+    ["diff", "@@ -1 +1 @@\n-  const a = 1;\n+  const a = 2;"],
+  ])("keeps a sent %s exactly as typed", (_name, text) => {
+    render(<ChatSteps steps={[prompt("p", text)]} working={false} />);
+    expect(document.querySelector("[data-prompt-bubble]")?.textContent).toBe(text);
+  });
+
+  it("keeps the marks of paths and sums next to formatted words, and breaks lines inside a table cell", () => {
+    render(<ChatSteps steps={[prompt("p", "**봐줘** src/__init__.py 2*3*4\n\n| a | b |\n| --- | --- |\n| 1<br>2 | 3 |")]} working={false} />);
+    const bubble = document.querySelector("[data-prompt-bubble]")!;
+    expect(bubble.querySelector("p")?.textContent).toBe("봐줘 src/__init__.py 2*3*4");
+    expect(bubble.querySelector("td br")).toBeTruthy();
+    expect(bubble.textContent).not.toContain("<br>");
   });
 
   describe("attachments in the person's bubble", () => {

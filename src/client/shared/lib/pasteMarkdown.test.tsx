@@ -55,6 +55,16 @@ describe("clipboardMarkdown", () => {
     );
   });
 
+  it("keeps a cell merged over rows in its own column", () => {
+    const html = '<table><tr><th>분류</th><th>항목</th><th>기간</th></tr><tr><td rowspan="2">결제</td><td>승인</td><td>1일</td></tr><tr><td>환불</td><td>3일</td></tr></table>';
+    expect(markdownOf(html)).toBe("| 분류 | 항목 | 기간 |\n| --- | --- | --- |\n| 결제 | 승인 | 1일 |\n|  | 환불 | 3일 |");
+  });
+
+  it("keeps the line breaks of text whose style shows them", () => {
+    expect(markdownOf('<p style="font-size: 14px; white-space: pre-wrap;">첫 줄\n둘째 줄 <b>굵게</b></p>')).toBe("첫 줄\n둘째 줄 **굵게**");
+    expect(markdownOf("<p>한 문장이\n이어짐 <b>굵게</b></p>")).toBe("한 문장이 이어짐 **굵게**");
+  });
+
   it("fences a code block with its language and line breaks", () => {
     expect(markdownOf('<p>실행</p><pre><code class="language-ts">const a = 1;<br>  a_b_c;</code></pre>')).toBe(
       "실행\n\n```ts\nconst a = 1;\n  a_b_c;\n```",

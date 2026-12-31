@@ -3,6 +3,7 @@ import { syntaxTree } from "@codemirror/language";
 import { type EditorState, type Extension, type Range, StateField } from "@codemirror/state";
 import { type Command, Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { isDiff, isLiteralEmphasis } from "./markdownText";
 import { ATTACHMENT_TOKEN } from "./useAttachments";
 
 /** Inline formatting by its name in the markdown tree: the element a table cell draws, and the class in running text. */
@@ -23,10 +24,9 @@ interface InlineSpan {
 }
 
 /** Where the shown text of an inline element starts and ends; null for one that is drawn as it is typed. */
-function inlineSpan(node: SyntaxNode, read: (from: number, to: number) => string): InlineSpan | null {
+function inlineSpan(node: SyntaxNode, source: string, offset = 0): InlineSpan | null {
   if (!(node.name in INLINE)) return null;
-  // 2*3*4 and src/a*b* are not emphasis to the person who typed them.
-  if (node.name === "Emphasis" && /[\w/.]/.test(read(Math.max(node.from - 1, 0), node.from))) return null;
+  if (node.name.endsWith("Emphasis") && isLiteralEmphasis(source, node.from - offset, node.to - offset)) return null;
   const open = node.firstChild;
   // `[Image #1]` and `[x]` parse as links too, but lead nowhere.
   if (node.name === "Link" && !node.getChild("URL")) return null;
@@ -48,12 +48,12 @@ function ancestorsOf(node: SyntaxNode): SyntaxNode[] {
 }
 
 /** The inline elements whose shown text ends right before `end`, innermost first. */
-function spansEndingAt(state: EditorState, end: number): InlineSpan[] {
+function spansEndingAt(state: EditorState, end: number, source = state.doc.toString()): InlineSpan[] {
   const outermost = ancestorsOf(syntaxTree(state).resolveInner(end, -1))
     .filter((node) => node.to === end)
-    .map((node) => inlineSpan(node, (from, to) => state.doc.sliceString(from, to)))
+    .map((node) => inlineSpan(node, source))
     .findLast((span) => span !== null);
-  return outermost ? [...spansEndingAt(state, outermost.textTo), outermost] : [];
+  return outermost ? [...spansEndingAt(state, outermost.textTo, source), outermost] : [];
 }
 
 class BulletWidget extends WidgetType {
@@ -98,7 +98,11 @@ class CheckboxWidget extends WidgetType {
     box.setAttribute("aria-label", "완료");
     // The caret stays where it was.
     box.addEventListener("mousedown", (event) => event.preventDefault());
-    box.addEventListener("click", () => {
+    box.addEventListener("click", (event) => {
+      if (!view.state.facet(EditorView.editable)) {
+        event.preventDefault();
+        return;
+      }
       const mark = view.posAtDOM(box) + 1;
       view.dispatch({ changes: { from: mark, to: mark + 1, insert: this.checked ? " " : "x" }, userEvent: "input" });
     });
@@ -115,7 +119,7 @@ function drawInline(parent: HTMLElement, node: SyntaxNode, source: string, offse
   };
   for (const child of childrenOf(node)) {
     if (child.from < from || child.to > to) continue;
-    const span = inlineSpan(child, (start, end) => source.slice(Math.max(start - offset, 0), end - offset));
+    const span = inlineSpan(child, source, offset);
     const isBreak = child.name === "HTMLTag" && /^<br\s*\/?>$/i.test(source.slice(child.from - offset, child.to - offset));
     if (!span && !isBreak && child.name !== "Escape") continue;
     text(child.from);
@@ -187,6 +191,8 @@ interface Preview {
 
 function buildPreview(state: EditorState): Preview {
   const { doc } = state;
+  const text = doc.toString();
+  if (isDiff(text)) return { drawn: Decoration.none, hidden: Decoration.none };
   const caret = state.selection.main;
   const drawn: Range<Decoration>[] = [];
   const hidden: Range<Decoration>[] = [];
@@ -207,7 +213,7 @@ function buildPreview(state: EditorState): Preview {
   syntaxTree(state).iterate({
     enter: (ref) => {
       const { name, from, to, node } = ref;
-      const span = inlineSpan(node, (start, end) => doc.sliceString(start, end));
+      const span = inlineSpan(node, text);
       if (span) {
         hide(from, span.textFrom);
         hide(span.textTo, to);

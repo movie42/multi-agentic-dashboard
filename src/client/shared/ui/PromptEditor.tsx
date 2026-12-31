@@ -167,6 +167,7 @@ export function PromptEditor(props: PromptEditorProps) {
       parent: host,
       state: EditorState.create({
         doc: current.value,
+        selection: { anchor: current.value.length },
         extensions: [
           removeFacet.of((id) => propsRef.current.onRemove?.(id)),
           // An Enter or Esc that ends a Korean composition belongs to the composition, not to sending.
@@ -247,7 +248,7 @@ export function PromptEditor(props: PromptEditorProps) {
     pendingCaretRef.current = null;
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: value },
-      selection: caret === null ? undefined : { anchor: Math.min(caret, value.length) },
+      selection: { anchor: Math.min(caret ?? value.length, value.length) },
       scrollIntoView: caret !== null,
       annotations: fromProps.of(true),
     });

@@ -15,6 +15,20 @@ function unwrap(element: Element): void {
   element.replaceWith(...element.childNodes);
 }
 
+/** Text styled to show its line breaks gets them as <br>; the converter reads any other line break as a space. */
+function showLineBreaks(body: HTMLElement): void {
+  body.querySelectorAll<HTMLElement>('[style*="white-space"]').forEach((styled) => {
+    if (!/white-space(?:-collapse)?:\s*(?:pre|break-spaces)/.test(styled.getAttribute("style") ?? "")) return;
+    const walker = styled.ownerDocument.createTreeWalker(styled, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) if (walker.currentNode instanceof Text) texts.push(walker.currentNode);
+    for (const text of texts) {
+      if (!text.data.trim() || text.parentElement?.closest("pre, [style*='white-space']") !== styled) continue;
+      text.replaceWith(...text.data.split("\n").flatMap((line, index) => (index === 0 ? [line] : [styled.ownerDocument.createElement("br"), line])));
+    }
+  });
+}
+
 /** Evens out what the copying app wrote, so the rules below meet ordinary HTML. */
 function normalize(body: HTMLElement): void {
   // Google Docs wraps the whole clipboard in a <b> of normal weight and marks real bold on spans.
@@ -31,6 +45,7 @@ function normalize(body: HTMLElement): void {
     if (list.previousElementSibling?.tagName === "LI") list.previousElementSibling.append(list);
   });
   body.querySelectorAll("li > p:first-child").forEach(unwrap);
+  showLineBreaks(body);
   body.querySelectorAll("pre br").forEach((lineBreak) => lineBreak.replaceWith("\n"));
 }
 
@@ -39,16 +54,25 @@ function isDeadLink(node: HTMLElement): boolean {
 }
 
 function tableMarkdown(table: HTMLTableElement): string {
-  const rows = Array.from(table.rows, (row) =>
-    Array.from(row.cells).flatMap((cell) => {
-      const text = turndown.turndown(cell).trim().replace(/\|/g, "\\|").replace(/\n+/g, "<br>");
-      return [text, ...Array<string>(Math.max(cell.colSpan - 1, 0)).fill("")];
-    }),
-  );
+  const rows = Array.from(table.rows, (): string[] => []);
+  Array.from(table.rows).forEach((row, top) => {
+    for (const cell of row.cells) {
+      // A cell merged from a row above already holds some of this row's columns.
+      const free = rows[top]!.findIndex((text) => text === undefined);
+      const left = free < 0 ? rows[top]!.length : free;
+      for (const [down, line] of rows.slice(top, top + Math.max(cell.rowSpan, 1)).entries()) {
+        for (const across of Array(cell.colSpan).keys()) line[left + across] = down + across === 0 ? cellMarkdown(cell) : "";
+      }
+    }
+  });
   const width = Math.max(...rows.map((row) => row.length));
-  const lines = rows.map((row) => `| ${[...row, ...Array<string>(width - row.length).fill("")].join(" | ")} |`);
+  const lines = rows.map((row) => `| ${Array.from({ length: width }, (_, column) => row[column] ?? "").join(" | ")} |`);
   lines.splice(1, 0, `|${" --- |".repeat(width)}`);
   return `\n\n${lines.join("\n")}\n\n`;
+}
+
+function cellMarkdown(cell: HTMLTableCellElement): string {
+  return turndown.turndown(cell).trim().replace(/\|/g, "\\|").replace(/\n+/g, "<br>");
 }
 
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", emDelimiter: "*", hr: "---", br: "" });

@@ -123,6 +123,14 @@ describe("PromptEditor", () => {
     expect(viewOf(container).state.selection.main.head).toBe(13);
   });
 
+  it("puts the caret after a draft it opens with and after text set from outside", () => {
+    const props = { onChange: vi.fn(), onSubmit: vi.fn() };
+    const { container, rerender } = render(<PromptEditor value="이 함수" placeholder="" {...props} />);
+    expect(viewOf(container).state.selection.main.head).toBe(4);
+    rerender(<PromptEditor value="이 함수 설명해 줘" placeholder="" {...props} />);
+    expect(viewOf(container).state.selection.main.head).toBe(10);
+  });
+
   it("redraws a widget whose upload error changed", () => {
     const failed: Attachment = { ...shot, kind: "error", message: "first" };
     const props = { onChange: vi.fn(), onSubmit: vi.fn(), onRemove: vi.fn(), onFiles: vi.fn() };
@@ -148,6 +156,17 @@ describe("PromptEditor", () => {
     it("leaves ordinary text as typed", () => {
       const text = "snake_case_name 2*3*4 [x] a | b\n    들여쓴 줄";
       expect(shown(setup(text).container).join("\n")).toBe(text);
+    });
+
+    it.each(["src/__init__.py 봐줘", "__tests__/a.ts", "`x` 말고 src/**/a**b", "@@ -1 +1 @@\n-  const a = 1;\n+  const a = 2;", "- 하나 빼고\n+ 둘 넣고"])("leaves paths and diffs as typed: %s", (text) => {
+      expect(shown(setup(text.replace("`x`", "x")).container).join("\n")).toBe(text.replace("`x`", "x"));
+    });
+
+    it("does not tick a checkbox while the box is disabled", () => {
+      const onChange = vi.fn();
+      render(<PromptEditor value="- [ ] 배포" placeholder="" disabled onChange={onChange} onSubmit={vi.fn()} />);
+      fireEvent.click(screen.getByRole("checkbox"));
+      expect(onChange).not.toHaveBeenCalled();
     });
 
     it("ticks and unticks a checkbox in the text", () => {
