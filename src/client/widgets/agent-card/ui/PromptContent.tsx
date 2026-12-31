@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { attachmentUrl } from "@/client/shared/api/actions";
+import { TypedText } from "@/client/shared/ui/TypedText";
 import { splitAttachments, type AttachmentKind } from "@/common/attachments/inline";
 
 const KIND_LABEL: Record<AttachmentKind, string> = {
@@ -59,10 +60,6 @@ export function PromptContent({ text }: PromptContentProps) {
   return parts.map((part, index) => {
     if (part.kind === "attachment") return <AttachmentPreview key={index} path={part.path} name={part.name} type={part.type} />;
     const words = parts.length > 1 ? part.text.trim() : part.text;
-    return words ? (
-      <p key={index} className="whitespace-pre-wrap">
-        {words}
-      </p>
-    ) : null;
+    return words ? <TypedText key={index} text={words} /> : null;
   });
 }

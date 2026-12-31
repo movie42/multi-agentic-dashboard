@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskThread } from "@/common/intentDiff/types";
 import type { SketchItem } from "@/common/sketch/types";
 import { devicesOn, SimulatorAgentPanel } from "./SimulatorAgentPanel";
+import { typePrompt } from "../../../../../test/typePrompt";
 
 const GALAXY = "android:Galaxy";
 const AGENT = `/api/simulators/${GALAXY}/agent`;
@@ -52,7 +53,7 @@ describe("SimulatorAgentPanel", () => {
   it("asks the device's own agent with the screen it shows now, and shows the answer", async () => {
     open();
     await screen.findByText("Galaxy 화면");
-    await userEvent.type(screen.getByLabelText("에이전트에게 묻기"), "배터리 화면 열어 줘{Enter}");
+    typePrompt(screen.getByLabelText("에이전트에게 묻기"), "배터리 화면 열어 줘{Enter}");
     expect(await screen.findByText("100%예요")).toBeTruthy();
     expect(server.asked).toMatchObject([{ question: "지금 보던 화면에서 붙인 것:\n- Galaxy 화면 캡처: /data/now.jpg\n\n배터리 화면 열어 줘" }]);
   });
@@ -68,7 +69,7 @@ describe("SimulatorAgentPanel", () => {
     server.booted = false;
     open();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/simulators", expect.anything()));
-    await userEvent.type(screen.getByLabelText("에이전트에게 묻기"), "켜 줘{Enter}");
+    typePrompt(screen.getByLabelText("에이전트에게 묻기"), "켜 줘{Enter}");
     await waitFor(() => expect(server.asked).toMatchObject([{ question: "켜 줘" }]));
   });
 

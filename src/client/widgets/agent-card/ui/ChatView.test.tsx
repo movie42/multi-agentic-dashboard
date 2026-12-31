@@ -26,6 +26,20 @@ describe("ChatSteps", () => {
     expect(screen.getByText("안녕")).toBeTruthy();
   });
 
+  it("draws the markdown a person sent as it looked in the box, line breaks included", () => {
+    render(<ChatSteps steps={[prompt("p", "이렇게 **해줘**\n둘째 줄\n\n- [x] 배포\n- [ ] 확인")]} working={false} />);
+    const bubble = document.querySelector("[data-prompt-bubble]")!;
+    expect(bubble.querySelector("strong")?.textContent).toBe("해줘");
+    expect(bubble.querySelector("p")?.textContent).toBe("이렇게 해줘\n둘째 줄");
+    expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((box) => box.checked)).toEqual([true, false]);
+  });
+
+  it("keeps a sent log exactly as typed", () => {
+    const log = "error at 2*3*4\n    at snake_case (a.ts:1)";
+    render(<ChatSteps steps={[prompt("p", log)]} working={false} />);
+    expect(document.querySelector("[data-prompt-bubble]")?.textContent).toBe(log);
+  });
+
   describe("attachments in the person's bubble", () => {
     const folder = "/tmp/agent-control/attachments/08d9bd87-e5cd-4d6d-9746-793166070689";
     const raw = (file: string) => `/api/attachments/raw?path=${encodeURIComponent(`${folder}/${file}`)}`;

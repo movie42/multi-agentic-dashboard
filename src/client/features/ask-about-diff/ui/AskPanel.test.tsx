@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -10,6 +11,7 @@ import type { PanelAttachment } from "../model/panelAttachment";
 import { attach, firstTabs, setTarget, type PanelTabs } from "../model/panelTabs";
 import { AskBoardContext, type AskBoard } from "../model/useAskBoard";
 import { AskPanel, type ScreenContent } from "./AskPanel";
+import { typePrompt } from "../../../../../test/typePrompt";
 
 vi.mock("./AnswerMarkdown", () => ({ AnswerMarkdown: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock("./SessionConversation", () => ({ SessionConversation: ({ agent }: { agent: AgentCard }) => <p>세션 대화 {agent.id}</p> }));
@@ -74,6 +76,7 @@ function Harness({ initial = withAttachments([lines]), screenContent = openFile,
 }
 
 const input = () => screen.getByRole("textbox", { name: "에이전트에게 묻기" });
+const draft = () => EditorView.findFromDOM(input())?.state.doc.toString();
 
 beforeEach(() => {
   ask.mockReset();
@@ -86,7 +89,7 @@ describe("AskPanel, a side panel like a browser agent's", () => {
   it("sends with Enter and starts a new conversation with the picked lines", async () => {
     render(<Harness />);
     expect(screen.getByText("a.ts:3–5")).toBeTruthy();
-    await userEvent.type(input(), "이건 왜 이래?{Enter}");
+    typePrompt(input(), "이건 왜 이래?{Enter}");
     expect(ask).toHaveBeenCalledWith({ question: "이건 왜 이래?", attachments: [{ anchor, context }], writerSessionId: null, fresh: false }, expect.any(Function));
   });
 
@@ -94,37 +97,37 @@ describe("AskPanel, a side panel like a browser agent's", () => {
     const failing = { reject: (_error: Error) => {} };
     ask.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { failing.reject = reject; }));
     render(<Harness />);
-    await userEvent.type(input(), "긴 질문{Enter}");
-    expect((input() as HTMLTextAreaElement).value).toBe("");
-    await userEvent.type(input(), "새 글");
+    typePrompt(input(), "긴 질문{Enter}");
+    expect(draft()).toBe("");
+    typePrompt(input(), "새 글");
     failing.reject(new Error("끊겼어요"));
-    await waitFor(() => expect((input() as HTMLTextAreaElement).value).toBe("긴 질문\n새 글"));
+    await waitFor(() => expect(draft()).toBe("긴 질문\n새 글"));
   });
 
   it("puts a failed question back into the tab it was written in", async () => {
     const failing = { reject: (_error: Error) => {} };
     ask.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { failing.reject = reject; }));
     render(<Harness screenContent={null} />);
-    await userEvent.type(input(), "긴 질문{Enter}");
+    typePrompt(input(), "긴 질문{Enter}");
     await userEvent.click(screen.getByRole("button", { name: "새 탭" }));
     failing.reject(new Error("끊겼어요"));
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-    expect((input() as HTMLTextAreaElement).value).toBe("");
+    expect(draft()).toBe("");
     await userEvent.click(screen.getAllByRole("tab")[0]!);
-    await waitFor(() => expect((input() as HTMLTextAreaElement).value).toBe("긴 질문"));
+    await waitFor(() => expect(draft()).toBe("긴 질문"));
   });
 
   it("keeps Shift+Enter as a line break", async () => {
     render(<Harness />);
-    await userEvent.type(input(), "첫 줄{Shift>}{Enter}{/Shift}둘째 줄");
+    typePrompt(input(), "첫 줄{Shift+Enter}둘째 줄");
     expect(ask).not.toHaveBeenCalled();
-    expect((input() as HTMLTextAreaElement).value).toBe("첫 줄\n둘째 줄");
+    expect(draft()).toBe("첫 줄\n둘째 줄");
   });
 
   it("attaches what is on screen by itself, and lets it be removed", async () => {
     render(<Harness initial={firstTabs("tab-1")} />);
     expect(screen.getByText("b.ts")).toBeTruthy();
-    await userEvent.type(input(), "이 파일 설명해 줘{Enter}");
+    typePrompt(input(), "이 파일 설명해 줘{Enter}");
     await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.objectContaining({ attachments: [wholeFile.kind === "lines" ? wholeFile.pick : null] }), expect.any(Function)));
     await userEvent.click(screen.getByRole("button", { name: "b.ts 빼기" }));
     expect(screen.queryByText("b.ts")).toBeNull();
@@ -132,14 +135,14 @@ describe("AskPanel, a side panel like a browser agent's", () => {
 
   it("starts a conversation with nothing attached", async () => {
     render(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
-    await userEvent.type(input(), "이 브랜치에 남은 일은?{Enter}");
+    typePrompt(input(), "이 브랜치에 남은 일은?{Enter}");
     expect(ask).toHaveBeenCalledWith({ question: "이 브랜치에 남은 일은?", attachments: [], writerSessionId: null, fresh: false }, expect.any(Function));
   });
 
   it("writes a commit in front of the question", async () => {
     render(<Harness initial={withAttachments([commit])} screenContent={null} />);
     expect(screen.getByText("abcdef1 feat b")).toBeTruthy();
-    await userEvent.type(input(), "설명해 줘{Enter}");
+    typePrompt(input(), "설명해 줘{Enter}");
     expect(ask).toHaveBeenCalledWith(
       expect.objectContaining({ question: '지금 보던 화면에서 붙인 것:\n- 커밋 abcdef1234 "feat b" (feat/b)\n\n설명해 줘', attachments: [] }),
       expect.any(Function),
@@ -155,7 +158,7 @@ describe("AskPanel, a side panel like a browser agent's", () => {
   it("keeps asking in the tab's conversation", async () => {
     render(<Harness initial={setTarget(withAttachments([lines]), { kind: "ask", threadId: "t1" })} threads={[threadOn("t1", "src/z.ts", 1)]} />);
     expect(screen.getByText("t1 답")).toBeTruthy();
-    await userEvent.type(input(), "여기는?{Enter}");
+    typePrompt(input(), "여기는?{Enter}");
     expect(ask).toHaveBeenCalledWith({ question: "여기는?", threadId: "t1", attachments: [{ anchor, context }] }, expect.any(Function));
   });
 
@@ -179,7 +182,7 @@ describe("AskPanel, a side panel like a browser agent's", () => {
     render(<Harness initial={withAttachments([commit])} screenContent={null} sessions={[session]} />);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "s1");
     expect(screen.getByText("세션 대화 s1")).toBeTruthy();
-    await userEvent.type(input(), "main 위로 리베이스해 줘{Enter}");
+    typePrompt(input(), "main 위로 리베이스해 줘{Enter}");
     expect(post).toHaveBeenCalledWith({
       type: "send-prompt",
       terminalHandle: "term-1",
@@ -191,28 +194,28 @@ describe("AskPanel, a side panel like a browser agent's", () => {
   it("launches a new session and keeps talking to it once it shows up", async () => {
     const view = render(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "new-session");
-    await userEvent.type(input(), "정리해 줘{Enter}");
+    typePrompt(input(), "정리해 줘{Enter}");
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "launch-agent", worktreePath: "/r", prompt: "정리해 줘" }));
     expect(await screen.findByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
     view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} sessions={[agentCard({ id: "fresh", terminalHandle: "term-new", prompt: "정리해 줘" })]} />);
     expect(await screen.findByText("세션 대화 fresh")).toBeTruthy();
-    await userEvent.type(input(), "고마워{Enter}");
+    typePrompt(input(), "고마워{Enter}");
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send-prompt", terminalHandle: "term-new" }));
   });
 
   it("keeps a launching tab off a session that someone else started meanwhile", async () => {
     const view = render(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "new-session");
-    await userEvent.type(input(), "정리해 줘{Enter}");
+    typePrompt(input(), "정리해 줘{Enter}");
     view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} sessions={[agentCard({ id: "other", terminalHandle: "term-x", prompt: "다른 일" })]} />);
+    expect(await screen.findByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
     expect(screen.queryByText("세션 대화 other")).toBeNull();
-    expect(screen.getByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
   });
 
   it("keeps waiting for the launched session after the panel closes and opens again", async () => {
     const view = render(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "new-session");
-    await userEvent.type(input(), "정리해 줘{Enter}");
+    typePrompt(input(), "정리해 줘{Enter}");
     view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} open={false} />);
     view.rerender(<Harness initial={firstTabs("tab-1")} screenContent={null} />);
     expect(await screen.findByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
@@ -225,7 +228,7 @@ describe("AskPanel, a side panel like a browser agent's", () => {
     const sessions = [agentCard({ id: "other", terminalHandle: "term-x", prompt: "다른 일" })];
     render(<Harness initial={firstTabs("tab-1")} screenContent={null} sessions={sessions} />);
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "new-session");
-    await userEvent.type(input(), "정리해 줘{Enter}");
+    typePrompt(input(), "정리해 줘{Enter}");
     expect(await screen.findByText(/새 세션이 뜨기를 기다리는 중/)).toBeTruthy();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "보낼 곳" }), "other");
     expect(screen.getByText("세션 대화 other")).toBeTruthy();
@@ -234,7 +237,7 @@ describe("AskPanel, a side panel like a browser agent's", () => {
   it("waits for a restored conversation instead of starting a new one", async () => {
     render(<Harness initial={setTarget(firstTabs("tab-1"), { kind: "ask", threadId: "gone" })} screenContent={null} />);
     expect(screen.getByText(/대화를 불러오는 중이에요/)).toBeTruthy();
-    await userEvent.type(input(), "이어서{Enter}");
+    typePrompt(input(), "이어서{Enter}");
     expect(ask).not.toHaveBeenCalled();
   });
 

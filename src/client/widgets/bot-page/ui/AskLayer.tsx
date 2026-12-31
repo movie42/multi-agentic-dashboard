@@ -6,6 +6,7 @@ import { isAsking, type AskThread } from "@/common/bots/ask";
 import { askAboutPassage, botAsksQueryOptions, botKeys, draftAskConclusion, followUpAsk, sendAskConclusion } from "@/client/entities/runner";
 import { ChatStepAddon } from "@/client/shared/lib/chatStepAddon";
 import { formatClock } from "@/client/shared/lib/format";
+import { pasteMarkdown } from "@/client/shared/lib/pasteMarkdown";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { Markdown } from "@/client/shared/ui/Markdown";
 import { PendingButton } from "@/client/shared/ui/PendingButton";
@@ -205,6 +206,7 @@ function AskComposer({ botId, passage, onDone }: AskComposerProps) {
         value={question}
         autoFocus
         placeholder="이 대목에 대해 묻기"
+        onPaste={pasteMarkdown}
         onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setQuestion(event.target.value)}
         className={FIELD}
       />

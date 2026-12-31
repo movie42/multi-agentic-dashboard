@@ -4,25 +4,33 @@ import { defaultKeymap, history, historyKeymap, insertNewline } from "@codemirro
 import { Annotation, Compartment, EditorState, Facet, Prec, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, placeholder as placeholderText, WidgetType } from "@codemirror/view";
 import { useEffect, useRef, type RefObject } from "react";
+import { markdownPreview } from "../lib/markdownPreview";
+import { clipboardMarkdown } from "../lib/pasteMarkdown";
 import { ATTACHMENT_TOKEN, type Attachment, type DraftCursor } from "../lib/useAttachments";
 
 interface PromptEditorProps {
   value: string;
   /** Files whose placeholders are drawn as previews; a placeholder with no file stays text. */
-  attachments: Attachment[];
+  attachments?: Attachment[];
   placeholder: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
-  onRemove: (id: string) => void;
-  onFiles: (files: File[]) => void;
+  onRemove?: (id: string) => void;
+  /** Left out where the box takes no files. */
+  onFiles?: (files: File[]) => void;
   /** Esc handler; return true when it took the key. */
   onEscape?: () => boolean;
   autoFocus?: boolean;
+  /** The box takes the focus each time this changes. */
+  focusKey?: number;
+  disabled?: boolean;
   cursorRef?: RefObject<DraftCursor | null>;
   /** Attributes for the editable element, such as `data-quick-reply` that a shortcut focuses. */
   contentAttributes?: Record<string, string>;
   className?: string;
 }
+
+const NO_ATTACHMENTS: Attachment[] = [];
 
 const removeFacet = Facet.define<(id: string) => void, (id: string) => void>({
   combine: (values) => values[0] ?? (() => undefined),
@@ -137,11 +145,12 @@ const baseTheme = EditorView.theme({
 
 /** A prompt box that keeps the draft as plain text and draws each attachment placeholder as its preview. */
 export function PromptEditor(props: PromptEditorProps) {
-  const { value, attachments, placeholder, cursorRef, className = "" } = props;
+  const { value, attachments = NO_ATTACHMENTS, placeholder, cursorRef, focusKey, disabled = false, className = "" } = props;
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const propsRef = useRef(props);
   const placeholderRef = useRef(new Compartment());
+  const editableRef = useRef(new Compartment());
   /** A caret asked for before the text it points into has reached the editor. */
   const pendingCaretRef = useRef<number | null>(null);
   const composingKeyRef = useRef(false);
@@ -159,7 +168,7 @@ export function PromptEditor(props: PromptEditorProps) {
       state: EditorState.create({
         doc: current.value,
         extensions: [
-          removeFacet.of((id) => propsRef.current.onRemove(id)),
+          removeFacet.of((id) => propsRef.current.onRemove?.(id)),
           // An Enter or Esc that ends a Korean composition belongs to the composition, not to sending.
           // `view.composing` turns on only after the first composed change, so the key event itself is read.
           Prec.highest(
@@ -174,19 +183,30 @@ export function PromptEditor(props: PromptEditorProps) {
           history(),
           Prec.high(
             keymap.of([
-              { key: "Enter", run: () => !composingKeyRef.current && (propsRef.current.onSubmit(), true), shift: insertNewline },
+              { key: "Enter", run: () => !composingKeyRef.current && (propsRef.current.onSubmit(), true) },
               { key: "Escape", run: () => !composingKeyRef.current && (propsRef.current.onEscape?.() ?? false) },
             ]),
           ),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          markdownPreview(),
+          keymap.of([{ key: "Shift-Enter", run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of(current.contentAttributes ?? {}),
           EditorView.domEventHandlers({
-            paste(event) {
+            paste(event, view) {
               const files = Array.from(event.clipboardData?.files ?? []);
-              if (files.length === 0) return false;
+              if (files.length > 0 && propsRef.current.onFiles) {
+                event.preventDefault();
+                propsRef.current.onFiles(files);
+                return true;
+              }
+              if (!event.clipboardData) return false;
+              const converted = clipboardMarkdown(event.clipboardData);
+              const markdown = converted ?? event.clipboardData.getData("text/plain");
+              // A table is drawn once the caret has left it.
+              const endsInTable = /\n\s*\|.*\|\s*$/.test(markdown);
+              if (converted === null && !endsInTable) return false;
               event.preventDefault();
-              propsRef.current.onFiles(files);
+              view.dispatch(view.state.replaceSelection(endsInTable ? `${markdown.trimEnd()}\n` : markdown), { userEvent: "input.paste", scrollIntoView: true });
               return true;
             },
             // Dropped files go to the box around the editor; CodeMirror would otherwise paste their bytes as text.
@@ -196,12 +216,13 @@ export function PromptEditor(props: PromptEditorProps) {
             if (!update.docChanged || update.transactions.some((transaction) => transaction.annotation(fromProps))) return;
             propsRef.current.onChange(update.state.doc.toString());
           }),
+          editableRef.current.of(EditorView.editable.of(!current.disabled)),
           placeholderRef.current.of(placeholderText(current.placeholder)),
           baseTheme,
         ],
       }),
     });
-    view.dispatch({ effects: setAttachments.of(current.attachments) });
+    view.dispatch({ effects: setAttachments.of(current.attachments ?? NO_ATTACHMENTS) });
     viewRef.current = view;
     if (cursorRef) {
       cursorRef.current = {
@@ -240,6 +261,14 @@ export function PromptEditor(props: PromptEditorProps) {
   useEffect(() => {
     viewRef.current?.dispatch({ effects: placeholderRef.current.reconfigure(placeholderText(placeholder)) });
   }, [placeholder]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: editableRef.current.reconfigure(EditorView.editable.of(!disabled)) });
+  }, [disabled]);
+
+  useEffect(() => {
+    if (focusKey !== undefined) viewRef.current?.focus();
+  }, [focusKey]);
 
   return <div ref={hostRef} className={`min-w-0 flex-1 ${className}`} />;
 }

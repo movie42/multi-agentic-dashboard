@@ -99,6 +99,14 @@ describe("PromptEditor", () => {
     expect(onFiles).toHaveBeenCalledWith([file]);
   });
 
+  it("pastes formatted text as markdown over the selection", () => {
+    const { view, onChange } = setup("앞 여기 뒤");
+    view.dispatch({ selection: { anchor: 2, head: 4 } });
+    const data: Record<string, string> = { "text/html": '<a href="https://a.dev/x">문서</a>', "text/plain": "문서" };
+    fireEvent.paste(view.contentDOM, { clipboardData: { files: [], types: Object.keys(data), getData: (type: string) => data[type] ?? "" } });
+    expect(onChange).toHaveBeenLastCalledWith("앞 [문서](https://a.dev/x) 뒤");
+  });
+
   it("does not send while a Korean syllable is still being composed", () => {
     const { view, onSubmit } = setup("계속");
     fireEvent.compositionStart(view.contentDOM);
@@ -121,5 +129,79 @@ describe("PromptEditor", () => {
     const { container, rerender } = render(<PromptEditor value="[Image #1]" attachments={[failed]} placeholder="" {...props} />);
     rerender(<PromptEditor value="[Image #1]" attachments={[{ ...failed, message: "second" }]} placeholder="" {...props} />);
     expect(container.querySelector("[title*='[Image #1]']")?.getAttribute("title")).toContain("second");
+  });
+
+  describe("draws markdown as it will look", () => {
+    const shown = (container: HTMLElement) => Array.from(container.querySelectorAll(".cm-line"), (line) => line.textContent);
+
+    it("hides the marks of headings, emphasis, code and links", () => {
+      const { container, view } = setup("## 배포\n**굵게** *기울임* ~~취소~~ `코드` [문서](https://a.dev/x)");
+      expect(shown(container)).toEqual(["배포", "굵게 기울임 취소 코드 문서"]);
+      expect(view.state.doc.toString()).toContain("**굵게**");
+    });
+
+    it("shows a list with bullets and a fenced block without its fences", () => {
+      const { container } = setup("- 하나\n1. 둘\n\n```ts\n**x**\n```");
+      expect(shown(container)).toEqual(["•하나", "1. 둘", "", "ts", "**x**", ""]);
+    });
+
+    it("leaves ordinary text as typed", () => {
+      const text = "snake_case_name 2*3*4 [x] a | b\n    들여쓴 줄";
+      expect(shown(setup(text).container).join("\n")).toBe(text);
+    });
+
+    it("ticks and unticks a checkbox in the text", () => {
+      const { onChange } = setup("- [ ] 배포\n- [x] 확인");
+      const boxes = () => screen.getAllByRole<HTMLInputElement>("checkbox");
+      expect(boxes().map((box) => box.checked)).toEqual([false, true]);
+      fireEvent.click(boxes()[0]!);
+      expect(onChange).toHaveBeenLastCalledWith("- [x] 배포\n- [x] 확인");
+      fireEvent.click(boxes()[1]!);
+      expect(onChange).toHaveBeenLastCalledWith("- [x] 배포\n- [ ] 확인");
+      expect(boxes().map((box) => box.checked)).toEqual([true, false]);
+    });
+
+    it("draws a table, and opens its text at the clicked cell", () => {
+      const { container, view } = setup("| 이름 | 값 |\n| --- | --- |\n| a\\|b | **1**<br>2 |\n");
+      expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["이름", "값"]);
+      const cells = screen.getAllByRole("cell");
+      expect(cells.map((cell) => cell.textContent)).toEqual(["a|b", "12"]);
+      expect(cells[1]!.querySelector("strong")?.textContent).toBe("1");
+      fireEvent.mouseDown(cells[1]!);
+      expect(container.querySelector("table")).toBeNull();
+      expect(view.state.sliceDoc(view.state.selection.main.head)).toBe("**1**<br>2 |\n");
+    });
+
+    it("keeps an attachment's preview when it stands in a table", () => {
+      setup("| 화면 |\n| --- |\n| [Image #1] |", [shot]);
+      expect(screen.getByRole("img", { name: "shot.png" })).toBeTruthy();
+    });
+
+    it("draws a pasted markdown table at once", () => {
+      const { view, onChange } = setup("");
+      const table = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+      fireEvent.paste(view.contentDOM, { clipboardData: { files: [], types: ["text/plain"], getData: (type: string) => (type === "text/plain" ? table : "") } });
+      expect(onChange).toHaveBeenLastCalledWith(`${table}\n`);
+      expect(screen.getByRole("table")).toBeTruthy();
+    });
+
+    it.each([
+      ["the last letter inside bold, not its hidden mark", "앞 **굵게**", "앞 **굵**"],
+      ["the marks too when the last letter goes", "앞 **굵**", "앞 "],
+      ["through nested marks", "***굵게***", "***굵***"],
+      ["the last letter of a link", "[문서](https://a.dev)", "[문](https://a.dev)"],
+    ])("deletes %s", (_name, before, after) => {
+      const { view, onChange } = setup(before);
+      view.dispatch({ selection: { anchor: before.length } });
+      fireEvent.keyDown(view.contentDOM, { key: "Backspace", code: "Backspace", keyCode: 8 });
+      expect(onChange).toHaveBeenLastCalledWith(after);
+    });
+
+    it("goes on with a checklist on Shift+Enter", () => {
+      const { view, onChange } = setup("- [x] 배포");
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      fireEvent.keyDown(view.contentDOM, { key: "Enter", code: "Enter", keyCode: 13, shiftKey: true });
+      expect(onChange).toHaveBeenLastCalledWith("- [x] 배포\n- [ ] ");
+    });
   });
 });
