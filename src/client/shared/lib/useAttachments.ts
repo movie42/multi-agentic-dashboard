@@ -64,8 +64,9 @@ export function nextTokenNumber(tokens: string[], kind: AttachmentKind): number 
 export function composePrompt(text: string, attachments: { token: string; path: string }[]): string {
   const paths = new Map(attachments.map((attachment) => [attachment.token, attachment.path]));
   return text
-    .replace(ATTACHMENT_TOKEN, (token) => paths.get(token) ?? "")
-    .replace(/ {2,}/g, " ")
+    .replace(ATTACHMENT_TOKEN, (token) => paths.get(token) ?? token)
+    // A file that did not upload leaves with one of the spaces around it; every other space is the person's.
+    .replace(new RegExp(`${ATTACHMENT_TOKEN.source} ?`, "g"), "")
     .trim();
 }
 

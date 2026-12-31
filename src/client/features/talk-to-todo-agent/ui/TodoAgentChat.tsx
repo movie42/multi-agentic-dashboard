@@ -5,6 +5,8 @@ import { useEffect, useRef } from "react";
 import type { AgentFailure } from "@/common/todos/agentTurn";
 import { todoKeys } from "@/client/entities/todo";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
+import { PromptEditor } from "@/client/shared/ui/PromptEditor";
+import { TypedText } from "@/client/shared/ui/TypedText";
 import { useTodoAgentStore } from "../model/todoAgentStore";
 
 const BUTTON = "rounded-md px-3 py-1.5 text-[13px] font-semibold disabled:opacity-40";
@@ -82,9 +84,9 @@ export function TodoAgentChat() {
           if (line.role === "changes") return <ChangesLine key={line.id} changes={line.changes} failures={line.failures} />;
           if (line.role === "user") {
             return (
-              <p key={line.id} className="max-w-[85%] self-end rounded-[12px] bg-fg px-3 py-2 whitespace-pre-wrap text-bg">
-                {line.text}
-              </p>
+              <div key={line.id} className="max-w-[85%] self-end rounded-[12px] bg-fg px-3 py-2 text-bg">
+                <TypedText text={line.text} />
+              </div>
             );
           }
           if (line.role === "agent") {
@@ -105,19 +107,13 @@ export function TodoAgentChat() {
       </div>
 
       <div className="flex items-end gap-2 border-t border-hair px-5 pt-3 pb-4">
-        <textarea
-          aria-label="에이전트에게 말하기"
-          rows={2}
+        <PromptEditor
           value={draft}
           placeholder="예: 예전 세션 중 선물하기 관련된 것 모아서 남은 할일 만들어 줘"
-          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value)}
-          onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              sendDraft({ onSettled });
-            }
-          }}
-          className="flex-1 resize-none rounded-[10px] bg-tint px-3 py-2 text-[13px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--faint)]"
+          onChange={setDraft}
+          onSubmit={() => sendDraft({ onSettled })}
+          contentAttributes={{ "aria-label": "에이전트에게 말하기" }}
+          className="rounded-[10px] bg-tint px-3 py-2 focus-within:shadow-[inset_0_0_0_1.5px_var(--faint)] [&_.cm-content]:min-h-11!"
         />
         <DictationButton onText={(text) => setDraft(appendDictation(useTodoAgentStore.getState().draft, text))} className="mb-1" />
         <button type="button" onClick={() => sendDraft({ onSettled })} disabled={pending || !draft.trim()} className={`${BUTTON} bg-fg text-bg`}>

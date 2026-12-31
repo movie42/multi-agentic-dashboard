@@ -26,6 +26,31 @@ describe("ChatSteps", () => {
     expect(screen.getByText("안녕")).toBeTruthy();
   });
 
+  it("draws the markdown a person sent as it looked in the box, line breaks included", () => {
+    render(<ChatSteps steps={[prompt("p", "이렇게 **해줘**\n둘째 줄\n\n- [x] 배포\n- [ ] 확인")]} working={false} />);
+    const bubble = document.querySelector("[data-prompt-bubble]")!;
+    expect(bubble.querySelector("strong")?.textContent).toBe("해줘");
+    expect(bubble.querySelector("p")?.textContent).toBe("이렇게 해줘\n둘째 줄");
+    expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((box) => box.checked)).toEqual([true, false]);
+  });
+
+  it.each([
+    ["log", "error at 2*3*4\n    at snake_case (a.ts:1)"],
+    ["indented script", "# 설치\nif true; then\n    echo a\nfi"],
+    ["diff", "@@ -1 +1 @@\n-  const a = 1;\n+  const a = 2;"],
+  ])("keeps a sent %s exactly as typed", (_name, text) => {
+    render(<ChatSteps steps={[prompt("p", text)]} working={false} />);
+    expect(document.querySelector("[data-prompt-bubble]")?.textContent).toBe(text);
+  });
+
+  it("keeps the marks of paths and sums next to formatted words, and breaks lines inside a table cell", () => {
+    render(<ChatSteps steps={[prompt("p", "**봐줘** src/__init__.py 2*3*4\n\n| a | b |\n| --- | --- |\n| 1<br>2 | 3 |")]} working={false} />);
+    const bubble = document.querySelector("[data-prompt-bubble]")!;
+    expect(bubble.querySelector("p")?.textContent).toBe("봐줘 src/__init__.py 2*3*4");
+    expect(bubble.querySelector("td br")).toBeTruthy();
+    expect(bubble.textContent).not.toContain("<br>");
+  });
+
   describe("attachments in the person's bubble", () => {
     const folder = "/tmp/agent-control/attachments/08d9bd87-e5cd-4d6d-9746-793166070689";
     const raw = (file: string) => `/api/attachments/raw?path=${encodeURIComponent(`${folder}/${file}`)}`;

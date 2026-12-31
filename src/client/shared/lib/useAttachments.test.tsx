@@ -66,6 +66,11 @@ describe("nextTokenNumber", () => {
 });
 
 describe("composePrompt", () => {
+  it("keeps the indentation of nested lists and code", () => {
+    const draft = "- 하나\n  - 둘 [Image #1]\n\n```\nif (a) {\n    b();\n}\n```";
+    expect(composePrompt(draft, [{ token: "[Image #1]", path: "/tmp/a.png" }])).toBe(draft.replace("[Image #1]", "/tmp/a.png"));
+  });
+
   const attachments = [
     { token: "[Image #1]", path: "/tmp/agent-control/attachments/a/shot.png" },
     { token: "[PDF #1]", path: "/tmp/agent-control/attachments/b/spec.pdf" },

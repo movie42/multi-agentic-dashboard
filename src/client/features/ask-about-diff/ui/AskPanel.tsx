@@ -7,6 +7,8 @@ import { formatClock, plainMessage } from "@/client/shared/lib/format";
 import { toastError } from "@/client/shared/model/toastStore";
 import { restoreUnsent } from "@/client/shared/lib/restoreUnsent";
 import { appendDictation, DictationButton } from "@/client/shared/ui/DictationButton";
+import { PromptEditor } from "@/client/shared/ui/PromptEditor";
+import { TypedText } from "@/client/shared/ui/TypedText";
 import type { AgentCard } from "@/common/board/types";
 import { visibleAnswer } from "@/common/intentDiff/fixMark";
 import type { AskAnchor, AskAttachment, AskFix, AskThread } from "@/common/intentDiff/types";
@@ -389,7 +391,9 @@ function Conversation({ thread, board, aboutCode, onCarry }: ConversationProps) 
                   ))}
                 </div>
               )}
-              <p className="rounded-xl bg-tint-2 px-3 py-1.5 text-[13px] whitespace-pre-wrap">{text}</p>
+              <div className="max-w-full rounded-xl bg-tint-2 px-3 py-1.5 text-[13px]">
+                <TypedText text={text} />
+              </div>
             </div>
             {turn.answer !== null ? (
               <>
@@ -474,7 +478,6 @@ interface Submission {
 }
 
 function Composer({ text, onText, chips, focusKey, disabled, placeholder, targetPicker, reviewable, onSend }: ComposerProps) {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [failure, dispatch, pending] = useActionState(async (_previous: string | null, { question, typed }: Submission): Promise<string | null> => {
     try {
       await onSend(question);
@@ -491,10 +494,6 @@ function Composer({ text, onText, chips, focusKey, disabled, placeholder, target
     if (typed) onText(() => "");
     startTransition(() => dispatch({ question, typed }));
   };
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, [focusKey]);
 
   return (
     <div className="flex flex-col gap-2 border-t border-hair p-2.5">
@@ -518,20 +517,15 @@ function Composer({ text, onText, chips, focusKey, disabled, placeholder, target
           ))}
         </div>
       )}
-      <textarea
-        ref={inputRef}
-        aria-label="에이전트에게 묻기"
+      <PromptEditor
         value={text}
         disabled={disabled}
-        onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => onText(() => event.target.value)}
-        onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          submit(text.trim());
-        }}
-        rows={3}
+        focusKey={focusKey}
+        onChange={(next) => onText(() => next)}
+        onSubmit={() => submit(text.trim())}
         placeholder={placeholder}
-        className="w-full resize-none rounded-md bg-transparent px-1 py-1 font-sans text-[13px] leading-[1.5] outline-none"
+        contentAttributes={{ "aria-label": "에이전트에게 묻기" }}
+        className="px-1 py-1 [&_.cm-content]:min-h-16!"
       />
       {failure && !pending && <p className="px-1 text-[12px] text-accent">{failure}</p>}
       <div className="flex items-center gap-2 text-[12px]">

@@ -7,6 +7,7 @@ import type { ActivityStep } from "@/common/sessions/types";
 import { botAsksQueryOptions, botsQueryOptions, botThreadQueryOptions, botWorkersQueryOptions, wakeBot } from "@/client/entities/runner";
 import { ChatTurnLens, type ChatTurnView } from "@/client/shared/lib/chatTurnLens";
 import { ChatWorkerLabel } from "@/client/shared/lib/chatWorkerLabel";
+import { pasteMarkdown } from "@/client/shared/lib/pasteMarkdown";
 import { errorMessage } from "@/client/shared/model/errorMessage";
 import { PendingButton } from "@/client/shared/ui/PendingButton";
 import { AskIndex } from "./AskIndex";
@@ -211,6 +212,7 @@ function WakeBox({ botId, name, projects }: WakeBoxProps) {
         value={draft}
         rows={3}
         placeholder={`${name}에게 말 걸기`}
+        onPaste={pasteMarkdown}
         onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => setDraft(event.target.value)}
         onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {

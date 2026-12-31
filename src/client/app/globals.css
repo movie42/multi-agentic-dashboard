@@ -297,6 +297,35 @@ body {
   margin: 14px 0;
 }
 
+/* A person's own message: the bubble sets the size and the color, and single line breaks count. */
+.md-typed .md {
+  font-size: inherit;
+  line-height: inherit;
+}
+.md-typed .md p {
+  white-space: pre-wrap;
+}
+.md-typed .md :is(th, blockquote) {
+  color: inherit;
+}
+.md-typed .md li::marker {
+  color: inherit;
+}
+.md-typed .md :is(code, pre) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.md-typed .md pre code {
+  background: none;
+}
+.md-typed .md :is(a, th, blockquote, hr) {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-color: currentColor;
+}
+.md-typed .md li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -20px;
+}
+
 /* Pane resizing: keep the drag alive over document iframes and stop text selection. */
 html[data-resizing] {
   cursor: col-resize;

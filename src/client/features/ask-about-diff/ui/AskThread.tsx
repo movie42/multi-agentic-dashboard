@@ -2,6 +2,7 @@
 
 import { createContext, startTransition, use, useActionState, useEffect, useState } from "react";
 import { postAction } from "@/client/shared/api/actions";
+import { pasteMarkdown } from "@/client/shared/lib/pasteMarkdown";
 import { toastError } from "@/client/shared/model/toastStore";
 import type { AskAnchor, AskContext, AskTarget, AskThread } from "@/common/intentDiff/types";
 import { AnswerMarkdown } from "./AnswerMarkdown";
@@ -70,6 +71,7 @@ function QuestionBox({ placeholder, submitLabel, scope, notice = null, onSubmit,
     <div className="flex flex-col gap-2">
       <textarea
         value={text}
+        onPaste={pasteMarkdown}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit();
